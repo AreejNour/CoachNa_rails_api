@@ -1,9 +1,14 @@
-# The `subscriptions` table is owned by the Node API. Rails reads a coach's subscribers.
+# The `subscriptions` table is owned by the Node API. Rails reads a coach's subscribers. Rows are
+# polymorphic (partner_type 'coach'|'gym'); the coach admin views show coach rows only.
 class Subscription < ApplicationRecord
-  belongs_to :coach
+  # Optional: a 'gym' subscription has no coach (it uses provider_id instead).
+  belongs_to :coach, optional: true
   belongs_to :client
   belongs_to :coach_package, foreign_key: :package_id, optional: true, inverse_of: false
   belongs_to :promo_code, optional: true
+
+  # Coach subscriptions only — gym memberships get their own admin view later.
+  scope :coaches_only, -> { where(partner_type: "coach") }
   has_many :plans
   has_many :payments
   has_one :conversation

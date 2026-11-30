@@ -8,7 +8,8 @@ module Admin
     def index
       @q = params[:q]
       @status = params[:status]
-      @subscriptions = Subscription.includes(:client, :coach, :coach_package, :promo_code)
+      @subscriptions = Subscription.coaches_only
+                                   .includes(:client, :coach, :coach_package, :promo_code)
                                    .for_status(@status)
                                    .search(@q)
                                    .order(created_at: :desc)

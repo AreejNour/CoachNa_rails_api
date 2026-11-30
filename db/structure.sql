@@ -664,8 +664,8 @@ CREATE TABLE public.review_photos (
 CREATE TABLE public.subscriptions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     client_id uuid NOT NULL,
-    coach_id uuid NOT NULL,
-    package_id uuid NOT NULL,
+    coach_id uuid,
+    package_id uuid,
     status text NOT NULL,
     price_piastres integer NOT NULL,
     commission_percent numeric(5,2) NOT NULL,
@@ -675,7 +675,10 @@ CREATE TABLE public.subscriptions (
     questionnaire_submitted_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     promo_code_id uuid,
-    discount_piastres integer DEFAULT 0 NOT NULL
+    discount_piastres integer DEFAULT 0 NOT NULL,
+    partner_type text DEFAULT 'coach'::text NOT NULL,
+    provider_id uuid,
+    provider_package_id uuid
 );
 
 
