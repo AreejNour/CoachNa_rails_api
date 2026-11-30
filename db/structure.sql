@@ -664,8 +664,8 @@ CREATE TABLE public.review_photos (
 CREATE TABLE public.subscriptions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     client_id uuid NOT NULL,
-    coach_id uuid NOT NULL,
-    package_id uuid NOT NULL,
+    coach_id uuid,
+    package_id uuid,
     status text NOT NULL,
     price_piastres integer NOT NULL,
     commission_percent numeric(5,2) NOT NULL,
@@ -675,7 +675,10 @@ CREATE TABLE public.subscriptions (
     questionnaire_submitted_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     promo_code_id uuid,
-    discount_piastres integer DEFAULT 0 NOT NULL
+    discount_piastres integer DEFAULT 0 NOT NULL,
+    partner_type text DEFAULT 'coach'::text NOT NULL,
+    provider_id uuid,
+    provider_package_id uuid
 );
 
 
@@ -1704,3 +1707,54 @@ ALTER TABLE ONLY public.weight_logs
 
 \unrestrict coachnarails
 
+
+--
+-- Rails-owned (training): the `providers` tables are owned by CoachNa_training_api and shared here
+-- so the admin can approve gyms and set commission. Hand-added (this repo has no migrations).
+--
+
+CREATE TABLE public.providers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind character varying DEFAULT 'gym'::character varying NOT NULL,
+    name character varying NOT NULL,
+    phone character varying NOT NULL,
+    email character varying,
+    password_hash character varying NOT NULL,
+    phone_verified_at timestamp(6) without time zone,
+    status character varying DEFAULT 'incomplete'::character varying NOT NULL,
+    commission_percent numeric(5,2),
+    rejection_reason text,
+    reviewed_at timestamp(6) without time zone,
+    profile_submitted_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX providers_phone_unique ON public.providers USING btree (phone);
+CREATE UNIQUE INDEX providers_email_unique ON public.providers USING btree (email);
+
+CREATE TABLE public.provider_refresh_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    token text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE ONLY public.provider_refresh_tokens ADD CONSTRAINT provider_refresh_tokens_pkey PRIMARY KEY (id);
+CREATE INDEX index_provider_refresh_tokens_on_provider_id ON public.provider_refresh_tokens USING btree (provider_id);
+
+CREATE TABLE public.provider_status_changes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    admin_id uuid,
+    from_status character varying,
+    to_status character varying NOT NULL,
+    reason text,
+    commission_percent numeric(5,2),
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.provider_status_changes ADD CONSTRAINT provider_status_changes_pkey PRIMARY KEY (id);
+CREATE INDEX index_provider_status_changes_on_provider_id ON public.provider_status_changes USING btree (provider_id);

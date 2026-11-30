@@ -1,0 +1,73 @@
+<div class="crumbs"><%= link_to "Gyms", admin_providers_path %> › <%= @provider.name %></div>
+
+<div class="page-head">
+  <div>
+    <h1><%= @provider.name %></h1>
+    <div class="sub">
+      <%= status_pill(@provider.status) %>
+      <% if @provider.profile_submitted_at %>· submitted <%= @provider.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Phone</dt><dd><%= @provider.phone %></dd>
+      <dt>Email</dt><dd><%= @provider.email.presence || "—" %></dd>
+      <dt>Kind</dt><dd><%= @provider.kind.humanize %></dd>
+      <dt>Commission</dt><dd><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></dd>
+      <% if @provider.rejection_reason.present? %>
+        <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
+      <% end %>
+    </dl>
+  </div>
+</div>
+
+<% ret = request.fullpath %>
+<% if @provider.status == "pending_review" %>
+  <div class="card"><div class="card-body">
+    <h3>Review</h3>
+    <%= form_with url: admin_approve_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.number_field :commission, step: "0.01", min: 0, max: 100, placeholder: "Commission %", required: true %>
+      <%= f.submit "Approve", class: "btn primary" %>
+    <% end %>
+    <%= form_with url: admin_request_changes_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Request changes", class: "btn" %>
+    <% end %>
+    <%= form_with url: admin_reject_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Reject", class: "btn danger" %>
+    <% end %>
+  </div></div>
+<% elsif @provider.status == "approved" %>
+  <div class="card"><div class="card-body">
+    <%= form_with url: admin_suspend_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Suspend", class: "btn" %>
+    <% end %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Deactivate", class: "btn danger" %>
+    <% end %>
+  </div></div>
+<% elsif @provider.status == "suspended" %>
+  <div class="card"><div class="card-body">
+    <%= form_with url: admin_reactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Reactivate", class: "btn primary" %>
+    <% end %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Deactivate", class: "btn danger" %>
+    <% end %>
+  </div></div>
+<% end %>

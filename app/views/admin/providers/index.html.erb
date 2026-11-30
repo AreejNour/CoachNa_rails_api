@@ -1,0 +1,46 @@
+<div class="page-head">
+  <div>
+    <h1>Gyms</h1>
+    <div class="sub"><%= pluralize(@providers.size, "gym") %><%= " · #{@status.humanize}" if @status %></div>
+  </div>
+</div>
+
+<div class="card table-card">
+  <div class="card-head" style="flex-wrap:wrap;gap:10px">
+    <div class="filters">
+      <%= link_to "All", admin_providers_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
+      <% Admin::ProvidersController::STATUSES.each do |status| %>
+        <%= link_to admin_providers_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
+          <%= status.humanize %><% if @counts[status].to_i > 0 %> <span class="count"><%= @counts[status] %></span><% end %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <%= form_with url: admin_providers_path, method: :get, class: "search-form" do |f| %>
+      <%= hidden_field_tag :status, @status if @status %>
+      <%= f.search_field :q, value: @query, placeholder: "Search name, phone, email" %>
+      <%= f.submit "Search" %>
+    <% end %>
+  </div>
+
+  <% if @providers.empty? %>
+    <div class="card-body"><p class="muted" style="padding:14px 0">No gyms match this view.</p></div>
+  <% else %>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Status</th><th>Phone</th><th>Commission</th><th>Submitted</th></tr>
+      </thead>
+      <tbody>
+        <% @providers.each do |provider| %>
+          <tr>
+            <td><span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span></td>
+            <td><%= status_pill(provider.status) %></td>
+            <td><%= provider.phone %></td>
+            <td><%= provider.commission_percent ? "#{provider.commission_percent.to_f}%" : "—" %></td>
+            <td><small><%= provider.profile_submitted_at&.strftime("%b %d, %Y · %H:%M") || "—" %></small></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>

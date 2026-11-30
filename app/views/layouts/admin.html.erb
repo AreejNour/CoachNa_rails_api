@@ -203,6 +203,9 @@
           <%= link_to admin_subscriptions_path, class: ("active" if admin_nav_active?(:subscriptions)) do %>
             <span class="ic">📄</span> Subscriptions
           <% end %>
+          <%= link_to admin_providers_path, class: ("active" if admin_nav_active?(:providers)) do %>
+            <span class="ic">🏋️</span> Gyms
+          <% end %>
           <%= link_to admin_money_path, class: ("active" if admin_nav_active?(:money)) do %>
             <span class="ic">💰</span> Money
           <% end %>
