@@ -88,6 +88,14 @@ Rails.application.routes.draw do
     post "clients/:id/suspend", to: "clients#suspend", as: :suspend_client
     post "clients/:id/reactivate", to: "clients#reactivate", as: :reactivate_client
     post "clients/:id/deactivate", to: "clients#deactivate", as: :deactivate_client
+    get "providers", to: "providers#index", as: :providers
+    get "providers/:id", to: "providers#show", as: :provider
+    post "providers/:id/approve", to: "providers#approve", as: :approve_provider
+    post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider
+    post "providers/:id/reject", to: "providers#reject", as: :reject_provider
+    post "providers/:id/suspend", to: "providers#suspend", as: :suspend_provider
+    post "providers/:id/reactivate", to: "providers#reactivate", as: :reactivate_provider
+    post "providers/:id/deactivate", to: "providers#deactivate", as: :deactivate_provider
     get "money", to: "money#index", as: :money
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member

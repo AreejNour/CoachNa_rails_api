@@ -1,0 +1,75 @@
+require "test_helper"
+
+class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
+  end
+
+  def sign_in
+    post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
+  end
+
+  @@seq = 0
+  def make_provider(name, status)
+    @@seq += 1
+    Provider.create!(name: name, phone: format("+20155%07d", @@seq), password_hash: "h",
+                     status: status, profile_submitted_at: Time.current)
+  end
+
+  test "the admin area requires login" do
+    get admin_providers_path
+    assert_redirected_to admin_login_path
+  end
+
+  test "index filters by status" do
+    sign_in
+    pending = make_provider("Pending Gym", "pending_review")
+    approved = make_provider("Approved Gym", "approved")
+
+    get admin_providers_path(status: "pending_review")
+    assert_response :ok
+    assert_includes response.body, "Pending Gym"
+    assert_not_includes response.body, "Approved Gym"
+  end
+
+  test "index searches by name" do
+    sign_in
+    make_provider("Golden Fitness", "approved")
+    make_provider("Silver Club", "approved")
+
+    get admin_providers_path(q: "Golden")
+    assert_response :ok
+    assert_includes response.body, "Golden Fitness"
+    assert_not_includes response.body, "Silver Club"
+  end
+
+  test "show renders a provider" do
+    sign_in
+    provider = make_provider("Golden Fitness", "pending_review")
+
+    get admin_provider_path(provider)
+    assert_response :ok
+    assert_includes response.body, "Golden Fitness"
+  end
+
+  test "approve sets commission and redirects" do
+    sign_in
+    provider = make_provider("Golden Fitness", "pending_review")
+
+    post admin_approve_provider_path(provider), params: { commission: "20" }
+    assert_redirected_to admin_provider_path(provider)
+    provider.reload
+    assert_equal "approved", provider.status
+    assert_equal 20.0, provider.commission_percent.to_f
+  end
+
+  test "approve on an already-approved provider shows an alert and does not change it" do
+    sign_in
+    provider = make_provider("Golden Fitness", "approved")
+
+    post admin_approve_provider_path(provider), params: { commission: "20" }
+    follow_redirect!
+    assert_equal "approved", provider.reload.status
+    assert_nil provider.commission_percent
+  end
+end
