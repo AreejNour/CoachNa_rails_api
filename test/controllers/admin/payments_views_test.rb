@@ -125,7 +125,7 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
     pay
     get admin_client_path(@client)
     assert_response :ok
-    assert_includes @response.body, "Coach One · Gold Pack"
+    assert_select "tr.payment-row td", text: "Coach One · Gold Pack"
     assert_select "a[href=?]", admin_subscription_path(@sub)
 
     pay(sub: other_sub, purpose: "order", subscription_id: nil)
@@ -135,8 +135,21 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
     pay(sub: gym)
     get admin_client_path(@client)
     assert_response :ok
-    assert_includes @response.body, "Order"
-    assert_includes @response.body, "Gym"
+    assert_select "tr.payment-row td", text: "Order"
+    assert_select "tr.payment-row td", text: "Gym"
+  end
+
+  test "wallet pan is masked in flat, flat-underscore and nested records; card unchanged" do
+    h = ->(m, d) { Class.new { include AdminHelper }.new.payment_detail_value(Payment.new(method: m), *d) }
+    assert_equal "•••• 1234", h.("wallet", [ "source_data.pan", "01012341234" ])
+    assert_equal "•••• 1234", h.("wallet", [ "source_data_pan", "01012341234" ])
+    assert_equal "•••• 1234", h.("wallet", [ "source_data", { "pan" => "01012341234" } ]).then { |j| JSON.parse(j)["pan"] }
+    assert_equal "•••• 1234", h.(nil, [ "source_data.pan", "01012341234" ])
+    assert_equal "2346", h.("card", [ "source_data.pan", "2346" ])
+    pay(method: "wallet", provider_details: { "source_data.pan" => "01012341234", "source_data.type" => "wallet" })
+    get admin_subscription_path(@sub)
+    assert_not_includes @response.body, "01012341234"
+    assert_includes @response.body, "•••• 1234"
   end
 
   test "wallet label drops duplicate brand, pan masked, source labelled, zero discount dashed" do

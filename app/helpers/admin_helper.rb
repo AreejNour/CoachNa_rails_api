@@ -53,7 +53,6 @@ module AdminHelper
     "#{fmt.(code.starts_at) || 'now'} – #{fmt.(code.ends_at) || 'no end'}"
   end
 
-  # "28 Nov 2026 16:02" in Cairo time; "—" when there is no time.
   # "What for" cell of a payment: coach · package (linked to the subscription), Gym, or Order.
   def payment_purpose(payment)
     return "Order" if payment.purpose == "order"
@@ -70,14 +69,34 @@ module AdminHelper
     link_to(label, admin_subscription_path(sub))
   end
 
-  # Value shown in the "All Paymob data" block; a wallet's pan (the phone number) is masked to its last 4.
+  # Value shown in the "All Paymob data" block. For any non-card payment the source pan (the wallet phone
+  # number) is masked to its last 4, in the nested ("source_data" => {"pan"}) and flat ("source_data.pan",
+  # "source_data_pan") shapes.
   def payment_detail_value(payment, key, value)
-    if payment[:method] == "wallet" && key == "source_data" && value.is_a?(Hash) && value["pan"].present?
-      value = value.merge("pan" => "•••• #{value['pan'].to_s.last(4)}")
+    if payment_pan_sensitive?(payment)
+      if key == "source_data" && value.is_a?(Hash) && value["pan"].present?
+        value = value.merge("pan" => mask_pan(value["pan"]))
+      elsif %w[source_data.pan source_data_pan].include?(key) && value.present?
+        value = mask_pan(value)
+      end
     end
     value.is_a?(Hash) || value.is_a?(Array) ? value.to_json : value.to_s
   end
 
+  def payment_pan_sensitive?(payment)
+    return true unless payment[:method] == "card"
+
+    d = payment.provider_details.is_a?(Hash) ? payment.provider_details : {}
+    type = d.dig("source_data", "type") if d["source_data"].is_a?(Hash)
+    type ||= d["source_data.type"] || d["source_data_type"]
+    type.present? && type.to_s.downcase != "card"
+  end
+
+  def mask_pan(pan)
+    "•••• #{pan.to_s.last(4)}"
+  end
+
+  # "28 Nov 2026 16:02" in Cairo time; "—" when there is no time.
   def cairo_time(time)
     return "—" if time.nil?
 
