@@ -1,0 +1,72 @@
+<%# Compact payment table; click a row (or its toggle) for the Paymob details. Locals: payments, show_total. %>
+<div class="card">
+  <div class="card-head">
+    <h2>Payments</h2>
+    <% if show_total %>
+      <span class="pill ok">Total paid <%= egp(payments.select { |p| p.status == "paid" }.sum(&:amount_piastres)) %></span>
+    <% end %>
+  </div>
+  <% if payments.empty? %>
+    <div class="card-body"><p class="muted" style="padding:10px 0">No payments recorded.</p></div>
+  <% else %>
+    <table class="payments-table">
+      <thead>
+        <tr><th>Date</th><th>For</th><th>Amount</th><th>Status</th><th>Method</th></tr>
+      </thead>
+      <% payments.each do |p| %>
+        <% details = p.provider_details.is_a?(Hash) ? p.provider_details.except("hmac") : {} %>
+        <% did = "payment-details-#{p.id}" %>
+        <tbody>
+          <tr class="payment-row" data-payment-row="<%= did %>" style="cursor:pointer">
+            <td><button type="button" class="payment-toggle" data-payment-toggle aria-expanded="false" aria-controls="<%= did %>" style="background:none;border:0;cursor:pointer;padding:0 6px 0 0;font:inherit"><span aria-hidden="true">▸</span><span class="sr-only" style="position:absolute;left:-9999px">Toggle details</span></button><%= cairo_time(p.paid_at_cairo || p.created_at) %></td>
+            <td><%= payment_purpose(p) %></td>
+            <td class="amount"><%= egp(p.amount_piastres) %></td>
+            <td><%= status_pill(p.status) %></td>
+            <td><%= p.card_label || p[:method].presence || "—" %></td>
+          </tr>
+          <tr id="<%= did %>" class="payment-details">
+            <td colspan="5" style="background:#FAFBFB">
+              <div class="field"><span class="k">Created</span><span class="v"><%= cairo_time(p.created_at) %></span></div>
+              <div class="field"><span class="k">Paid at</span><span class="v"><%= cairo_time(p.paid_at_cairo) %></span></div>
+              <div class="field"><span class="k">Paymob time</span><span class="v"><%= cairo_time(p.provider_paid_at_cairo) %></span></div>
+              <div class="field"><span class="k">Promo code</span><span class="v"><%= p.subscription&.promo_code ? link_to(p.subscription.promo_code.code, admin_promo_code_path(p.subscription.promo_code)) : "—" %></span></div>
+              <div class="field"><span class="k">Discount</span><span class="v"><%= p.subscription && p.subscription.discount_piastres.to_i > 0 ? egp(p.subscription.discount_piastres) : "—" %></span></div>
+              <div class="field"><span class="k">Transaction ID</span><span class="v"><%= p.provider_ref.presence || "—" %></span></div>
+              <div class="field"><span class="k">Order ID</span><span class="v"><%= p.provider_order_id.presence || "—" %></span></div>
+              <div class="field"><span class="k">Intention ID</span><span class="v"><%= p.provider_intention_id.presence || "—" %></span></div>
+              <div class="field"><span class="k">Failure reason</span><span class="v"><%= p.failure_reason.presence || "—" %></span></div>
+              <div class="field"><span class="k">Received via</span><span class="v"><%= details["_source"].presence || "—" %></span></div>
+              <% if details.any? %>
+                <details style="margin-top:8px">
+                  <summary class="muted" style="cursor:pointer">All Paymob data</summary>
+                  <% details.each do |key, value| %>
+                    <div class="field"><span class="k"><%= key == "_source" ? "Received via" : key %></span><span class="v" style="font-weight:400;word-break:break-all"><%= payment_detail_value(p, key, value) %></span></div>
+                  <% end %>
+                </details>
+              <% end %>
+            </td>
+          </tr>
+        </tbody>
+      <% end %>
+    </table>
+    <script>
+      (function () {
+        var rows = document.querySelectorAll("tr[data-payment-row]");
+        function set(row, open) {
+          var d = document.getElementById(row.getAttribute("data-payment-row"));
+          var b = row.querySelector("[data-payment-toggle]");
+          if (d) d.hidden = !open;
+          if (b) { b.setAttribute("aria-expanded", open ? "true" : "false"); b.firstChild.textContent = open ? "▾" : "▸"; }
+        }
+        rows.forEach(function (row) {
+          set(row, false);
+          row.addEventListener("click", function (e) {
+            if (e.target.closest("a") && !e.target.closest("[data-payment-toggle]")) return;
+            var b = row.querySelector("[data-payment-toggle]");
+            set(row, b.getAttribute("aria-expanded") !== "true");
+          });
+        });
+      })();
+    </script>
+  <% end %>
+</div>

@@ -15,7 +15,9 @@ module Admin
     def show
       @client = Client.includes(:client_health_profile).find(params[:id])
       @subscriptions = @client.subscriptions.listed.includes(:coach, :coach_package).order(created_at: :desc).to_a
+      @payments = Payment.where(client_id: @client.id).includes(subscription: [ :promo_code, :coach, :coach_package ]).order(created_at: :desc).to_a
       @profile = @client.client_health_profile
+      @reviews_written = CoachReview.where(client_id: @client.id).includes(:coach).order(created_at: :desc).to_a
     end
 
     def suspend
