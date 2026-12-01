@@ -36,7 +36,8 @@ module Admin
     def show
       @coach = Coach.find(params[:id])
       @documents = @coach.coach_documents.order(:type)
-      @tab = params[:tab] == "clients" ? "clients" : "profile"
+      @tab = %w[clients packages intake].include?(params[:tab]) ? params[:tab] : "profile"
+      @packages = @coach.coach_packages.order(is_active: :desc, created_at: :desc) if @tab == "packages"
 
       return unless @tab == "clients"
 

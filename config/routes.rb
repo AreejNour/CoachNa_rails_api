@@ -76,6 +76,12 @@ Rails.application.routes.draw do
     post "coaches/:id/deactivate", to: "coaches#deactivate", as: :deactivate_coach
     post "coaches/:id/details", to: "coaches#update_details", as: :edit_details_coach
     post "coaches/:id/send-password-email", to: "coaches#send_password_email", as: :send_password_email_coach
+    scope "coaches/:coach_id", as: :coach do
+      resources :packages, controller: "coach_packages", only: %i[new create edit update] do
+        post :deactivate, on: :member
+        post :reactivate, on: :member
+      end
+    end
     get "reviews", to: "reviews#index", as: :reviews
     get "reviews/:id", to: "reviews#show", as: :review
     get "reviews/:id/photos/:photo_id", to: "reviews#photo", as: :review_photo

@@ -1,0 +1,39 @@
+<% f = @form %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :package do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="package_name">Name</label>
+        <input type="text" id="package_name" name="package[name]" value="<%= f[:name] %>" maxlength="80" required>
+      </div>
+      <div class="form-row">
+        <label for="package_description">Description</label>
+        <textarea id="package_description" name="package[description]" rows="4" maxlength="2000"><%= f[:description] %></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-pair">
+          <div>
+            <label for="package_price_egp">Price (EGP)</label>
+            <input type="text" id="package_price_egp" name="package[price_egp]" value="<%= f[:price_egp] %>" inputmode="decimal" required>
+          </div>
+          <div>
+            <label for="package_duration_days">Duration (days)</label>
+            <input type="number" id="package_duration_days" name="package[duration_days]" value="<%= f[:duration_days] %>" min="1" max="365" step="1" required>
+          </div>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="package_includes">What's included (one per line)</label>
+        <textarea id="package_includes" name="package[includes]" rows="6" required><%= f[:includes] %></textarea>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_coach_path(@coach, tab: "packages"), class: "btn" %>
+  </div>
+<% end %>

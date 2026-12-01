@@ -36,6 +36,16 @@ module CoachApp
         raise(ApiError.new(404, "package not found"))
     end
 
+    # Admin only: finds a package of this coach whether it is on or off.
+    def self.find_for_admin!(coach, id)
+      coach.coach_packages.find_by(id: id) || raise(ApiError.new(404, "package not found"))
+    end
+
+    def self.reactivate!(coach, id)
+      find_for_admin!(coach, id).update!(is_active: true)
+      nil
+    end
+
     # Builds the validated DB attributes. On create everything is required; on a PATCH only the
     # keys present are touched, and an empty PATCH is itself invalid.
     def self.validated(attrs, partial:)
