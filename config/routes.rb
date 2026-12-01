@@ -81,6 +81,10 @@ Rails.application.routes.draw do
         post :deactivate, on: :member
         post :reactivate, on: :member
       end
+      resources :questions, controller: "coach_questions", only: %i[new create edit update] do
+        post :archive, on: :member
+        post :move, on: :member
+      end
     end
     get "reviews", to: "reviews#index", as: :reviews
     get "reviews/:id", to: "reviews#show", as: :review

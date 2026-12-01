@@ -66,6 +66,27 @@ module CoachApp
       nil
     end
 
+    # Admin: swaps position with the neighbouring non-archived question. A no-op at either end.
+    def self.move!(coach, id, direction)
+      Input.invalid! unless %w[up down].include?(direction)
+
+      ActiveRecord::Base.transaction do
+        question = find_owned!(coach, id)
+        scope = question.questionnaire.questionnaire_questions.where(is_archived: false)
+        neighbour = if direction == "up"
+          scope.where("position < ?", question.position).order(position: :desc).first
+        else
+          scope.where("position > ?", question.position).order(:position).first
+        end
+        next unless neighbour
+
+        a = question.position
+        question.update!(position: neighbour.position)
+        neighbour.update!(position: a)
+      end
+      nil
+    end
+
     def self.find_owned!(coach, id)
       question = coach.questionnaire&.questionnaire_questions&.where(is_archived: false)&.find_by(id: id)
       question || raise(ApiError.new(404, "question not found"))
