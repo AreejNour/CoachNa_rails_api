@@ -54,6 +54,30 @@ module AdminHelper
   end
 
   # "28 Nov 2026 16:02" in Cairo time; "—" when there is no time.
+  # "What for" cell of a payment: coach · package (linked to the subscription), Gym, or Order.
+  def payment_purpose(payment)
+    return "Order" if payment.purpose == "order"
+    return "—" unless payment.purpose == "subscription"
+
+    sub = payment.subscription
+    return "Subscription" unless sub
+
+    label = if sub.partner_type == "gym"
+      "Gym"
+    else
+      [ sub.coach&.full_name, sub.coach_package&.name ].compact.join(" · ").presence || "Subscription"
+    end
+    link_to(label, admin_subscription_path(sub))
+  end
+
+  # Value shown in the "All Paymob data" block; a wallet's pan (the phone number) is masked to its last 4.
+  def payment_detail_value(payment, key, value)
+    if payment[:method] == "wallet" && key == "source_data" && value.is_a?(Hash) && value["pan"].present?
+      value = value.merge("pan" => "•••• #{value['pan'].to_s.last(4)}")
+    end
+    value.is_a?(Hash) || value.is_a?(Array) ? value.to_json : value.to_s
+  end
+
   def cairo_time(time)
     return "—" if time.nil?
 

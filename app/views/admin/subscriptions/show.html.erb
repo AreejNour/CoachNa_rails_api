@@ -18,10 +18,10 @@
         <div class="field"><span class="k">Promo code</span><span class="v"><%= sub.promo_code ? link_to(sub.promo_code.code, admin_promo_code_path(sub.promo_code)) : "—" %></span></div>
         <div class="field"><span class="k">Discount</span><span class="v"><%= egp(sub.discount_piastres) %></span></div>
         <div class="field"><span class="k">Commission</span><span class="v"><%= sub.commission_percent %>% (<%= egp(sub.commission_piastres) %>)</span></div>
-        <div class="field"><span class="k">Starts</span><span class="v"><%= sub.starts_at&.strftime("%Y-%m-%d %H:%M") %></span></div>
-        <div class="field"><span class="k">Ends</span><span class="v"><%= sub.ends_at&.strftime("%Y-%m-%d %H:%M") %></span></div>
+        <div class="field"><span class="k">Starts</span><span class="v"><%= cairo_time(sub.starts_at) %></span></div>
+        <div class="field"><span class="k">Ends</span><span class="v"><%= cairo_time(sub.ends_at) %></span></div>
         <div class="field"><span class="k">Questionnaire submitted</span><span class="v"><%= sub.questionnaire_submitted_at&.strftime("%Y-%m-%d %H:%M") || "—" %></span></div>
-        <div class="field"><span class="k">Created</span><span class="v"><%= sub.created_at&.strftime("%Y-%m-%d %H:%M") %></span></div>
+        <div class="field"><span class="k">Created</span><span class="v"><%= cairo_time(sub.created_at) %></span></div>
       </div>
     </div>
 

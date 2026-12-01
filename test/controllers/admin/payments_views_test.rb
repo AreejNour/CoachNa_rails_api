@@ -95,16 +95,67 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
-  test "wallet payment shows Wallet and never the phone digits; source key is listed" do
+  test "wallet payment shows Wallet plus type; source key is listed" do
     pay(method: "wallet", card_brand: "vodafone", card_last4: "5678", provider_ref: "W-1",
         provider_details: { "_source" => "webhook", "id" => 9 })
     [ admin_client_path(@client), admin_subscription_path(@sub) ].each do |path|
       get path
       assert_includes @response.body, "Wallet vodafone"
-      assert_not_includes @response.body, "5678"
-      assert_includes @response.body, "_source"
+      assert_includes @response.body, "Received via"
       assert_includes @response.body, "webhook"
     end
+  end
+
+  test "compact table row has five columns; details row holds the rest; toggle is wired by id" do
+    rich_payment
+    get admin_client_path(@client)
+    pid = Payment.last.id
+    assert_select "table.payments-table thead th", count: 5
+    assert_select "tr.payment-row td", count: 5
+    assert_select "button[aria-expanded=false][aria-controls=?]", "payment-details-#{pid}"
+    assert_select "tr#payment-details-#{pid}" do |tr|
+      %w[TX-111 ORD-222 INT-333 SUMMER50 All\ Paymob\ data].each { |t| assert_includes tr.text, t }
+    end
+    assert_select "tr.payment-row td", text: /MasterCard •••• 2346/
+  end
+
+  test "For column links coach and package for subscriptions, Order for orders, never crashes on nil" do
+    pkg = CoachPackage.create!(coach: @coach, name: "Gold Pack", duration_days: 30, price_piastres: 50_000, includes: {})
+    @sub.update!(package_id: pkg.id)
+    pay
+    get admin_client_path(@client)
+    assert_response :ok
+    assert_includes @response.body, "Coach One · Gold Pack"
+    assert_select "a[href=?]", admin_subscription_path(@sub)
+
+    pay(sub: other_sub, purpose: "order", subscription_id: nil)
+    gym = Subscription.create!(client: @client, coach: nil, partner_type: "gym", status: "ended",
+                               price_piastres: 1000, commission_percent: 0, commission_piastres: 0,
+                               starts_at: Time.current, ends_at: 30.days.from_now)
+    pay(sub: gym)
+    get admin_client_path(@client)
+    assert_response :ok
+    assert_includes @response.body, "Order"
+    assert_includes @response.body, "Gym"
+  end
+
+  test "wallet label drops duplicate brand, pan masked, source labelled, zero discount dashed" do
+    assert_equal "Wallet", Payment.new(method: "wallet", card_brand: "Wallet").card_label
+    pay(method: "wallet", card_brand: "wallet", provider_details: { "_source" => "webhook", "source_data" => { "pan" => "01012341234" } })
+    get admin_subscription_path(@sub)
+    assert_includes @response.body, "Received via"
+    assert_includes @response.body, "•••• 1234"
+    assert_not_includes @response.body, "01012341234"
+    assert_not_includes @response.body, "Wallet wallet"
+    @sub.update!(promo_code_id: nil, discount_piastres: 0)
+    get admin_client_path(@client)
+    assert_not_includes @response.body, "EGP 0.00"
+  end
+
+  test "subscription page times are Cairo" do
+    @sub.update!(starts_at: Time.utc(2026, 11, 28, 14, 2))
+    get admin_subscription_path(@sub)
+    assert_includes @response.body, "28 Nov 2026 16:02"
   end
 
   test "payment helpers" do

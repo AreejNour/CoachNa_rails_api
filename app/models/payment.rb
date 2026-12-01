@@ -4,10 +4,10 @@ class Payment < ApplicationRecord
   belongs_to :subscription, optional: true
 
   # Cards: "MasterCard •••• 2346" (just the brand or digits when only one is known). Wallets: "Wallet"
-  # plus the wallet type; Paymob puts the wallet phone number in the digits, so they are never shown.
-  # Nil when there is nothing to show.
+  # plus the wallet type (omitted when it is just "wallet"). Paymob puts the wallet phone number in the
+  # digits, so the label never shows them (the full Paymob record shows them masked). Nil when nothing to show.
   def card_label
-    return ["Wallet", card_brand.presence].compact.join(" ") if self[:method] == "wallet"
+    return ["Wallet", (card_brand.presence unless card_brand.to_s.casecmp?("wallet"))].compact.join(" ") if self[:method] == "wallet"
 
     digits = "•••• #{card_last4}" if card_last4.present?
     [ card_brand.presence, digits ].compact.join(" ").presence
