@@ -36,8 +36,15 @@ module Admin
     def show
       @coach = Coach.find(params[:id])
       @documents = @coach.coach_documents.order(:type)
-      @tab = %w[clients packages intake].include?(params[:tab]) ? params[:tab] : "profile"
+      @tab = %w[clients packages intake reviews].include?(params[:tab]) ? params[:tab] : "profile"
       @packages = @coach.coach_packages.order(is_active: :desc, created_at: :desc) if @tab == "packages"
+
+      if @tab == "reviews"
+        @reviews = @coach.coach_reviews.includes(:client).order(created_at: :desc).to_a
+        visible = @reviews.select { |r| r.status == "visible" }
+        @visible_count = visible.size
+        @average_rating = visible.empty? ? nil : (visible.sum(&:rating).to_f / visible.size).round(1)
+      end
 
       return unless @tab == "clients"
 
