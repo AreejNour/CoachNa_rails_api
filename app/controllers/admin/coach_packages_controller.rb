@@ -26,7 +26,7 @@ module Admin
 
     def update
       save(:edit) do
-        CoachApp::Packages.update!(@coach, @package.id, package_attributes)
+        CoachApp::Packages.update_for_admin!(@coach, @package.id, package_attributes)
       end
     end
 
@@ -69,8 +69,8 @@ module Admin
 
     def toggle(notice)
       CoachPackage.transaction do
-        yield
-        Admin::CoachContentNotice.notify!(@coach, :packages)
+        changed = yield
+        Admin::CoachContentNotice.notify!(@coach, :packages) unless changed == false
       end
       redirect_to packages_tab, notice: notice
     rescue ApiError
@@ -78,7 +78,7 @@ module Admin
     end
 
     def form_params
-      params.fetch(:package, {}).permit(:name, :description, :price_egp, :duration_days, :includes)
+      (params[:package].is_a?(ActionController::Parameters) ? params[:package] : ActionController::Parameters.new).permit(:name, :description, :price_egp, :duration_days, :includes)
     end
 
     # The string-keyed hash CoachApp::Packages validates. Unparseable numbers are passed through
@@ -95,8 +95,11 @@ module Admin
     end
 
     def egp_to_piastres(text)
-      (BigDecimal(text.to_s.strip) * 100).round.to_i
-    rescue ArgumentError, TypeError
+      value = BigDecimal(text.to_s.strip)
+      return text.to_s unless value.finite? && value.abs <= 1_000_000
+
+      (value * 100).round.to_i
+    rescue ArgumentError, TypeError, FloatDomainError
       text.to_s
     end
 

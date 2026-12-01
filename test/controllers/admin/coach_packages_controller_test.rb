@@ -95,6 +95,33 @@ class Admin::CoachPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Platinum", pkg.reload.name
   end
 
+  test "editing an off package saves and keeps it off" do
+    sign_in
+    pkg = make_package(@coach, active: false)
+    patch "/admin/coaches/#{@coach.id}/packages/#{pkg.id}", params: valid(name: "Renamed")
+    assert_redirected_to "/admin/coaches/#{@coach.id}?tab=packages"
+    assert_equal "Renamed", pkg.reload.name
+    assert_not pkg.is_active
+  end
+
+  test "non-finite or absurd prices and a scalar package param are form errors" do
+    sign_in
+    [ "NaN", "Infinity", "1e999999999" ].each do |bad|
+      post "/admin/coaches/#{@coach.id}/packages", params: valid(price_egp: bad)
+      assert_response :unprocessable_entity, bad
+    end
+    post "/admin/coaches/#{@coach.id}/packages", params: { package: "x" }
+    assert_response :unprocessable_entity
+    assert_equal 0, CoachPackage.count
+  end
+
+  test "turning on an already-on package changes nothing and sends no push" do
+    sign_in
+    pkg = make_package(@coach)
+    post "/admin/coaches/#{@coach.id}/packages/#{pkg.id}/reactivate"
+    assert_equal 0, pushes.count
+  end
+
   test "another coach's package is refused" do
     sign_in
     foreign = make_package(@other, name: "Theirs")
