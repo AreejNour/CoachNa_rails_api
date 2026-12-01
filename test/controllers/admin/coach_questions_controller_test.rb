@@ -124,6 +124,39 @@ class Admin::CoachQuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[Lose Gain], q.reload.options.map { |o| o["label"] }
   end
 
+  test "relabelled option gets a new key, unchanged keep theirs" do
+    sign_in
+    q = ask(@coach, "Goal?", type: "single_choice", options: [ { "label" => "Lose" }, { "label" => "Gain" } ])
+    keys = q.options.to_h { |o| [ o["label"], o["key"] ] }
+    patch "#{base}/#{q.id}", params: { question: { label: "Goal?", options: "Lose\nBuild" } }
+    by = q.reload.options.to_h { |o| [ o["label"], o["key"] ] }
+    assert_equal keys["Lose"], by["Lose"]
+    assert_not_equal keys["Gain"], by["Build"]
+  end
+
+  test "edit with duplicate lines is refused and unchanged" do
+    sign_in
+    q = ask(@coach, "Goal?", type: "single_choice", options: [ { "label" => "Lose" }, { "label" => "Gain" } ])
+    patch "#{base}/#{q.id}", params: { question: { label: "New", options: "Lose\nLose" } }
+    assert_response :unprocessable_entity
+    assert_equal "Goal?", q.reload.label
+  end
+
+  test "non-hash question param is a form error, not a 500" do
+    sign_in
+    post base, params: { question: "abc" }
+    assert_response :unprocessable_entity
+  end
+
+  test "bad direction shows a move alert" do
+    sign_in
+    q = ask(@coach, "A")
+    post "#{base}/#{q.id}/move", params: { direction: "sideways" }
+    assert_redirected_to tab
+    assert_equal "Couldn't move that question.", flash[:alert]
+    assert_equal 0, pushes.count
+  end
+
   test "type cannot change on edit" do
     sign_in
     q = ask(@coach, "Age", type: "number")
@@ -152,12 +185,19 @@ class Admin::CoachQuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[A C B], labels
     post "#{base}/#{a.id}/move", params: { direction: "down" }
     assert_equal %w[C A B], labels
+    follow_redirect! # show (and so clear) the earlier "moved" flash
+    pushes.delete_all
     post "#{base}/#{c.id}/move", params: { direction: "up" }
     assert_response :redirect
+    follow_redirect!
+    assert_not_includes response.body, "Question moved."
     assert_equal %w[C A B], labels
     post "#{base}/#{b.id}/move", params: { direction: "down" }
     assert_response :redirect
+    follow_redirect!
+    assert_not_includes response.body, "Question moved."
     assert_equal %w[C A B], labels
+    assert_equal 0, pushes.count
   end
 
   test "move skips archived neighbours" do

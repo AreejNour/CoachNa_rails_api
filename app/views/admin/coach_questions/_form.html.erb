@@ -25,7 +25,7 @@
       </div>
       <div class="form-row">
         <input type="hidden" name="question[required]" value="0">
-        <label><input type="checkbox" name="question[required]" value="1" <%= "checked" unless f[:required] == "0" %>> Required</label>
+        <label for="question_required"><input type="checkbox" id="question_required" name="question[required]" value="1" <%= "checked" unless f[:required] == "0" %>> Required</label>
       </div>
       <% if !editing || CoachApp::Questions::CHOICE_TYPES.include?(@question.type) %>
         <div class="form-row">

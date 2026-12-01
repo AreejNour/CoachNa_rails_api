@@ -31,7 +31,17 @@ module Admin
     end
 
     def move
-      change("Question moved.") { CoachApp::Questions.move!(@coach, @question.id, params[:direction].to_s) }
+      direction = params[:direction].to_s
+      return redirect_to(intake_tab, alert: "Couldn't move that question.") unless %w[up down].include?(direction)
+
+      moved = ActiveRecord::Base.transaction do
+        CoachApp::Questions.move!(@coach, @question.id, direction).tap do |swapped|
+          Admin::CoachContentNotice.notify!(@coach, :intake) if swapped
+        end
+      end
+      moved ? redirect_to(intake_tab, notice: "Question moved.") : redirect_to(intake_tab)
+    rescue ApiError
+      redirect_to intake_tab, alert: "Question not found."
     end
 
     private
@@ -75,7 +85,8 @@ module Admin
     end
 
     def form_params
-      params.fetch(:question, {}).permit(:type, :label, :required, :options)
+      raw = params[:question]
+      (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new).permit(:type, :label, :required, :options)
     end
 
     def option_labels

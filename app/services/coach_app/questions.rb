@@ -67,6 +67,7 @@ module CoachApp
     end
 
     # Admin: swaps position with the neighbouring non-archived question. A no-op at either end.
+    # Returns true when it swapped, false when there was nothing to swap with.
     def self.move!(coach, id, direction)
       Input.invalid! unless %w[up down].include?(direction)
 
@@ -78,13 +79,13 @@ module CoachApp
         else
           scope.where("position > ?", question.position).order(:position).first
         end
-        next unless neighbour
+        next false unless neighbour
 
         a = question.position
         question.update!(position: neighbour.position)
         neighbour.update!(position: a)
+        true
       end
-      nil
     end
 
     def self.find_owned!(coach, id)
