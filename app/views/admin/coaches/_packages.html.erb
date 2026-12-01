@@ -7,13 +7,14 @@
     <div class="card-body"><p class="muted" style="padding:14px 0">No packages yet.</p></div>
   <% else %>
     <table>
-      <thead><tr><th>Package</th><th>Price</th><th>Duration</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Package</th><th>Price</th><th>Duration</th><th>Includes</th><th>Status</th><th></th></tr></thead>
       <tbody>
         <% @packages.each do |pkg| %>
           <tr>
             <td><span class="name"><%= pkg.name %></span></td>
             <td><%= egp(pkg.price_piastres) %></td>
             <td><%= pkg.duration_days %> days</td>
+            <td><%= Array(pkg.includes).join(", ") %></td>
             <td><%= pkg.is_active ? "On" : "Off" %></td>
             <td style="display:flex;gap:8px;justify-content:flex-end">
               <%= link_to "Edit", edit_admin_coach_package_path(@coach, pkg), class: "btn" %>

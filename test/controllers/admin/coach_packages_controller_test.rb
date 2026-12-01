@@ -62,8 +62,9 @@ class Admin::CoachPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 45_050, pkg.price_piastres
     assert_equal [ "Weekly plan", "Chat" ], pkg.includes
     push = pushes.sole
-    assert_equal "CoachNa", push.payload["title"]
-    assert_equal "CoachNa updated your packages", push.payload["body"]
+    assert_equal({ "ar" => "CoachNa", "en" => "CoachNa" }, push.payload["title"])
+    assert_equal "CoachNa updated your packages", push.payload["body"]["en"]
+    assert_equal "packages", push.payload["data"]["adminUpdate"]
     assert_equal "coach_home", push.payload["data"]["screen"]
     assert_equal({ "type" => "coach", "id" => @coach.id }, push.payload["recipient"])
   end
@@ -120,6 +121,12 @@ class Admin::CoachPackagesControllerTest < ActionDispatch::IntegrationTest
     pkg = make_package(@coach)
     post "/admin/coaches/#{@coach.id}/packages/#{pkg.id}/reactivate"
     assert_equal 0, pushes.count
+
+    off = make_package(@coach, name: "Off One")
+    off.update!(is_active: false)
+    post "/admin/coaches/#{@coach.id}/packages/#{off.id}/reactivate"
+    assert off.reload.is_active
+    assert_equal 1, pushes.count
   end
 
   test "another coach's package is refused" do

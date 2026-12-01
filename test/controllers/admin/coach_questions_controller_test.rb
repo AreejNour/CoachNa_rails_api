@@ -57,7 +57,8 @@ class Admin::CoachQuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Question saved.", flash[:notice]
     assert_equal [ "Injuries?" ], labels
     push = pushes.sole
-    assert_equal "CoachNa updated your intake questions", push.payload["body"]
+    assert_equal "CoachNa updated your intake questions", push.payload["body"]["en"]
+    assert_equal "intake", push.payload["data"]["adminUpdate"]
     assert_equal "coach_home", push.payload["data"]["screen"]
   end
 
