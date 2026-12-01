@@ -106,15 +106,18 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "compact table row has five columns; details row holds the rest; toggle is wired by id" do
+  test "compact table row has five columns; clicking it opens a pop-up with the rest" do
     rich_payment
     get admin_client_path(@client)
     pid = Payment.last.id
     assert_select "table.payments-table thead th", count: 5
     assert_select "tr.payment-row td", count: 5
-    assert_select "button[aria-expanded=false][aria-controls=?]", "payment-details-#{pid}"
-    assert_select "tr#payment-details-#{pid}" do |tr|
-      %w[TX-111 ORD-222 INT-333 SUMMER50 All\ Paymob\ data].each { |t| assert_includes tr.text, t }
+    assert_select "tr.payment-row[data-dialog=?]", "payment-details-#{pid}"
+    assert_select "tr.payment-row button[data-dialog=?]", "payment-details-#{pid}"
+    assert_select "tr.payment-details", count: 0
+    assert_select "dialog#payment-details-#{pid}.action-dialog" do |dialog|
+      %w[TX-111 ORD-222 INT-333 SUMMER50 All\ Paymob\ data].each { |t| assert_includes dialog.text, t }
+      assert_select dialog, "button[data-close-dialog]"
     end
     assert_select "tr.payment-row td", text: /MasterCard •••• 2346/
   end
