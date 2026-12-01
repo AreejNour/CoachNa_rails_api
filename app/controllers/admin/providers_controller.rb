@@ -9,7 +9,7 @@ module Admin
       @query  = params[:q].to_s.strip
 
       @counts    = Provider.group(:status).count
-      @providers = Provider.for_status(@status).search(@query.presence)
+      @providers = Provider.includes(:gym_users, :branches).for_status(@status).search(@query.presence)
         .order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC"))
     end
 

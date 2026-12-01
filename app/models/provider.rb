@@ -18,7 +18,7 @@ class Provider < ApplicationRecord
   }
 
   def owner
-    gym_users.find_by(is_owner: true)
+    @owner ||= gym_users.detect(&:is_owner?)
   end
 
   def branch
