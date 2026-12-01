@@ -13,12 +13,17 @@
 <div class="card">
   <div class="card-body">
     <dl class="kv">
-      <dt>Phone</dt><dd><%= @provider.phone %></dd>
-      <dt>Email</dt><dd><%= @provider.email.presence || "—" %></dd>
+      <dt>Phone</dt><dd><%= @provider.owner&.phone || "—" %></dd>
+      <dt>Email</dt><dd><%= @provider.owner&.email.presence || "—" %></dd>
       <dt>Kind</dt><dd><%= @provider.kind.humanize %></dd>
       <dt>Commission</dt><dd><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></dd>
       <% if @provider.rejection_reason.present? %>
         <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
+      <% end %>
+      <% if @provider.branch %>
+        <dt>Gender policy</dt><dd><%= @provider.branch&.gender_policy.presence || "—" %></dd>
+        <dt>Location</dt><dd><%= [@provider.branch&.latitude, @provider.branch&.longitude].compact.join(", ").presence || "—" %></dd>
+        <dt>Working hours</dt><dd><%= @provider.branch&.working_hours.presence || "—" %></dd>
       <% end %>
     </dl>
   </div>

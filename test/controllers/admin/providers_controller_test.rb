@@ -10,10 +10,13 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
   end
 
   @@seq = 0
-  def make_provider(name, status)
+  def make_provider(name, status, phone: nil)
     @@seq += 1
-    Provider.create!(name: name, phone: format("+20155%07d", @@seq), password_hash: "h",
-                     status: status, profile_submitted_at: Time.current)
+    phone ||= format("+20155%07d", @@seq)
+    provider = Provider.create!(name: name, status: status, profile_submitted_at: Time.current)
+    GymUser.create!(provider: provider, name: name, phone: phone,
+                    password_hash: "h", is_owner: true)
+    provider
   end
 
   test "the admin area requires login" do
@@ -38,6 +41,17 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     make_provider("Silver Club", "approved")
 
     get admin_providers_path(q: "Golden")
+    assert_response :ok
+    assert_includes response.body, "Golden Fitness"
+    assert_not_includes response.body, "Silver Club"
+  end
+
+  test "index searches by owner phone" do
+    sign_in
+    make_provider("Golden Fitness", "approved", phone: "+201001112233")
+    make_provider("Silver Club", "approved", phone: "+209998887766")
+
+    get admin_providers_path(q: "+201001112233")
     assert_response :ok
     assert_includes response.body, "Golden Fitness"
     assert_not_includes response.body, "Silver Club"

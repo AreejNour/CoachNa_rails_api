@@ -3,7 +3,9 @@ require "test_helper"
 class Admin::ProviderDecisionTest < ActiveSupport::TestCase
   setup do
     @admin = AdminUser.create!(email: "provider_decision@example.com", password: "secret123", name: "Admin")
-    @provider = Provider.create!(name: "Golden Fitness", phone: "+201099988877", password_hash: "x", status: "pending_review")
+    @provider = Provider.create!(name: "Golden Fitness", status: "pending_review")
+    GymUser.create!(provider: @provider, name: "Golden Fitness", phone: "+201099988877",
+                    password_hash: "x", is_owner: true)
   end
 
   test "approve! moves pending_review to approved, sets commission, clears reason, sets reviewed_at" do

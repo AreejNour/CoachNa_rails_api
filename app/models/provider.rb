@@ -4,9 +4,24 @@ class Provider < ApplicationRecord
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
 
   has_many :provider_status_changes
+  has_many :branches
+  has_many :gym_users
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {
-    where("name ILIKE :q OR phone ILIKE :q OR email ILIKE :q", q: "%#{query}%") if query.present?
+    if query.present?
+      where(
+        "name ILIKE :q OR id IN (SELECT provider_id FROM gym_users WHERE phone ILIKE :q OR email ILIKE :q)",
+        q: "%#{query}%"
+      )
+    end
   }
+
+  def owner
+    gym_users.find_by(is_owner: true)
+  end
+
+  def branch
+    branches.order(:created_at).first
+  end
 end

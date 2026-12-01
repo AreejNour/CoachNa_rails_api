@@ -1717,10 +1717,6 @@ CREATE TABLE public.providers (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     kind character varying DEFAULT 'gym'::character varying NOT NULL,
     name character varying NOT NULL,
-    phone character varying NOT NULL,
-    email character varying,
-    password_hash character varying NOT NULL,
-    phone_verified_at timestamp(6) without time zone,
     status character varying DEFAULT 'incomplete'::character varying NOT NULL,
     commission_percent numeric(5,2),
     rejection_reason text,
@@ -1731,8 +1727,42 @@ CREATE TABLE public.providers (
 );
 
 ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id);
-CREATE UNIQUE INDEX providers_phone_unique ON public.providers USING btree (phone);
-CREATE UNIQUE INDEX providers_email_unique ON public.providers USING btree (email);
+
+CREATE TABLE public.branches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    name character varying NOT NULL,
+    latitude double precision,
+    longitude double precision,
+    working_hours jsonb,
+    gender_policy character varying,
+    description text,
+    status character varying DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.branches ADD CONSTRAINT branches_pkey PRIMARY KEY (id);
+CREATE INDEX index_branches_on_provider_id ON public.branches USING btree (provider_id);
+
+CREATE TABLE public.gym_users (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    name character varying NOT NULL,
+    phone character varying NOT NULL,
+    email character varying,
+    password_hash character varying NOT NULL,
+    phone_verified_at timestamp(6) without time zone,
+    is_owner boolean DEFAULT false NOT NULL,
+    status character varying DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone);
+CREATE UNIQUE INDEX gym_users_email_unique ON public.gym_users USING btree (email) WHERE email IS NOT NULL;
+CREATE INDEX index_gym_users_on_provider_id ON public.gym_users USING btree (provider_id);
 
 CREATE TABLE public.provider_refresh_tokens (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
