@@ -17,6 +17,10 @@
         class: "pill #{'active' if @tab == 'profile'}" %>
   <%= link_to "Clients", admin_coach_path(@coach, tab: "clients"),
         class: "pill #{'active' if @tab == 'clients'}" %>
+  <%= link_to "Packages", admin_coach_path(@coach, tab: "packages"),
+        class: "pill #{'active' if @tab == 'packages'}" %>
+  <%= link_to "Intake", admin_coach_path(@coach, tab: "intake"),
+        class: "pill #{'active' if @tab == 'intake'}" %>
 </div>
 
-<%= render @tab == "clients" ? "clients" : "profile" %>
+<%= render @tab %>

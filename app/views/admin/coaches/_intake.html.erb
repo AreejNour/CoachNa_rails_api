@@ -1,0 +1,34 @@
+<% questions = CoachApp::Questions.list(@coach) %>
+<div class="card">
+  <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+    <h2>Intake questions</h2>
+    <%= link_to "New question", new_admin_coach_question_path(@coach), class: "btn primary" %>
+  </div>
+  <% if questions.empty? %>
+    <div class="card-body"><p class="muted" style="padding:14px 0">No intake questions yet.</p></div>
+  <% else %>
+    <table>
+      <thead><tr><th>Question</th><th>Type</th><th>Required</th><th>Options</th><th></th></tr></thead>
+      <tbody>
+        <% questions.each_with_index do |q, i| %>
+          <tr>
+            <td><span class="name"><%= q.label %></span></td>
+            <td><%= q.type.humanize %></td>
+            <td><%= q.required ? "Required" : "Optional" %></td>
+            <td><%= Array(q.options).map { |o| o["label"] }.join(", ") %></td>
+            <td style="display:flex;gap:8px;justify-content:flex-end">
+              <% unless i.zero? %>
+              <%= button_to "Up", move_admin_coach_question_path(@coach, q), params: { direction: "up" }, method: :post, class: "btn", form: { style: "display:inline" } %>
+              <% end %>
+              <% unless i == questions.size - 1 %>
+              <%= button_to "Down", move_admin_coach_question_path(@coach, q), params: { direction: "down" }, method: :post, class: "btn", form: { style: "display:inline" } %>
+              <% end %>
+              <%= link_to "Edit", edit_admin_coach_question_path(@coach, q), class: "btn" %>
+              <%= button_to "Archive", archive_admin_coach_question_path(@coach, q), method: :post, class: "btn", form: { style: "display:inline" } %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>
