@@ -66,6 +66,8 @@
       <% end %>
     </div>
 
+    <%= render "admin/shared/payments", payments: @payments, show_total: true %>
+
     <%= render "admin/clients/reviews_written", reviews: @reviews_written %>
   </div>
 </div>

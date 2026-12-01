@@ -1,0 +1,38 @@
+<%# Payment list with card, Paymob IDs, Cairo times and the stored Paymob record. Locals: payments, show_total. %>
+<div class="card">
+  <div class="card-head">
+    <h2>Payments</h2>
+    <% if show_total %>
+      <span class="pill ok">Total paid <%= egp(payments.select { |p| p.status == "paid" }.sum(&:amount_piastres)) %></span>
+    <% end %>
+  </div>
+  <% if payments.empty? %>
+    <div class="card-body"><p class="muted" style="padding:10px 0">No payments recorded.</p></div>
+  <% else %>
+    <% payments.each do |p| %>
+      <% details = p.provider_details.is_a?(Hash) ? p.provider_details.except("hmac") : {} %>
+      <div class="card-body" style="border-top:1px solid var(--line);padding-bottom:10px">
+        <div class="field"><span class="k">Amount</span><span class="v"><%= egp(p.amount_piastres) %> <%= status_pill(p.status) %></span></div>
+        <div class="field"><span class="k">Created</span><span class="v"><%= cairo_time(p.created_at) %></span></div>
+        <div class="field"><span class="k">Paid at</span><span class="v"><%= cairo_time(p.paid_at_cairo) %></span></div>
+        <div class="field"><span class="k">Paymob time</span><span class="v"><%= cairo_time(p.provider_paid_at_cairo) %></span></div>
+        <div class="field"><span class="k">Method</span><span class="v"><%= p[:method].presence || "—" %></span></div>
+        <div class="field"><span class="k">Card</span><span class="v"><%= p.card_label || "—" %></span></div>
+        <div class="field"><span class="k">Transaction ID</span><span class="v"><%= p.provider_ref.presence || "—" %></span></div>
+        <div class="field"><span class="k">Order ID</span><span class="v"><%= p.provider_order_id.presence || "—" %></span></div>
+        <div class="field"><span class="k">Intention ID</span><span class="v"><%= p.provider_intention_id.presence || "—" %></span></div>
+        <div class="field"><span class="k">Failure reason</span><span class="v"><%= p.failure_reason.presence || "—" %></span></div>
+        <div class="field"><span class="k">Promo code</span><span class="v"><%= p.subscription&.promo_code ? link_to(p.subscription.promo_code.code, admin_promo_code_path(p.subscription.promo_code)) : "—" %></span></div>
+        <div class="field"><span class="k">Discount</span><span class="v"><%= p.subscription ? egp(p.subscription.discount_piastres) : "—" %></span></div>
+        <% if details.any? %>
+          <details style="margin-top:8px">
+            <summary class="muted" style="cursor:pointer">All Paymob data</summary>
+            <% details.each do |key, value| %>
+              <div class="field"><span class="k"><%= key %></span><span class="v" style="font-weight:400;word-break:break-all"><%= value.is_a?(Hash) || value.is_a?(Array) ? value.to_json : value.to_s %></span></div>
+            <% end %>
+          </details>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

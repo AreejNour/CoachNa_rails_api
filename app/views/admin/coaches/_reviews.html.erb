@@ -9,7 +9,7 @@
     <div class="card-body"><p class="muted" style="padding:14px 0">No reviews yet.</p></div>
   <% else %>
     <table>
-      <thead><tr><th>Client</th><th>Rating</th><th>Status</th><th>Body</th><th>Date</th><th></th></tr></thead>
+      <thead><tr><th>Client</th><th>Rating</th><th>Status</th><th>Body</th><th>Photos</th><th>Date</th><th></th></tr></thead>
       <tbody>
         <% @reviews.each do |review| %>
           <tr>
@@ -17,6 +17,7 @@
             <td><span class="stars"><%= "★" * review.rating.to_i %></span><span class="muted"><%= "★" * (5 - review.rating.to_i) %></span></td>
             <td><%= status_pill(review.status) %></td>
             <td><small><%= truncate(review.body.to_s, length: 80) %></small></td>
+            <td><%= review.review_photos.size %></td>
             <td><small><%= review.created_at&.strftime("%b %d, %Y") %></small></td>
             <td><%= link_to "View", admin_review_path(review) %></td>
           </tr>

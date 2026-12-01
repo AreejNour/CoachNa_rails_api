@@ -53,6 +53,13 @@ module AdminHelper
     "#{fmt.(code.starts_at) || 'now'} – #{fmt.(code.ends_at) || 'no end'}"
   end
 
+  # "28 Nov 2026 16:02" in Cairo time; "—" when there is no time.
+  def cairo_time(time)
+    return "—" if time.nil?
+
+    time.in_time_zone(PromoCode::TIME_ZONE).strftime("%d %b %Y %H:%M")
+  end
+
   # Active / Inactive / Expired badge for a promo code.
   def promo_status_pill(code)
     if !code.active

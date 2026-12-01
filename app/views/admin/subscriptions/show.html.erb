@@ -25,31 +25,7 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h2>Payments</h2></div>
-      <% if sub.payments.empty? %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">No payments recorded.</p></div>
-      <% else %>
-        <table>
-          <thead>
-            <tr><th class="right">Amount</th><th>Status</th><th>Provider</th><th>Method</th><th>Reference</th><th>Paid at</th><th>Failure</th></tr>
-          </thead>
-          <tbody>
-            <% sub.payments.order(created_at: :desc).each do |p| %>
-              <tr>
-                <td class="right amount"><%= number_to_currency(p.amount_piastres / 100.0, unit: "EGP ", precision: 2) %></td>
-                <td><%= status_pill(p.status) %></td>
-                <td><%= p.provider %></td>
-                <td><%= p[:method] || "—" %></td>
-                <td><small><%= p.provider_ref || "—" %></small></td>
-                <td><small><%= p.paid_at&.strftime("%Y-%m-%d %H:%M") || "—" %></small></td>
-                <td><small><%= p.failure_reason || "—" %></small></td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      <% end %>
-    </div>
+    <%= render "admin/shared/payments", payments: sub.payments.sort_by(&:created_at).reverse, show_total: false %>
   </div>
 
   <div>

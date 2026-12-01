@@ -40,7 +40,7 @@ module Admin
       @packages = @coach.coach_packages.order(is_active: :desc, created_at: :desc) if @tab == "packages"
 
       if @tab == "reviews"
-        @reviews = @coach.coach_reviews.includes(:client).order(created_at: :desc).to_a
+        @reviews = @coach.coach_reviews.includes(:client, :review_photos).order(created_at: :desc).to_a
         visible = @reviews.select { |r| r.status == "visible" }
         @visible_count = visible.size
         @average_rating = visible.empty? ? nil : (visible.sum(&:rating).to_f / visible.size).round(1)
