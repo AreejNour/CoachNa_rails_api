@@ -20,14 +20,22 @@
       <% if @provider.rejection_reason.present? %>
         <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
       <% end %>
-      <% if @provider.branch %>
-        <dt>Gender policy</dt><dd><%= @provider.branch&.gender_policy.presence || "—" %></dd>
-        <dt>Location</dt><dd><%= [@provider.branch&.latitude, @provider.branch&.longitude].compact.join(", ").presence || "—" %></dd>
-        <dt>Working hours</dt><dd><%= @provider.branch&.working_hours.presence || "—" %></dd>
-      <% end %>
     </dl>
   </div>
 </div>
+
+<% @provider.branches.each do |branch| %>
+  <div class="card">
+    <div class="card-body">
+      <dl class="kv">
+        <dt>Branch</dt><dd><%= branch.name.presence || "—" %></dd>
+        <dt>Gender policy</dt><dd><%= branch.gender_policy.presence || "—" %></dd>
+        <dt>Location</dt><dd><%= [branch.latitude, branch.longitude].compact.join(", ").presence || "—" %></dd>
+        <dt>Working hours</dt><dd><%= branch.working_hours.presence || "—" %></dd>
+      </dl>
+    </div>
+  </div>
+<% end %>
 
 <% ret = request.fullpath %>
 <% if @provider.status == "pending_review" %>

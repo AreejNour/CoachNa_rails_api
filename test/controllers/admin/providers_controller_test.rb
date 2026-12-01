@@ -86,4 +86,20 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "approved", provider.reload.status
     assert_nil provider.commission_percent
   end
+
+  test "show lists all branches for a gym with multiple branches" do
+    sign_in
+    provider = make_provider("Multi Branch Gym", "pending_review")
+    Branch.create!(provider: provider, name: "Downtown Branch", status: "active",
+                   gender_policy: "mixed", working_hours: "8am-10pm",
+                   latitude: 30.0, longitude: 31.0)
+    Branch.create!(provider: provider, name: "Uptown Branch", status: "active",
+                   gender_policy: "ladies_only", working_hours: "9am-9pm",
+                   latitude: 30.1, longitude: 31.1)
+
+    get admin_provider_path(provider)
+    assert_response :ok
+    assert_includes response.body, "Downtown Branch"
+    assert_includes response.body, "Uptown Branch"
+  end
 end

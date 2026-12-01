@@ -14,7 +14,7 @@ module Admin
     end
 
     def show
-      @provider = Provider.find(params[:id])
+      @provider = Provider.includes(:branches).find(params[:id])
     end
 
     def approve
