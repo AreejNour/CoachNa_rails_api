@@ -3,10 +3,15 @@ module Admin
     PHOTO_MIMES = { ".jpg" => "image/jpeg", ".jpeg" => "image/jpeg", ".png" => "image/png",
                     ".webp" => "image/webp" }.freeze
 
-    # Moderation queue: all reviews awaiting admin decision, oldest first.
+    STATUSES = %w[pending visible rejected hidden].freeze
+
+    # Moderation queue (default: pending, oldest first); ?status= filters, "all" shows everything.
     def index
-      @reviews = CoachReview.where(status: "pending").order(created_at: :asc)
-                             .includes(:coach, :client, :review_photos)
+      @status = params[:status] == "all" ? "all" : (params[:status].presence_in(STATUSES) || "pending")
+      @counts = CoachReview.group(:status).count
+      scope = @status == "all" ? CoachReview.all : CoachReview.where(status: @status)
+      @reviews = scope.order(created_at: @status == "pending" ? :asc : :desc)
+                      .includes(:coach, :client, :review_photos)
     end
 
     def show

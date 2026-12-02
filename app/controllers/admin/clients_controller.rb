@@ -15,7 +15,14 @@ module Admin
     def show
       @client = Client.includes(:client_health_profile).find(params[:id])
       @subscriptions = @client.subscriptions.listed.includes(:coach, :coach_package).order(created_at: :desc).to_a
+      @payments = Payment.where(client_id: @client.id).includes(subscription: [ :promo_code, :coach, :coach_package ]).order(created_at: :desc).to_a
       @profile = @client.client_health_profile
+      @reviews_written = CoachReview.where(client_id: @client.id).includes(:coach).order(created_at: :desc).to_a
+      @addresses = @client.client_addresses.kept.order(is_default: :desc, created_at: :asc).to_a
+      @devices = DeviceToken.where(owner_type: "client", owner_id: @client.id).order(last_seen_at: :desc).to_a
+      # Approximate: the latest time the app renewed this patient's sign-in.
+      @last_sign_in = @client.client_refresh_tokens.maximum(:created_at)
+      @current_subscription = @subscriptions.find { |s| s.status == "active" }
     end
 
     def suspend

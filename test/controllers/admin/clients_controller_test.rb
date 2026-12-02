@@ -237,7 +237,8 @@ class Admin::ClientsControllerTest < ActionDispatch::IntegrationTest
 
     get admin_client_path(client)
     assert_includes @response.body, "Ended Coach"
-    assert_not_includes @response.body, "Replaced Coach"
+    # (a payment on the replaced subscription may still name its coach in the payments table)
+    assert_select "td", text: "Replaced Coach", count: 0
     assert_not_includes @response.body, "Open Coach"
   end
 

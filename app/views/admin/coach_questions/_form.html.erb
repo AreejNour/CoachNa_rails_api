@@ -1,0 +1,42 @@
+<% f = @form %>
+<% editing = @question&.persisted? %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :question do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="question_type">Type</label>
+        <% if editing %>
+          <input type="text" id="question_type" value="<%= f[:type].to_s.humanize %>" disabled>
+        <% else %>
+          <select id="question_type" name="question[type]">
+            <% CoachApp::Questions::TYPES.each do |t| %>
+              <option value="<%= t %>" <%= "selected" if f[:type] == t %>><%= t.humanize %></option>
+            <% end %>
+          </select>
+        <% end %>
+      </div>
+      <div class="form-row">
+        <label for="question_label">Question</label>
+        <input type="text" id="question_label" name="question[label]" value="<%= f[:label] %>" maxlength="200" required>
+      </div>
+      <div class="form-row">
+        <input type="hidden" name="question[required]" value="0">
+        <label for="question_required"><input type="checkbox" id="question_required" name="question[required]" value="1" <%= "checked" unless f[:required] == "0" %>> Required</label>
+      </div>
+      <% if !editing || CoachApp::Questions::CHOICE_TYPES.include?(@question.type) %>
+        <div class="form-row">
+          <label for="question_options">Options, for choice questions (one per line, 2-20)</label>
+          <textarea id="question_options" name="question[options]" rows="6"><%= f[:options] %></textarea>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_coach_path(@coach, tab: "intake"), class: "btn" %>
+  </div>
+<% end %>

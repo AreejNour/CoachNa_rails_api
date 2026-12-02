@@ -14,12 +14,35 @@
 
 <div class="detail single">
   <div>
-    <div class="card">
+    <div class="card" id="client-account">
       <div class="card-head"><h2>Account</h2></div>
       <div class="card-body">
-        <div class="field"><span class="k">Phone</span><span class="v"><%= @client.phone %> <% if @client.phone_verified_at %><span class="pill ok">verified</span><% end %></span></div>
-        <div class="field"><span class="k">Email</span><span class="v"><%= @client.email.presence || "—" %> <% if @client.email_verified_at %><span class="pill ok">verified</span><% end %></span></div>
-        <div class="field"><span class="k">Joined</span><span class="v"><%= @client.created_at.strftime("%Y-%m-%d %H:%M") %></span></div>
+        <div class="field"><span class="k">Name</span><span class="v"><%= @client.full_name %></span></div>
+        <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(@client.status) %></span></div>
+        <div class="field"><span class="k">Phone</span><span class="v"><%= @client.phone %>
+          <% if @client.phone_verified_at %><span class="pill ok">verified <%= @client.phone_verified_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></span><% end %></span></div>
+        <div class="field"><span class="k">Email</span><span class="v"><%= @client.email.presence || "—" %>
+          <% if @client.email_verified_at %><span class="pill ok">verified <%= @client.email_verified_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></span><% end %></span></div>
+        <div class="field"><span class="k">Date of birth</span><span class="v"><% dob = @profile&.date_of_birth %><%= dob ? "#{dob.strftime('%-d %b %Y')} (#{age_from(dob)})" : "—" %></span></div>
+        <div class="field"><span class="k">Gender</span><span class="v"><%= @profile&.gender.presence&.capitalize || "—" %></span></div>
+        <div class="field"><span class="k">Joined</span><span class="v"><%= cairo_time(@client.created_at) %></span></div>
+        <div class="field"><span class="k">Last sign-in</span><span class="v"><%= @last_sign_in ? cairo_time(@last_sign_in) : "Never" %></span></div>
+        <div class="field"><span class="k">Notifications</span><span class="v">
+          <% if @devices.empty? %>No devices<% else %><%= pluralize(@devices.size, "device") %> (<%= @devices.map { |d| d.platform == "ios" ? "iOS" : "Android" }.uniq.join(", ") %>)<% end %>
+        </span></div>
+        <div class="field"><span class="k">Addresses</span><span class="v" style="text-align:right">
+          <% if @addresses.empty? %>No saved addresses<% else %>
+            <% @addresses.each do |a| %>
+              <div><strong><%= a.label %></strong><%= " (default)" if a.is_default %> — <%= a.one_line %>
+                <%= link_to "map ↗", a.map_url, target: "_blank", rel: "noopener noreferrer" %></div>
+            <% end %>
+          <% end %>
+        </span></div>
+        <div class="field"><span class="k">At a glance</span><span class="v">
+          <% if @current_subscription %>Current coach: <%= @current_subscription.coach&.full_name || "—" %><%= " (#{@current_subscription.coach_package.name})" if @current_subscription.coach_package %>, ends <%= @current_subscription.ends_at&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%-d %b %Y") || "—" %><% else %>No current coach<% end %>
+          · Total paid <%= egp(@payments.select { |p| p.status == "paid" }.sum(&:amount_piastres)) %>
+          · <%= pluralize(@reviews_written.size, "review") %>
+        </span></div>
       </div>
     </div>
 
@@ -65,5 +88,9 @@
         </table>
       <% end %>
     </div>
+
+    <%= render "admin/shared/payments", payments: @payments, show_total: true %>
+
+    <%= render "admin/clients/reviews_written", reviews: @reviews_written %>
   </div>
 </div>
