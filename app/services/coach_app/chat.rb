@@ -76,7 +76,7 @@ module CoachApp
           raise
         end
         conversation.update!(last_message_at: now)
-        collapse_client_notification!(conversation, subscription, coach, "صورة")
+        collapse_client_notification!(conversation, subscription, coach, "صورة", photo: true)
         MessageJson.call(message, conversation.id)
       end
     end
@@ -111,19 +111,40 @@ module CoachApp
 
     # At most one unread `new_message` toward the client per conversation (serialised by the row
     # lock the caller holds). Mirrors Node recordClientNotification + the collapse check.
-    def self.collapse_client_notification!(conversation, subscription, coach, preview)
+    def self.collapse_client_notification!(conversation, subscription, coach, preview, photo: false)
       unread = Notification
         .where(recipient_type: "client", recipient_id: subscription.client_id, type: "new_message", read_at: nil)
         .where("data->>'conversationId' = ?", conversation.id)
         .exists?
       return if unread
 
-      Notification.create!(
+      notification = Notification.create!(
         recipient_type: "client", recipient_id: subscription.client_id, type: "new_message",
         title: coach.full_name, body: preview[0, 100],
         data: { "conversationId" => conversation.id, "subscriptionId" => subscription.id },
       )
+      push_client!(notification, conversation, subscription, coach, preview, photo)
+      notification
     end
+
+    # Push the patient's phone for the row just created (so once per unread burst), in the same
+    # transaction. Skipped unless the client is active. A photo says "Photo", never the file key.
+    def self.push_client!(notification, conversation, subscription, coach, preview, photo)
+      return unless Client.where(id: subscription.client_id, status: "active").exists?
+
+      body = photo ? { ar: "📷 صورة", en: "📷 Photo" } : { ar: preview[0, 100], en: preview[0, 100] }
+      Outbox.enqueue_and_publish_after_commit!(
+        kind: "push",
+        payload: {
+          recipient: { type: "client", id: subscription.client_id },
+          notificationId: notification.id,
+          title: { ar: coach.full_name, en: coach.full_name },
+          body: body,
+          data: { screen: "chat", conversationId: conversation.id, subscriptionId: subscription.id },
+        }
+      )
+    end
+    private_class_method :push_client!
     private_class_method :collapse_client_notification!
 
     # The coach's conversations, most recent activity first, with an unread count and preview.
@@ -160,7 +181,14 @@ module CoachApp
     # Mark every client message read for the coach by advancing the read cursor.
     def self.mark_read!(coach, conversation_id, now = Time.current)
       conversation = find_owned!(coach, conversation_id)
-      conversation.update!(coach_last_read_at: now)
+      Conversation.transaction do
+        conversation.update!(coach_last_read_at: now)
+        # Clear the coach's collapsed unread new_message row so the next client message notifies again.
+        Notification
+          .where(recipient_type: "coach", recipient_id: coach.id, type: "new_message", read_at: nil)
+          .where("data->>'conversationId' = ?", conversation.id)
+          .update_all(read_at: now)
+      end
       { readAt: now.iso8601 }
     end
 
