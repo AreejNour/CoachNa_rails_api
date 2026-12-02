@@ -49,6 +49,7 @@ class CoachApp::ChatPushTest < ActiveSupport::TestCase
     3.times { |i| CoachApp::Chat.send_text!(@coach, @conv.id, body: "m#{i}") }
     assert_equal 1, pushes.count
 
+    # The client's read path lives only in the Node API, so simulate it directly here.
     Notification.where(recipient_type: "client", recipient_id: @client.id).update_all(read_at: Time.current)
     CoachApp::Chat.send_text!(@coach, @conv.id, body: "again")
     assert_equal 2, pushes.count
@@ -71,5 +72,25 @@ class CoachApp::ChatPushTest < ActiveSupport::TestCase
     end
     assert_equal 0, pushes.count
     assert_equal 0, Notification.where(recipient_type: "client", recipient_id: @client.id).count
+  end
+
+  test "mark_read! clears the coach's new_message row for that conversation only, and the unread count" do
+    other_client = Client.create!(phone: "+201012349102", password_hash: "h", full_name: "O", status: "active")
+    pkg = @coach.coach_packages.first
+    other_sub = Subscription.create!(client_id: other_client.id, coach_id: @coach.id, package_id: pkg.id, status: "active",
+                                     price_piastres: 1000, commission_percent: 10, commission_piastres: 100,
+                                     starts_at: 1.day.ago, ends_at: 30.days.from_now)
+    other = Conversation.create!(subscription_id: other_sub.id, last_message_at: Time.current)
+    [ @conv, other ].each do |c|
+      Notification.create!(recipient_type: "coach", recipient_id: @coach.id, type: "new_message", title: "t", body: "b",
+                           data: { "conversationId" => c.id })
+    end
+    assert_equal 2, CoachApp::Notifications.unread_count(@coach)
+
+    CoachApp::Chat.mark_read!(@coach, @conv.id)
+
+    assert_equal 1, CoachApp::Notifications.unread_count(@coach)
+    unread = Notification.where(recipient_type: "coach", recipient_id: @coach.id, type: "new_message", read_at: nil)
+    assert_equal [ other.id ], unread.map { |n| n.data["conversationId"] }
   end
 end

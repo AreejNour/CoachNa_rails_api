@@ -181,7 +181,14 @@ module CoachApp
     # Mark every client message read for the coach by advancing the read cursor.
     def self.mark_read!(coach, conversation_id, now = Time.current)
       conversation = find_owned!(coach, conversation_id)
-      conversation.update!(coach_last_read_at: now)
+      Conversation.transaction do
+        conversation.update!(coach_last_read_at: now)
+        # Clear the coach's collapsed unread new_message row so the next client message notifies again.
+        Notification
+          .where(recipient_type: "coach", recipient_id: coach.id, type: "new_message", read_at: nil)
+          .where("data->>'conversationId' = ?", conversation.id)
+          .update_all(read_at: now)
+      end
       { readAt: now.iso8601 }
     end
 
