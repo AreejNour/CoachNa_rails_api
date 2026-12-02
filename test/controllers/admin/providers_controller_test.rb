@@ -102,4 +102,24 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Downtown Branch"
     assert_includes response.body, "Uptown Branch"
   end
+
+  test "show lists staff users and roles" do
+    sign_in
+    provider = make_provider("Power Gym", "approved")
+    branch = Branch.create!(provider: provider, name: "Main Branch", status: "active",
+                            gender_policy: "mixed", working_hours: "7am-11pm",
+                            latitude: 30.0, longitude: 31.0)
+    staff = GymUser.create!(provider: provider, name: "Ali Hassan", phone: "+20100999001",
+                            password_hash: "h", is_owner: false, status: "active")
+    role = Role.create!(provider: provider, name: "Staff", is_system: true,
+                        permissions: [ "view_members", "check_in" ])
+    UserBranchRole.create!(gym_user: staff, role: role, branch: branch)
+
+    get admin_provider_path(provider)
+    assert_response :ok
+    assert_includes response.body, "Ali Hassan"
+    assert_includes response.body, "+20100999001"
+    assert_includes response.body, "Staff"
+    assert_includes response.body, "Main Branch"
+  end
 end

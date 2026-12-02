@@ -37,6 +37,46 @@
   </div>
 <% end %>
 
+<% if @provider.gym_users.any? %>
+  <div class="card">
+    <div class="card-body">
+      <h3>Staff</h3>
+      <% @provider.gym_users.each do |user| %>
+        <dl class="kv">
+          <dt>Name</dt><dd><%= user.name %></dd>
+          <dt>Phone</dt><dd><%= user.phone %></dd>
+          <dt>Owner</dt><dd><%= user.is_owner? ? "Yes" : "No" %></dd>
+          <dt>Status</dt><dd><%= user.status %></dd>
+          <% if user.user_branch_roles.any? %>
+            <dt>Roles</dt>
+            <dd>
+              <ul>
+                <% user.user_branch_roles.each do |ubr| %>
+                  <li><%= ubr.role&.name %> @ <%= ubr.branch&.name %></li>
+                <% end %>
+              </ul>
+            </dd>
+          <% end %>
+        </dl>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
+<% if @provider.roles.any? %>
+  <div class="card">
+    <div class="card-body">
+      <h3>Roles</h3>
+      <dl class="kv">
+        <% @provider.roles.each do |role| %>
+          <dt><%= role.name %></dt>
+          <dd><%= role.permissions.size %> permission<%= role.permissions.size == 1 ? "" : "s" %></dd>
+        <% end %>
+      </dl>
+    </div>
+  </div>
+<% end %>
+
 <% ret = request.fullpath %>
 <% if @provider.status == "pending_review" %>
   <div class="card"><div class="card-body">

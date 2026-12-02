@@ -14,7 +14,7 @@ module Admin
     end
 
     def show
-      @provider = Provider.includes(:branches).find(params[:id])
+      @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
     end
 
     def approve

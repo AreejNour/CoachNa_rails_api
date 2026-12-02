@@ -6,6 +6,7 @@ class Provider < ApplicationRecord
   has_many :provider_status_changes
   has_many :branches
   has_many :gym_users
+  has_many :roles
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {

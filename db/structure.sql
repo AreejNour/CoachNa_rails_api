@@ -1768,6 +1768,35 @@ CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phon
 CREATE UNIQUE INDEX gym_users_email_unique ON public.gym_users USING btree (email) WHERE email IS NOT NULL;
 CREATE INDEX index_gym_users_on_provider_id ON public.gym_users USING btree (provider_id);
 
+CREATE TABLE public.roles (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    name character varying NOT NULL,
+    is_system boolean DEFAULT false NOT NULL,
+    permissions jsonb DEFAULT '[]'::jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.roles ADD CONSTRAINT roles_pkey PRIMARY KEY (id);
+CREATE INDEX index_roles_on_provider_id ON public.roles USING btree (provider_id);
+CREATE UNIQUE INDEX index_roles_on_provider_id_and_name ON public.roles USING btree (provider_id, name);
+
+CREATE TABLE public.user_branch_roles (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    gym_user_id uuid NOT NULL,
+    role_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.user_branch_roles ADD CONSTRAINT user_branch_roles_pkey PRIMARY KEY (id);
+CREATE INDEX index_user_branch_roles_on_gym_user_id ON public.user_branch_roles USING btree (gym_user_id);
+CREATE INDEX index_user_branch_roles_on_role_id ON public.user_branch_roles USING btree (role_id);
+CREATE INDEX index_user_branch_roles_on_branch_id ON public.user_branch_roles USING btree (branch_id);
+CREATE UNIQUE INDEX index_user_branch_roles_on_gym_user_id_role_id_branch_id ON public.user_branch_roles USING btree (gym_user_id, role_id, branch_id);
+
 CREATE TABLE public.provider_refresh_tokens (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     provider_id uuid NOT NULL,
