@@ -12,15 +12,18 @@ module CoachApp
     def self.push!(payload:, type:)
       data = payload.with_indifferent_access
       recipient = data[:recipient]
-      if %w[client coach].include?(recipient[:type])
-        row = Notification.create!(
-          recipient_type: recipient[:type], recipient_id: recipient[:id], type: type,
-          title: data.dig(:title, :ar), title_en: data.dig(:title, :en),
-          body: data.dig(:body, :ar), body_en: data.dig(:body, :en), data: data[:data] || {}
-        )
-        data[:notificationId] = row.id
+      # Its own transaction (nests inside the caller's): the row and the outbox row commit together.
+      OutboxMessage.transaction do
+        if %w[client coach].include?(recipient[:type])
+          row = Notification.create!(
+            recipient_type: recipient[:type], recipient_id: recipient[:id], type: type,
+            title: data.dig(:title, :ar), title_en: data.dig(:title, :en),
+            body: data.dig(:body, :ar), body_en: data.dig(:body, :en), data: data[:data] || {}
+          )
+          data[:notificationId] = row.id
+        end
+        enqueue_and_publish_after_commit!(kind: "push", payload: data.to_h)
       end
-      enqueue_and_publish_after_commit!(kind: "push", payload: data.to_h)
     end
 
     # For callers that publish right after their write: the publish waits for the outermost

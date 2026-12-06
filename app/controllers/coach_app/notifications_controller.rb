@@ -5,7 +5,7 @@ module CoachApp
     end
 
     def read
-      render_success({ notification: Notifications.mark_read!(current_coach, params[:id]) })
+      render_success({ notification: Notifications.mark_read!(current_coach, params[:id], lang: params[:lang]) })
     end
 
     def read_all

@@ -23,10 +23,10 @@ module CoachApp
         nextBefore: rows.size > PAGE_SIZE ? cursor(page.last) : nil }
     end
 
-    def self.mark_read!(coach, id)
+    def self.mark_read!(coach, id, lang: nil)
       row = (UUID.match?(id.to_s) && mine(coach).find_by(id: id)) || raise(ApiError.new(404, "not found"))
       row.update!(read_at: Time.current) unless row.read_at
-      dto(row, nil)
+      dto(row, lang)
     end
 
     def self.mark_all_read!(coach)

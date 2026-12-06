@@ -41,6 +41,28 @@ class CoachApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_nil data["nextBefore"]
   end
 
+  test "an invalid cursor is a 400" do
+    get "/coach/notifications", params: { before: "nonsense" }, headers: auth
+    assert_response :bad_request
+    get "/coach/notifications", params: { before: "#{Time.current.iso8601(6)}_not-a-uuid" }, headers: auth
+    assert_response :bad_request
+  end
+
+  test "rows with the same created_at order and page by id descending" do
+    at = 1.hour.ago
+    ids = Array.new(52) { note(@coach, at: at).id }.sort.reverse
+    get "/coach/notifications", headers: auth
+    assert_equal ids.first(50), data["notifications"].map { |n| n["id"] }
+    get "/coach/notifications", params: { before: data["nextBefore"] }, headers: auth
+    assert_equal ids.last(2), data["notifications"].map { |n| n["id"] }
+  end
+
+  test "read honours lang" do
+    mine = note(@coach)
+    post "/coach/notifications/#{mine.id}/read", params: { lang: "en" }, headers: auth
+    assert_equal "English", data["notification"]["title"]
+  end
+
   test "read-all marks only my rows" do
     mine = note(@coach)
     theirs = note(@other)

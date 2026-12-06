@@ -24,6 +24,16 @@ class CoachApp::OutboxPushTest < ActiveSupport::TestCase
     assert_equal 1, CoachApp::QueuePublisher.adapter.published.size
   end
 
+  test "push! leaves neither row when the outbox insert fails" do
+    swap_method(CoachApp::Outbox, :enqueue!, ->(**) { raise "boom" }) do
+      assert_raises(RuntimeError) do
+        CoachApp::Outbox.push!(payload: payload({ type: "coach", id: @coach.id }), type: "coach_status")
+      end
+    end
+    assert_equal 0, Notification.count
+    assert_equal 0, OutboxMessage.count
+  end
+
   test "push! skips the row for other recipients" do
     id = CoachApp::Outbox.push!(payload: payload({ type: "admin", id: SecureRandom.uuid }), type: "coach_status")
 
