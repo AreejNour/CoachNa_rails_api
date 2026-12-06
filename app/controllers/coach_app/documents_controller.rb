@@ -5,7 +5,9 @@ module CoachApp
       file = params[:file]
       Input.invalid! unless file.respond_to?(:read) && file.respond_to?(:content_type)
 
-      render_success(DocumentJson.call(Documents.add(current_coach, type, file)), status: :created)
+      replaces_id = params[:replacesDocumentId].presence
+
+      render_success(DocumentJson.call(Documents.add(current_coach, type, file, replaces_id: replaces_id)), status: :created)
     end
 
     def destroy

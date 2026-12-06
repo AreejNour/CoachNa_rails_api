@@ -10,12 +10,14 @@ module Admin
   module ReviewDecision
     class Error < StandardError; end
 
-    # Approve a pending review: marks it visible and recomputes the coach rating.
+    # Approve a pending review: marks it visible, recomputes the coach rating and tells the coach
+    # (the Node push worker drops the push if the coach turned review notifications off).
     def self.approve!(review:, admin:)
       CoachReview.transaction do
         locked = decide!(review: review, admin: admin, new_status: "visible")
         Coach.lock.find(locked.coach_id)
         Admin::CoachRating.recompute(locked.coach_id)
+        CoachApp::CoachEvents.new_review_push!(locked)
       end
       # approve! never deletes storage files
     end

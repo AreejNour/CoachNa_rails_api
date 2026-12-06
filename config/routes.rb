@@ -14,6 +14,10 @@ Rails.application.routes.draw do
     post "auth/logout", to: "sessions#logout"
     get "me", to: "me#show"
     put "me/email", to: "me#update_email"
+    patch "me/password", to: "me#update_password"
+    get "home", to: "home#show"
+    get "settings/notifications", to: "settings#notifications"
+    patch "settings/notifications", to: "settings#update_notifications"
     post "devices", to: "devices#create"
     delete "devices/:token", to: "devices#destroy", constraints: { token: /[^\/]+/ }
     patch "profile", to: "profiles#update"
@@ -68,6 +72,9 @@ Rails.application.routes.draw do
     post "coaches", to: "coaches#create", as: :coaches
     get "coaches/:id", to: "coaches#show", as: :coach
     get "coaches/:id/documents/:document_id", to: "coaches#document", as: :coach_document
+    post "coaches/:id/documents/:document_id/approve", to: "coaches#approve_document", as: :approve_coach_document
+    post "coaches/:id/documents/:document_id/needs-replacement", to: "coaches#document_needs_replacement",
+                                                                 as: :needs_replacement_coach_document
     post "coaches/:id/approve", to: "coaches#approve", as: :approve_coach
     post "coaches/:id/request-changes", to: "coaches#request_changes", as: :request_changes_coach
     post "coaches/:id/reject", to: "coaches#reject", as: :reject_coach

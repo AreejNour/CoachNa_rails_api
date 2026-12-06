@@ -16,7 +16,8 @@ module Admin
         reason:      nil,
         commission:  percent,
         coach_attrs: { status: "approved", commission_percent: percent,
-                       reviewed_at: Time.current, rejection_reason: nil }
+                       reviewed_at: Time.current, rejection_reason: nil },
+        approve_documents: true
       )
     end
 
@@ -91,7 +92,7 @@ module Admin
     end
 
     # -------------------------------------------------------------------------
-    private_class_method def self.transition!(coach, admin, from:, to:, event:, email:, reason:, coach_attrs:, commission: nil)
+    private_class_method def self.transition!(coach, admin, from:, to:, event:, email:, reason:, coach_attrs:, commission: nil, approve_documents: false)
       current_status = coach.status
       unless from.include?(current_status)
         raise Error, "Cannot perform this action: coach is #{current_status} (expected one of: #{from.join(", ")})"
@@ -99,6 +100,11 @@ module Admin
 
       Coach.transaction do
         coach.update!(coach_attrs)
+        # Approving the coach approves everything they sent, including any the team had flagged.
+        if approve_documents
+          coach.coach_documents.update_all(review_status: CoachDocument::APPROVED, review_note: nil,
+                                           reviewed_at: Time.current)
+        end
 
         coach.coach_status_changes.create!(
           admin_id:          admin.id,

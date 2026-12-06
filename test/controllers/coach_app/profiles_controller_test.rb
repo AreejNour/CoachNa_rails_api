@@ -189,7 +189,7 @@ class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Hi", "incomplete", nil, "x", 0 ], [ @coach.bio, @coach.status, @coach.commission_percent, @coach.password_hash, @coach.review_count ]
   end
 
-  %w[pending_review approved suspended deactivated rejected].each do |status|
+  %w[pending_review suspended deactivated rejected].each do |status|
     test "a coach who is #{status} can't edit" do
       @coach.update!(status: status)
       patch_profile(bio: "Hi")
@@ -206,6 +206,42 @@ class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :ok
     end
+  end
+
+  test "an approved coach edits the non-identity fields and stays approved" do
+    @coach.update!(status: "approved")
+    patch_profile(bio: "New bio", specialties: %w[sports], yearsExperience: 7, dateOfBirth: "1990-03-12", gender: "female")
+
+    assert_response :ok
+    @coach.reload
+    assert_equal [ "approved", "New bio", %w[sports], 7, "1990-03-12", "female" ],
+                 [ @coach.status, @coach.bio, @coach.specialties, @coach.years_experience, @coach.date_of_birth.iso8601, @coach.gender ]
+    assert_equal "approved", returned["status"]
+  end
+
+  test "an approved coach may send the same full name" do
+    @coach.update!(status: "approved")
+    patch_profile(fullName: " Sara Adel ", bio: "Hi")
+
+    assert_response :ok
+    assert_equal [ "Sara Adel", "Hi" ], [ @coach.reload.full_name, @coach.bio ]
+  end
+
+  test "an approved coach can't change the full name, and nothing else changes" do
+    @coach.update!(status: "approved")
+    patch_profile(fullName: "Someone Else", bio: "Hi")
+
+    assert_failure :conflict, "name_change_needs_team"
+    @coach.reload
+    assert_equal [ "Sara Adel", nil, "approved" ], [ @coach.full_name, @coach.bio, @coach.status ]
+  end
+
+  test "an approved coach's email still has to be valid" do
+    @coach.update!(status: "approved")
+    patch_profile(email: "not-an-email")
+
+    assert_response :bad_request
+    assert_equal "sara@example.com", @coach.reload.email
   end
 
   test "no token is 401" do

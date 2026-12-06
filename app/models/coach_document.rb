@@ -8,5 +8,10 @@ class CoachDocument < ApplicationRecord
   TYPES = (REQUIRED_SINGLE + [ CERTIFICATE ]).freeze
   MAX_CERTIFICATES = 10
 
+  # The team's review of one document (column added by Node migration 0035).
+  IN_REVIEW = "in_review".freeze
+  APPROVED = "approved".freeze
+  NEEDS_REPLACEMENT = "needs_replacement".freeze
+
   belongs_to :coach
 end

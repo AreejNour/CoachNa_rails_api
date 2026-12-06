@@ -70,6 +70,24 @@ module Admin
       head :not_found
     end
 
+    # Approves one document (e.g. one added or replaced after the coach was approved). Another coach's is 404.
+    def approve_document
+      coach = Coach.find(params[:id])
+      document = Admin::DocumentReview.approve!(document: coach.coach_documents.find(params[:document_id]))
+      redirect_to admin_coach_path(coach), notice: "#{document.type.humanize} approved."
+    end
+
+    # Asks the coach to replace one document, with the team's note. Another coach's document is 404.
+    def document_needs_replacement
+      coach = Coach.find(params[:id])
+      document = coach.coach_documents.find(params[:document_id])
+      Admin::DocumentReview.needs_replacement!(document: document, note: params[:note])
+      flash[:notice] = "The coach was asked to replace #{document.type.humanize.downcase}."
+      redirect_to admin_coach_path(coach)
+    rescue Admin::DocumentReview::Error => e
+      redirect_to admin_coach_path(coach), alert: e.message
+    end
+
     def approve
       coach = Coach.find(params[:id])
       decision(coach, "Coach approved.") { Admin::CoachDecision.approve!(coach: coach, admin: current_admin, commission: params[:commission]) }

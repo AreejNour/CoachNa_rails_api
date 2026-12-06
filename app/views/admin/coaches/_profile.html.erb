@@ -25,6 +25,26 @@
               <li>
                 <%= link_to doc.type, admin_coach_document_path(@coach, doc), target: "_blank", rel: "noopener" %>
                 <small>(<%= doc.mime_type %>)</small>
+                <%= status_pill(doc.review_status) %>
+                <% if doc.review_status == CoachDocument::NEEDS_REPLACEMENT && doc.review_note.present? %>
+                  <div class="muted"><small>Note to the coach: <%= doc.review_note %></small></div>
+                <% end %>
+                <% unless doc.review_status == CoachDocument::APPROVED %>
+                  <%= form_with url: admin_approve_coach_document_path(@coach, doc), method: :post,
+                        style: "display:inline" do %>
+                    <button type="submit" class="btn">Approve</button>
+                  <% end %>
+                <% end %>
+                <details>
+                  <summary class="muted"><small>Needs replacement…</small></summary>
+                  <%= form_with url: admin_needs_replacement_coach_document_path(@coach, doc), method: :post do %>
+                    <div class="form-row">
+                      <%= label_tag "note-#{doc.id}", "What should the coach fix? (they see this note)" %>
+                      <%= text_area_tag :note, nil, id: "note-#{doc.id}", required: true, rows: 2 %>
+                    </div>
+                    <button type="submit" class="btn">Ask for a replacement</button>
+                  <% end %>
+                </details>
               </li>
             <% end %>
           </ul>
