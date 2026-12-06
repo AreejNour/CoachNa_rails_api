@@ -662,6 +662,56 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "in_review", doc.reload.review_status
   end
 
+  test "show offers an approve action per document" do
+    sign_in
+    coach = make_coach("Approved Amy", "approved", "+201000000066")
+    doc = make_document(coach, "certificate", "image/jpeg")
+
+    get admin_coach_path(coach)
+    assert_includes @response.body, admin_approve_coach_document_path(coach, doc)
+  end
+
+  test "approve document sets approved and reviewed_at, clears the note, sends no push, keeps the coach" do
+    sign_in
+    coach = make_coach("Approved Amy", "approved", "+201000000067")
+    doc = make_document(coach, "national_id_front", "image/jpeg")
+    doc.update!(review_status: "needs_replacement", review_note: "Blurry", reviewed_at: 2.days.ago)
+    other = make_document(coach, "certificate", "image/jpeg")
+
+    post admin_approve_coach_document_path(coach, doc)
+
+    assert_redirected_to admin_coach_path(coach)
+    doc.reload
+    assert_equal "approved", doc.review_status
+    assert_nil doc.review_note
+    assert_in_delta Time.current, doc.reviewed_at, 5
+    assert_equal "in_review", other.reload.review_status
+    assert_equal 0, OutboxMessage.count
+    assert_equal "approved", coach.reload.status
+  end
+
+  test "approve document for another coach's document is 404 and changes nothing" do
+    sign_in
+    coach = make_coach("Approved Amy", "approved", "+201000000068")
+    other = make_coach("Other Olga", "approved", "+201000000069")
+    doc = make_document(other, "certificate", "image/jpeg")
+
+    post admin_approve_coach_document_path(coach, doc)
+
+    assert_response :not_found
+    assert_equal "in_review", doc.reload.review_status
+  end
+
+  test "approve document without sign in redirects to login and changes nothing" do
+    coach = make_coach("Approved Amy", "approved", "+201000000070")
+    doc = make_document(coach, "certificate", "image/jpeg")
+
+    post admin_approve_coach_document_path(coach, doc)
+
+    assert_redirected_to "/admin/login"
+    assert_equal "in_review", doc.reload.review_status
+  end
+
   test "needs replacement without sign in redirects to login and changes nothing" do
     coach = make_coach("Approved Amy", "approved", "+201000000065")
     doc = make_document(coach, "certificate", "image/jpeg")

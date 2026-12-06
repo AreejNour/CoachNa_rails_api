@@ -29,6 +29,12 @@
                 <% if doc.review_status == CoachDocument::NEEDS_REPLACEMENT && doc.review_note.present? %>
                   <div class="muted"><small>Note to the coach: <%= doc.review_note %></small></div>
                 <% end %>
+                <% unless doc.review_status == CoachDocument::APPROVED %>
+                  <%= form_with url: admin_approve_coach_document_path(@coach, doc), method: :post,
+                        style: "display:inline" do %>
+                    <button type="submit" class="btn">Approve</button>
+                  <% end %>
+                <% end %>
                 <details>
                   <summary class="muted"><small>Needs replacement…</small></summary>
                   <%= form_with url: admin_needs_replacement_coach_document_path(@coach, doc), method: :post do %>

@@ -2,7 +2,8 @@ module CoachApp
   # A coach's documents. Changes hold a lock on the coach's row, so uploads, removals and
   # submitting for review happen one at a time for each coach. Outside the editable statuses a coach
   # can still upload a document of a type the team marked "needs replacement": the new file takes
-  # the flagged one's place and goes back to "in review".
+  # the flagged one's place and goes back to "in review". An approved coach can also add a
+  # certificate; it starts "in review" and leaves the coach's status alone.
   module Documents
     DOWNLOAD_TTL_SECONDS = 300
 
@@ -74,6 +75,7 @@ module CoachApp
 
     def self.refuse_unless_uploadable(coach, type)
       return if Coach::EDITABLE_STATUSES.include?(coach.status)
+      return if coach.status == "approved" && type == CoachDocument::CERTIFICATE
       return if coach.coach_documents.exists?(type: type, review_status: CoachDocument::NEEDS_REPLACEMENT)
 
       refuse_locked

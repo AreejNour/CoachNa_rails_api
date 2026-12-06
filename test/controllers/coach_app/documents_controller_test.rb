@@ -177,8 +177,12 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
       document = @coach.coach_documents.create!(type: "certificate", storage_key: "k", mime_type: "image/jpeg", size_bytes: 1)
       @coach.update!(status: status)
 
-      upload
+      upload(type: "profile_photo")
       assert_failure :conflict, "documents locked in current state"
+      unless status == "approved"
+        upload
+        assert_failure :conflict, "documents locked in current state"
+      end
 
       delete "/coach/profile/documents/#{document.id}", headers: auth
       assert_failure :conflict, "documents locked in current state"
@@ -222,6 +226,34 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert CoachDocument.exists?(kept.id)
     assert_equal 2, @coach.coach_documents.where(type: "certificate").count
     assert_equal "in_review", CoachDocument.find(data["id"]).review_status
+  end
+
+  test "an approved coach can add a certificate; it starts in review and the coach stays approved" do
+    @coach.update!(status: "approved")
+    kept = @coach.coach_documents.create!(type: "certificate", storage_key: "kept", mime_type: "image/jpeg",
+                                          size_bytes: 1, review_status: "approved")
+
+    upload(type: "certificate")
+
+    assert_response :created
+    assert_equal "in_review", data["reviewStatus"]
+    assert_equal "in_review", CoachDocument.find(data["id"]).review_status
+    assert_equal "approved", kept.reload.review_status
+    assert_equal 2, @coach.coach_documents.where(type: "certificate").count
+    assert_equal "approved", @coach.reload.status
+  end
+
+  test "an approved coach's added certificates still stop at 10" do
+    @coach.update!(status: "approved")
+    10.times do |i|
+      @coach.coach_documents.create!(type: "certificate", storage_key: "c#{i}", mime_type: "image/jpeg",
+                                     size_bytes: 1, review_status: "approved")
+    end
+
+    upload(type: "certificate")
+
+    assert_failure :bad_request, "too many certificates"
+    assert_empty stored
   end
 
   test "an approved coach still can't upload a type with nothing to replace, or delete" do

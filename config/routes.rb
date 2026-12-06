@@ -72,6 +72,7 @@ Rails.application.routes.draw do
     post "coaches", to: "coaches#create", as: :coaches
     get "coaches/:id", to: "coaches#show", as: :coach
     get "coaches/:id/documents/:document_id", to: "coaches#document", as: :coach_document
+    post "coaches/:id/documents/:document_id/approve", to: "coaches#approve_document", as: :approve_coach_document
     post "coaches/:id/documents/:document_id/needs-replacement", to: "coaches#document_needs_replacement",
                                                                  as: :needs_replacement_coach_document
     post "coaches/:id/approve", to: "coaches#approve", as: :approve_coach
