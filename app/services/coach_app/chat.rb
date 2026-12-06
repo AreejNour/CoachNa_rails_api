@@ -139,7 +139,7 @@ module CoachApp
           recipient: { type: "client", id: subscription.client_id },
           title: { ar: coach.full_name, en: coach.full_name },
           body: body,
-          data: { screen: "chat", conversationId: conversation.id, subscriptionId: subscription.id },
+          data: { screen: "chat", conversationId: conversation.id, subscriptionId: subscription.id }
         },
         type: "new_message"
       )
