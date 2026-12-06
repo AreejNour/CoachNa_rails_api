@@ -18,6 +18,7 @@ module CoachApp
     # Run at boot: a half-configured Twilio driver should stop the app, not fail on the first sign-up.
     def self.validate_settings!
       raise "SMS_DRIVER must be one of #{DRIVERS.join(", ")} (got #{driver.inspect})" unless DRIVERS.include?(driver)
+      raise "SMS_DRIVER must be twilio in production (the console driver logs codes and phone numbers)" if Rails.env.production? && driver != "twilio"
       return unless driver == "twilio"
 
       %w[TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN].each do |name|

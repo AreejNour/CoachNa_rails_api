@@ -155,4 +155,19 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
       swap_method(Net::HTTP, :new, ->(*_a, **_k) { http }) { CoachApp::OtpSender.deliver(PHONE, CODE) }
     end
   end
+
+  test "production refuses to boot on the console driver but accepts twilio" do
+    production = ActiveSupport::EnvironmentInquirer.new("production")
+    original = Rails.method(:env)
+    Rails.define_singleton_method(:env) { production }
+    begin
+      with_env("SMS_DRIVER" => nil) do
+        assert_match(/SMS_DRIVER must be twilio/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
+      end
+      with_env(TWILIO) { CoachApp::OtpSender.validate_settings! }
+    ensure
+      Rails.define_singleton_method(:env, original)
+    end
+  end
+
 end
