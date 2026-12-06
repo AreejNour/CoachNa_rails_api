@@ -24,9 +24,11 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
   def auth(coach = @coach) = { "Authorization" => "Bearer #{CoachApp::AccessToken.sign(coach.id)}" }
 
-  def upload(type: "certificate", bytes: JPEG, content_type: "image/jpeg", name: "a.jpg", coach: @coach)
+  def upload(type: "certificate", bytes: JPEG, content_type: "image/jpeg", name: "a.jpg", coach: @coach, replaces: nil)
     file = Rack::Test::UploadedFile.new(StringIO.new(bytes), content_type, true, original_filename: name)
-    post "/coach/profile/documents", params: { type: type, file: file }, headers: auth(coach)
+    params = { type: type, file: file }
+    params[:replacesDocumentId] = replaces if replaces
+    post "/coach/profile/documents", params: params, headers: auth(coach)
   end
 
   def data = response.parsed_body["data"]
@@ -219,13 +221,78 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
                                           size_bytes: 1, review_status: "approved")
     old = flagged("certificate")
 
-    upload(type: "certificate")
+    upload(type: "certificate", replaces: old.id)
 
     assert_response :created
     assert_not CoachDocument.exists?(old.id)
     assert CoachDocument.exists?(kept.id)
     assert_equal 2, @coach.coach_documents.where(type: "certificate").count
     assert_equal "in_review", CoachDocument.find(data["id"]).review_status
+  end
+
+  test "replacesDocumentId picks which flagged certificate is replaced, not the oldest" do
+    older = flagged("certificate", key: "older")
+    newer = @coach.coach_documents.create!(type: "certificate", storage_key: "newer", mime_type: "image/jpeg", size_bytes: 1,
+                                           review_status: "needs_replacement", created_at: 1.hour.from_now)
+
+    upload(type: "certificate", replaces: newer.id)
+
+    assert_response :created
+    assert CoachDocument.exists?(older.id)
+    assert_not CoachDocument.exists?(newer.id)
+  end
+
+  test "an approved coach's certificate without replacesDocumentId adds, even with a flagged one" do
+    old = flagged("certificate")
+
+    upload(type: "certificate")
+
+    assert_response :created
+    assert CoachDocument.exists?(old.id)
+    assert_equal "needs_replacement", old.reload.review_status
+    assert_equal 2, @coach.coach_documents.where(type: "certificate").count
+  end
+
+  test "flagged photo and ID uploads work without replacesDocumentId" do
+    %w[profile_photo national_id_front national_id_back].each do |type|
+      old = flagged(type)
+      upload(type: type, bytes: JPEG_TWO)
+
+      assert_response :created
+      assert_not CoachDocument.exists?(old.id)
+      assert_equal "in_review", data["reviewStatus"]
+    end
+  end
+
+  test "replacesDocumentId must be this coach's flagged document of the same type" do
+    flagged("certificate")
+    approved_cert = @coach.coach_documents.create!(type: "certificate", storage_key: "ok", mime_type: "image/jpeg",
+                                                   size_bytes: 1, review_status: "approved")
+    flagged_photo = @coach.coach_documents.create!(type: "profile_photo", storage_key: "ph", mime_type: "image/jpeg",
+                                                   size_bytes: 1, review_status: "needs_replacement")
+    other = Coach.create!(phone: "+201012345799", password_hash: "x", full_name: "Other")
+    others = other.coach_documents.create!(type: "certificate", storage_key: "o", mime_type: "image/jpeg",
+                                           size_bytes: 1, review_status: "needs_replacement")
+    before = CoachDocument.count
+
+    [ approved_cert.id, flagged_photo.id, others.id, 0, "nope" ].each do |bad|
+      upload(type: "certificate", replaces: bad)
+      assert_failure :unprocessable_entity, "invalid_replacement"
+    end
+
+    assert_equal before, CoachDocument.count
+    assert_empty stored
+  end
+
+  test "a pending_review coach's certificate needs replacesDocumentId" do
+    old = flagged("certificate", status: "pending_review")
+
+    upload(type: "certificate")
+    assert_failure :conflict, "documents locked in current state"
+
+    upload(type: "certificate", replaces: old.id)
+    assert_response :created
+    assert_not CoachDocument.exists?(old.id)
   end
 
   test "an approved coach can add a certificate; it starts in review and the coach stays approved" do
