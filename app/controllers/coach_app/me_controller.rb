@@ -11,5 +11,13 @@ module CoachApp
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "email already registered")
     end
+
+    # Signs the coach out everywhere else; send `refreshToken` to keep this device's session.
+    def update_password
+      PasswordChange.call!(current_coach, current_password: params[:currentPassword],
+                                          new_password: params[:newPassword],
+                                          keep_refresh_token: params[:refreshToken])
+      head :no_content
+    end
   end
 end

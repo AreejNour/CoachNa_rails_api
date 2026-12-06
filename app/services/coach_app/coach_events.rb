@@ -44,6 +44,30 @@ module CoachApp
       )
     end
 
+    # Same payload as Node's newReviewPush (chat-pushes.ts): the client's name and the star count.
+    def self.new_review_push!(review)
+      name = review.client.full_name
+      rating = review.rating
+      Outbox.enqueue_and_publish_after_commit!(
+        kind: "push",
+        payload: { recipient: { type: "coach", id: review.coach_id },
+                   title: { "ar" => "تقييم جديد", "en" => "New review" },
+                   body: { "en" => "#{name} left you a #{rating}-star review", "ar" => "#{name} قيّمك #{rating} نجوم" },
+                   data: { screen: "reviews" } }
+      )
+    end
+
+    # The team asked for one of the coach's documents again. Always sent (not a preference).
+    def self.document_needs_replacement_push!(coach)
+      Outbox.enqueue_and_publish_after_commit!(
+        kind: "push",
+        payload: { recipient: { type: "coach", id: coach.id },
+                   title: { "ar" => "مستند يحتاج إلى استبدال", "en" => "A document needs replacing" },
+                   body: { "ar" => "افتح التطبيق لمعرفة المستند والسبب.", "en" => "Open the app to see which one and why." },
+                   data: { screen: "coach_documents" } }
+      )
+    end
+
     # Skipped, with a log line naming only the coach id, when the coach has no email.
     def self.email_coach!(coach, template, reason: nil)
       if coach.email.blank?

@@ -176,7 +176,11 @@ CREATE TABLE public.coach_documents (
     original_name text,
     mime_type text NOT NULL,
     size_bytes integer NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    review_status text DEFAULT 'in_review'::text NOT NULL,
+    review_note text,
+    reviewed_at timestamp with time zone,
+    CONSTRAINT coach_documents_review_status_check CHECK ((review_status = ANY (ARRAY['in_review'::text, 'approved'::text, 'needs_replacement'::text])))
 );
 
 
@@ -288,6 +292,7 @@ CREATE TABLE public.coaches (
     commission_percent numeric(5,2),
     gender text,
     date_of_birth date,
+    notification_prefs jsonb DEFAULT '{"reviews": true, "messages": true, "newClients": true}'::jsonb NOT NULL,
     CONSTRAINT coaches_gender_check CHECK (((gender IS NULL) OR (gender = ANY (ARRAY['male'::text, 'female'::text]))))
 );
 

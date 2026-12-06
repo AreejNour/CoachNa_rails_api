@@ -41,6 +41,18 @@ class CoachApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     assert_equal "certificate", result["documents"].first["type"]
   end
 
+  test "each document carries its review status, the team's note and when it was reviewed" do
+    reviewed = Time.utc(2026, 12, 1, 10, 0, 0)
+    @coach.coach_documents.create!(type: "certificate", storage_key: "c", mime_type: "image/jpeg", size_bytes: 1,
+                                   review_status: "needs_replacement", review_note: "Too dark",
+                                   reviewed_at: reviewed)
+
+    document = status_data["documents"].first
+
+    assert_equal [ "needs_replacement", "Too dark", reviewed.iso8601(3) ],
+                 document.values_at("reviewStatus", "reviewNote", "reviewedAt")
+  end
+
   test "about stays missing with no bio, no years or no specialties" do
     [ { bio: nil }, { years_experience: nil }, { specialties: [] }, { gender: nil }, { date_of_birth: nil } ].each do |gap|
       complete_profile

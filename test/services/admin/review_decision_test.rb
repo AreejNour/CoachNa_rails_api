@@ -40,6 +40,28 @@ class Admin::ReviewDecisionTest < ActiveSupport::TestCase
 
   # ── approve! ────────────────────────────────────────────────────────────────
 
+  test "approve! queues the coach's new-review push, filtered by the coach's reviews switch in Node" do
+    @client.update!(full_name: "Nour Hassan")
+
+    Admin::ReviewDecision.approve!(review: @review, admin: @admin)
+
+    pushes = OutboxMessage.where(kind: "push").to_a
+    assert_equal 1, pushes.size
+    assert_equal({
+      "recipient" => { "type" => "coach", "id" => @coach.id },
+      "title" => { "ar" => "تقييم جديد", "en" => "New review" },
+      "body" => { "en" => "Nour Hassan left you a 4-star review", "ar" => "Nour Hassan قيّمك 4 نجوم" },
+      "data" => { "screen" => "reviews" }
+    }, pushes.first.payload)
+  end
+
+  test "reject! and a refused approve! queue no push" do
+    Admin::ReviewDecision.reject!(review: @review, admin: @admin)
+    assert_raises(Admin::ReviewDecision::Error) { Admin::ReviewDecision.approve!(review: @review, admin: @admin) }
+
+    assert_equal 0, OutboxMessage.where(kind: "push").count
+  end
+
   test "approve! sets review to visible with decided metadata" do
     Admin::ReviewDecision.approve!(review: @review, admin: @admin)
 

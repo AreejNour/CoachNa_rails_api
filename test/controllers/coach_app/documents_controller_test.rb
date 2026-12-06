@@ -42,8 +42,9 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :created
     document = CoachDocument.find(data["id"])
-    assert_equal %w[createdAt id mimeType originalName type], data.keys.sort
+    assert_equal %w[createdAt id mimeType originalName reviewNote reviewStatus reviewedAt type], data.keys.sort
     assert_equal [ "profile_photo", "a.jpg", "image/jpeg" ], data.values_at("type", "originalName", "mimeType")
+    assert_equal [ "in_review", nil, nil ], data.values_at("reviewStatus", "reviewNote", "reviewedAt")
     assert_equal data["createdAt"], document.created_at.iso8601(3)
     assert_equal JPEG.bytesize, document.size_bytes
     assert_match %r{\Acoaches/#{@coach.id}/profile_photo/\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\.jpg\z}, document.storage_key
@@ -185,6 +186,55 @@ class CoachApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
       assert CoachDocument.exists?(document.id)
       assert_empty stored
     end
+  end
+
+  def flagged(type, status: "approved", key: "flagged-#{type}")
+    @coach.update!(status: status)
+    @coach.coach_documents.create!(type: type, storage_key: key, mime_type: "image/jpeg", size_bytes: 1,
+                                   review_status: "needs_replacement", review_note: "Blurry",
+                                   reviewed_at: 1.day.ago)
+  end
+
+  %w[approved pending_review suspended].each do |status|
+    test "a #{status} coach can replace a document marked needs replacement; the new one is in review" do
+      old = flagged("national_id_front", status: status)
+
+      upload(type: "national_id_front", bytes: JPEG_TWO)
+
+      assert_response :created
+      assert_not CoachDocument.exists?(old.id)
+      document = CoachDocument.find(data["id"])
+      assert_equal [ "in_review", nil, nil ], [ document.review_status, document.review_note, document.reviewed_at ]
+      assert_equal "in_review", data["reviewStatus"]
+      assert_equal status, @coach.reload.status
+    end
+  end
+
+  test "replacing a flagged certificate swaps that one and keeps the others" do
+    kept = @coach.coach_documents.create!(type: "certificate", storage_key: "kept", mime_type: "image/jpeg",
+                                          size_bytes: 1, review_status: "approved")
+    old = flagged("certificate")
+
+    upload(type: "certificate")
+
+    assert_response :created
+    assert_not CoachDocument.exists?(old.id)
+    assert CoachDocument.exists?(kept.id)
+    assert_equal 2, @coach.coach_documents.where(type: "certificate").count
+    assert_equal "in_review", CoachDocument.find(data["id"]).review_status
+  end
+
+  test "an approved coach still can't upload a type with nothing to replace, or delete" do
+    flagged("national_id_front")
+    approved = @coach.coach_documents.create!(type: "profile_photo", storage_key: "p", mime_type: "image/jpeg",
+                                              size_bytes: 1, review_status: "approved")
+
+    upload(type: "profile_photo")
+    assert_failure :conflict, "documents locked in current state"
+    delete "/coach/profile/documents/#{approved.id}", headers: auth
+    assert_failure :conflict, "documents locked in current state"
+    assert CoachDocument.exists?(approved.id)
+    assert_empty stored
   end
 
   %w[incomplete].each do |status|

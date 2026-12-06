@@ -5,11 +5,16 @@ module CoachApp
   # a partly refunded one counts net of its refunds (EarningsJson).
   module Earnings
     def self.summary(coach)
-      payments = Payment.where(purpose: "subscription", status: "paid")
-                        .joins(:subscription).where(subscriptions: { coach_id: coach.id })
-                        .includes(:refunds, subscription: [ :client, :coach_package, :promo_code ])
-                        .order(paid_at: :desc, id: :desc)
+      payments = paid_payments(coach)
+                 .includes(:refunds, subscription: [ :client, :coach_package, :promo_code ])
+                 .order(paid_at: :desc, id: :desc)
       EarningsJson.call(payments)
+    end
+
+    # The payments that count as the coach's income (also the home screen's sales).
+    def self.paid_payments(coach)
+      Payment.where(purpose: "subscription", status: "paid")
+             .joins(:subscription).where(subscriptions: { coach_id: coach.id })
     end
   end
 end

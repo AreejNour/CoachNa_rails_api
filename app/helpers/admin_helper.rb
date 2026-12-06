@@ -11,7 +11,9 @@ module AdminHelper
     "rejected" => "danger", "past_due" => "danger", "failed" => "danger",
     "payment_failed" => "danger",
     "canceled" => "muted", "cancelled" => "muted", "ended" => "muted",
-    "expired" => "muted", "refunded" => "muted", "partly_refunded" => "warn"
+    "expired" => "muted", "refunded" => "muted", "partly_refunded" => "warn",
+    # coach document review statuses
+    "in_review" => "warn", "needs_replacement" => "danger"
   }.freeze
 
   # Statuses whose humanized name would mislead.

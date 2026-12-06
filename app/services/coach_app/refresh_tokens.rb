@@ -33,6 +33,14 @@ module CoachApp
       nil
     end
 
+    # Ends every session of a coach but the one holding `kept` (none kept when it isn't theirs or is nil).
+    def self.revoke_all_except(coach_id, kept)
+      scope = CoachRefreshToken.where(coach_id: coach_id)
+      scope = scope.where.not(token: digest(kept)) if kept.is_a?(String)
+      scope.delete_all
+      nil
+    end
+
     def self.digest(token)
       Digest::SHA256.hexdigest(token)
     end

@@ -36,6 +36,34 @@ class Admin::CoachDecisionTest < ActiveSupport::TestCase
     assert_nil                     change.reason
   end
 
+  test "approve! marks every one of the coach's documents approved, and no other coach's" do
+    docs = %w[profile_photo certificate].map do |type|
+      @coach.coach_documents.create!(type: type, storage_key: "k-#{type}", mime_type: "image/jpeg", size_bytes: 1)
+    end
+    flagged = @coach.coach_documents.create!(type: "national_id_front", storage_key: "k-id", mime_type: "image/jpeg",
+                                             size_bytes: 1, review_status: "needs_replacement", review_note: "Blurry")
+    other = Coach.create!(phone: "+201099988878", password_hash: "x", full_name: "Other", status: "pending_review")
+    theirs = other.coach_documents.create!(type: "certificate", storage_key: "k-o", mime_type: "image/jpeg", size_bytes: 1)
+
+    Admin::CoachDecision.approve!(coach: @coach, admin: @admin, commission: "10")
+
+    (docs + [ flagged ]).each do |doc|
+      doc.reload
+      assert_equal "approved", doc.review_status
+      assert_nil doc.review_note
+      assert_not_nil doc.reviewed_at
+    end
+    assert_equal "in_review", theirs.reload.review_status
+  end
+
+  test "approve! refused leaves the documents in review" do
+    @coach.update!(status: "incomplete")
+    doc = @coach.coach_documents.create!(type: "certificate", storage_key: "k", mime_type: "image/jpeg", size_bytes: 1)
+
+    assert_raises(Admin::CoachDecision::Error) { Admin::CoachDecision.approve!(coach: @coach, admin: @admin, commission: "10") }
+    assert_equal "in_review", doc.reload.review_status
+  end
+
   test "approve! enqueues the push and email" do
     @coach.update!(email: "nour@example.com")
     Admin::CoachDecision.approve!(coach: @coach, admin: @admin, commission: "10")
