@@ -11,7 +11,7 @@ module AdminHelper
     "rejected" => "danger", "past_due" => "danger", "failed" => "danger",
     "payment_failed" => "danger",
     "canceled" => "muted", "cancelled" => "muted", "ended" => "muted",
-    "expired" => "muted", "refunded" => "muted"
+    "expired" => "muted", "refunded" => "muted", "partly_refunded" => "warn"
   }.freeze
 
   # Statuses whose humanized name would mislead.
@@ -94,6 +94,11 @@ module AdminHelper
 
   def mask_pan(pan)
     "•••• #{pan.to_s.last(4)}"
+  end
+
+  # Piastres as the refund form's EGP value, e.g. "200.00".
+  def egp_input(piastres)
+    format("%.2f", piastres / 100.0)
   end
 
   # "28 Nov 2026 16:02" in Cairo time; "—" when there is no time.

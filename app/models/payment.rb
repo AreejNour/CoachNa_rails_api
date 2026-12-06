@@ -1,7 +1,42 @@
 # The `payments` table is owned by the Node API (built M6). Rails reads a coach's paid subscription
-# payments to compute earnings (Milestone 24).
+# payments to compute earnings (Milestone 24). The admin's refund (Admin::PaymentRefund) sets
+# `status = 'refunded'` once a payment is fully refunded.
 class Payment < ApplicationRecord
   belongs_to :subscription, optional: true
+  has_many :refunds, -> { order(:created_at) }, class_name: "PaymentRefund", inverse_of: :payment
+
+  # What has been given back so far (uses loaded refunds when preloaded).
+  def refunded_piastres
+    refunds.loaded? ? refunds.sum(&:amount_piastres) : refunds.sum(:amount_piastres)
+  end
+
+  # What can still be refunded: the amount paid less earlier refunds.
+  def refundable_piastres
+    amount_piastres - refunded_piastres
+  end
+
+  # The admin can refund it: a paid subscription payment of a gateway we refund through, with the
+  # gateway's transaction id, and money left to give back.
+  def refundable?
+    purpose == "subscription" && status == "paid" && provider_ref.present? && PaymentGateways.for(provider).present? &&
+      refundable_piastres.positive?
+  end
+
+  # The status the admin sees: a paid payment with refunds reads "partly refunded".
+  def display_status
+    status == "paid" && refunded_piastres.positive? ? "partly_refunded" : status
+  end
+
+  # A share of this payment (gross and commission) scaled to the part not refunded, keeping
+  # net = gross - commission and the net exact to the piastre: [gross, commission].
+  def self.net_of_refunds(gross:, commission:, amount:, refunded:)
+    return [ gross, commission ] if refunded.to_i <= 0 || amount.to_i <= 0
+
+    kept = amount - refunded
+    scaled_gross = (gross * kept).fdiv(amount).round
+    scaled_net = ((gross - commission) * kept).fdiv(amount).round
+    [ scaled_gross, scaled_gross - scaled_net ]
+  end
 
   # Cards: "MasterCard •••• 2346" (just the brand or digits when only one is known). Wallets: "Wallet"
   # plus the wallet type (omitted when it is just "wallet"). Paymob puts the wallet phone number in the

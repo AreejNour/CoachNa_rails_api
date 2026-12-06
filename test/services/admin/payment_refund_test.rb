@@ -1,0 +1,253 @@
+require "test_helper"
+
+class Admin::PaymentRefundTest < ActiveSupport::TestCase
+  setup do
+    CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new
+    @admin = AdminUser.create!(email: "refunds@coachna.app", name: "Refunder", password: "Secret123")
+    @coach = Coach.create!(full_name: "Coach Mona Ali", phone: "+201000000501", password_hash: "h", status: "approved")
+    @client = Client.create!(phone: "+201000000502", password_hash: "h", full_name: "Nour Hassan",
+                             email: "nour@example.com")
+    @sub = Subscription.create!(client: @client, coach: @coach, status: "active", price_piastres: 25_000,
+                                commission_percent: 10, commission_piastres: 2_500,
+                                starts_at: Time.current, ends_at: 30.days.from_now)
+    @payment = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: @sub.id,
+                               amount_piastres: 25_000, provider: "paymob", status: "paid",
+                               provider_ref: "574588", paid_at: Time.current)
+    @calls = []
+  end
+
+  teardown { CoachApp::QueuePublisher.adapter = nil }
+
+  # Runs the block with Paymob's adapter answering `result` (or raising it), recording each call.
+  def with_gateway(result = nil, &block)
+    calls = @calls
+    impl = lambda do |payment:, amount_piastres:|
+      calls << { payment_id: payment.id, amount_piastres: amount_piastres }
+      raise result if result.is_a?(Exception)
+
+      result || { provider_ref: "RF-#{calls.size}", details: { "id" => calls.size, "success" => true,
+                                                                "hmac" => "sig", "order" => { "hmac" => "n" } } }
+    end
+    swap_method(PaymentGateways::Paymob, :refund!, impl, &block)
+  end
+
+  def refund!(amount, reason: "Client asked", end_subscription: false, payment: @payment)
+    Admin::PaymentRefund.call!(payment: payment, admin: @admin, amount_piastres: amount,
+                               reason: reason, end_subscription: end_subscription)
+  end
+
+  def emails = OutboxMessage.where(kind: "email").order(:created_at).to_a
+
+  test "a partial refund records a row, keeps the payment paid and calls the gateway once" do
+    with_gateway do
+      refund = refund!(10_000, reason: "  Client asked  ")
+
+      assert_kind_of ::PaymentRefund, refund
+      assert refund.persisted?
+      assert_equal 10_000, refund.amount_piastres
+      assert_equal "Client asked", refund.reason
+      assert_equal @admin.id, refund.admin_user_id
+      assert_equal "RF-1", refund.provider_ref
+      assert_equal({ "id" => 1, "success" => true, "order" => {} }, refund.provider_details)
+    end
+    assert_equal [ { payment_id: @payment.id, amount_piastres: 10_000 } ], @calls
+    @payment.reload
+    assert_equal "paid", @payment.status
+    assert_equal 10_000, @payment.refunded_piastres
+    assert_equal 15_000, @payment.refundable_piastres
+    assert_equal "active", @sub.reload.status
+  end
+
+  test "refunding the rest marks the payment refunded" do
+    with_gateway do
+      refund!(10_000)
+      refund!(15_000)
+    end
+    assert_equal "refunded", @payment.reload.status
+    assert_equal 25_000, @payment.refunded_piastres
+    assert_equal 0, @payment.refundable_piastres
+  end
+
+  test "end_subscription cancels a running subscription" do
+    with_gateway { refund!(25_000, end_subscription: true) }
+    assert_equal "cancelled", @sub.reload.status
+  end
+
+  test "the subscription is untouched when the box is not ticked, even on a full refund" do
+    with_gateway { refund!(25_000, end_subscription: false) }
+    assert_equal "active", @sub.reload.status
+  end
+
+  test "end_subscription on an already ended subscription refunds and leaves it as it is" do
+    %w[ended cancelled].each_with_index do |status, i|
+      @sub.update_columns(status: status)
+      with_gateway { refund!(1_000 * (i + 1), end_subscription: true) }
+      assert_equal status, @sub.reload.status
+    end
+    assert_equal 2, @payment.refunds.count
+    assert_equal "false", emails.last.payload["data"]["subscriptionEnded"]
+  end
+
+  test "enqueues the patient's refund email with the amount, coach and whether it ended" do
+    with_gateway do
+      refund!(10_050, end_subscription: false)
+      refund!(14_950, end_subscription: true)
+    end
+    first, second = emails
+    assert_equal({ "to" => "nour@example.com", "template" => "payment_refunded", "firstName" => "Nour",
+                   "data" => { "amountEgp" => "100.50", "coachName" => "Coach Mona Ali",
+                               "subscriptionEnded" => "false" } }, first.payload)
+    assert_equal "149.50", second.payload["data"]["amountEgp"]
+    assert_equal "true", second.payload["data"]["subscriptionEnded"]
+  end
+
+  test "a whole-pound amount is sent without decimals" do
+    with_gateway { refund!(15_000) }
+    assert_equal "150", emails.last.payload["data"]["amountEgp"]
+  end
+
+  test "no email when the patient has no email address" do
+    @client.update_columns(email: nil)
+    with_gateway { refund!(15_000) }
+    assert_empty emails
+    assert_equal 1, @payment.refunds.count
+  end
+
+  test "invalid amounts and reasons raise Invalid without calling the gateway" do
+    with_gateway do
+      [ [ 0, "x" ], [ -5, "x" ], [ 25_001, "x" ], [ nil, "x" ], [ 100, "" ], [ 100, "   " ], [ 100, "a" * 501 ] ].each do |amount, reason|
+        assert_raises(Admin::PaymentRefund::Invalid, "amount=#{amount.inspect} reason=#{reason.length}") do
+          refund!(amount, reason: reason)
+        end
+      end
+      refund!(100, reason: "a" * 500)
+    end
+    assert_equal 1, @calls.size
+  end
+
+  test "more than what is left after earlier refunds is Invalid" do
+    with_gateway do
+      refund!(20_000)
+      error = assert_raises(Admin::PaymentRefund::Invalid) { refund!(5_001) }
+      assert_includes error.message, "EGP 50.00"
+    end
+    assert_equal 1, @calls.size
+  end
+
+  test "payments that are not refundable raise Invalid without calling the gateway" do
+    with_gateway do
+      { provider: "simulated" }.then { |a| @payment.update_columns(a); assert_raises(Admin::PaymentRefund::Invalid) { refund!(100) } }
+      @payment.update_columns(provider: "paymob", status: "pending")
+      assert_raises(Admin::PaymentRefund::Invalid) { refund!(100) }
+      @payment.update_columns(status: "refunded")
+      assert_raises(Admin::PaymentRefund::Invalid) { refund!(100) }
+      @payment.update_columns(status: "paid", provider_ref: nil)
+      assert_raises(Admin::PaymentRefund::Invalid) { refund!(100) }
+    end
+    assert_empty @calls
+    assert_equal 0, ::PaymentRefund.count
+  end
+
+  test "only subscription payments can be refunded" do
+    @payment.update_columns(purpose: "order", subscription_id: nil, order_id: SecureRandom.uuid)
+    with_gateway { assert_raises(Admin::PaymentRefund::Invalid) { refund!(100) } }
+    assert_empty @calls
+  end
+
+  test "no email for a subscription with no coach (a gym), which the email can't name" do
+    @sub.update_columns(partner_type: "gym", coach_id: nil)
+    with_gateway { refund!(100) }
+    assert_empty emails
+  end
+
+  test "a stale in-memory payment is re-read under the lock before checking" do
+    stale = Payment.find(@payment.id)
+    with_gateway do
+      refund!(25_000)
+      assert_raises(Admin::PaymentRefund::Invalid) { refund!(1, payment: stale) }
+    end
+    assert_equal 1, @calls.size
+  end
+
+  test "a gateway refusal records nothing, changes nothing and carries the gateway message" do
+    with_gateway(PaymentGateways::RefundError.new("Insufficient balance")) do
+      error = assert_raises(PaymentGateways::RefundError) { refund!(25_000, end_subscription: true) }
+      assert_equal "Insufficient balance", error.message
+    end
+    assert_equal 0, ::PaymentRefund.count
+    assert_equal "paid", @payment.reload.status
+    assert_equal "active", @sub.reload.status
+    assert_empty emails
+  end
+end
+
+# Commits for real so two threads hold separate connections and contend for the payment row lock.
+class Admin::PaymentRefundConcurrencyTest < ActiveSupport::TestCase
+  self.use_transactional_tests = false
+
+  setup do
+    CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new
+    @admin = AdminUser.create!(email: "race@coachna.app", name: "Race", password: "Secret123")
+    @coach = Coach.create!(full_name: "Race Coach", phone: "+201000000601", password_hash: "h", status: "approved")
+    @client = Client.create!(phone: "+201000000602", password_hash: "h", full_name: "Race Client")
+    @sub = Subscription.create!(client: @client, coach: @coach, status: "active", price_piastres: 25_000,
+                                commission_percent: 10, commission_piastres: 2_500,
+                                starts_at: Time.current, ends_at: 30.days.from_now)
+    @payment = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: @sub.id,
+                               amount_piastres: 25_000, provider: "paymob", status: "paid", provider_ref: "RACE-1")
+  end
+
+  teardown do
+    CoachApp::QueuePublisher.adapter = nil
+    ::PaymentRefund.where(payment_id: @payment&.id).delete_all
+    OutboxMessage.delete_all
+    Payment.where(id: @payment&.id).delete_all
+    Subscription.where(id: @sub&.id).delete_all
+    Client.where(id: @client&.id).delete_all
+    Coach.where(id: @coach&.id).delete_all
+    AdminUser.where(id: @admin&.id).delete_all
+  end
+
+  test "two admins refunding at once can never refund more than was paid" do
+    in_gateway = Queue.new
+    release = Queue.new
+    calls = Queue.new
+    impl = lambda do |payment:, amount_piastres:|
+      calls << amount_piastres
+      in_gateway << true
+      release.pop
+      { provider_ref: "RF-#{SecureRandom.hex(3)}", details: { "success" => true } }
+    end
+
+    results = []
+    swap_method(PaymentGateways::Paymob, :refund!, impl) do
+      threads = 2.times.map do
+        Thread.new do
+          ActiveRecord::Base.connection_pool.with_connection do
+            Admin::PaymentRefund.call!(payment: Payment.find(@payment.id), admin: @admin, amount_piastres: 20_000,
+                                       reason: "race", end_subscription: false)
+            :ok
+          rescue Admin::PaymentRefund::Invalid
+            :invalid
+          rescue StandardError => error
+            in_gateway << error   # never leave the main thread waiting
+            error
+          end
+        end
+      end
+      begin
+        # The first one is inside the gateway call, holding the row lock.
+        assert_equal true, in_gateway.pop(timeout: 10)
+        sleep 0.3             # give the second one time to block on the lock (it must not reach the gateway)
+        assert_equal 1, calls.size
+      ensure
+        2.times { release << true }
+        results = threads.map { |t| t.join(10) ? t.value : :hung }
+      end
+    end
+
+    assert_equal %i[invalid ok], results.sort
+    assert_equal 1, calls.size
+    assert_equal 20_000, ::PaymentRefund.where(payment_id: @payment.id).sum(:amount_piastres)
+  end
+end

@@ -1,0 +1,20 @@
+# The `payment_refunds` table is owned by the Node schema (migration 0034); the Rails admin writes it
+# (Admin::PaymentRefund). One row per refund sent through the payment's gateway; a payment's refunded
+# total is the sum of its rows.
+class PaymentRefund < ApplicationRecord
+  belongs_to :payment
+  belongs_to :admin_user
+
+  # The gateway's answer as stored: every `hmac` key removed at any depth (the payments rule).
+  def self.redact(value)
+    case value
+    when Hash then value.each_with_object({}) { |(k, v), out| out[k.to_s] = redact(v) unless k.to_s == "hmac" }
+    when Array then value.map { |v| redact(v) }
+    else value
+    end
+  end
+
+  def created_at_cairo
+    created_at&.in_time_zone(PromoCode::TIME_ZONE)
+  end
+end

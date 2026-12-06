@@ -144,4 +144,44 @@ class CoachApp::EarningsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "grossPiastres" => 45_000, "commissionPiastres" => 18_000, "netPiastres" => 27_000,
                    "subscriptionCount" => 1 }, data["summary"])
   end
+
+  def refund(payment, amount)
+    admin = AdminUser.find_or_create_by!(email: "refunds@coachna.app") { |a| a.name = "R"; a.password = "Secret123" }
+    PaymentRefund.create!(payment: payment, admin_user_id: admin.id, amount_piastres: amount, reason: "test")
+  end
+
+  test "a partly refunded payment counts net of the refund, the coach's share scaled to what was kept" do
+    sub = make_sub(make_client(1, "Nour Hassan"), price: 100_000, commission: 15_000)
+    refund(pay(sub), 40_000)
+
+    get "/coach/earnings", headers: auth
+    item = data["items"].first
+    assert_equal 60_000, item["grossPiastres"]
+    assert_equal 9_000, item["commissionPiastres"]
+    assert_equal 51_000, item["netPiastres"]
+    assert_equal({ "grossPiastres" => 60_000, "commissionPiastres" => 9_000, "netPiastres" => 51_000,
+                   "subscriptionCount" => 1 }, data["summary"])
+  end
+
+  test "a CoachNa-funded code's partly refunded payment scales the coach's no-code share" do
+    sub = make_sub(make_client(1, "Nour Hassan"), price: 90_000, commission: -27_000)
+    sub.update!(promo_code_id: promo("platform").id, discount_piastres: 45_000)
+    refund(pay(sub, amount: 45_000), 15_000) # a third back: two thirds kept
+
+    get "/coach/earnings", headers: auth
+    item = data["items"].first
+    assert_equal 60_000, item["grossPiastres"]
+    assert_equal 12_000, item["commissionPiastres"]
+    assert_equal 48_000, item["netPiastres"]
+  end
+
+  test "a fully refunded payment earns nothing" do
+    sub = make_sub(make_client(1, "Nour Hassan"), price: 100_000, commission: 15_000)
+    payment = pay(sub)
+    refund(payment, 100_000)
+    payment.update!(status: "refunded")
+
+    get "/coach/earnings", headers: auth
+    assert_equal 0, data["summary"]["netPiastres"]
+  end
 end

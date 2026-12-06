@@ -21,10 +21,18 @@ class Subscription < ApplicationRecord
     where.not(status: "checkout_open").where.not(id: replaced.select(:subscription_id))
   }
 
+  # Not a lifecycle status: the admin filter for subscriptions with a paid payment partly refunded.
+  PARTLY_REFUNDED = "partly_refunded".freeze
+
   # Admin overview (M36): filter by lifecycle status. Blank means "all", the `listed` view; a
-  # status filter shows every row with that status.
+  # status filter shows every row with that status; "partly_refunded" shows those with a payment
+  # still paid that has refunds.
   scope :for_status, lambda { |status|
-    status.present? ? where(status: status) : listed
+    next listed if status.blank?
+    next where(status: status) unless status == PARTLY_REFUNDED
+
+    partly = Payment.where(status: "paid", id: PaymentRefund.select(:payment_id)).select(:subscription_id)
+    where(id: partly)
   }
 
   # Admin overview (M36): free-text lookup across the client's name/phone and the coach's name.

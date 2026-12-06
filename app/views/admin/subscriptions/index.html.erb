@@ -17,7 +17,7 @@
           <label for="status">Status</label>
           <select name="status" id="status">
             <option value="">All statuses</option>
-            <% Admin::SubscriptionsController::STATUSES.each do |s| %>
+            <% Admin::SubscriptionsController::FILTERS.each do |s| %>
               <option value="<%= s %>" <%= "selected" if @status == s %>><%= status_label(s) %></option>
             <% end %>
           </select>
