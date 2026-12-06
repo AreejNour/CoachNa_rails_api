@@ -83,6 +83,28 @@ class Admin::PaymentRefundsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, PaymentRefund.count
   end
 
+  test "gateway succeeds but recording fails: no 500, alert with the ref, error logged, no refund row" do
+    sign_in
+    io = StringIO.new
+    old_logger = Rails.logger
+    Rails.logger = ActiveSupport::Logger.new(io)
+    boom = ->(**) { raise ActiveRecord::StatementInvalid, "db down" }
+    begin
+      swap_method(::PaymentRefund, :create!, boom) { with_gateway { post_refund(amount_egp: "100.50") } }
+    ensure
+      Rails.logger = old_logger
+    end
+    assert_response :redirect
+    assert_equal [ 10_050 ], @calls
+    assert_equal "Paymob refunded 100.50 EGP (ref RF-1) but it could not be recorded. Do not retry — record it manually.",
+                 flash[:alert]
+    assert_includes io.string, "payment_id=#{@payment.id}"
+    assert_includes io.string, "amount_piastres=10050"
+    assert_includes io.string, "gateway_ref=RF-1"
+    assert_equal 0, PaymentRefund.count
+    assert_equal "paid", @payment.reload.status
+  end
+
   # ---- views ----
 
   test "the payment pop-up offers a refund form prefilled with the remaining balance" do

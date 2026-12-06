@@ -15,6 +15,9 @@ module Admin
                          "#{ended ? '; the subscription ended' : ''}."
       rescue PaymentRefund::Invalid => e
         flash[:alert] = e.message
+      rescue PaymentRefund::RecordingFailed => e
+        flash[:alert] = "Paymob refunded #{PaymentRefund.amount_egp(e.amount_piastres)} EGP (ref #{e.provider_ref}) " \
+                        "but it could not be recorded. Do not retry — record it manually."
       rescue PaymentGateways::RefundError => e
         flash[:alert] = "The refund failed: #{e.message}"
       end

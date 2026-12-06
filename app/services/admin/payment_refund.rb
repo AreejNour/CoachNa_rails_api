@@ -9,6 +9,19 @@ module Admin
   module PaymentRefund
     class Invalid < StandardError; end
 
+    # The gateway confirmed the refund but recording it failed (the transaction is rolled back, so
+    # nothing is stored). Money has moved: the admin must record it by hand and must not retry.
+    class RecordingFailed < StandardError
+      attr_reader :provider_ref, :amount_piastres, :payment_id
+
+      def initialize(payment_id:, amount_piastres:, provider_ref:, cause_message:)
+        @payment_id = payment_id
+        @amount_piastres = amount_piastres
+        @provider_ref = provider_ref
+        super("Refund #{provider_ref} confirmed by the gateway but not recorded: #{cause_message}")
+      end
+    end
+
     REASON_MAX = 500
 
     def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:)
@@ -35,13 +48,22 @@ module Admin
         end
 
         result = gateway.refund!(payment: payment, amount_piastres: amount_piastres)
-        refund = ::PaymentRefund.create!(payment: payment, admin_user_id: admin.id, amount_piastres: amount_piastres,
-                                         reason: reason, provider_ref: result[:provider_ref],
-                                         provider_details: ::PaymentRefund.redact(result[:details]))
-        payment.update!(status: "refunded") if amount_piastres == remaining
-        ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
-        enqueue_email(payment, amount_piastres, ended)
-        refund
+        begin
+          refund = ::PaymentRefund.create!(payment: payment, admin_user_id: admin.id, amount_piastres: amount_piastres,
+                                           reason: reason, provider_ref: result[:provider_ref],
+                                           provider_details: ::PaymentRefund.redact(result[:details]))
+          payment.update!(status: "refunded") if amount_piastres == remaining
+          ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
+          enqueue_email(payment, amount_piastres, ended)
+          refund
+        rescue StandardError => e
+          # Only reached after the gateway confirmed: log everything needed to reconcile by hand.
+          Rails.logger.error("[admin-refund] gateway refunded but recording failed: payment_id=#{payment.id} " \
+                             "amount_piastres=#{amount_piastres} gateway_ref=#{result[:provider_ref]} " \
+                             "error=#{e.class}: #{e.message}")
+          raise RecordingFailed.new(payment_id: payment.id, amount_piastres: amount_piastres,
+                                    provider_ref: result[:provider_ref], cause_message: e.message)
+        end
       end
     end
 
@@ -74,6 +96,7 @@ module Admin
       ActiveSupport::NumberHelper.number_to_currency(piastres / 100.0, unit: "EGP ", precision: 2)
     end
 
-    private_class_method :enqueue_email, :amount_egp, :egp
+    public_class_method :amount_egp
+    private_class_method :enqueue_email, :egp
   end
 end
