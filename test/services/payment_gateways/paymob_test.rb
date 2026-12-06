@@ -104,6 +104,16 @@ class PaymentGateways::PaymobTest < ActiveSupport::TestCase
     end
   end
 
+  test "an error body with no message falls back to the HTTP status" do
+    with_http(FakeResponse.new("400", { error: "x" }.to_json)) do
+      error = assert_raises(PaymentGateways::RefundError) do
+        PaymentGateways::Paymob.refund!(payment: @payment, amount_piastres: 10_000)
+      end
+      assert_includes error.message, "400"
+      assert_not_includes error.message, "false"
+    end
+  end
+
   test "a network failure raises RefundError telling the admin to check Paymob" do
     with_http(Net::ReadTimeout.new) do
       error = assert_raises(PaymentGateways::RefundError) do

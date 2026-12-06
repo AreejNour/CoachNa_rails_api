@@ -51,9 +51,9 @@ module PaymentGateways
     def self.message_from(body)
       return nil unless body.is_a?(Hash)
 
-      text = body["message"].presence || body["detail"].presence ||
-             (body["data"].is_a?(Hash) && body["data"]["message"].presence)
-      text.is_a?(String) ? text.truncate(300) : text&.to_s&.truncate(300)
+      data = body["data"].is_a?(Hash) ? body["data"] : {}
+      text = [ body["message"], body["detail"], data["message"] ].find { |v| v.is_a?(String) && v.present? }
+      text&.truncate(300)
     end
 
     private_class_method :post, :parse, :message_from
