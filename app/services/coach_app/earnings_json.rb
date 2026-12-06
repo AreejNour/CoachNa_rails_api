@@ -25,6 +25,10 @@ module CoachApp
         gross += sub.discount_piastres
         commission += sub.discount_piastres
       end
+      # A partly refunded payment counts only what was kept: the coach's share scales with it.
+      gross, commission = Payment.net_of_refunds(gross: gross, commission: commission,
+                                                 amount: payment.amount_piastres,
+                                                 refunded: payment.refunded_piastres)
       {
         id: payment.id,
         clientFirstName: sub.client.full_name.to_s.split.first || "",

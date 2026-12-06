@@ -408,6 +408,23 @@ CREATE TABLE public.outbox_messages (
 
 
 --
+-- Name: payment_refunds; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_refunds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    payment_id uuid NOT NULL,
+    amount_piastres integer NOT NULL,
+    reason text NOT NULL,
+    admin_user_id uuid NOT NULL,
+    provider_ref text,
+    provider_details jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT payment_refunds_amount_positive CHECK ((amount_piastres > 0))
+);
+
+
+--
 -- Name: payments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -928,6 +945,14 @@ ALTER TABLE ONLY public.outbox_messages
 
 
 --
+-- Name: payment_refunds payment_refunds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT payment_refunds_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: payments payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1189,6 +1214,13 @@ CREATE INDEX notifications_recipient_idx ON public.notifications USING btree (re
 --
 
 CREATE INDEX outbox_messages_unpublished_idx ON public.outbox_messages USING btree (published_at) WHERE (published_at IS NULL);
+
+
+--
+-- Name: payment_refunds_payment_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX payment_refunds_payment_idx ON public.payment_refunds USING btree (payment_id);
 
 
 --
@@ -1471,6 +1503,22 @@ ALTER TABLE ONLY public.foods
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT messages_conversation_id_conversations_id_fk FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payment_refunds payment_refunds_admin_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT payment_refunds_admin_user_id_fkey FOREIGN KEY (admin_user_id) REFERENCES public.admins(id);
+
+
+--
+-- Name: payment_refunds payment_refunds_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT payment_refunds_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id);
 
 
 --

@@ -131,4 +131,22 @@ class Admin::MoneyOverviewTest < ActiveSupport::TestCase
     assert_equal 90_000 * 80 / 100, row.net_piastres
     assert_equal CoachApp::Earnings.summary(coach)[:summary][:netPiastres], row.net_piastres
   end
+
+  test "refunds come out of income, commission and what the coach is owed, matching their earnings" do
+    a = make_coach("Coach A")
+    sub = paid_sub(a, gross: 100_000, commission: 15_000)
+    paid_sub(a, gross: 50_000, commission: 5_000)
+    admin = AdminUser.create!(email: "money-refund@coachna.app", name: "M", password: "Secret123")
+    PaymentRefund.create!(payment: sub.payments.first, admin_user_id: admin.id, amount_piastres: 40_000, reason: "r")
+
+    row = Admin::MoneyOverview.call.coaches.find { |c| c.coach_id == a.id }
+    m24 = CoachApp::Earnings.summary(a)[:summary]
+
+    assert_equal 110_000, row.gross_piastres
+    assert_equal 14_000, row.commission_piastres
+    assert_equal 96_000, row.net_piastres
+    assert_equal 2, row.subscription_count
+    assert_equal [ m24[:grossPiastres], m24[:commissionPiastres], m24[:netPiastres] ],
+                 [ row.gross_piastres, row.commission_piastres, row.net_piastres ]
+  end
 end

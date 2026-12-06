@@ -4,6 +4,7 @@ module Admin
   # Mirrors the M24 coach-earnings math (CoachApp::Earnings): gross = payments.amount_piastres,
   # commission = the subscription's commission_piastres snapshot, net = gross - commission. A
   # subscription with N paid payments contributes its commission N times (same payment rows as M24).
+  # Refunds come out: a partly refunded payment's gross and commission scale to the part kept.
   module MoneyOverview
     CoachRow = Data.define(:coach_id, :coach_name, :gross_piastres, :commission_piastres,
                            :net_piastres, :subscription_count)
@@ -12,21 +13,26 @@ module Admin
     Overview = Data.define(:totals, :coaches)
 
     def self.call
+      refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
       rows = Payment.where(purpose: "subscription", status: "paid")
                     .joins(subscription: :coach)
-                    .group("coaches.id", "coaches.full_name")
+                    .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
                     .pluck(Arel.sql("coaches.id"),
                            Arel.sql("coaches.full_name"),
-                           Arel.sql("SUM(payments.amount_piastres)"),
-                           Arel.sql("SUM(subscriptions.commission_piastres)"),
-                           Arel.sql("COUNT(*)"))
+                           Arel.sql("payments.amount_piastres"),
+                           Arel.sql("subscriptions.commission_piastres"),
+                           Arel.sql("COALESCE(refunds.refunded_piastres, 0)"))
 
-      coaches = rows.map { |id, name, gross, commission, count|
-        gross = gross.to_i
-        commission = commission.to_i
+      # Per payment first: a partly refunded payment counts net of its refunds (Payment.net_of_refunds).
+      coaches = rows.group_by { |id, name, *| [ id, name ] }.map { |(id, name), payments|
+        shares = payments.map { |*, amount, commission, refunded_sum|
+          Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
+        }
+        gross = shares.sum(&:first)
+        commission = shares.sum(&:last)
         CoachRow.new(coach_id: id, coach_name: name, gross_piastres: gross,
                      commission_piastres: commission, net_piastres: gross - commission,
-                     subscription_count: count.to_i)
+                     subscription_count: payments.size)
       }.sort_by { |c| -c.gross_piastres }
 
       totals = Totals.new(

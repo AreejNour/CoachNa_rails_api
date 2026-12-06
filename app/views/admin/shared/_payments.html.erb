@@ -1,9 +1,16 @@
-<%# Compact payment table; clicking a row opens that payment's details in a pop-up. Locals: payments, show_total. %>
+<%# Compact payment table; clicking a row opens that payment's details (refunds, and the Refund form when
+    the payment can be refunded) in a pop-up. Locals: payments, show_total. %>
+<% counted = ->(p) { %w[paid refunded].include?(p.status) } %>
+<% return_to = request.fullpath %>
 <div class="card">
   <div class="card-head">
     <h2>Payments</h2>
     <% if show_total %>
-      <span class="pill ok">Total paid <%= egp(payments.select { |p| p.status == "paid" }.sum(&:amount_piastres)) %></span>
+      <% refunded_total = payments.select(&counted).sum(&:refunded_piastres) %>
+      <span>
+        <span class="pill ok">Total paid <%= egp(payments.select(&counted).sum(&:amount_piastres) - refunded_total) %></span>
+        <% if refunded_total.positive? %><span class="pill muted">Refunded <%= egp(refunded_total) %></span><% end %>
+      </span>
     <% end %>
   </div>
   <% if payments.empty? %>
@@ -11,7 +18,7 @@
   <% else %>
     <table class="payments-table">
       <thead>
-        <tr><th>Date</th><th>For</th><th>Amount</th><th>Status</th><th>Method</th></tr>
+        <tr><th>Date</th><th>For</th><th>Amount</th><th>Refunded</th><th>Remaining</th><th>Status</th><th>Method</th></tr>
       </thead>
       <tbody>
         <% payments.each do |p| %>
@@ -20,7 +27,9 @@
             <td><button type="button" class="payment-open" data-dialog="<%= did %>" aria-haspopup="dialog" style="background:none;border:0;cursor:pointer;padding:0;font:inherit;color:inherit;text-decoration:underline dotted"><%= cairo_time(p.paid_at_cairo || p.created_at) %></button></td>
             <td><%= payment_purpose(p) %></td>
             <td class="amount"><%= egp(p.amount_piastres) %></td>
-            <td><%= status_pill(p.status) %></td>
+            <td class="amount"><%= p.refunded_piastres.positive? ? egp(p.refunded_piastres) : "—" %></td>
+            <td class="amount"><%= counted.(p) ? egp(p.refundable_piastres) : "—" %></td>
+            <td><%= status_pill(p.display_status) %></td>
             <td><%= p.card_label || p[:method].presence || "—" %></td>
           </tr>
         <% end %>
@@ -31,7 +40,7 @@
       <% details = p.provider_details.is_a?(Hash) ? p.provider_details.except("hmac") : {} %>
       <% did = "payment-details-#{p.id}" %>
       <dialog id="<%= did %>" class="action-dialog payment-dialog" aria-labelledby="<%= did %>-title">
-        <h3 id="<%= did %>-title">Payment · <%= egp(p.amount_piastres) %> <%= status_pill(p.status) %></h3>
+        <h3 id="<%= did %>-title">Payment · <%= egp(p.amount_piastres) %> <%= status_pill(p.display_status) %></h3>
         <div class="field"><span class="k">For</span><span class="v"><%= payment_purpose(p) %></span></div>
         <div class="field"><span class="k">Method</span><span class="v"><%= p.card_label || p[:method].presence || "—" %></span></div>
         <div class="field"><span class="k">Created</span><span class="v"><%= cairo_time(p.created_at) %></span></div>
@@ -49,6 +58,41 @@
             <summary class="muted" style="cursor:pointer">All Paymob data</summary>
             <% details.each do |key, value| %>
               <div class="field"><span class="k"><%= key == "_source" ? "Received via" : key %></span><span class="v" style="font-weight:400;word-break:break-all"><%= payment_detail_value(p, key, value) %></span></div>
+            <% end %>
+          </details>
+        <% end %>
+        <% if p.refunds.any? || p.refundable? %>
+          <h4 style="margin:14px 0 6px">Refunds</h4>
+          <div class="field"><span class="k">Refunded</span><span class="v"><%= egp(p.refunded_piastres) %></span></div>
+          <div class="field"><span class="k">Remaining</span><span class="v"><%= egp(p.refundable_piastres) %></span></div>
+          <% p.refunds.each do |r| %>
+            <div class="field refund-entry">
+              <span class="k"><%= cairo_time(r.created_at_cairo) %></span>
+              <span class="v" style="font-weight:400"><strong><%= egp(r.amount_piastres) %></strong> · <%= r.admin_user&.name || "—" %><br><%= r.reason %></span>
+            </div>
+          <% end %>
+        <% end %>
+        <% if p.refundable? %>
+          <% remaining = p.refundable_piastres %>
+          <% ends = p.subscription && Admin::SubscriptionCancellation::CURRENT_STATUSES.include?(p.subscription.status) %>
+          <details class="refund-form" style="margin-top:10px">
+            <summary class="btn danger">Refund</summary>
+            <%= form_with url: admin_payment_refunds_path(p), method: :post,
+                  html: { onsubmit: "var a=this.amount_egp.value,e=this.end_subscription&&this.end_subscription.checked;" \
+                                    "return confirm('Refund EGP '+a+' to the patient through Paymob?'+(e?' The subscription will end now.':' The subscription stays as it is.'))" } do %>
+              <div class="form-row">
+                <%= label_tag "refund-amount-#{p.id}", "Amount (EGP, up to #{egp(remaining)})" %>
+                <%= number_field_tag :amount_egp, egp_input(remaining), id: "refund-amount-#{p.id}", step: "0.01", min: "0.01",
+                      max: egp_input(remaining), required: true, data: { remaining: egp_input(remaining) },
+                      oninput: "var b=this.form.end_subscription;if(b)b.checked=(parseFloat(this.value).toFixed(2)===this.dataset.remaining)" %>
+                <%= label_tag "refund-reason-#{p.id}", "Reason" %>
+                <%= text_area_tag :reason, nil, id: "refund-reason-#{p.id}", required: true, maxlength: 500, rows: 3 %>
+                <% if ends %>
+                  <label><%= check_box_tag :end_subscription, "1", true, id: "refund-end-#{p.id}" %> Also end the subscription</label>
+                <% end %>
+              </div>
+              <%= hidden_field_tag :return_to, return_to, id: nil %>
+              <div class="dialog-actions"><button type="submit" class="btn danger">Refund</button></div>
             <% end %>
           </details>
         <% end %>

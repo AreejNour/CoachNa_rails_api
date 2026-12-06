@@ -106,12 +106,12 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "compact table row has five columns; clicking it opens a pop-up with the rest" do
+  test "compact table row has seven columns; clicking it opens a pop-up with the rest" do
     rich_payment
     get admin_client_path(@client)
     pid = Payment.last.id
-    assert_select "table.payments-table thead th", count: 5
-    assert_select "tr.payment-row td", count: 5
+    assert_select "table.payments-table thead th", count: 7
+    assert_select "tr.payment-row td", count: 7
     assert_select "tr.payment-row[data-dialog=?]", "payment-details-#{pid}"
     assert_select "tr.payment-row button[data-dialog=?]", "payment-details-#{pid}"
     assert_select "tr.payment-details", count: 0
