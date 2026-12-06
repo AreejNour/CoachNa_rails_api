@@ -37,10 +37,10 @@ module CoachApp
 
     def self.push_coach!(coach, event)
       spec = PUSH.fetch(event)
-      Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      Outbox.push!(
         payload: { recipient: { type: "coach", id: coach.id }, title: spec[:title], body: spec[:body],
-                   data: { screen: spec[:screen] } }
+                   data: { screen: spec[:screen] } },
+        type: "coach_status"
       )
     end
 
@@ -48,23 +48,23 @@ module CoachApp
     def self.new_review_push!(review)
       name = review.client.full_name
       rating = review.rating
-      Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      Outbox.push!(
         payload: { recipient: { type: "coach", id: review.coach_id },
                    title: { "ar" => "تقييم جديد", "en" => "New review" },
                    body: { "en" => "#{name} left you a #{rating}-star review", "ar" => "#{name} قيّمك #{rating} نجوم" },
-                   data: { screen: "reviews" } }
+                   data: { screen: "reviews" } },
+        type: "new_review"
       )
     end
 
     # The team asked for one of the coach's documents again. Always sent (not a preference).
     def self.document_needs_replacement_push!(coach)
-      Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      Outbox.push!(
         payload: { recipient: { type: "coach", id: coach.id },
                    title: { "ar" => "مستند يحتاج إلى استبدال", "en" => "A document needs replacing" },
                    body: { "ar" => "افتح التطبيق لمعرفة المستند والسبب.", "en" => "Open the app to see which one and why." },
-                   data: { screen: "coach_documents" } }
+                   data: { screen: "coach_documents" } },
+        type: "document_rejected"
       )
     end
 

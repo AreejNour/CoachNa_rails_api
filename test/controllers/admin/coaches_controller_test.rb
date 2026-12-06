@@ -631,7 +631,8 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
       "recipient" => { "type" => "coach", "id" => coach.id },
       "title" => { "ar" => "مستند يحتاج إلى استبدال", "en" => "A document needs replacing" },
       "body" => { "ar" => "افتح التطبيق لمعرفة المستند والسبب.", "en" => "Open the app to see which one and why." },
-      "data" => { "screen" => "coach_documents" }
+      "data" => { "screen" => "coach_documents" },
+      "notificationId" => Notification.find_by!(recipient_id: coach.id, type: "document_rejected").id
     }, push)
     assert_equal "approved", coach.reload.status
   end

@@ -51,7 +51,8 @@ class Admin::ReviewDecisionTest < ActiveSupport::TestCase
       "recipient" => { "type" => "coach", "id" => @coach.id },
       "title" => { "ar" => "تقييم جديد", "en" => "New review" },
       "body" => { "en" => "Nour Hassan left you a 4-star review", "ar" => "Nour Hassan قيّمك 4 نجوم" },
-      "data" => { "screen" => "reviews" }
+      "data" => { "screen" => "reviews" },
+      "notificationId" => Notification.find_by!(recipient_id: @coach.id, type: "new_review").id
     }, pushes.first.payload)
   end
 

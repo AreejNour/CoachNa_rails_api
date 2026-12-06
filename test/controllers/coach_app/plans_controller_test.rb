@@ -73,7 +73,24 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
     note = Notification.find_by(recipient_type: "client", recipient_id: @client.id, type: "plan_ready")
     assert note
     assert_equal "خطتك جاهزة", note.title
-    assert_equal({ "subscriptionId" => @sub.id, "planId" => plan.id }, note.data)
+    assert_equal "Your plan is ready", note.title_en
+    assert_equal({ "screen" => "plan", "subscriptionId" => @sub.id, "planId" => plan.id }, note.data)
+  end
+
+  test "publishing writes exactly one plan_ready row and one email when verified" do
+    @client.update!(email: "p@example.com", email_verified_at: Time.current)
+    publish
+    assert_equal 1, Notification.where(recipient_id: @client.id, type: "plan_ready").count
+    mails = OutboxMessage.where(kind: "email")
+    assert_equal 1, mails.count
+    assert_equal({ "to" => "p@example.com", "template" => "plan_ready", "firstName" => @client.full_name.split.first,
+                   "data" => { "coachName" => @coach.full_name, "version" => "1" } }, mails.first.payload)
+  end
+
+  test "publishing does not email an unverified client" do
+    @client.update!(email: "p@example.com", email_verified_at: nil)
+    publish
+    assert_equal 0, OutboxMessage.where(kind: "email").count
   end
 
   test "publish enqueues one plan push for the client, published after commit" do
@@ -87,7 +104,8 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
         "title" => { "ar" => "خطتك جاهزة", "en" => "Your plan is ready" },
         "body" => { "ar" => "نشر #{@coach.full_name} خطتك. افتحها لترى وجبات اليوم.",
                     "en" => "#{@coach.full_name} published your plan. Open it to see today's meals." },
-        "data" => { "screen" => "plan" } },
+        "data" => { "screen" => "plan", "subscriptionId" => @sub.id, "planId" => Plan.last.id },
+        "notificationId" => Notification.find_by!(type: "plan_ready").id },
       rows.first.payload,
     )
     assert_equal 1, CoachApp::QueuePublisher.adapter.published.size

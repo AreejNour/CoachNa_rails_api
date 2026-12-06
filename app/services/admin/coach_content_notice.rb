@@ -16,10 +16,10 @@ module Admin
       body = BODIES.fetch(kind)
       return false if recently_sent?(coach, kind)
 
-      CoachApp::Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      CoachApp::Outbox.push!(
         payload: { recipient: { type: "coach", id: coach.id }, title: TITLE, body: body,
-                   data: { screen: "coach_home", adminUpdate: kind.to_s } }
+                   data: { screen: "coach_home", adminUpdate: kind.to_s } },
+        type: "content_notice"
       )
       true
     end

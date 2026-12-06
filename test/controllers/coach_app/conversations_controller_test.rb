@@ -104,7 +104,7 @@ class CoachApp::ConversationsControllerTest < ActionDispatch::IntegrationTest
     notes = client_new_messages
     assert_equal 1, notes.count
     assert_equal "Coach Mona", notes.first.title
-    assert_equal({ "conversationId" => @conv.id, "subscriptionId" => @sub.id }, notes.first.data)
+    assert_equal({ "screen" => "chat", "conversationId" => @conv.id, "subscriptionId" => @sub.id }, notes.first.data)
 
     # A burst collapses into one unread notification.
     post "/coach/conversations/#{@conv.id}/messages", params: { body: "and again" }, headers: auth, as: :json

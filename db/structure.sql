@@ -390,7 +390,9 @@ CREATE TABLE public.notifications (
     body text NOT NULL,
     data jsonb DEFAULT '{}'::jsonb NOT NULL,
     read_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    title_en text,
+    body_en text
 );
 
 

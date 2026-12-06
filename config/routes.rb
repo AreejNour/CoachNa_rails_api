@@ -60,6 +60,9 @@ Rails.application.routes.draw do
     get "conversations/:id/messages/:message_id/photo", to: "conversations#photo"
     post "conversations/:id/read", to: "conversations#read"
     get "notifications/unread-count", to: "notifications#unread_count"
+    get "notifications", to: "notifications#index"
+    post "notifications/read-all", to: "notifications#read_all"
+    post "notifications/:id/read", to: "notifications#read"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.

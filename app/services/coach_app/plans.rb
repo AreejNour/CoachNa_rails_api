@@ -134,12 +134,11 @@ module CoachApp
     end
     private_class_method :flagged?
 
-    # Same row shape Node writes from publishPlan (recordClientNotification).
+    # The push and its in-app row, as Node's publishPlan writes them, plus the verified-email notice.
     def self.notify_plan_ready!(subscription, coach, plan, version)
       first = version == 1
       name = coach.full_name
-      Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      Outbox.push!(
         payload: {
           recipient: { type: "client", id: subscription.client_id },
           title: first ? { "ar" => "خطتك جاهزة", "en" => "Your plan is ready" }
@@ -148,19 +147,24 @@ module CoachApp
                           "en" => "#{name} published your plan. Open it to see today's meals." }
                       : { "ar" => "نشر #{name} نسخة جديدة من خطتك.",
                           "en" => "#{name} published a new version of your plan." },
-          data: { screen: "plan" }
-        }
+          data: { screen: "plan", subscriptionId: subscription.id, planId: plan.id }
+        },
+        type: "plan_ready"
       )
-      Notification.create!(
-        recipient_type: "client",
-        recipient_id: subscription.client_id,
-        type: "plan_ready",
-        title: first ? "خطتك جاهزة" : "تم تحديث خطتك",
-        body: first ? "نشر #{coach.full_name} خطتك. افتحها لترى وجبات اليوم." \
-                    : "نشر #{coach.full_name} نسخة جديدة من خطتك.",
-        data: { "subscriptionId" => subscription.id, "planId" => plan.id },
+      email_plan_ready!(subscription.client, name, version)
+    end
+
+    # Only to a verified address; Node renders the plan_ready template.
+    def self.email_plan_ready!(client, coach_name, version)
+      return if client.email_verified_at.blank? || client.email.blank?
+
+      Outbox.enqueue_and_publish_after_commit!(
+        kind: "email",
+        payload: { to: client.email, template: "plan_ready", firstName: client.full_name.to_s.split.first,
+                   data: { coachName: coach_name, version: version.to_s } }.compact
       )
     end
+    private_class_method :email_plan_ready!
     private_class_method :notify_plan_ready!
   end
 end

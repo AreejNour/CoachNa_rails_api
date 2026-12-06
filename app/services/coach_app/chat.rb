@@ -118,30 +118,30 @@ module CoachApp
         .exists?
       return if unread
 
-      notification = Notification.create!(
-        recipient_type: "client", recipient_id: subscription.client_id, type: "new_message",
-        title: coach.full_name, body: preview[0, 100],
-        data: { "conversationId" => conversation.id, "subscriptionId" => subscription.id },
-      )
-      push_client!(notification, conversation, subscription, coach, preview, photo)
-      notification
+      data = { "conversationId" => conversation.id, "subscriptionId" => subscription.id }
+      if Client.where(id: subscription.client_id, status: "active").exists?
+        push_client!(subscription, conversation, coach, preview, photo)
+      else
+        # A client who can't be pushed still gets the in-app row.
+        Notification.create!(
+          recipient_type: "client", recipient_id: subscription.client_id, type: "new_message",
+          title: coach.full_name, title_en: coach.full_name, body: preview[0, 100], body_en: preview[0, 100], data: data
+        )
+      end
     end
 
-    # Push the patient's phone for the row just created (so once per unread burst), in the same
-    # transaction. Skipped unless the client is active. A photo says "Photo", never the file key.
-    def self.push_client!(notification, conversation, subscription, coach, preview, photo)
-      return unless Client.where(id: subscription.client_id, status: "active").exists?
-
+    # The push and its in-app row, together, in the same transaction. A photo says "Photo", never
+    # the file key.
+    def self.push_client!(subscription, conversation, coach, preview, photo)
       body = photo ? { ar: "📷 صورة", en: "📷 Photo" } : { ar: preview[0, 100], en: preview[0, 100] }
-      Outbox.enqueue_and_publish_after_commit!(
-        kind: "push",
+      Outbox.push!(
         payload: {
           recipient: { type: "client", id: subscription.client_id },
-          notificationId: notification.id,
           title: { ar: coach.full_name, en: coach.full_name },
           body: body,
           data: { screen: "chat", conversationId: conversation.id, subscriptionId: subscription.id },
-        }
+        },
+        type: "new_message"
       )
     end
     private_class_method :push_client!

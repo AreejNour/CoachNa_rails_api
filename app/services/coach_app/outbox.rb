@@ -6,6 +6,23 @@ module CoachApp
       OutboxMessage.create!(kind: kind, payload: payload).id
     end
 
+    # A push plus the in-app notification it announces, written together (same as Node's
+    # enqueuePush): Arabic in title/body, English in title_en/body_en. Only client and coach
+    # recipients get a row; the push then carries its id as notificationId. Returns the outbox id.
+    def self.push!(payload:, type:)
+      data = payload.with_indifferent_access
+      recipient = data[:recipient]
+      if %w[client coach].include?(recipient[:type])
+        row = Notification.create!(
+          recipient_type: recipient[:type], recipient_id: recipient[:id], type: type,
+          title: data.dig(:title, :ar), title_en: data.dig(:title, :en),
+          body: data.dig(:body, :ar), body_en: data.dig(:body, :en), data: data[:data] || {}
+        )
+        data[:notificationId] = row.id
+      end
+      enqueue_and_publish_after_commit!(kind: "push", payload: data.to_h)
+    end
+
     # For callers that publish right after their write: the publish waits for the outermost
     # transaction to commit (or runs now with none open), and never runs on a rollback.
     def self.enqueue_and_publish_after_commit!(kind:, payload:)
