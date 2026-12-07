@@ -1895,7 +1895,9 @@ CREATE TABLE public.meal_logs (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     plan_meal_kcal integer,
-    day_target_kcal integer
+    day_target_kcal integer,
+    photo_keys text[] DEFAULT '{}'::text[] NOT NULL,
+    CONSTRAINT meal_logs_photo_keys_max CHECK ((cardinality(photo_keys) <= 4))
 );
 
 CREATE TABLE public.meal_log_items (
@@ -1919,7 +1921,9 @@ CREATE TABLE public.meal_analyses (
     client_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     outcome text NOT NULL,
-    photo_key text
+    photo_key text,
+    photo_keys text[] DEFAULT '{}'::text[] NOT NULL,
+    CONSTRAINT meal_analyses_photo_keys_max CHECK ((cardinality(photo_keys) <= 4))
 );
 
 ALTER TABLE ONLY public.meal_logs ADD CONSTRAINT meal_logs_pkey PRIMARY KEY (id);

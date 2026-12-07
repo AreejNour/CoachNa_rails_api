@@ -22,9 +22,10 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
-  def make_log(date:, slot:, kcal:, source: "text", photo_key: nil, **extra)
+  def make_log(date:, slot:, kcal:, source: "text", photo_key: nil, photo_keys: nil, **extra)
     log = MealLog.create!(client: @client, log_date: date, meal_slot: slot, source: source, kcal: kcal,
-                          protein_g: 10.5, carbs_g: 20, fat_g: 5, photo_key: photo_key, note: "n", **extra)
+                          protein_g: 10.5, carbs_g: 20, fat_g: 5, photo_key: photo_key, photo_keys: photo_keys || Array(photo_key),
+                          note: "n", **extra)
     MealLogItem.create!(meal_log: log, position: 0, name: "Rice", amount: 1, unit: "cup", grams: 150,
                         kcal: kcal, protein_g: 10.5, carbs_g: 20, fat_g: 5, estimated: true)
     log
@@ -42,7 +43,7 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     assert_nil day["targetKcal"]
     assert_equal({ "kcal" => 600, "proteinG" => 21.0, "carbsG" => 40.0, "fatG" => 10.0 }, day["eaten"])
     first = day["logs"].first
-    assert_equal %w[carbsG date diffKcal fatG id items kcal note photoUrl planMealId proteinG slot source],
+    assert_equal %w[carbsG date diffKcal fatG id items kcal note photoUrl photoUrls planMealId proteinG slot source],
                  first.keys.sort
     assert_equal log.id, first["id"]
     assert_equal "/coach/clients/#{@sub.id}/meals/#{log.id}/photo", first["photoUrl"]
@@ -112,5 +113,50 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     no_photo = make_log(date: "2026-12-05", slot: "dinner", kcal: 1)
     get "/coach/clients/#{@sub.id}/meals/#{no_photo.id}/photo", headers: auth
     assert_response :not_found
+  end
+
+  def photo_log(count, slot: "lunch")
+    keys = Array.new(count) { "meal-photos/#{@client.id}/#{SecureRandom.uuid}.jpg" }
+    keys.each_with_index { |k, i| Storage.current.put(k, JPEG + i.to_s, mime_type: "image/jpeg") }
+    make_log(date: "2026-12-05", slot: slot, kcal: 500, photo_key: keys.first, photo_keys: keys)
+  end
+
+  test "lists photoUrls for every photo and keeps photoUrl as the first" do
+    log = photo_log(2)
+    plain = make_log(date: "2026-12-05", slot: "dinner", kcal: 1)
+    get "/coach/clients/#{@sub.id}/meals?from=2026-12-05&to=2026-12-05", headers: auth
+    logs = data["days"].first["logs"].index_by { |l| l["id"] }
+    base = "/coach/clients/#{@sub.id}/meals/#{log.id}"
+    assert_equal [ "#{base}/photos/0", "#{base}/photos/1" ], logs[log.id]["photoUrls"]
+    assert_equal "#{base}/photo", logs[log.id]["photoUrl"]
+    assert_equal [], logs[plain.id]["photoUrls"]
+    assert_nil logs[plain.id]["photoUrl"]
+  end
+
+  test "serves a photo by index" do
+    log = photo_log(2)
+    get "/coach/clients/#{@sub.id}/meals/#{log.id}/photos/1", headers: auth
+    assert_response :ok
+    assert_equal "#{JPEG}1", response.body.b
+  end
+
+  test "404s an index out of range" do
+    one = photo_log(1)
+    four = photo_log(4, slot: "dinner")
+    get "/coach/clients/#{@sub.id}/meals/#{four.id}/photos/4", headers: auth
+    assert_response :not_found
+    get "/coach/clients/#{@sub.id}/meals/#{four.id}/photos/-1", headers: auth
+    assert_response :not_found
+    get "/coach/clients/#{@sub.id}/meals/#{one.id}/photos/1", headers: auth
+    assert_response :not_found
+    get "/coach/clients/#{@sub.id}/meals/#{one.id}/photos/abc", headers: auth
+    assert_response :not_found
+  end
+
+  test "the old photo route serves the first photo" do
+    log = photo_log(2)
+    get "/coach/clients/#{@sub.id}/meals/#{log.id}/photo", headers: auth
+    assert_response :ok
+    assert_equal "#{JPEG}0", response.body.b
   end
 end

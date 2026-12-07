@@ -27,7 +27,7 @@ module CoachApp
     end
 
     def meal_photo
-      download = ClientMeals.photo(current_coach, params[:id], params[:log_id])
+      download = ClientMeals.photo(current_coach, params[:id], params[:log_id], params[:index] || 0)
       response.headers["Cache-Control"] = "no-store"
       if download[:url]
         redirect_to download[:url], allow_other_host: true

@@ -60,6 +60,7 @@ Rails.application.routes.draw do
     get "clients/:id/meals", to: "clients#meals"
     get "clients/:id/meals/summary", to: "clients#meals_summary"
     get "clients/:id/meals/:log_id/photo", to: "clients#meal_photo"
+    get "clients/:id/meals/:log_id/photos/:index", to: "clients#meal_photo"
     get "conversations/:id/messages/:message_id/photo", to: "conversations#photo"
     post "conversations/:id/read", to: "conversations#read"
     get "notifications/unread-count", to: "notifications#unread_count"

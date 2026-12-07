@@ -33,11 +33,13 @@ module CoachApp
       }
     end
 
-    # The storage key's download, only for a log of this subscription's client. Same shape as
-    # Clients.answer_photo.
-    def self.photo(coach, subscription_id, log_id)
+    # The download for the log's photo at `index` (0 is the first), only for a log of this
+    # subscription's client. Same shape as Clients.answer_photo.
+    def self.photo(coach, subscription_id, log_id, index = 0)
       client_id = client_id_for(coach, subscription_id)
-      key = MealLog.find_by(id: log_id, client_id: client_id)&.photo_key
+      position = Integer(index.to_s, 10, exception: false)
+      keys = MealLog.find_by(id: log_id, client_id: client_id)&.photo_keys || []
+      key = position && position >= 0 ? keys[position] : nil
       raise ApiError.new(404, "not found") unless key
 
       url = Storage.current.download_url(key, 300)
@@ -83,13 +85,15 @@ module CoachApp
     private_class_method :target_kcal
 
     def self.log_dto(log, subscription_id)
+      base = "/coach/clients/#{subscription_id}/meals/#{log.id}"
       {
         id: log.id,
         date: log.log_date.to_s,
         slot: log.meal_slot,
         source: log.source,
         note: log.note,
-        photoUrl: log.photo_key && "/coach/clients/#{subscription_id}/meals/#{log.id}/photo",
+        photoUrl: log.photo_key && "#{base}/photo",
+        photoUrls: log.photo_keys.each_index.map { |i| "#{base}/photos/#{i}" },
         planMealId: log.plan_meal_id,
         kcal: log.kcal,
         proteinG: log.protein_g.to_f,
