@@ -551,6 +551,10 @@ CREATE TABLE public.plans (
     notes text,
     published_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    source_pdf_key text,
+    source_pdf_fingerprint text,
+    pdf_outdated boolean DEFAULT false NOT NULL,
+    CONSTRAINT plans_pdf_outdated_needs_key CHECK (((NOT pdf_outdated) OR (source_pdf_key IS NOT NULL))),
     CONSTRAINT plans_status_valid CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'replaced'::text])))
 );
 

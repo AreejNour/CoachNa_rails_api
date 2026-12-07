@@ -10,6 +10,8 @@ module CoachApp
         status: plan.status,
         notes: plan.notes,
         publishedAt: plan.published_at&.iso8601,
+        hasPdf: plan.source_pdf_key.present?,
+        pdfOutdated: plan.pdf_outdated,
         options: plan.plan_options.map { |o| option(o) }
       }
     end

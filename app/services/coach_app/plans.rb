@@ -17,23 +17,30 @@ module CoachApp
     end
 
     # Upsert the subscription's single draft (not visible to the client), replacing its contents.
-    def self.save_draft!(coach, subscription_id, attrs)
+    # `source_pdf_key` marks an import: the plan now matches that PDF. Without it a new draft
+    # inherits the published plan's PDF and an existing draft keeps its own; either way the plan
+    # is flagged outdated when its content no longer fingerprints to the PDF's.
+    def self.save_draft!(coach, subscription_id, attrs, source_pdf_key: nil)
       subscription = find_subscription!(coach, subscription_id)
       input = PlanInput.validate(attrs, Foods.visible_by_id(coach))
+      fingerprint = PlanFingerprint.call(input[:options])
 
       plan = Plan.transaction do
         draft = Plan.find_by(subscription_id: subscription.id, status: "draft")
         if draft
           draft.plan_options.delete_all # DB cascade clears meals + components
-          draft.update!(notes: input[:notes])
         else
-          draft = Plan.create!(
-            subscription_id: subscription.id,
-            version: next_version(subscription.id),
-            status: "draft",
-            notes: input[:notes],
-          )
+          draft = Plan.new(subscription_id: subscription.id, version: next_version(subscription.id),
+                           status: "draft")
+          inherit_pdf!(draft, Plan.find_by(subscription_id: subscription.id, status: "published"))
         end
+        if source_pdf_key
+          draft.source_pdf_key = source_pdf_key
+          draft.source_pdf_fingerprint = fingerprint
+        end
+        draft.notes = input[:notes]
+        draft.pdf_outdated = outdated?(draft, fingerprint)
+        draft.save!
         insert_tree!(draft, input[:options])
         draft
       end
@@ -48,6 +55,7 @@ module CoachApp
         raise ApiError.new(409, "plan has unchecked lines")
       end
       sizes = Portions.sizes_for(coach)
+      fingerprint = PlanFingerprint.call(input[:options])
       now = Time.current
 
       plan = Plan.transaction do
@@ -56,16 +64,16 @@ module CoachApp
           raise ApiError.new(409, "subscription not ready for a plan")
         end
 
-        Plan.where(subscription_id: sub.id, status: "draft").delete_all
+        draft = Plan.find_by(subscription_id: sub.id, status: "draft")
+        current = Plan.find_by(subscription_id: sub.id, status: "published")
+        draft&.delete
         version = next_version(sub.id)
         Plan.where(subscription_id: sub.id, status: "published").update_all(status: "replaced")
-        published = Plan.create!(
-          subscription_id: sub.id,
-          version: version,
-          status: "published",
-          notes: input[:notes],
-          published_at: now,
-        )
+        published = Plan.new(subscription_id: sub.id, version: version, status: "published",
+                             notes: input[:notes], published_at: now)
+        inherit_pdf!(published, draft || current)
+        published.pdf_outdated = outdated?(published, fingerprint)
+        published.save!
         insert_tree!(published, input[:options], sizes)
         sub.update!(status: "active")
         notify_plan_ready!(sub, coach, published, version)
@@ -79,6 +87,19 @@ module CoachApp
         raise(ApiError.new(404, "client not found"))
     end
     private_class_method :find_subscription!
+
+    def self.inherit_pdf!(plan, from)
+      return unless from
+
+      plan.source_pdf_key = from.source_pdf_key
+      plan.source_pdf_fingerprint = from.source_pdf_fingerprint
+    end
+    private_class_method :inherit_pdf!
+
+    def self.outdated?(plan, fingerprint)
+      plan.source_pdf_key.present? && plan.source_pdf_fingerprint != fingerprint
+    end
+    private_class_method :outdated?
 
     def self.next_version(subscription_id)
       (Plan.where(subscription_id: subscription_id).maximum(:version) || 0) + 1

@@ -43,9 +43,9 @@ class CoachApp::QuestionnaireImport::ReaderTest < ActiveSupport::TestCase
     assert_no_match(/Ali|Hassan|diabetes/, error.message)
   end
 
-  test "the request asks for the opus model with medium effort and fallbacks" do
+  test "the request asks for the sonnet model with medium effort and fallbacks" do
     p = params(Source.new(kind: :pdf, bytes: "%PDF-".b, media_type: "application/pdf"))
-    assert_equal :"claude-opus-5-5", p[:model]
+    assert_equal :"claude-sonnet-5-5", p[:model]
     assert_equal :medium, p[:output_config][:effort]
     assert_equal :default, p[:fallbacks]
     assert_equal "ephemeral", p[:system_].first[:cache_control][:type]

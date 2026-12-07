@@ -296,4 +296,66 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Plan.where(subscription_id: unpaid.id).count
   end
   end
+
+  def save_draft(over = {}) = put("/coach/subscriptions/#{@sub.id}/plan/draft", params: plan_body(over), headers: auth, as: :json)
+
+  def seed_import(key = "k")
+    input_attrs = JSON.parse(plan_body.to_json)
+    CoachApp::Plans.save_draft!(@coach, @sub.id, input_attrs, source_pdf_key: key)
+  end
+
+  def with_quantity(quantity)
+    body = plan_body
+    body[:options][0][:meals][1][:components][0][:quantity] = quantity
+    body
+  end
+
+  test "an imported draft saved again unchanged is not outdated, even with 150 vs 150.0" do
+    seed_import
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: with_quantity(150.0), headers: auth, as: :json
+    assert_equal true, data["plan"]["hasPdf"]
+    assert_equal false, data["plan"]["pdfOutdated"]
+    save_draft
+    assert_equal false, data["plan"]["pdfOutdated"]
+  end
+
+  test "a changed quantity marks the draft outdated and changing it back clears it" do
+    seed_import
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: with_quantity(200), headers: auth, as: :json
+    assert_equal true, data["plan"]["pdfOutdated"]
+    save_draft
+    assert_equal false, data["plan"]["pdfOutdated"]
+  end
+
+  test "changing only notes does not mark the draft outdated" do
+    seed_import
+    body = plan_body(notes: "other")
+    body[:options][0][:notes] = "option note"
+    body[:options][0][:meals][0][:notes] = "meal note"
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: body, headers: auth, as: :json
+    assert_equal false, data["plan"]["pdfOutdated"]
+  end
+
+  test "publishing carries the key and the flag, and the next draft inherits the key" do
+    seed_import
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: with_quantity(200), headers: auth, as: :json
+    post "/coach/subscriptions/#{@sub.id}/plan/publish", params: with_quantity(200), headers: auth, as: :json
+    assert_equal true, data["plan"]["hasPdf"]
+    assert_equal true, data["plan"]["pdfOutdated"]
+    assert_equal 0, Plan.where(subscription_id: @sub.id, status: "draft").count
+
+    save_draft
+    assert_equal true, data["plan"]["hasPdf"]
+    assert_equal false, data["plan"]["pdfOutdated"]
+    assert_equal "k", Plan.find(data["plan"]["id"]).source_pdf_key
+  end
+
+  test "a hand-written plan has no pdf and is never outdated" do
+    save_draft
+    assert_equal false, data["plan"]["hasPdf"]
+    assert_equal false, data["plan"]["pdfOutdated"]
+    publish
+    assert_equal false, data["plan"]["hasPdf"]
+    assert_equal false, data["plan"]["pdfOutdated"]
+  end
 end

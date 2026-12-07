@@ -4,7 +4,7 @@ module CoachApp
   # The Claude call both importers' readers make (structured JSON out), and reading the JSON out
   # of the finished message. Each reader supplies only its schema, instructions and content.
   module ClaudeJson
-    MODEL = :"claude-opus-5-5"
+    MODEL = :"claude-sonnet-5-5"
     # Per attempt in the SDK, so no retries: the answer (or 502) must come before the app's 120 s.
     TIMEOUT_SECONDS = 100
     MAX_RETRIES = 0

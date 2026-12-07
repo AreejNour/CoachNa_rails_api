@@ -201,4 +201,35 @@ class CoachApp::PlanImportControllerTest < ActionDispatch::IntegrationTest
       assert_empty stored_files
     end
   end
+
+  test "the draft remembers the PDF and is not outdated" do
+    stubbing_reader(raw_plan) { import }
+    assert_equal true, data["plan"]["hasPdf"]
+    assert_equal false, data["plan"]["pdfOutdated"]
+    key = Plan.find(data["plan"]["id"]).source_pdf_key
+    assert_equal PDF, @storage.read(key).b
+  end
+
+  test "re-importing deletes the previous draft's file when no other plan uses it" do
+    stubbing_reader(raw_plan) { import }
+    old_key = Plan.find(data["plan"]["id"]).source_pdf_key
+    stubbing_reader(raw_plan) { import(replaceDraft: "true") }
+    new_key = Plan.find(data["plan"]["id"]).source_pdf_key
+    assert_not_equal old_key, new_key
+    assert_raises(Storage::NotFound) { @storage.read(old_key) }
+    assert_equal PDF, @storage.read(new_key).b
+  end
+
+  test "re-importing keeps the old file while the published plan still uses it" do
+    stubbing_reader(raw_plan) { import }
+    old_key = Plan.find(data["plan"]["id"]).source_pdf_key
+    draft = Plan.find(data["plan"]["id"])
+    draft.update!(status: "published", published_at: Time.current)
+    Plan.create!(subscription_id: @sub.id, version: 2, status: "draft", source_pdf_key: old_key,
+                 source_pdf_fingerprint: draft.source_pdf_fingerprint)
+    stubbing_reader(raw_plan) { import(replaceDraft: "true") }
+    assert_response :created
+    assert_equal PDF, @storage.read(old_key).b
+    assert_not_equal old_key, Plan.find(data["plan"]["id"]).source_pdf_key
+  end
 end
