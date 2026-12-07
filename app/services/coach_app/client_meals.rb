@@ -76,11 +76,9 @@ module CoachApp
     end
     private_class_method :build_days
 
-    # Rails has no plan macro computation (Node computes option kcal), so the target is read from
-    # what the planned logs stored: their summed kcal, or nil when the day has no planned log.
+    # Node writes the day's target on every save; the latest-updated log's value is the day's.
     def self.target_kcal(day_logs)
-      planned = day_logs.select { |l| l.source == "planned" }
-      planned.sum(&:kcal) if planned.any?
+      day_logs.max_by(&:updated_at).day_target_kcal
     end
     private_class_method :target_kcal
 
@@ -97,7 +95,7 @@ module CoachApp
         proteinG: log.protein_g.to_f,
         carbsG: log.carbs_g.to_f,
         fatG: log.fat_g.to_f,
-        diffKcal: nil,
+        diffKcal: log.plan_meal_kcal && log.kcal - log.plan_meal_kcal,
         items: log.meal_log_items.map { |i| item_dto(i) }
       }
     end

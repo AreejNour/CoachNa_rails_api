@@ -1893,7 +1893,9 @@ CREATE TABLE public.meal_logs (
     carbs_g numeric(7,2) NOT NULL,
     fat_g numeric(7,2) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    plan_meal_kcal integer,
+    day_target_kcal integer
 );
 
 CREATE TABLE public.meal_log_items (

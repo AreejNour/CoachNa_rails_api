@@ -22,9 +22,9 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
-  def make_log(date:, slot:, kcal:, source: "text", photo_key: nil)
+  def make_log(date:, slot:, kcal:, source: "text", photo_key: nil, **extra)
     log = MealLog.create!(client: @client, log_date: date, meal_slot: slot, source: source, kcal: kcal,
-                          protein_g: 10.5, carbs_g: 20, fat_g: 5, photo_key: photo_key, note: "n")
+                          protein_g: 10.5, carbs_g: 20, fat_g: 5, photo_key: photo_key, note: "n", **extra)
     MealLogItem.create!(meal_log: log, position: 0, name: "Rice", amount: 1, unit: "cup", grams: 150,
                         kcal: kcal, protein_g: 10.5, carbs_g: 20, fat_g: 5, estimated: true)
     log
@@ -50,10 +50,16 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[amount carbsG estimated fatG foodId grams kcal name proteinG unit], first["items"].first.keys.sort
   end
 
-  test "planned logs set the day target from their stored kcal" do
-    make_log(date: "2026-12-05", slot: "breakfast", kcal: 300, source: "planned")
+  test "day target comes from the latest-updated log and diffKcal from plan_meal_kcal" do
+    make_log(date: "2026-12-05", slot: "breakfast", kcal: 300, day_target_kcal: 1800, plan_meal_kcal: 250,
+             updated_at: 2.hours.ago)
+    make_log(date: "2026-12-05", slot: "lunch", kcal: 500, day_target_kcal: 2000, updated_at: 1.hour.ago)
     get "/coach/clients/#{@sub.id}/meals?from=2026-12-05&to=2026-12-05", headers: auth
-    assert_equal 300, data["days"].first["targetKcal"]
+    day = data["days"].first
+    assert_equal 2000, day["targetKcal"]
+    by_slot = day["logs"].index_by { |l| l["slot"] }
+    assert_equal 50, by_slot["breakfast"]["diffKcal"]
+    assert_nil by_slot["lunch"]["diffKcal"]
   end
 
   test "meals rejects a bad range" do
@@ -77,9 +83,9 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
 
   test "summary counts on-target days" do
     today = Time.find_zone!("Africa/Cairo").today
-    make_log(date: today, slot: "breakfast", kcal: 300, source: "planned")
-    make_log(date: today - 1, slot: "breakfast", kcal: 300, source: "planned")
-    make_log(date: today - 1, slot: "snack", kcal: 400)
+    make_log(date: today, slot: "breakfast", kcal: 300, day_target_kcal: 310)
+    make_log(date: today - 1, slot: "breakfast", kcal: 300, day_target_kcal: 1000)
+    make_log(date: today - 1, slot: "snack", kcal: 400, day_target_kcal: 1000)
     make_log(date: today - 20, slot: "lunch", kcal: 200)
 
     get "/coach/clients/#{@sub.id}/meals/summary?days=7", headers: auth
@@ -87,6 +93,7 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[avgKcal daysOnTarget daysWithTarget firstLogDate mealsLogged], data.keys.sort
     assert_equal 1, data["daysOnTarget"]
     assert_equal 2, data["daysWithTarget"]
+    assert_equal 1, data["daysOnTarget"]
     assert_equal 3, data["mealsLogged"]
     assert_equal 500, data["avgKcal"]
     assert_equal (today - 20).to_s, data["firstLogDate"]
