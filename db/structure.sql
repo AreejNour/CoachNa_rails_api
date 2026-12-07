@@ -1876,3 +1876,58 @@ CREATE TABLE public.provider_status_changes (
 
 ALTER TABLE ONLY public.provider_status_changes ADD CONSTRAINT provider_status_changes_pkey PRIMARY KEY (id);
 CREATE INDEX index_provider_status_changes_on_provider_id ON public.provider_status_changes USING btree (provider_id);
+
+CREATE TABLE public.meal_logs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    subscription_id uuid,
+    log_date date NOT NULL,
+    meal_slot text NOT NULL,
+    plan_meal_id uuid,
+    plan_option_id uuid,
+    source text NOT NULL,
+    photo_key text,
+    note text,
+    kcal integer NOT NULL,
+    protein_g numeric(7,2) NOT NULL,
+    carbs_g numeric(7,2) NOT NULL,
+    fat_g numeric(7,2) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.meal_log_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    meal_log_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    name text NOT NULL,
+    amount numeric(7,2) NOT NULL,
+    unit text NOT NULL,
+    grams numeric(7,2) NOT NULL,
+    kcal integer,
+    protein_g numeric(7,2),
+    carbs_g numeric(7,2),
+    fat_g numeric(7,2),
+    food_id uuid,
+    estimated boolean NOT NULL
+);
+
+CREATE TABLE public.meal_analyses (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    outcome text NOT NULL,
+    photo_key text
+);
+
+ALTER TABLE ONLY public.meal_logs ADD CONSTRAINT meal_logs_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.meal_log_items ADD CONSTRAINT meal_log_items_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.meal_analyses ADD CONSTRAINT meal_analyses_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.meal_logs ADD CONSTRAINT meal_logs_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.meal_log_items ADD CONSTRAINT meal_log_items_meal_log_id_meal_logs_id_fk FOREIGN KEY (meal_log_id) REFERENCES public.meal_logs(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.meal_log_items ADD CONSTRAINT meal_log_items_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES public.foods(id);
+ALTER TABLE ONLY public.meal_analyses ADD CONSTRAINT meal_analyses_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+CREATE INDEX meal_logs_client_day_idx ON public.meal_logs USING btree (client_id, log_date);
+CREATE UNIQUE INDEX meal_logs_client_day_slot_uniq ON public.meal_logs USING btree (client_id, log_date, meal_slot) WHERE (meal_slot = ANY (ARRAY['breakfast'::text, 'lunch'::text, 'dinner'::text]));
+CREATE INDEX meal_log_items_log_idx ON public.meal_log_items USING btree (meal_log_id);
+CREATE INDEX meal_analyses_client_time_idx ON public.meal_analyses USING btree (client_id, created_at);
