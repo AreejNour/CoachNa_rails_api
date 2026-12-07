@@ -92,7 +92,7 @@ module CoachApp
         slot: log.meal_slot,
         source: log.source,
         note: log.note,
-        photoUrl: log.photo_key && "#{base}/photo",
+        photoUrl: log.photo_keys.any? ? "#{base}/photo" : nil,
         photoUrls: log.photo_keys.each_index.map { |i| "#{base}/photos/#{i}" },
         planMealId: log.plan_meal_id,
         kcal: log.kcal,

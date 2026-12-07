@@ -133,6 +133,13 @@ class CoachApp::ClientMealsControllerTest < ActionDispatch::IntegrationTest
     assert_nil logs[plain.id]["photoUrl"]
   end
 
+  test "photoUrl is nil when photo_keys is empty even if photo_key is set" do
+    log = make_log(date: "2026-12-05", slot: "lunch", kcal: 500, photo_key: "meal-photos/x/y.jpg", photo_keys: [])
+    get "/coach/clients/#{@sub.id}/meals?from=2026-12-05&to=2026-12-05", headers: auth
+    logs = data["days"].first["logs"].index_by { |l| l["id"] }
+    assert_nil logs[log.id]["photoUrl"]
+  end
+
   test "serves a photo by index" do
     log = photo_log(2)
     get "/coach/clients/#{@sub.id}/meals/#{log.id}/photos/1", headers: auth
