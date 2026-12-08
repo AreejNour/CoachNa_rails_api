@@ -1,0 +1,23 @@
+module ProviderApp
+  # Serialises a Branch to a camelCase hash for the API response.
+  module BranchJson
+    def self.call(branch)
+      {
+        id:           branch.id,
+        name:         branch.name,
+        genderPolicy: branch.gender_policy,
+        description:  branch.description,
+        location:     location(branch),
+        workingHours: branch.working_hours,
+        status:       branch.status
+      }
+    end
+
+    def self.location(branch)
+      return nil unless branch.latitude && branch.longitude
+
+      { lat: branch.latitude, lng: branch.longitude }
+    end
+    private_class_method :location
+  end
+end
