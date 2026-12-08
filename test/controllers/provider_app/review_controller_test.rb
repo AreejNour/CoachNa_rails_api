@@ -1,0 +1,110 @@
+require "test_helper"
+
+class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
+    @branch   = Branch.create!(provider: @provider, name: "Test Trainer Branch", status: "active")
+    @gym_user = GymUser.create!(
+      provider: @provider, name: "Trainer Owner", phone: "+201099887744",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: true, status: "active"
+    )
+    @token = ProviderApp::AccessToken.sign(@gym_user.id)
+  end
+
+  def auth_headers = { "Authorization" => "Bearer #{@token}" }
+  def data = response.parsed_body["data"]
+
+  def make_fully_satisfied
+    @branch.update!(gender_policy: "mixed")
+    ProviderPackage.create!(
+      provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
+      session_count: 8, booking_type: "private", party_size: 1
+    )
+    %w[id_front id_back certification].each do |kind|
+      Document.create!(provider: @provider, kind: kind, file_path: "x")
+    end
+  end
+
+  def assert_failure(status, message)
+    assert_response status
+    assert_equal({ "success" => false, "error" => message }, response.parsed_body.slice("success", "error"))
+  end
+
+  # --- GET /provider/profile/status ---
+
+  test "GET status on a bare trainer returns 200 with all three missing" do
+    get "/provider/profile/status", headers: auth_headers
+
+    assert_response :ok
+    assert_equal %w[gender_policy package documents], data["missing"]
+    assert_equal "incomplete", data["status"]
+    assert_nil data["rejectionReason"]
+  end
+
+  test "GET status returns required fields" do
+    get "/provider/profile/status", headers: auth_headers
+
+    assert_response :ok
+    assert_includes data.keys, "status"
+    assert_includes data.keys, "missing"
+    assert_includes data.keys, "rejectionReason"
+    assert_includes data.keys, "commissionPercent"
+  end
+
+  test "GET status without token returns 401" do
+    get "/provider/profile/status"
+
+    assert_response :unauthorized
+  end
+
+  # --- POST /provider/profile/submit ---
+
+  test "POST submit with gaps returns 400 with missing list" do
+    post "/provider/profile/submit", headers: auth_headers
+
+    assert_response :bad_request
+    body = response.parsed_body
+    assert_equal false, body["success"]
+    assert_equal "missing requirements", body["error"]
+    assert_equal %w[gender_policy package documents], body["missing"]
+  end
+
+  test "POST submit when status is not incomplete returns 409" do
+    @provider.update!(status: "pending_review")
+
+    post "/provider/profile/submit", headers: auth_headers
+
+    assert_response :conflict
+    assert_equal "profile not submittable in current state", response.parsed_body["error"]
+  end
+
+  test "POST submit when fully satisfied returns 200 with pending_review status" do
+    make_fully_satisfied
+
+    post "/provider/profile/submit", headers: auth_headers
+
+    assert_response :ok
+    assert_equal({ "success" => true, "data" => { "status" => "pending_review" } }, response.parsed_body)
+    @provider.reload
+    assert_equal "pending_review", @provider.status
+    assert_not_nil @provider.profile_submitted_at
+    assert_nil @provider.rejection_reason
+  end
+
+  test "POST submit clears rejection_reason on success" do
+    make_fully_satisfied
+    @provider.update!(rejection_reason: "old reason")
+
+    post "/provider/profile/submit", headers: auth_headers
+
+    assert_response :ok
+    assert_nil @provider.reload.rejection_reason
+  end
+
+  test "POST submit without token returns 401" do
+    post "/provider/profile/submit"
+
+    assert_response :unauthorized
+  end
+end
