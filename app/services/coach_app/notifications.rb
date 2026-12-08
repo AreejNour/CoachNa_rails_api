@@ -30,7 +30,7 @@ module CoachApp
     end
 
     def self.mark_all_read!(coach)
-      { updated: mine(coach).where(read_at: nil).update_all(read_at: Time.current) }
+      { updated: in_bell(coach).where(read_at: nil).update_all(read_at: Time.current) }
     end
 
     def self.mark_seen(coach)
@@ -41,7 +41,9 @@ module CoachApp
     end
 
     def self.mine(coach) = Notification.where(recipient_type: "coach", recipient_id: coach.id)
-    def self.visible(coach) = mine(coach).where("notifications.created_at > ?", WINDOW.ago)
+    # Chat messages have their own unread badge on Messages, so the bell leaves them out.
+    def self.in_bell(coach) = mine(coach).where.not(type: "new_message")
+    def self.visible(coach) = in_bell(coach).where("notifications.created_at > ?", WINDOW.ago)
 
     def self.dto(row, lang)
       english = lang.to_s == "en"
@@ -63,6 +65,6 @@ module CoachApp
       raise ApiError.new(400, "validation failed")
     end
 
-    private_class_method :mine, :visible, :dto, :cursor, :parse_cursor
+    private_class_method :mine, :in_bell, :visible, :dto, :cursor, :parse_cursor
   end
 end

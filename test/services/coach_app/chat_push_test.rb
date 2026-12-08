@@ -74,7 +74,7 @@ class CoachApp::ChatPushTest < ActiveSupport::TestCase
     assert_equal 0, Notification.where(recipient_type: "client", recipient_id: @client.id).count
   end
 
-  test "mark_read! clears the coach's new_message row for that conversation only, and the unread count" do
+  test "mark_read! clears the coach's new_message row for that conversation only; the bell never counts them" do
     other_client = Client.create!(phone: "+201012349102", password_hash: "h", full_name: "O", status: "active")
     pkg = @coach.coach_packages.first
     other_sub = Subscription.create!(client_id: other_client.id, coach_id: @coach.id, package_id: pkg.id, status: "active",
@@ -85,11 +85,10 @@ class CoachApp::ChatPushTest < ActiveSupport::TestCase
       Notification.create!(recipient_type: "coach", recipient_id: @coach.id, type: "new_message", title: "t", body: "b",
                            data: { "conversationId" => c.id })
     end
-    assert_equal 2, CoachApp::Notifications.unread_count(@coach)
+    assert_equal 0, CoachApp::Notifications.unread_count(@coach)
 
     CoachApp::Chat.mark_read!(@coach, @conv.id)
 
-    assert_equal 1, CoachApp::Notifications.unread_count(@coach)
     unread = Notification.where(recipient_type: "coach", recipient_id: @coach.id, type: "new_message", read_at: nil)
     assert_equal [ other.id ], unread.map { |n| n.data["conversationId"] }
   end

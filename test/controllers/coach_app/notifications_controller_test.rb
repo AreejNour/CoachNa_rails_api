@@ -9,8 +9,8 @@ class CoachApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
   def auth = { "Authorization" => "Bearer #{CoachApp::AccessToken.sign(@coach.id)}" }
   def data = response.parsed_body["data"]
 
-  def note(coach, at: Time.current, title_en: "English", read_at: nil)
-    Notification.create!(recipient_type: "coach", recipient_id: coach.id, type: "coach_status", title: "عربي",
+  def note(coach, at: Time.current, title_en: "English", read_at: nil, type: "coach_status")
+    Notification.create!(recipient_type: "coach", recipient_id: coach.id, type: type, title: "عربي",
                          title_en: title_en, body: "نص", body_en: "Body", data: {}, created_at: at, read_at: read_at)
   end
 
@@ -88,5 +88,16 @@ class CoachApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
     note(@coach, at: 100.days.ago)
     get "/coach/notifications/unread-count", headers: auth
     assert_equal 1, data["count"]
+  end
+
+  test "chat messages stay out of the bell: list, unread count and read-all" do
+    note(@coach)
+    chat = note(@coach, type: "new_message")
+    get "/coach/notifications", headers: auth
+    assert_equal [ "coach_status" ], data["notifications"].map { |n| n["type"] }
+    get "/coach/notifications/unread-count", headers: auth
+    assert_equal 1, data["count"]
+    post "/coach/notifications/read-all", headers: auth
+    assert_nil chat.reload.read_at
   end
 end
