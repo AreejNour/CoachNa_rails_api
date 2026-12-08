@@ -108,6 +108,24 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :bad_request, "validation failed"
   end
 
+  test "POST with durationDays 0 returns 400" do
+    do_post({ name: "Test", durationDays: 0, pricePiastres: 10_000, sessionCount: 4, bookingType: "private", partySize: 1 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST with durationDays 3661 returns 400" do
+    do_post({ name: "Test", durationDays: 3661, pricePiastres: 10_000, sessionCount: 4, bookingType: "private", partySize: 1 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST with pricePiastres 0 returns 400" do
+    do_post({ name: "Test", durationDays: 30, pricePiastres: 0, sessionCount: 4, bookingType: "private", partySize: 1 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
   test "POST gym provider creates package with null session fields" do
     gym_provider = Provider.create!(name: "Gym", kind: "gym", status: "incomplete")
     Branch.create!(provider: gym_provider, name: "Gym Branch", status: "active")

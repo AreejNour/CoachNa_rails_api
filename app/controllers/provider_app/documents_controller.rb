@@ -6,7 +6,7 @@ module ProviderApp
     end
 
     def create
-      authorize!("branch.edit")
+      authorize!("branch.edit", branch: current_provider.branch)
 
       file = params[:file]
       CoachApp::Input.invalid! unless file.respond_to?(:read) && file.respond_to?(:content_type)
@@ -38,7 +38,7 @@ module ProviderApp
     end
 
     def destroy
-      authorize!("branch.edit")
+      authorize!("branch.edit", branch: current_provider.branch)
 
       doc = owned!(params[:id])
       raise ApiError.new(409, "cannot delete an approved document") if doc.status == "approved"

@@ -57,6 +57,7 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
   test "POST id_front returns 201 with kind id_front and status pending" do
     post_document(kind: "id_front")
+    track_created
 
     assert_response :created
     doc = data["document"]
@@ -66,19 +67,18 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_nil doc["name"]
     assert_nil doc["issuer"]
     refute doc.key?("file_path"), "file_path must not be exposed"
-    track_created
   end
 
   test "POST id_front twice replaces the first (singleton)" do
     post_document(kind: "id_front")
+    track_created
     assert_response :created
     first_id = data["document"]["id"]
-    track_created
 
     post_document(kind: "id_front")
+    track_created
     assert_response :created
     second_id = data["document"]["id"]
-    track_created
 
     assert_not_equal first_id, second_id
 
@@ -91,13 +91,13 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
   test "POST certification with name and issuer returns 201" do
     post_document(kind: "certification", extra_params: { name: "CPT", issuer: "NASM" })
+    track_created
 
     assert_response :created
     doc = data["document"]
     assert_equal "certification", doc["kind"]
     assert_equal "CPT",           doc["name"]
     assert_equal "NASM",          doc["issuer"]
-    track_created
   end
 
   test "POST certification without name returns 400" do
@@ -169,8 +169,8 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
   test "DELETE a pending document removes it" do
     post_document(kind: "id_front")
-    assert_response :created
     doc = track_created
+    assert_response :created
 
     delete "/provider/documents/#{doc.id}", headers: auth_headers
 
@@ -210,8 +210,8 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
   test "GET file returns 200 with the bytes and no-store Cache-Control" do
     post_document(kind: "id_front")
-    assert_response :created
     doc = track_created
+    assert_response :created
 
     get "/provider/documents/#{doc.id}/file", headers: auth_headers
 

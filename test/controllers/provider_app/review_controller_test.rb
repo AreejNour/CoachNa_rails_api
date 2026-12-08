@@ -68,6 +68,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
     assert_equal %w[gender_policy package documents], body["missing"]
+    assert_equal "incomplete", @provider.reload.status
   end
 
   test "POST submit when status is not incomplete returns 409" do
@@ -77,6 +78,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :conflict
     assert_equal "profile not submittable in current state", response.parsed_body["error"]
+    assert_equal "pending_review", @provider.reload.status
   end
 
   test "POST submit when fully satisfied returns 200 with pending_review status" do

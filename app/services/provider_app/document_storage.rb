@@ -42,7 +42,8 @@ module ProviderApp
     end
 
     private_class_method def self.sanitize_filename(name)
-      File.basename(name.to_s).gsub(/[^a-zA-Z0-9._-]/, "_")
+      result = File.basename(name.to_s).gsub(/[^a-zA-Z0-9._-]/, "_")
+      result.empty? ? "file" : result
     end
   end
 end

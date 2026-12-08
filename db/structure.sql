@@ -1976,3 +1976,4 @@ ALTER TABLE ONLY public.provider_packages ADD CONSTRAINT provider_packages_pkey 
 ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_pkey PRIMARY KEY (id);
 CREATE INDEX index_provider_packages_on_provider_id ON public.provider_packages USING btree (provider_id);
 CREATE INDEX index_documents_on_provider_id ON public.documents USING btree (provider_id);
+ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
