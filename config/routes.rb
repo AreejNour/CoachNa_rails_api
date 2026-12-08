@@ -79,6 +79,8 @@ Rails.application.routes.draw do
     post "auth/login",              to: "sessions#login"
     post "auth/refresh",            to: "sessions#refresh"
     post "auth/logout",             to: "sessions#logout"
+    get  "me",                      to: "me#show"
+    patch "profile",                to: "profiles#update"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
