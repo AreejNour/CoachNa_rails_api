@@ -208,6 +208,23 @@ class Admin::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "IMG", @response.body
   end
 
+  test "photo with a non-raster mime is never served inline as that type" do
+    sign_in
+    conv = make_conversation
+    [ "text/html", "image/svg+xml" ].each do |mime|
+      msg = say(conv, "client", attachment_key: "chat/x.bin", attachment_mime: mime)
+      swap_method(Storage.current, :download_url, ->(_k, _t) { nil }) do
+        swap_method(Storage.current, :read, ->(_k) { "<script>alert(1)</script>" }) do
+          get admin_chat_message_photo_path(conv, msg)
+        end
+      end
+      assert_response :ok
+      assert_equal "application/octet-stream", @response.media_type, mime
+      assert_match(/\Aattachment/, @response.headers["Content-Disposition"], mime)
+      assert_equal "nosniff", @response.headers["X-Content-Type-Options"]
+    end
+  end
+
   test "photo for a message from another conversation is 404" do
     sign_in
     mine = make_conversation

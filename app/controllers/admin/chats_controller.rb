@@ -2,6 +2,8 @@ module Admin
   # Read-only view of patient-coach conversations. The only write is the view log: each page
   # load of `show` records who opened the chat and when.
   class ChatsController < BaseController
+    # Only these are served inline; the stored mime is user-controlled, so anything else is a download.
+    INLINE_MIMES = %w[image/jpeg image/png image/webp image/gif].freeze
     PER_PAGE = 50
     PREVIEW_LENGTH = 80
     VIEWERS_SHOWN = 20
@@ -39,12 +41,18 @@ module Admin
       return head :not_found unless message.photo?
 
       response.headers["Cache-Control"] = "no-store"
+      response.headers["X-Content-Type-Options"] = "nosniff"
       url = Storage.current.download_url(message.attachment_key, 300)
       if url
         redirect_to url, allow_other_host: true
       else
-        mime = message.attachment_mime.presence || "application/octet-stream"
-        send_data Storage.current.read(message.attachment_key), type: mime, disposition: "inline"
+        mime = message.attachment_mime.to_s.downcase
+        if INLINE_MIMES.include?(mime)
+          send_data Storage.current.read(message.attachment_key), type: mime, disposition: "inline"
+        else
+          send_data Storage.current.read(message.attachment_key), type: "application/octet-stream",
+                                                                  disposition: "attachment"
+        end
       end
     rescue ActiveRecord::RecordNotFound, Storage::NotFound, Storage::InvalidKey
       head :not_found
