@@ -1,0 +1,73 @@
+module ProviderApp
+  # A provider signs up in two calls: ask for a code, then send it back with their details.
+  module Signup
+    def self.request_otp(phone:, country:)
+      e164 = CoachApp::Input.phone(phone, country)
+      refuse_registered(e164)
+
+      otp = Otp.create(e164)
+      CoachApp::OtpSender.deliver(e164, otp[:code])
+      { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
+    end
+
+    def self.check_code(phone:, country:, code:)
+      code = normalized_code(code)
+      e164 = CoachApp::Input.phone(phone, country)
+      refuse_registered(e164)
+
+      Otp.check_code(e164, code)
+      {}
+    end
+
+    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: "trainer")
+      code     = normalized_code(code)
+      password = CoachApp::Password.digest(CoachApp::Input.password(password))
+      name     = CoachApp::Input.full_name(name)
+      email    = email.nil? ? nil : CoachApp::Input.email(email)
+      e164     = CoachApp::Input.phone(phone, country)
+      CoachApp::Input.invalid! unless Provider::KINDS.include?(kind)
+      refuse_registered(e164)
+
+      provider = gym_user = nil
+      Otp.verify_and_consume(e164, code) do
+        ActiveRecord::Base.transaction do
+          provider = Provider.create!(name: name, kind: kind, status: "incomplete")
+          Branch.create!(provider: provider, name: name, status: "active")
+          gym_user = GymUser.create!(
+            provider: provider,
+            name: name,
+            phone: e164,
+            email: email,
+            password_hash: password,
+            phone_verified_at: Time.current,
+            is_owner: true,
+            status: "active"
+          )
+          Role.seed_system!(provider)
+        end
+      end
+
+      {
+        provider: ProviderJson.call(provider),
+        user: GymUserJson.call(gym_user),
+        accessToken: AccessToken.sign(gym_user.id),
+        refreshToken: RefreshTokens.issue(gym_user.id)
+      }
+    rescue ActiveRecord::RecordNotUnique => error
+      raise ApiError.new(409, error.message.include?("email") ? "email already registered" : "phone already registered")
+    end
+
+    def self.normalized_code(code)
+      CoachApp::PhoneNumber.ascii_digits(CoachApp::Input.text(code)).strip
+    end
+    private_class_method :normalized_code
+
+    # One phone = one type: refuse if already registered as a GymUser OR as a Coach.
+    def self.refuse_registered(e164)
+      if GymUser.exists?(phone: e164) || Coach.exists?(phone: e164)
+        raise ApiError.new(409, "phone already registered")
+      end
+    end
+    private_class_method :refuse_registered
+  end
+end
