@@ -131,6 +131,9 @@ Rails.application.routes.draw do
     post "reviews/:id/reject", to: "reviews#reject", as: :reject_review
     get "subscriptions", to: "subscriptions#index", as: :subscriptions
     get "subscriptions/:id", to: "subscriptions#show", as: :subscription
+    get "chats", to: "chats#index", as: :chats
+    get "chats/:id", to: "chats#show", as: :chat
+    get "chats/:id/messages/:message_id/photo", to: "chats#photo", as: :chat_message_photo
     post "payments/:payment_id/refunds", to: "payment_refunds#create", as: :payment_refunds
     get "clients", to: "clients#index", as: :clients
     get "clients/:id", to: "clients#show", as: :client

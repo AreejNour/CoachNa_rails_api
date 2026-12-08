@@ -6,6 +6,9 @@
     <h1>Subscription</h1>
     <div class="sub"><%= status_pill(sub.status) %> · <%= sub.client.full_name %></div>
   </div>
+  <% if sub.conversation %>
+    <%= link_to "View chat", admin_chat_path(sub.conversation), class: "btn" %>
+  <% end %>
 </div>
 
 <div class="detail">

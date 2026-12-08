@@ -72,7 +72,7 @@
       <% else %>
         <table>
           <thead>
-            <tr><th>Status</th><th>Coach</th><th>Package</th><th>Started</th><th>Ends</th></tr>
+            <tr><th>Status</th><th>Coach</th><th>Package</th><th>Started</th><th>Ends</th><th></th></tr>
           </thead>
           <tbody>
             <% @subscriptions.each do |sub| %>
@@ -82,6 +82,7 @@
                 <td><%= sub.coach_package&.name || "—" %></td>
                 <td><small><%= sub.starts_at&.strftime("%b %d, %Y") || "—" %></small></td>
                 <td><small><%= sub.ends_at&.strftime("%b %d, %Y") || "—" %></small></td>
+                <td class="right"><%= link_to "View chat", admin_chat_path(sub.conversation) if sub.conversation %></td>
               </tr>
             <% end %>
           </tbody>

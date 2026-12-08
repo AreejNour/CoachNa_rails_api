@@ -74,6 +74,18 @@ CREATE TABLE public.admins (
 
 
 --
+-- Name: admin_chat_views; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_chat_views (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    admin_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    viewed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: client_addresses; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -740,6 +752,14 @@ CREATE TABLE public.weight_logs (
 
 
 --
+-- Name: admin_chat_views admin_chat_views_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: admins admins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1186,6 +1206,13 @@ CREATE INDEX foods_owner_coach_idx ON public.foods USING btree (owner_coach_id);
 
 
 --
+-- Name: admin_chat_views_conversation_viewed_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_chat_views_conversation_viewed_idx ON public.admin_chat_views USING btree (conversation_id, viewed_at DESC);
+
+
+--
 -- Name: index_admins_on_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1474,6 +1501,22 @@ ALTER TABLE ONLY public.coach_reviews
 
 ALTER TABLE ONLY public.coach_reviews
     ADD CONSTRAINT coach_reviews_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: admin_chat_views admin_chat_views_admin_id_admins_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_admin_id_admins_id_fk FOREIGN KEY (admin_id) REFERENCES public.admins(id);
+
+
+--
+-- Name: admin_chat_views admin_chat_views_conversation_id_conversations_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_conversation_id_conversations_id_fk FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
 
 
 --

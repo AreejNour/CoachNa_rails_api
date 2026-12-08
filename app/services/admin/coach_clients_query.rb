@@ -8,7 +8,7 @@ module Admin
     ACTIVE_STATUSES = %w[active awaiting_plan awaiting_questionnaire].freeze
 
     Result = Struct.new(:rows, :total, :page, :total_pages, keyword_init: true)
-    Row    = Struct.new(:client, :latest_status, :latest_started_at, keyword_init: true)
+    Row    = Struct.new(:client, :latest_status, :latest_started_at, :conversation_id, keyword_init: true)
 
     def self.call(coach:, filter: "active", page: 1, per_page: 25)
       new(coach: coach, filter: filter, page: page, per_page: per_page).call
@@ -37,9 +37,11 @@ module Admin
                            .to_a
 
       latest = latest_subscriptions_for(page_clients.map(&:id))
+      conversations = Conversation.where(subscription_id: latest.values.map(&:id)).pluck(:subscription_id, :id).to_h
       rows = page_clients.map do |client|
         sub = latest[client.id]
-        Row.new(client: client, latest_status: sub&.status, latest_started_at: sub&.starts_at)
+        Row.new(client: client, latest_status: sub&.status, latest_started_at: sub&.starts_at,
+                conversation_id: sub && conversations[sub.id])
       end
 
       Result.new(rows: rows, total: total, page: page, total_pages: total_pages)
@@ -53,7 +55,7 @@ module Admin
 
       @coach.subscriptions
             .where(client_id: ids)
-            .select("DISTINCT ON (client_id) client_id, status, starts_at")
+            .select("DISTINCT ON (client_id) id, client_id, status, starts_at")
             .order("client_id, starts_at DESC")
             .index_by(&:client_id)
     end

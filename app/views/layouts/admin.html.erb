@@ -205,6 +205,9 @@
           <%= link_to admin_subscriptions_path, class: ("active" if admin_nav_active?(:subscriptions)) do %>
             <span class="ic">📄</span> Subscriptions
           <% end %>
+          <%= link_to admin_chats_path, class: ("active" if admin_nav_active?(:chats)) do %>
+            <span class="ic">💬</span> Chats
+          <% end %>
           <%= link_to admin_providers_path, class: ("active" if admin_nav_active?(:providers)) do %>
             <span class="ic">🏋️</span> Gyms
           <% end %>
