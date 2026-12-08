@@ -87,6 +87,10 @@ Rails.application.routes.draw do
     post "packages",                to: "packages#create"
     patch "packages/:id",           to: "packages#update"
     delete "packages/:id",          to: "packages#destroy"
+    get    "documents",             to: "documents#index"
+    post   "documents",             to: "documents#create"
+    delete "documents/:id",         to: "documents#destroy"
+    get    "documents/:id/file",    to: "documents#file"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
