@@ -1,0 +1,9 @@
+class AvailabilityRule < ApplicationRecord
+  belongs_to :provider
+  belongs_to :branch
+  belongs_to :coach, class_name: "GymUser", optional: true
+
+  has_many :session_slots, foreign_key: :rule_id, dependent: :destroy
+
+  KINDS = %w[private group].freeze
+end
