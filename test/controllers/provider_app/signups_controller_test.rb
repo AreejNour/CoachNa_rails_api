@@ -1,0 +1,132 @@
+require "test_helper"
+
+class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
+  LOCAL   = "01012345674"
+  E164    = "+201012345674"
+  PASSWORD = "Demo@12345"
+
+  def request_otp(phone: LOCAL, country: "EG")
+    post "/provider/auth/signup/request-otp", params: { phone: phone, country: country }, as: :json
+  end
+
+  def check_otp(**overrides)
+    post "/provider/auth/signup/check-otp", as: :json, params: { phone: LOCAL, country: "EG", code: "123456" }.merge(overrides)
+  end
+
+  def verify(**overrides)
+    post "/provider/auth/signup/verify", as: :json, params: {
+      phone: LOCAL, country: "EG", code: "123456", password: PASSWORD, name: "Nour Gym", kind: "academy"
+    }.merge(overrides)
+  end
+
+  def add_code(code: "123456", phone: E164, **attributes)
+    PhoneVerification.create!({
+      phone: phone, account_type: "provider", code_hash: Digest::SHA256.hexdigest(code), expires_at: 5.minutes.from_now
+    }.merge(attributes))
+  end
+
+  def assert_failure(status, message)
+    assert_response status
+    assert_equal({ "success" => false, "error" => message }, response.parsed_body)
+  end
+
+  def data = response.parsed_body["data"]
+
+  # --- request-otp
+
+  test "request-otp returns the expiry and, outside production, the code" do
+    request_otp
+
+    assert_response :ok
+    assert_equal 300, data["expiresInSeconds"]
+    assert_match(/\A\d{6}\z/, data["devCode"])
+    assert PhoneVerification.exists?(phone: E164, account_type: "provider")
+  end
+
+  test "request-otp refuses an invalid phone" do
+    request_otp(phone: "123")
+
+    assert_failure :bad_request, "invalid phone"
+  end
+
+  # --- check-otp
+
+  test "check-otp accepts the right code without consuming it" do
+    add_code
+    check_otp
+
+    assert_response :ok
+    assert_equal({ "success" => true, "data" => {} }, response.parsed_body)
+  end
+
+  test "check-otp reports a wrong code" do
+    add_code
+    check_otp(code: "000000")
+
+    assert_failure :bad_request, "invalid code"
+  end
+
+  # --- verify
+
+  test "verify creates the provider, gym_user and returns contract fields including tokens" do
+    add_code
+    verify
+
+    assert_response :created
+    gym_user = GymUser.find_by!(phone: E164)
+    assert gym_user.is_owner
+    assert_equal "academy", gym_user.provider.kind
+    assert_equal %w[accessToken provider refreshToken user], data.keys.sort
+    assert_equal "academy", data["provider"]["kind"]
+    assert_equal true,       data["user"]["isOwner"]
+    assert ProviderApp::AccessToken.verify(data["accessToken"])
+    assert ProviderApp::RefreshTokens.rotate(data["refreshToken"])
+  end
+
+  test "verify without kind uses default trainer kind" do
+    add_code
+    verify(kind: nil)
+
+    assert_response :created
+    gym_user = GymUser.find_by!(phone: E164)
+    assert_equal "trainer", gym_user.provider.kind
+  end
+
+  test "verify with kind academy creates academy provider" do
+    add_code
+    verify(kind: "academy")
+
+    assert_response :created
+    assert_equal "academy", data["provider"]["kind"]
+  end
+
+  test "a wrong code is refused and no provider is created" do
+    add_code
+    verify(code: "000000")
+
+    assert_failure :bad_request, "invalid code"
+    assert_not GymUser.exists?(phone: E164)
+  end
+
+  test "an invalid phone is refused" do
+    verify(phone: "123")
+
+    assert_failure :bad_request, "invalid phone"
+  end
+
+  test "tokens returned by verify are valid" do
+    add_code
+    verify
+
+    gym_user_id = data["user"]["id"]
+    assert_equal gym_user_id, ProviderApp::AccessToken.verify(data["accessToken"])
+  end
+
+  test "the response never contains the password hash" do
+    add_code
+    verify
+
+    assert_response :created
+    assert_no_match(/passwordHash|password_hash|\$2a\$/, response.body)
+  end
+end
