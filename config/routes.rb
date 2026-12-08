@@ -71,6 +71,15 @@ Rails.application.routes.draw do
     post "notifications/:id/read", to: "notifications#read"
   end
 
+  scope path: "provider", module: "provider_app" do
+    post "auth/signup/request-otp", to: "signups#request_otp"
+    post "auth/signup/check-otp",   to: "signups#check_otp"
+    post "auth/signup/verify",      to: "signups#verify"
+    post "auth/login",              to: "sessions#login"
+    post "auth/refresh",            to: "sessions#refresh"
+    post "auth/logout",             to: "sessions#logout"
+  end
+
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
   scope path: "admin", module: "admin", as: "admin" do
     get "login", to: "sessions#new", as: :login
