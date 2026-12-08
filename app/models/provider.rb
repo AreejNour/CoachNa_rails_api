@@ -3,11 +3,15 @@
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
+  EDITABLE_STATUSES     = %w[incomplete].freeze
+  SCHEDULABLE_STATUSES  = %w[incomplete approved].freeze
 
   has_many :provider_status_changes
   has_many :branches
   has_many :gym_users
   has_many :roles
+  has_many :provider_packages, dependent: :destroy
+  has_many :documents, dependent: :destroy
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {
