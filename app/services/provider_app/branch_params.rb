@@ -1,0 +1,25 @@
+module ProviderApp
+  # Parses and validates the editable fields of a branch, reusing ProfileFieldParams
+  # for the shared gender/description/location/working-hours validators.
+  # `name` is required on create, optional on update. Session length is out of scope (M3).
+  module BranchParams
+    NAME_MAX = 100
+
+    def self.parse(params, require_name:)
+      attrs = {}
+
+      if require_name || params.key?(:name)
+        attrs[:name] = CoachApp::Input.trimmed(params[:name], max: NAME_MAX)
+      end
+
+      attrs[:gender_policy] = ProfileFieldParams.gender_policy(params[:genderPolicy]) if params.key?(:genderPolicy)
+      attrs[:description]   = ProfileFieldParams.description(params[:description])    if params.key?(:description)
+      if params.key?(:location)
+        attrs[:latitude], attrs[:longitude] = ProfileFieldParams.location(params[:location])
+      end
+      attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
+
+      attrs
+    end
+  end
+end

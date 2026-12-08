@@ -1,0 +1,220 @@
+require "test_helper"
+
+class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
+    @branch   = Branch.create!(provider: @provider, name: "Primary Branch", status: "active")
+    @gym_user = GymUser.create!(
+      provider: @provider, name: "Trainer Owner", phone: "+201099887733",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: true, status: "active"
+    )
+    @token = ProviderApp::AccessToken.sign(@gym_user.id)
+  end
+
+  def auth_headers = { "Authorization" => "Bearer #{@token}" }
+  def data = response.parsed_body["data"]
+
+  def assert_failure(status, message)
+    assert_response status
+    assert_equal({ "success" => false, "error" => message }, response.parsed_body)
+  end
+
+  def do_post(params, token: :default)
+    tok     = token == :default ? @token : token
+    headers = tok ? { "Authorization" => "Bearer #{tok}" } : {}
+    post "/provider/branches", params: params, headers: headers, as: :json
+  end
+
+  def do_patch(id, params, token: :default)
+    tok     = token == :default ? @token : token
+    headers = tok ? { "Authorization" => "Bearer #{tok}" } : {}
+    patch "/provider/branches/#{id}", params: params, headers: headers, as: :json
+  end
+
+  def do_delete(id, token: :default)
+    tok     = token == :default ? @token : token
+    headers = tok ? { "Authorization" => "Bearer #{tok}" } : {}
+    delete "/provider/branches/#{id}", headers: headers, as: :json
+  end
+
+  # --- GET index ---
+
+  test "GET index returns the provider's branches including hidden ones" do
+    hidden = Branch.create!(provider: @provider, name: "Old Branch", status: "hidden")
+
+    get "/provider/branches", headers: auth_headers, as: :json
+
+    assert_response :ok
+    ids = data["branches"].map { _1["id"] }
+    assert_includes ids, @branch.id
+    assert_includes ids, hidden.id
+  end
+
+  test "GET index does not return another provider's branches" do
+    other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
+    other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
+
+    get "/provider/branches", headers: auth_headers, as: :json
+
+    assert_response :ok
+    ids = data["branches"].map { _1["id"] }
+    assert_not_includes ids, other_branch.id
+  end
+
+  test "GET index without token returns 401" do
+    get "/provider/branches", as: :json
+
+    assert_failure :unauthorized, "unauthorized"
+  end
+
+  # --- POST create ---
+
+  test "POST create returns 201 with the branch fields and active status" do
+    do_post({
+      name: "Second Branch",
+      genderPolicy: "mixed",
+      description: "Near downtown",
+      location: { lat: 30.1, lng: 31.2 }
+    })
+
+    assert_response :created
+    branch = data["branch"]
+    assert_equal "Second Branch", branch["name"]
+    assert_equal "mixed",         branch["genderPolicy"]
+    assert_equal "Near downtown",  branch["description"]
+    assert_equal({ "lat" => 30.1, "lng" => 31.2 }, branch["location"])
+    assert_equal "active",        branch["status"]
+    assert branch["id"].present?
+  end
+
+  test "POST create with blank name returns 400 validation failed" do
+    do_post({ name: "   " })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST create with missing name returns 400 validation failed" do
+    do_post({ genderPolicy: "mixed" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST create with name over 100 chars returns 400 validation failed" do
+    do_post({ name: "a" * 101 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST create when provider status is not editable returns 409" do
+    @provider.update!(status: "pending_review")
+
+    do_post({ name: "Late Branch" })
+
+    assert_failure :conflict, "branches not editable in current state"
+  end
+
+  test "POST create by a non-owner staff without branches.manage returns 403" do
+    staff = GymUser.create!(
+      provider: @provider, name: "Staff", phone: "+201099887744",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: false, status: "active"
+    )
+    staff_token = ProviderApp::AccessToken.sign(staff.id)
+
+    do_post({ name: "No Perm Branch" }, token: staff_token)
+
+    assert_failure :forbidden, "forbidden"
+  end
+
+  test "POST create without token returns 401" do
+    do_post({ name: "Branch" }, token: nil)
+
+    assert_failure :unauthorized, "unauthorized"
+  end
+
+  # --- PATCH update ---
+
+  test "PATCH update changes a field and reflects it" do
+    do_patch(@branch.id, { name: "Renamed" })
+
+    assert_response :ok
+    assert_equal "Renamed", data["branch"]["name"]
+    assert_equal "Renamed", @branch.reload.name
+  end
+
+  test "PATCH another provider's branch returns 404" do
+    other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
+    other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
+
+    do_patch(other_branch.id, { name: "Hacked" })
+
+    assert_failure :not_found, "not found"
+  end
+
+  test "PATCH without token returns 401" do
+    do_patch(@branch.id, { name: "Hacked" }, token: nil)
+
+    assert_failure :unauthorized, "unauthorized"
+  end
+
+  # --- DELETE destroy (hide) ---
+
+  test "DELETE hides a branch and it disappears from active branches" do
+    second = Branch.create!(provider: @provider, name: "Second", status: "active")
+
+    do_delete(second.id)
+
+    assert_response :ok
+    assert_equal({ "success" => true, "data" => {} }, response.parsed_body)
+    assert_equal "hidden", second.reload.status
+    assert_not_includes @provider.branches.active.map(&:id), second.id
+  end
+
+  test "DELETE is idempotent when the branch is already hidden" do
+    hidden = Branch.create!(provider: @provider, name: "Hidden", status: "hidden")
+
+    do_delete(hidden.id)
+
+    assert_response :ok
+    assert_equal({ "success" => true, "data" => {} }, response.parsed_body)
+  end
+
+  test "DELETE the only active branch returns 409 and keeps it active" do
+    do_delete(@branch.id)
+
+    assert_failure :conflict, "cannot hide the only active branch"
+    assert_equal "active", @branch.reload.status
+  end
+
+  test "DELETE by a non-owner staff without branches.manage returns 403 before the owned-lookup" do
+    other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
+    other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
+    staff = GymUser.create!(
+      provider: @provider, name: "Staff", phone: "+201099887755",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: false, status: "active"
+    )
+    staff_token = ProviderApp::AccessToken.sign(staff.id)
+
+    # A cross-provider id would 404 if ownership were checked first; authorize! must win → 403.
+    do_delete(other_branch.id, token: staff_token)
+
+    assert_failure :forbidden, "forbidden"
+  end
+
+  test "DELETE another provider's branch returns 404" do
+    other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
+    other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
+
+    do_delete(other_branch.id)
+
+    assert_failure :not_found, "not found"
+  end
+
+  test "DELETE without token returns 401" do
+    do_delete(@branch.id, token: nil)
+
+    assert_failure :unauthorized, "unauthorized"
+  end
+end
