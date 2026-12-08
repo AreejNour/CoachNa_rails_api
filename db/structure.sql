@@ -74,6 +74,18 @@ CREATE TABLE public.admins (
 
 
 --
+-- Name: admin_chat_views; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_chat_views (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    admin_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    viewed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: client_addresses; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -740,6 +752,14 @@ CREATE TABLE public.weight_logs (
 
 
 --
+-- Name: admin_chat_views admin_chat_views_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: admins admins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1186,6 +1206,13 @@ CREATE INDEX foods_owner_coach_idx ON public.foods USING btree (owner_coach_id);
 
 
 --
+-- Name: admin_chat_views_conversation_viewed_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_chat_views_conversation_viewed_idx ON public.admin_chat_views USING btree (conversation_id, viewed_at DESC);
+
+
+--
 -- Name: index_admins_on_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1474,6 +1501,22 @@ ALTER TABLE ONLY public.coach_reviews
 
 ALTER TABLE ONLY public.coach_reviews
     ADD CONSTRAINT coach_reviews_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: admin_chat_views admin_chat_views_admin_id_admins_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_admin_id_admins_id_fk FOREIGN KEY (admin_id) REFERENCES public.admins(id);
+
+
+--
+-- Name: admin_chat_views admin_chat_views_conversation_id_conversations_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_chat_views
+    ADD CONSTRAINT admin_chat_views_conversation_id_conversations_id_fk FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
 
 
 --
@@ -1977,3 +2020,50 @@ ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_pkey PRIMARY KEY (id)
 CREATE INDEX index_provider_packages_on_provider_id ON public.provider_packages USING btree (provider_id);
 CREATE INDEX index_documents_on_provider_id ON public.documents USING btree (provider_id);
 ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
+
+--
+-- Node-owned (CoachNa_api drizzle/0043_support_tickets.sql): support tickets opened by a patient
+-- or a coach, answered by admins. Hand-copied here (this repo has no migrations).
+--
+
+CREATE TABLE public.support_tickets (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    opener_type text NOT NULL,
+    opener_id uuid NOT NULL,
+    topic text NOT NULL,
+    subject text NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    subscription_id uuid,
+    payment_id uuid,
+    opener_last_read_at timestamp with time zone,
+    last_activity_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    closed_at timestamp with time zone,
+    CONSTRAINT support_tickets_opener_type_check CHECK ((opener_type = ANY (ARRAY['client'::text, 'coach'::text]))),
+    CONSTRAINT support_tickets_topic_check CHECK ((topic = ANY (ARRAY['payment'::text, 'subscription'::text, 'coach_or_client'::text, 'app'::text, 'other'::text]))),
+    CONSTRAINT support_tickets_subject_length CHECK (((char_length(subject) >= 3) AND (char_length(subject) <= 120))),
+    CONSTRAINT support_tickets_status_check CHECK ((status = ANY (ARRAY['open'::text, 'answered'::text, 'closed'::text])))
+);
+
+CREATE TABLE public.support_messages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    ticket_id uuid NOT NULL,
+    author_type text NOT NULL,
+    author_id uuid NOT NULL,
+    body text,
+    photo_keys text[] DEFAULT '{}'::text[] NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT support_messages_author_type_check CHECK ((author_type = ANY (ARRAY['client'::text, 'coach'::text, 'admin'::text]))),
+    CONSTRAINT support_messages_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 4000)))),
+    CONSTRAINT support_messages_photo_keys_max CHECK ((cardinality(photo_keys) <= 3)),
+    CONSTRAINT support_messages_body_or_photo CHECK (((body IS NOT NULL) OR (cardinality(photo_keys) > 0)))
+);
+
+ALTER TABLE ONLY public.support_tickets ADD CONSTRAINT support_tickets_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.support_messages ADD CONSTRAINT support_messages_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.support_tickets ADD CONSTRAINT support_tickets_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.support_tickets ADD CONSTRAINT support_tickets_payment_id_payments_id_fk FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.support_messages ADD CONSTRAINT support_messages_ticket_id_support_tickets_id_fk FOREIGN KEY (ticket_id) REFERENCES public.support_tickets(id) ON DELETE CASCADE;
+CREATE INDEX support_tickets_opener_activity_idx ON public.support_tickets USING btree (opener_type, opener_id, last_activity_at DESC);
+CREATE INDEX support_tickets_status_activity_idx ON public.support_tickets USING btree (status, last_activity_at);
+CREATE INDEX support_messages_ticket_created_idx ON public.support_messages USING btree (ticket_id, created_at);

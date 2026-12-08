@@ -1,0 +1,20 @@
+<div class="card">
+  <div class="card-head"><h2>Support tickets</h2></div>
+  <% if tickets.empty? %>
+    <div class="card-body"><p class="muted" style="padding:10px 0">No support tickets.</p></div>
+  <% else %>
+    <table>
+      <thead><tr><th>Subject</th><th>Topic</th><th>Status</th><th>Last activity</th></tr></thead>
+      <tbody>
+        <% tickets.each do |ticket| %>
+          <tr>
+            <td><%= link_to ticket.subject, admin_support_ticket_path(ticket) %></td>
+            <td><%= support_topic_label(ticket.topic) %></td>
+            <td><%= status_pill(ticket.status) %></td>
+            <td><small><%= cairo_time(ticket.last_activity_at) %></small></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>

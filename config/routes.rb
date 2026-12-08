@@ -70,6 +70,12 @@ Rails.application.routes.draw do
     get "notifications", to: "notifications#index"
     post "notifications/read-all", to: "notifications#read_all"
     post "notifications/:id/read", to: "notifications#read"
+    get "support/tickets", to: "support#index"
+    post "support/tickets", to: "support#create"
+    get "support/tickets/:id", to: "support#show"
+    post "support/tickets/:id/messages", to: "support#reply"
+    post "support/tickets/:id/close", to: "support#close"
+    get "support/tickets/:id/messages/:message_id/photos/:index", to: "support#photo"
   end
 
   scope path: "provider", module: "provider_app" do
@@ -135,6 +141,15 @@ Rails.application.routes.draw do
     post "reviews/:id/reject", to: "reviews#reject", as: :reject_review
     get "subscriptions", to: "subscriptions#index", as: :subscriptions
     get "subscriptions/:id", to: "subscriptions#show", as: :subscription
+    get "chats", to: "chats#index", as: :chats
+    get "chats/:id", to: "chats#show", as: :chat
+    get "chats/:id/messages/:message_id/photo", to: "chats#photo", as: :chat_message_photo
+    get "support", to: "support#index", as: :support_tickets
+    get "support/:id", to: "support#show", as: :support_ticket
+    post "support/:id/reply", to: "support#reply", as: :reply_support_ticket
+    post "support/:id/close", to: "support#close", as: :close_support_ticket
+    post "support/:id/reopen", to: "support#reopen", as: :reopen_support_ticket
+    get "support/:id/messages/:message_id/photos/:index", to: "support#photo", as: :support_ticket_photo
     post "payments/:payment_id/refunds", to: "payment_refunds#create", as: :payment_refunds
     get "clients", to: "clients#index", as: :clients
     get "clients/:id", to: "clients#show", as: :client

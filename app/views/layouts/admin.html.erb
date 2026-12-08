@@ -33,6 +33,8 @@
          color:#D8E6E1;font-weight:500}
     nav.side a .ic{width:18px;text-align:center;opacity:.9}
     nav.side a:hover{background:rgba(255,255,255,.08);color:#fff}
+    nav.side a .nav-count{margin-left:auto;background:#fff;color:var(--brand-dark);border-radius:10px;
+         padding:0 7px;font-size:12px;font-weight:700;line-height:18px}
     nav.side a.active{background:var(--brand);color:#fff;box-shadow:var(--shadow)}
     .userbox{border-top:1px solid rgba(255,255,255,.14);padding-top:14px;margin-top:10px;
          display:flex;align-items:center;gap:10px}
@@ -204,6 +206,12 @@
           <% end %>
           <%= link_to admin_subscriptions_path, class: ("active" if admin_nav_active?(:subscriptions)) do %>
             <span class="ic">📄</span> Subscriptions
+          <% end %>
+          <%= link_to admin_chats_path, class: ("active" if admin_nav_active?(:chats)) do %>
+            <span class="ic">💬</span> Chats
+          <% end %>
+          <%= link_to admin_support_tickets_path, class: ("active" if admin_nav_active?(:support)) do %>
+            <span class="ic">🛟</span> Support<% if support_open_count.positive? %> <span class="nav-count"><%= support_open_count %></span><% end %>
           <% end %>
           <%= link_to admin_providers_path, class: ("active" if admin_nav_active?(:providers)) do %>
             <span class="ic">🏋️</span> Gyms

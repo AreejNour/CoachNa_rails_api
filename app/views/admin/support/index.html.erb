@@ -1,0 +1,92 @@
+<div class="page-head">
+  <div>
+    <h1>Support</h1>
+    <div class="sub">Tickets from patients and coaches</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head" style="display:block">
+    <%= form_with url: admin_support_tickets_path, method: :get do %>
+      <div class="filters">
+        <div>
+          <label for="q">Search</label>
+          <input type="text" id="q" name="q" value="<%= @q %>" placeholder="Name or phone">
+        </div>
+        <div>
+          <label for="status">Status</label>
+          <select name="status" id="status">
+            <% SupportTicket::STATUSES.each do |s| %>
+              <option value="<%= s %>" <%= "selected" if @status == s %>><%= status_label(s) %></option>
+            <% end %>
+            <option value="all" <%= "selected" if @status == "all" %>>All statuses</option>
+          </select>
+        </div>
+        <div>
+          <label for="opener">From</label>
+          <select name="opener" id="opener">
+            <option value="">Patients and coaches</option>
+            <% Admin::SupportController::OPENERS.each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if @opener == value %>><%= label %>s</option>
+            <% end %>
+          </select>
+        </div>
+        <div>
+          <label for="topic">Topic</label>
+          <select name="topic" id="topic">
+            <option value="">All topics</option>
+            <% SupportTicket::TOPICS.each do |t| %>
+              <option value="<%= t %>" <%= "selected" if @topic == t %>><%= support_topic_label(t) %></option>
+            <% end %>
+          </select>
+        </div>
+        <%= submit_tag "Search" %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @tickets.empty? %>
+    <div class="card-body"><p class="muted" style="padding:14px 0">No tickets match.</p></div>
+  <% else %>
+    <table>
+      <thead>
+        <tr>
+          <th>From</th><th>Topic</th><th>Subject</th><th>Status</th><th>Last activity</th><th class="right">Messages</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @tickets.each do |ticket| %>
+          <% opener = @openers[ticket.id] %>
+          <tr>
+            <td>
+              <span class="name"><%= opener&.full_name || "—" %></span><br>
+              <small><%= Admin::SupportController::OPENERS[ticket.opener_type] %><%= " · #{opener.phone}" if opener %></small>
+            </td>
+            <td><%= support_topic_label(ticket.topic) %></td>
+            <td><%= link_to ticket.subject, admin_support_ticket_path(ticket) %></td>
+            <td><%= status_pill(ticket.status) %></td>
+            <td><small><%= cairo_time(ticket.last_activity_at) %></small></td>
+            <td class="right amount"><%= @counts[ticket.id] || 0 %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+
+    <% if @total_pages > 1 %>
+      <% filters = { q: @q.presence, status: @status, opener: @opener, topic: @topic } %>
+      <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <% if @page > 1 %>
+          <%= link_to "← Prev", admin_support_tickets_path(filters.merge(page: @page - 1)), class: "btn" %>
+        <% else %>
+          <span></span>
+        <% end %>
+        <span class="muted">Page <%= @page %> of <%= @total_pages %></span>
+        <% if @page < @total_pages %>
+          <%= link_to "Next →", admin_support_tickets_path(filters.merge(page: @page + 1)), class: "btn" %>
+        <% else %>
+          <span></span>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

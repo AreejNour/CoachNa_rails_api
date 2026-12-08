@@ -14,7 +14,7 @@ module Admin
 
     def show
       @client = Client.includes(:client_health_profile).find(params[:id])
-      @subscriptions = @client.subscriptions.listed.includes(:coach, :coach_package).order(created_at: :desc).to_a
+      @subscriptions = @client.subscriptions.listed.includes(:coach, :coach_package, :conversation).order(created_at: :desc).to_a
       @payments = Payment.where(client_id: @client.id).includes({ refunds: :admin_user }, subscription: [ :promo_code, :coach, :coach_package ]).order(created_at: :desc).to_a
       @profile = @client.client_health_profile
       @reviews_written = CoachReview.where(client_id: @client.id).includes(:coach).order(created_at: :desc).to_a
@@ -23,6 +23,7 @@ module Admin
       # Approximate: the latest time the app renewed this patient's sign-in.
       @last_sign_in = @client.client_refresh_tokens.maximum(:created_at)
       @current_subscription = @subscriptions.find { |s| s.status == "active" }
+      @support_tickets = SupportTicket.opened_by("client", @client.id).order(last_activity_at: :desc).to_a
     end
 
     def suspend

@@ -17,7 +17,7 @@
   <% else %>
     <table>
       <thead>
-        <tr><th>Client</th><th>Account</th><th>Subscription</th><th>Started</th></tr>
+        <tr><th>Client</th><th>Account</th><th>Subscription</th><th>Started</th><th></th></tr>
       </thead>
       <tbody>
         <% @clients.rows.each do |row| %>
@@ -26,6 +26,7 @@
             <td><%= status_pill(row.client.status) %></td>
             <td><%= status_pill(row.latest_status) %></td>
             <td><small><%= row.latest_started_at&.strftime("%Y-%m-%d") || "—" %></small></td>
+            <td class="right"><%= link_to "View chat", admin_chat_path(row.conversation_id) if row.conversation_id %></td>
           </tr>
         <% end %>
       </tbody>
