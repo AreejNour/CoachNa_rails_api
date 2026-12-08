@@ -1,0 +1,43 @@
+module ProviderApp
+  class SlotsController < BaseController
+    def index
+      from = (Time.zone.parse(params[:from].to_s) rescue nil)
+      to   = (Time.zone.parse(params[:to].to_s) rescue nil)
+
+      slots = current_provider.session_slots.open.upcoming.order(:starts_at)
+      slots = slots.where("starts_at >= ?", from) if from
+      slots = slots.where("starts_at <= ?", to)   if to
+
+      render_success({ slots: slots.map { ProviderApp::SlotJson.call(_1) } })
+    end
+
+    def create
+      require_schedulable!
+      attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
+      branch = current_provider.branches.find(attrs[:branch_id])
+      authorize!("schedule.manage", branch: branch)
+      slot = current_provider.session_slots.create!(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
+      render_success({ slot: ProviderApp::SlotJson.call(slot) }, status: :created)
+    end
+
+    def destroy
+      slot = owned!(params[:id])
+      authorize!("schedule.manage", branch: slot.branch)
+      require_schedulable!
+      slot.update!(status: "cancelled")
+      render_success({})
+    end
+
+    private
+
+    def require_schedulable!
+      return if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)
+
+      raise ApiError.new(409, "schedule not editable in current state")
+    end
+
+    def owned!(id)
+      current_provider.session_slots.find_by(id: id) || raise(ApiError.new(404, "not found"))
+    end
+  end
+end

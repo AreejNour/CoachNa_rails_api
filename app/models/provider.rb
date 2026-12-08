@@ -12,6 +12,8 @@ class Provider < ApplicationRecord
   has_many :roles
   has_many :provider_packages, dependent: :destroy
   has_many :documents, dependent: :destroy
+  has_many :availability_rules, dependent: :destroy
+  has_many :session_slots, dependent: :destroy
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {

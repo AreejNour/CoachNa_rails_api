@@ -88,6 +88,26 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert branch["id"].present?
   end
 
+  test "POST create persists sessionMinutes and returns it" do
+    do_post({ name: "SM Branch", sessionMinutes: 45 })
+
+    assert_response :created
+    assert_equal 45, data["branch"]["sessionMinutes"]
+  end
+
+  test "POST create with invalid sessionMinutes returns 400" do
+    do_post({ name: "SM Branch", sessionMinutes: 25 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "POST create without sessionMinutes defaults to 60 in the JSON" do
+    do_post({ name: "Default SM" })
+
+    assert_response :created
+    assert_equal 60, data["branch"]["sessionMinutes"]
+  end
+
   test "POST create with blank name returns 400 validation failed" do
     do_post({ name: "   " })
 

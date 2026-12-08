@@ -1,0 +1,54 @@
+module ProviderApp
+  # Materialises availability rules into concrete, dated session_slots.
+  module SlotGenerator
+    WEEKS_AHEAD_DEFAULT = 8
+
+    # Materialise session_slots for a single rule over the next `weeks_ahead` weeks.
+    # Idempotent: uses find_or_create_by on the unique index (rule_id, starts_at).
+    # Skips any occurrence whose starts_at is in the past.
+    # Only published rules produce slots; unpublished rules return immediately.
+    def self.materialize_rule(rule, weeks_ahead: WEEKS_AHEAD_DEFAULT)
+      return unless rule.published
+
+      today    = Date.current
+      end_date = today + (weeks_ahead * 7)
+      capacity = rule.kind == "group" ? rule.capacity : 1
+
+      (today..end_date).each do |date|
+        next unless date.wday == rule.weekday
+
+        starts_at = build_instant(date, rule.start_time)
+        ends_at   = build_instant(date, rule.end_time)
+        next if starts_at < Time.current
+
+        SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at) do |slot|
+          slot.provider_id  = rule.provider_id
+          slot.branch_id    = rule.branch_id
+          slot.coach_id     = rule.coach_id
+          slot.kind         = rule.kind
+          slot.ends_at      = ends_at
+          slot.capacity     = capacity
+          slot.booked_count = 0
+          slot.status       = "open"
+        end
+      end
+    end
+
+    # Materialise slots for every published rule owned by the provider.
+    def self.materialize_provider(provider, weeks_ahead: WEEKS_AHEAD_DEFAULT)
+      provider.availability_rules.where(published: true).each do |rule|
+        materialize_rule(rule, weeks_ahead: weeks_ahead)
+      end
+    end
+
+    # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
+    def self.purge_future_open(rule)
+      rule.session_slots.upcoming.open.where(booked_count: 0).delete_all
+    end
+
+    def self.build_instant(date, time_value)
+      Time.zone.local(date.year, date.month, date.day, time_value.hour, time_value.min, 0)
+    end
+    private_class_method :build_instant
+  end
+end

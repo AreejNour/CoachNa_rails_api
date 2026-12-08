@@ -1844,12 +1844,57 @@ CREATE TABLE public.branches (
     gender_policy character varying,
     description text,
     status character varying DEFAULT 'active'::character varying NOT NULL,
+    session_minutes integer DEFAULT 60 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
 
 ALTER TABLE ONLY public.branches ADD CONSTRAINT branches_pkey PRIMARY KEY (id);
 CREATE INDEX index_branches_on_provider_id ON public.branches USING btree (provider_id);
+
+CREATE TABLE public.availability_rules (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    coach_id uuid,
+    kind character varying NOT NULL,
+    weekday integer NOT NULL,
+    start_time time without time zone NOT NULL,
+    end_time time without time zone NOT NULL,
+    capacity integer,
+    note text,
+    published boolean DEFAULT false NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_pkey PRIMARY KEY (id);
+CREATE INDEX index_availability_rules_on_provider_id ON public.availability_rules USING btree (provider_id);
+CREATE INDEX index_availability_rules_on_branch_id ON public.availability_rules USING btree (branch_id);
+ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
+ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
+
+CREATE TABLE public.session_slots (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    coach_id uuid,
+    rule_id uuid,
+    kind character varying NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    capacity integer NOT NULL,
+    booked_count integer DEFAULT 0 NOT NULL,
+    status character varying DEFAULT 'open'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
+CREATE INDEX index_session_slots_on_provider_id ON public.session_slots USING btree (provider_id);
+CREATE UNIQUE INDEX index_session_slots_on_rule_id_starts_at ON public.session_slots USING btree (rule_id, starts_at) WHERE (rule_id IS NOT NULL);
+ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
+ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
 
 CREATE TABLE public.gym_users (
     id uuid DEFAULT gen_random_uuid() NOT NULL,

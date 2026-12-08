@@ -1,0 +1,134 @@
+require "test_helper"
+
+class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
+    @branch   = Branch.create!(provider: @provider, name: "Branch", status: "active")
+    @gym_user = GymUser.create!(
+      provider: @provider, name: "Owner", phone: "+201099881100",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: true, status: "active"
+    )
+    @token = ProviderApp::AccessToken.sign(@gym_user.id)
+  end
+
+  def auth_headers = { "Authorization" => "Bearer #{@token}" }
+  def data = response.parsed_body["data"]
+
+  def assert_failure(status, message)
+    assert_response status
+    assert_equal({ "success" => false, "error" => message }, response.parsed_body)
+  end
+
+  def slot(**attrs)
+    SessionSlot.create!({ provider: @provider, branch: @branch, kind: "private",
+      starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open" }.merge(attrs))
+  end
+
+  def valid_params(**overrides)
+    { branchId: @branch.id, kind: "private",
+      startsAt: 3.days.from_now.iso8601, endsAt: (3.days.from_now + 1.hour).iso8601 }.merge(overrides)
+  end
+
+  def do_post(params, token: :default)
+    tok = token == :default ? @token : token
+    headers = tok ? { "Authorization" => "Bearer #{tok}" } : {}
+    post "/provider/slots", params: params, headers: headers, as: :json
+  end
+
+  # --- index ---
+  test "index returns only open upcoming slots scoped to the provider" do
+    open_future = slot(status: "open")
+    cancelled   = slot(status: "cancelled")
+    past        = slot(starts_at: 2.days.ago, ends_at: 2.days.ago + 1.hour)
+    other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
+    ob = Branch.create!(provider: other, name: "OB", status: "active")
+    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
+
+    get "/provider/slots", headers: auth_headers, as: :json
+
+    assert_response :ok
+    ids = data["slots"].map { _1["id"] }
+    assert_includes ids, open_future.id
+    assert_not_includes ids, cancelled.id
+    assert_not_includes ids, past.id
+    assert_not_includes ids, theirs.id
+  end
+
+  test "index honours from and to window" do
+    near = slot(starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour)
+    far  = slot(starts_at: 20.days.from_now, ends_at: 20.days.from_now + 1.hour)
+
+    get "/provider/slots?from=#{CGI.escape(1.day.from_now.iso8601)}&to=#{CGI.escape(5.days.from_now.iso8601)}", headers: auth_headers
+
+    assert_response :ok
+    ids = data["slots"].map { _1["id"] }
+    assert_includes ids, near.id
+    assert_not_includes ids, far.id
+  end
+
+  # --- create one-off ---
+  test "create a one-off slot returns 201 with rule_id nil and open status" do
+    do_post(valid_params)
+    assert_response :created
+    s = data["slot"]
+    assert_equal "open", s["status"]
+    assert_equal 0, s["bookedCount"]
+    assert_nil SessionSlot.find(s["id"]).rule_id
+  end
+
+  test "create group without capacity returns 400" do
+    do_post(valid_params(kind: "group"))
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "create with startsAt not before endsAt returns 400" do
+    do_post(valid_params(startsAt: 5.days.from_now.iso8601, endsAt: 3.days.from_now.iso8601))
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "create when provider status suspended returns 409" do
+    @provider.update!(status: "suspended")
+    do_post(valid_params)
+    assert_failure :conflict, "schedule not editable in current state"
+  end
+
+  test "create by non-owner staff without schedule.manage returns 403" do
+    staff = GymUser.create!(provider: @provider, name: "Staff", phone: "+201099881122",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S", is_owner: false, status: "active")
+    do_post(valid_params, token: ProviderApp::AccessToken.sign(staff.id))
+    assert_failure :forbidden, "forbidden"
+  end
+
+  test "create without token returns 401" do
+    do_post(valid_params, token: nil)
+    assert_failure :unauthorized, "unauthorized"
+  end
+
+  # --- destroy ---
+  test "destroy cancels the slot and it drops from index" do
+    s = slot
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_response :ok
+    assert_equal "cancelled", s.reload.status
+
+    get "/provider/slots", headers: auth_headers, as: :json
+    assert_not_includes data["slots"].map { _1["id"] }, s.id
+  end
+
+  test "destroy when provider status suspended returns 409" do
+    s = slot
+    @provider.update!(status: "suspended")
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_failure :conflict, "schedule not editable in current state"
+    assert_equal "open", s.reload.status
+  end
+
+  test "destroy another provider's slot returns 404" do
+    other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
+    ob = Branch.create!(provider: other, name: "OB", status: "active")
+    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
+    delete "/provider/slots/#{theirs.id}", headers: auth_headers, as: :json
+    assert_failure :not_found, "not found"
+  end
+end
