@@ -1,0 +1,48 @@
+module ProviderApp
+  # Shared field validators used by ProfileParams.
+  # All methods are public module functions.
+  module ProfileFieldParams
+    DESCRIPTION_MAX = 1000
+    GENDER_POLICIES = %w[men women mixed].freeze
+    WEEKDAYS        = %w[sun mon tue wed thu fri sat].freeze
+    TIME            = /\A([01]\d|2[0-3]):[0-5]\d\z/
+
+    def self.gender_policy(value)
+      CoachApp::Input.invalid! unless GENDER_POLICIES.include?(value)
+      value
+    end
+
+    # Returns [lat, lng].
+    def self.location(value)
+      hash = plain_hash(value)
+      lat  = hash["lat"]
+      lng  = hash["lng"]
+      CoachApp::Input.invalid! unless lat.is_a?(Numeric) && lng.is_a?(Numeric) &&
+                                      lat.between?(-90, 90) && lng.between?(-180, 180)
+      [ lat, lng ]
+    end
+
+    def self.working_hours(value)
+      hash = plain_hash(value)
+      CoachApp::Input.invalid! if hash.empty?
+      hash.each do |day, hours|
+        CoachApp::Input.invalid! unless WEEKDAYS.include?(day.to_s)
+        hours = plain_hash(hours)
+        open  = hours["open"]
+        close = hours["close"]
+        CoachApp::Input.invalid! unless open.is_a?(String) && close.is_a?(String) &&
+                                        open.match?(TIME) && close.match?(TIME)
+      end
+      hash
+    end
+
+    def self.description(value)
+      CoachApp::Input.trimmed(value, max: DESCRIPTION_MAX)
+    end
+
+    def self.plain_hash(value)
+      CoachApp::Input.invalid! unless value.respond_to?(:to_unsafe_h) || value.is_a?(Hash)
+      (value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value).stringify_keys
+    end
+  end
+end

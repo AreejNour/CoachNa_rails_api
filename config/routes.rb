@@ -79,6 +79,18 @@ Rails.application.routes.draw do
     post "auth/login",              to: "sessions#login"
     post "auth/refresh",            to: "sessions#refresh"
     post "auth/logout",             to: "sessions#logout"
+    get  "me",                      to: "me#show"
+    patch "profile",                to: "profiles#update"
+    get  "profile/status",          to: "review#status"
+    post "profile/submit",          to: "review#submit"
+    get  "packages",                to: "packages#index"
+    post "packages",                to: "packages#create"
+    patch "packages/:id",           to: "packages#update"
+    delete "packages/:id",          to: "packages#destroy"
+    get    "documents",             to: "documents#index"
+    post   "documents",             to: "documents#create"
+    delete "documents/:id",         to: "documents#destroy"
+    get    "documents/:id/file",    to: "documents#file"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.

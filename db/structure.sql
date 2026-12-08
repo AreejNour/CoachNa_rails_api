@@ -1941,3 +1941,39 @@ CREATE INDEX meal_logs_client_day_idx ON public.meal_logs USING btree (client_id
 CREATE UNIQUE INDEX meal_logs_client_day_slot_uniq ON public.meal_logs USING btree (client_id, log_date, meal_slot) WHERE (meal_slot = ANY (ARRAY['breakfast'::text, 'lunch'::text, 'dinner'::text]));
 CREATE INDEX meal_log_items_log_idx ON public.meal_log_items USING btree (meal_log_id);
 CREATE INDEX meal_analyses_client_time_idx ON public.meal_analyses USING btree (client_id, created_at);
+
+CREATE TABLE public.provider_packages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    name character varying NOT NULL,
+    duration_days integer NOT NULL,
+    price_piastres integer NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    session_count integer,
+    booking_type character varying,
+    party_size integer
+);
+
+CREATE TABLE public.documents (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    kind character varying NOT NULL,
+    name character varying,
+    issuer character varying,
+    file_path text NOT NULL,
+    original_filename character varying,
+    content_type character varying,
+    byte_size integer,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    rejection_reason text,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.provider_packages ADD CONSTRAINT provider_packages_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_pkey PRIMARY KEY (id);
+CREATE INDEX index_provider_packages_on_provider_id ON public.provider_packages USING btree (provider_id);
+CREATE INDEX index_documents_on_provider_id ON public.documents USING btree (provider_id);
+ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
