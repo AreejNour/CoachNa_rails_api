@@ -187,6 +187,22 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "active", @branch.reload.status
   end
 
+  test "DELETE by a non-owner staff without branches.manage returns 403 before the owned-lookup" do
+    other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
+    other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
+    staff = GymUser.create!(
+      provider: @provider, name: "Staff", phone: "+201099887755",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: false, status: "active"
+    )
+    staff_token = ProviderApp::AccessToken.sign(staff.id)
+
+    # A cross-provider id would 404 if ownership were checked first; authorize! must win → 403.
+    do_delete(other_branch.id, token: staff_token)
+
+    assert_failure :forbidden, "forbidden"
+  end
+
   test "DELETE another provider's branch returns 404" do
     other = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
     other_branch = Branch.create!(provider: other, name: "Other Branch", status: "active")
