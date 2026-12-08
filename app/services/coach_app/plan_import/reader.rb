@@ -17,11 +17,11 @@ module CoachApp
           kind: { type: "string", enum: ITEM_KINDS },
           foodId: ClaudeJson.nullable("string"),
           quantity: ClaudeJson.nullable("number"),
-          unit: { type: [ "string", "null" ], enum: UNITS + [ nil ] },
+          unit: ClaudeJson.nullable_enum(UNITS),
           preparation: ClaudeJson.nullable("string"),
-          macro: { type: [ "string", "null" ], enum: MACROS + [ nil ] },
+          macro: ClaudeJson.nullable_enum(MACROS),
           grams: ClaudeJson.nullable("number"),
-          portionGroup: { type: [ "string", "null" ], enum: PORTION_GROUPS + [ nil ] },
+          portionGroup: ClaudeJson.nullable_enum(PORTION_GROUPS),
           portionCount: ClaudeJson.nullable("number"),
           text: ClaudeJson.nullable("string"),
           sourceLine: { type: "string" },
@@ -45,7 +45,7 @@ module CoachApp
                     type: "object", additionalProperties: false, required: %w[title slot items],
                     properties: {
                       title: { type: "string" },
-                      slot: { type: [ "string", "null" ], enum: SLOTS + [ nil ] },
+                      slot: ClaudeJson.nullable_enum(SLOTS),
                       items: { type: "array", items: ITEM }
                     }
                   }

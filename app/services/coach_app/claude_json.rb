@@ -15,6 +15,8 @@ module CoachApp
     class Unavailable < StandardError; end
 
     def self.nullable(type, **rest) = { type: [ type, "null" ], **rest }
+    # A string from `values`, or null. The API rejects `type: [string, null]` with an enum, so use anyOf.
+    def self.nullable_enum(values) = { anyOf: [ { type: "string", enum: values }, { type: "null" } ] }
 
     def self.client(key)
       Anthropic::Client.new(api_key: key, timeout: TIMEOUT_SECONDS, max_retries: MAX_RETRIES)

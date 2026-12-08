@@ -8,6 +8,22 @@ class CoachApp::PlanImportReaderTest < ActiveSupport::TestCase
   def parse(msg) = CoachApp::ClaudeJson.parse(msg, CoachApp::PlanImport::Unreadable)
   def answer(reason, text) = Message.new(reason, [ Block.new(:text, text) ])
 
+  # The API rejects an enum next to `type: [string, null]` (400 "Enum value ... does not match
+  # declared type"), so nullable enums must be anyOf.
+  test "the schema never puts an enum beside a type list" do
+    walk = lambda do |node|
+      case node
+      when Hash
+        assert_not(node[:type].is_a?(Array) && node.key?(:enum), "enum beside a type list: #{node}")
+        node.each_value { |v| walk.call(v) }
+      when Array then node.each { |v| walk.call(v) }
+      end
+    end
+    walk.call(CoachApp::PlanImport::Reader::SCHEMA)
+    assert_equal({ anyOf: [ { type: "string", enum: %w[breakfast lunch dinner snack] }, { type: "null" } ] },
+                 CoachApp::PlanImport::Reader::SCHEMA.dig(:properties, :options, :items, :properties, :meals, :items, :properties, :slot))
+  end
+
   test "parse returns the JSON of a finished answer" do
     assert_equal({ "tips" => nil, "options" => [] }, parse(answer(:end_turn, '{"tips":null,"options":[]}')))
   end
