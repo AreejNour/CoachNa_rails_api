@@ -77,4 +77,30 @@ class AuthControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :unauthorized, "invalid credentials"
   end
+
+  # 5. Provider with null password_hash — guard: gym_user.password_hash.present?
+  # password_hash is NOT NULL at the DB level, so we insert via raw SQL to simulate a row
+  # that reached this state through a data migration or external seed.
+  test "returns 401 invalid credentials when gym_user has nil password_hash" do
+    provider2 = Provider.create!(name: "No-Password Gym", kind: "gym", status: "incomplete")
+    Branch.create!(provider: provider2, name: "No-Password Gym", status: "active")
+
+    ActiveRecord::Base.connection.execute(<<~SQL)
+      INSERT INTO gym_users (id, provider_id, name, phone, password_hash, is_owner, status, created_at, updated_at)
+      VALUES (
+        gen_random_uuid(),
+        '#{provider2.id}',
+        'Null Pass Owner',
+        '+201055500003',
+        '',
+        true,
+        'active',
+        NOW(), NOW()
+      )
+    SQL
+    # Blank string passes NOT NULL but password_hash.present? is false → guard fires → 401
+    login(phone: "01055500003", password: "anypassword")
+
+    assert_failure :unauthorized, "invalid credentials"
+  end
 end

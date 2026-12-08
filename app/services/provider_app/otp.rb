@@ -2,6 +2,11 @@ module ProviderApp
   # Sign-up codes for providers. Same table, settings and messages as the Node API's OTP service,
   # which keeps client codes in the same table under account_type 'client'. Uses account_type
   # 'provider' so a provider code can never verify a coach or client sign-up and vice versa.
+  #
+  # NOTE: This module is a near-verbatim copy of CoachApp::Otp (app/services/coach_app/otp.rb).
+  # The only difference is ACCOUNT_TYPE = "provider" vs "coach". Any logic fix here must be
+  # mirrored in CoachApp::Otp until the two are extracted into a shared Otp service
+  # parameterized by account_type (tracked in docs/temporary-code-to-remove.md).
   module Otp
     ACCOUNT_TYPE = "provider"
 
