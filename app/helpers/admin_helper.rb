@@ -13,7 +13,14 @@ module AdminHelper
     "canceled" => "muted", "cancelled" => "muted", "ended" => "muted",
     "expired" => "muted", "refunded" => "muted", "partly_refunded" => "warn",
     # coach document review statuses
-    "in_review" => "warn", "needs_replacement" => "danger"
+    "in_review" => "warn", "needs_replacement" => "danger",
+    # support ticket statuses
+    "open" => "warn", "answered" => "ok", "closed" => "muted"
+  }.freeze
+
+  SUPPORT_TOPICS = {
+    "payment" => "Payment & refunds", "subscription" => "Subscription", "coach_or_client" => "Coach or client",
+    "app" => "App problem", "other" => "Other"
   }.freeze
 
   # Statuses whose humanized name would mislead.
@@ -129,6 +136,16 @@ module AdminHelper
     age = today.year - date_of_birth.year
     age -= 1 if today < date_of_birth + age.years
     age
+  end
+
+  # "Payment & refunds" for a support ticket's topic.
+  def support_topic_label(topic)
+    SUPPORT_TOPICS[topic.to_s] || topic.to_s.humanize
+  end
+
+  # Tickets waiting for support, for the sidebar badge.
+  def support_open_count
+    @support_open_count ||= SupportTicket.where(status: "open").count
   end
 
   # Marks the sidebar link for `section` active when it matches the current controller.

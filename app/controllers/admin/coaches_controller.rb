@@ -38,6 +38,7 @@ module Admin
       @documents = @coach.coach_documents.order(:type)
       @tab = %w[clients packages intake reviews].include?(params[:tab]) ? params[:tab] : "profile"
       @packages = @coach.coach_packages.order(is_active: :desc, created_at: :desc) if @tab == "packages"
+      @support_tickets = SupportTicket.opened_by("coach", @coach.id).order(last_activity_at: :desc).to_a if @tab == "profile"
 
       if @tab == "reviews"
         @reviews = @coach.coach_reviews.includes(:client, :review_photos).order(created_at: :desc).to_a

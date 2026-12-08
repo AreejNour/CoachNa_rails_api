@@ -23,6 +23,7 @@ module Admin
       # Approximate: the latest time the app renewed this patient's sign-in.
       @last_sign_in = @client.client_refresh_tokens.maximum(:created_at)
       @current_subscription = @subscriptions.find { |s| s.status == "active" }
+      @support_tickets = SupportTicket.opened_by("client", @client.id).order(last_activity_at: :desc).to_a
     end
 
     def suspend

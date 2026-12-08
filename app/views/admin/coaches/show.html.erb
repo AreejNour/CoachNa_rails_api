@@ -26,3 +26,7 @@
 </div>
 
 <%= render @tab %>
+
+<% if @tab == "profile" %>
+  <%= render "admin/support/ticket_list", tickets: @support_tickets %>
+<% end %>

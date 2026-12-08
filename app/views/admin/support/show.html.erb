@@ -1,0 +1,111 @@
+<% opener = @ticket.opener %>
+<% opener_kind = Admin::SupportController::OPENERS[@ticket.opener_type] %>
+<style>
+  .thread{display:flex;flex-direction:column;gap:10px;padding:16px 18px}
+  .bubble{max-width:70%;padding:9px 13px;border-radius:14px;background:#EEF1F0}
+  .bubble.admin{align-self:flex-end;background:var(--brand-tint)}
+  .bubble.user{align-self:flex-start}
+  .bubble .who{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:2px}
+  .bubble .text{white-space:pre-wrap;word-break:break-word}
+  .bubble .photos{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .bubble img{display:block;max-width:200px;max-height:200px;border-radius:10px}
+  .bubble .when{font-size:11.5px;color:var(--muted);margin-top:3px}
+</style>
+<div class="crumbs"><%= link_to "Support", admin_support_tickets_path %> › <%= @ticket.subject %></div>
+
+<div class="page-head">
+  <div>
+    <h1><%= @ticket.subject %></h1>
+    <div class="sub">
+      <%= status_pill(@ticket.status) %>
+      · <%= support_topic_label(@ticket.topic) %>
+      · <%= opener_kind %>:
+      <% if opener %>
+        <%= link_to opener.full_name, @ticket.opener_type == "coach" ? admin_coach_path(opener) : admin_client_path(opener) %>
+      <% else %>—<% end %>
+      · opened <%= cairo_time(@ticket.created_at) %>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <% if @ticket.status == "closed" %>
+      <%= button_to "Reopen", admin_reopen_support_ticket_path(@ticket), class: "btn" %>
+    <% else %>
+      <%= button_to "Close", admin_close_support_ticket_path(@ticket), class: "btn danger" %>
+    <% end %>
+  </div>
+</div>
+
+<div class="detail">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>Messages (<%= @messages.size %>)</h2></div>
+      <div class="thread">
+        <% @messages.each do |m| %>
+          <div class="bubble <%= m.admin? ? "admin" : "user" %>">
+            <div class="who">
+              <% if m.admin? %>Support · <%= @admin_names[m.author_id] || "Admin" %><% else %><%= opener&.full_name || opener_kind %><% end %>
+            </div>
+            <% if m.photo_keys.any? %>
+              <div class="photos">
+                <% m.photo_keys.each_index do |i| %>
+                  <a href="<%= admin_support_ticket_photo_path(@ticket, m, i) %>" target="_blank" rel="noopener">
+                    <img src="<%= admin_support_ticket_photo_path(@ticket, m, i) %>" alt="📷 Photo" loading="lazy">
+                  </a>
+                <% end %>
+              </div>
+            <% end %>
+            <% if m.body.present? %><div class="text"><%= m.body %></div><% end %>
+            <div class="when"><%= cairo_time(m.created_at) %></div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Reply</h2></div>
+      <div class="action-form">
+        <%= form_with url: admin_reply_support_ticket_path(@ticket), method: :post, multipart: true do %>
+          <div class="form-row">
+            <label for="body">Message (shown to the <%= opener_kind.downcase %> as “CoachNa support”)</label>
+            <textarea name="body" id="body" maxlength="<%= CoachApp::Support::BODY_MAX %>"></textarea>
+          </div>
+          <div class="form-row">
+            <label for="photos">Photos (up to <%= CoachApp::Support::MAX_PHOTOS %>, JPEG, PNG or WebP)</label>
+            <input type="file" name="photos[]" id="photos" multiple accept="image/jpeg,image/png,image/webp">
+          </div>
+          <%= submit_tag "Send reply" %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Details</h2></div>
+    <div class="card-body">
+      <div class="field"><span class="k">From</span><span class="v">
+        <% if opener %>
+          <%= link_to opener.full_name, @ticket.opener_type == "coach" ? admin_coach_path(opener) : admin_client_path(opener) %>
+          (<%= opener_kind %>)<br><small><%= opener.phone %></small>
+        <% else %>—<% end %>
+      </span></div>
+      <div class="field"><span class="k">Topic</span><span class="v"><%= support_topic_label(@ticket.topic) %></span></div>
+      <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(@ticket.status) %></span></div>
+      <div class="field"><span class="k">Last activity</span><span class="v"><%= cairo_time(@ticket.last_activity_at) %></span></div>
+      <% if @ticket.closed_at %>
+        <div class="field"><span class="k">Closed</span><span class="v"><%= cairo_time(@ticket.closed_at) %></span></div>
+      <% end %>
+      <div class="field"><span class="k">About</span><span class="v">
+        <% if @ticket.subscription %>
+          <%= link_to "Subscription", admin_subscription_path(@ticket.subscription) %>
+        <% elsif @ticket.payment %>
+          Payment <%= egp(@ticket.payment.amount_piastres) %> · <%= status_pill(@ticket.payment.display_status) %>
+          <% if @ticket.payment.subscription %>
+            · <%= link_to "Subscription", admin_subscription_path(@ticket.payment.subscription) %>
+          <% elsif @ticket.payment.client_id %>
+            · <%= link_to "Client", admin_client_path(@ticket.payment.client_id) %>
+          <% end %>
+        <% else %>—<% end %>
+      </span></div>
+    </div>
+  </div>
+</div>

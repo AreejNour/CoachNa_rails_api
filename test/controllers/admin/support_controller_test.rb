@@ -1,0 +1,274 @@
+require "test_helper"
+
+class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
+  JPEG = "\xFF\xD8\xFF\xE0fakejpegbytes".b
+
+  setup do
+    @admin = AdminUser.create!(email: "team@coachna.app", name: "Team Admin", password: "Secret123")
+    @client = Client.create!(phone: "+201099900001", password_hash: "h", full_name: "Layla Patient")
+    @coach = Coach.create!(phone: "+201199900001", password_hash: "h", full_name: "Mona Coach", status: "approved")
+  end
+
+  teardown { FileUtils.rm_rf(Rails.root.join("tmp/test-storage/support")) }
+
+  def sign_in
+    post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
+  end
+
+  def make_ticket(opener = @client, subject: "Refund please", status: "open", topic: "payment",
+                  last_activity_at: Time.current, **extra)
+    type = opener.is_a?(Coach) ? "coach" : "client"
+    ticket = SupportTicket.create!(opener_type: type, opener_id: opener.id, topic: topic, subject: subject,
+                                   status: status, last_activity_at: last_activity_at, **extra)
+    ticket.messages.create!(author_type: type, author_id: opener.id, body: "First message of #{subject}")
+    ticket
+  end
+
+  def upload(bytes: JPEG, type: "image/jpeg", name: "a.jpg")
+    Rack::Test::UploadedFile.new(StringIO.new(bytes), type, true, original_filename: name)
+  end
+
+  # ── auth ─────────────────────────────────────────────────────────────────────
+
+  test "every support page needs an admin session" do
+    ticket = make_ticket
+    msg = ticket.messages.first
+
+    get admin_support_tickets_path
+    assert_redirected_to "/admin/login"
+    get admin_support_ticket_path(ticket)
+    assert_redirected_to "/admin/login"
+    get admin_support_ticket_photo_path(ticket, msg, 0)
+    assert_redirected_to "/admin/login"
+    post admin_reply_support_ticket_path(ticket), params: { body: "hi" }
+    assert_redirected_to "/admin/login"
+    assert_equal 1, ticket.messages.count
+  end
+
+  # ── index ────────────────────────────────────────────────────────────────────
+
+  test "index defaults to open tickets, oldest waiting first, with opener, topic and count" do
+    sign_in
+    newer = make_ticket(subject: "Newer open", last_activity_at: 1.hour.ago)
+    older = make_ticket(@coach, subject: "Older open", topic: "app", last_activity_at: 1.day.ago)
+    make_ticket(subject: "Already answered", status: "answered")
+    newer.messages.create!(author_type: "client", author_id: @client.id, body: "again")
+
+    get admin_support_tickets_path
+    assert_response :ok
+    body = @response.body
+    assert_operator body.index("Older open"), :<, body.index("Newer open")
+    assert_not_includes body, "Already answered"
+    assert_includes body, "Mona Coach"
+    assert_includes body, "Layla Patient"
+    assert_match(/<td class="right amount">2<\/td>/, body)
+    assert_includes body, admin_support_ticket_path(older)
+  end
+
+  test "other statuses list newest activity first; filters narrow by opener, topic and search" do
+    sign_in
+    make_ticket(subject: "Old closed", status: "closed", last_activity_at: 2.days.ago)
+    make_ticket(@coach, subject: "New closed", status: "closed", topic: "app", last_activity_at: 1.hour.ago)
+
+    get admin_support_tickets_path, params: { status: "closed" }
+    assert_operator @response.body.index("New closed"), :<, @response.body.index("Old closed")
+
+    get admin_support_tickets_path, params: { status: "all", opener: "coach" }
+    assert_includes @response.body, "New closed"
+    assert_not_includes @response.body, "Old closed"
+
+    get admin_support_tickets_path, params: { status: "all", topic: "payment" }
+    assert_includes @response.body, "Old closed"
+    assert_not_includes @response.body, "New closed"
+
+    get admin_support_tickets_path, params: { status: "all", q: "99900001" }
+    assert_includes @response.body, "Old closed"
+    assert_includes @response.body, "New closed"
+
+    get admin_support_tickets_path, params: { status: "all", q: "layla" }
+    assert_includes @response.body, "Old closed"
+    assert_not_includes @response.body, "New closed"
+  end
+
+  test "the nav shows Support with the open count" do
+    sign_in
+    make_ticket
+    make_ticket(@coach)
+    make_ticket(subject: "Answered one", status: "answered")
+
+    get admin_support_tickets_path
+    assert_match(%r{<span class="ic">🛟</span> Support <span class="nav-count">2</span>}, @response.body)
+  end
+
+  # ── show ─────────────────────────────────────────────────────────────────────
+
+  test "show renders the thread with the admin's name, links and the reply form" do
+    sign_in
+    other = Client.create!(phone: "+201099900002", password_hash: "h", full_name: "Other")
+    pkg = @coach.coach_packages.create!(name: "Gold", price_piastres: 1000, duration_days: 30, includes: [ "x" ])
+    sub = Subscription.create!(client_id: other.id, coach_id: @coach.id, package_id: pkg.id, status: "active",
+                               price_piastres: 1000, commission_percent: 10, commission_piastres: 100,
+                               starts_at: 1.day.ago, ends_at: 30.days.from_now)
+    ticket = make_ticket(@coach, subscription_id: sub.id)
+    ticket.messages.create!(author_type: "admin", author_id: @admin.id, body: "Looking into it")
+
+    get admin_support_ticket_path(ticket)
+    assert_response :ok
+    body = @response.body
+    assert_includes body, "First message of Refund please"
+    assert_includes body, "Looking into it"
+    assert_includes body, "Team Admin"
+    assert_includes body, admin_coach_path(@coach)
+    assert_includes body, admin_subscription_path(sub)
+    assert_includes body, admin_reply_support_ticket_path(ticket)
+    assert_includes body, admin_close_support_ticket_path(ticket)
+  end
+
+  test "show links a patient's linked payment to its subscription" do
+    sign_in
+    pkg = @coach.coach_packages.create!(name: "Gold", price_piastres: 25_000, duration_days: 30, includes: [ "x" ])
+    sub = Subscription.create!(client_id: @client.id, coach_id: @coach.id, package_id: pkg.id, status: "active",
+                               price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500,
+                               starts_at: 1.day.ago, ends_at: 30.days.from_now)
+    payment = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id,
+                              amount_piastres: 25_000, provider: "paymob", status: "paid")
+    ticket = make_ticket(payment_id: payment.id)
+
+    get admin_support_ticket_path(ticket)
+    assert_response :ok
+    assert_includes @response.body, "EGP 250.00"
+    assert_includes @response.body, admin_subscription_path(sub)
+    assert_includes @response.body, admin_client_path(@client)
+  end
+
+  # ── reply (Review Focus 3) ───────────────────────────────────────────────────
+
+  test "an admin reply sets answered, records one bell row and enqueues one push" do
+    sign_in
+    ticket = make_ticket(last_activity_at: 1.day.ago)
+
+    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+      post admin_reply_support_ticket_path(ticket), params: { body: "  Refunded today  ", photos: [ upload ] }
+    end
+    assert_redirected_to admin_support_ticket_path(ticket)
+
+    ticket.reload
+    assert_equal "answered", ticket.status
+    assert_operator ticket.last_activity_at, :>, 1.minute.ago
+    msg = ticket.messages.last
+    assert_equal [ "admin", @admin.id, "Refunded today" ], [ msg.author_type, msg.author_id, msg.body ]
+    assert_match %r{\Asupport/#{ticket.id}/[0-9a-f-]{36}\.jpg\z}, msg.photo_keys.first
+
+    note = Notification.last
+    assert_equal [ "client", @client.id, "support_reply" ], [ note.recipient_type, note.recipient_id, note.type ]
+    assert_equal "ردّ فريق الدعم على طلبك", note.title
+    assert_equal "Support replied to your ticket", note.title_en
+    assert_equal [ "Refund please", "Refund please" ], [ note.body, note.body_en ]
+    assert_equal({ "ticketId" => ticket.id, "screen" => "support_ticket" }, note.data)
+
+    push = OutboxMessage.last
+    assert_equal "push", push.kind
+    assert_equal({ "type" => "client", "id" => @client.id }, push.payload["recipient"])
+    assert_equal note.id, push.payload["notificationId"]
+  end
+
+  test "a reply to a coach's ticket notifies the coach" do
+    sign_in
+    ticket = make_ticket(@coach)
+    post admin_reply_support_ticket_path(ticket), params: { body: "Done" }
+    note = Notification.last
+    assert_equal [ "coach", @coach.id ], [ note.recipient_type, note.recipient_id ]
+    assert_equal({ "type" => "coach", "id" => @coach.id }, OutboxMessage.last.payload["recipient"])
+  end
+
+  test "an empty reply writes nothing and shows an error" do
+    sign_in
+    ticket = make_ticket
+    assert_no_difference -> { SupportMessage.count } do
+      assert_no_difference -> { OutboxMessage.count } do
+        post admin_reply_support_ticket_path(ticket), params: { body: "  " }
+      end
+    end
+    assert_redirected_to admin_support_ticket_path(ticket)
+    assert_equal "open", ticket.reload.status
+    follow_redirect!
+    assert_includes @response.body, "flash alert"
+  end
+
+  # ── close / reopen ───────────────────────────────────────────────────────────
+
+  test "close sets closed_at; reopen sets open again" do
+    sign_in
+    ticket = make_ticket(last_activity_at: 1.day.ago)
+    activity = ticket.reload.last_activity_at
+    post admin_close_support_ticket_path(ticket)
+    ticket.reload
+    assert_equal "closed", ticket.status
+    assert ticket.closed_at
+    assert_equal activity, ticket.last_activity_at
+
+    post admin_reopen_support_ticket_path(ticket)
+    ticket.reload
+    assert_equal "open", ticket.status
+    assert_nil ticket.closed_at
+  end
+
+  # ── photos (Review Focus 5) ──────────────────────────────────────────────────
+
+  test "photo streams inline for a raster image, with nosniff and no-store" do
+    sign_in
+    ticket = make_ticket
+    msg = ticket.messages.create!(author_type: "client", author_id: @client.id, photo_keys: [ "support/#{ticket.id}/a.jpg" ])
+
+    swap_method(Storage.current, :download_url, ->(_k, _t) { nil }) do
+      swap_method(Storage.current, :read, ->(_k) { "IMG" }) { get admin_support_ticket_photo_path(ticket, msg, 0) }
+    end
+    assert_response :ok
+    assert_equal "image/jpeg", @response.media_type
+    assert_equal "nosniff", @response.headers["X-Content-Type-Options"]
+    assert_equal "no-store", @response.headers["Cache-Control"]
+  end
+
+  test "photo of an unknown type is a download, never inline" do
+    sign_in
+    ticket = make_ticket
+    msg = ticket.messages.create!(author_type: "client", author_id: @client.id, photo_keys: [ "support/#{ticket.id}/a.html" ])
+
+    swap_method(Storage.current, :download_url, ->(_k, _t) { nil }) do
+      swap_method(Storage.current, :read, ->(_k) { "<script>" }) { get admin_support_ticket_photo_path(ticket, msg, 0) }
+    end
+    assert_response :ok
+    assert_equal "application/octet-stream", @response.media_type
+    assert_match(/\Aattachment/, @response.headers["Content-Disposition"])
+  end
+
+  test "photo of a message from another ticket, or out of range, is 404" do
+    sign_in
+    mine = make_ticket
+    other = make_ticket(@coach)
+    foreign = other.messages.create!(author_type: "coach", author_id: @coach.id, photo_keys: [ "support/#{other.id}/a.jpg" ])
+
+    get admin_support_ticket_photo_path(mine, foreign, 0)
+    assert_response :not_found
+    get admin_support_ticket_photo_path(other, foreign, 1)
+    assert_response :not_found
+  end
+
+  # ── links in ─────────────────────────────────────────────────────────────────
+
+  test "the client and coach pages list their support tickets" do
+    sign_in
+    client_ticket = make_ticket(subject: "Client issue")
+    coach_ticket = make_ticket(@coach, subject: "Coach issue")
+
+    get admin_client_path(@client)
+    assert_includes @response.body, "Support tickets"
+    assert_includes @response.body, admin_support_ticket_path(client_ticket)
+    assert_not_includes @response.body, "Coach issue"
+
+    get admin_coach_path(@coach)
+    assert_includes @response.body, "Support tickets"
+    assert_includes @response.body, admin_support_ticket_path(coach_ticket)
+    assert_not_includes @response.body, "Client issue"
+  end
+end
