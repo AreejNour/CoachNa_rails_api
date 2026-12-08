@@ -105,6 +105,7 @@ Rails.application.routes.draw do
     get    "slots",                 to: "slots#index"
     post   "slots",                 to: "slots#create"
     delete "slots/:id",             to: "slots#destroy"
+    get    "staff",                 to: "staff#index"
     get    "documents",             to: "documents#index"
     post   "documents",             to: "documents#create"
     delete "documents/:id",         to: "documents#destroy"

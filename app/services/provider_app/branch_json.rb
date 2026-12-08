@@ -9,6 +9,7 @@ module ProviderApp
         description:  branch.description,
         location:     location(branch),
         workingHours: branch.working_hours,
+        sessionMinutes: branch.session_minutes,
         status:       branch.status
       }
     end
