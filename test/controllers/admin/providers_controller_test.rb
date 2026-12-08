@@ -112,7 +112,7 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     staff = GymUser.create!(provider: provider, name: "Ali Hassan", phone: "+20100999001",
                             password_hash: "h", is_owner: false, status: "active")
     role = Role.create!(provider: provider, name: "Staff", is_system: true,
-                        permissions: [ "view_members", "check_in" ])
+                        permissions: [ "members.view", "reviews.reply" ])
     UserBranchRole.create!(gym_user: staff, role: role, branch: branch)
 
     get admin_provider_path(provider)

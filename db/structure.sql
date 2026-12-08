@@ -1858,14 +1858,14 @@ CREATE UNIQUE INDEX index_user_branch_roles_on_gym_user_id_role_id_branch_id ON 
 
 CREATE TABLE public.provider_refresh_tokens (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    provider_id uuid NOT NULL,
+    gym_user_id uuid NOT NULL,
     token text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 ALTER TABLE ONLY public.provider_refresh_tokens ADD CONSTRAINT provider_refresh_tokens_pkey PRIMARY KEY (id);
-CREATE INDEX index_provider_refresh_tokens_on_provider_id ON public.provider_refresh_tokens USING btree (provider_id);
+CREATE INDEX index_provider_refresh_tokens_on_gym_user_id ON public.provider_refresh_tokens USING btree (gym_user_id);
 
 CREATE TABLE public.provider_status_changes (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
