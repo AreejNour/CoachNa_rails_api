@@ -83,6 +83,10 @@ Rails.application.routes.draw do
     patch "profile",                to: "profiles#update"
     get  "profile/status",          to: "review#status"
     post "profile/submit",          to: "review#submit"
+    get  "packages",                to: "packages#index"
+    post "packages",                to: "packages#create"
+    patch "packages/:id",           to: "packages#update"
+    delete "packages/:id",          to: "packages#destroy"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
