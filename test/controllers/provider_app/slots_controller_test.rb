@@ -116,6 +116,14 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes data["slots"].map { _1["id"] }, s.id
   end
 
+  test "destroy when provider status suspended returns 409" do
+    s = slot
+    @provider.update!(status: "suspended")
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_failure :conflict, "schedule not editable in current state"
+    assert_equal "open", s.reload.status
+  end
+
   test "destroy another provider's slot returns 404" do
     other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
     ob = Branch.create!(provider: other, name: "OB", status: "active")
