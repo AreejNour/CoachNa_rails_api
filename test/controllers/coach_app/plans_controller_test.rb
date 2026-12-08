@@ -358,4 +358,79 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, data["plan"]["hasPdf"]
     assert_equal false, data["plan"]["pdfOutdated"]
   end
+
+  # ---- published plan + PDF link ----
+
+  def with_public_api_url(value)
+    old = ENV["PUBLIC_API_URL"]
+    value ? ENV["PUBLIC_API_URL"] = value : ENV.delete("PUBLIC_API_URL")
+    yield
+  ensure
+    old ? ENV["PUBLIC_API_URL"] = old : ENV.delete("PUBLIC_API_URL")
+  end
+
+  test "published returns the published plan while a draft exists, and null with none" do
+    get "/coach/subscriptions/#{@sub.id}/plan/published", headers: auth
+    assert_response :ok
+    assert_nil data["plan"]
+
+    publish
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: plan_body(notes: "Draft"), headers: auth, as: :json
+    get "/coach/subscriptions/#{@sub.id}/plan/published", headers: auth
+    assert_equal "published", data["plan"]["status"]
+    assert_equal "Drink water.", data["plan"]["notes"]
+  end
+
+  test "pdf-link returns a viewer url with a 5 minute plan_pdf token" do
+    publish
+    plan = Plan.find_by!(subscription_id: @sub.id, status: "published")
+    plan.update!(source_pdf_key: "plans/x.pdf")
+    with_public_api_url("https://api.example.test/") do
+      post "/coach/subscriptions/#{@sub.id}/plan/pdf-link", headers: auth
+    end
+    assert_response :ok
+    url = data["url"]
+    assert_match %r{\Ahttps://api\.example\.test/plan-pdf/view\?t=[^/]+\z}, url
+    payload, = JWT.decode(url.split("?t=").last, ENV.fetch("JWT_ACCESS_SECRET"), true, algorithm: "HS256")
+    assert_equal plan.id, payload["sub"]
+    assert_equal "plan_pdf", payload["type"]
+    assert_equal 300, payload["exp"] - payload["iat"]
+  end
+
+  test "pdf-link is 404 without a published plan or a pdf" do
+    with_public_api_url("https://api.example.test") do
+      post "/coach/subscriptions/#{@sub.id}/plan/pdf-link", headers: auth
+      assert_response :not_found
+      assert_equal "no pdf", response.parsed_body["error"]
+
+      publish
+      post "/coach/subscriptions/#{@sub.id}/plan/pdf-link", headers: auth
+      assert_response :not_found
+      assert_equal "no pdf", response.parsed_body["error"]
+    end
+  end
+
+  test "pdf-link is 404 for another coach's subscription" do
+    other = Coach.create!(phone: "+201012348002", password_hash: "h", full_name: "Other")
+    pkg = other.coach_packages.create!(name: "P", price_piastres: 50_000, duration_days: 30, includes: [ "x" ])
+    now = Time.current
+    sub = Subscription.create!(client_id: another_client.id, coach_id: other.id, package_id: pkg.id,
+                               status: "active", price_piastres: 50_000, commission_percent: 10,
+                               commission_piastres: 5000, starts_at: now, ends_at: now + 30.days)
+    with_public_api_url("https://api.example.test") do
+      post "/coach/subscriptions/#{sub.id}/plan/pdf-link", headers: auth
+    end
+    assert_response :not_found
+    assert_equal "client not found", response.parsed_body["error"]
+  end
+
+  test "pdf-link is 503 when PUBLIC_API_URL is not configured" do
+    publish
+    Plan.find_by!(subscription_id: @sub.id, status: "published").update!(source_pdf_key: "plans/x.pdf")
+    with_public_api_url(nil) do
+      post "/coach/subscriptions/#{@sub.id}/plan/pdf-link", headers: auth
+    end
+    assert_response :service_unavailable
+    assert_equal "pdf viewer not configured", response.parsed_body["error"]
+  end
 end

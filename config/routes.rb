@@ -46,6 +46,8 @@ Rails.application.routes.draw do
     patch "foods/:id", to: "foods#update"
     delete "foods/:id", to: "foods#destroy"
     get "subscriptions/:subscription_id/plan", to: "plans#show"
+    get "subscriptions/:subscription_id/plan/published", to: "plans#published"
+    post "subscriptions/:subscription_id/plan/pdf-link", to: "plans#pdf_link"
     put "subscriptions/:subscription_id/plan/draft", to: "plans#save_draft"
     post "subscriptions/:subscription_id/plan/publish", to: "plans#publish"
     post "subscriptions/:subscription_id/plan/import", to: "plan_imports#create"

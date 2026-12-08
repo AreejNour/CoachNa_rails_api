@@ -16,6 +16,20 @@ module CoachApp
       plan && PlanJson.call(plan)
     end
 
+    # The plan the client currently sees (published), regardless of any draft. Nil when none.
+    def self.published(coach, subscription_id)
+      plan = published_plan!(coach, subscription_id)
+      plan && PlanJson.call(plan)
+    end
+
+    # Viewer URL for the published plan's PDF; 404 when there is no published plan or no PDF.
+    def self.pdf_link(coach, subscription_id)
+      plan = published_plan!(coach, subscription_id)
+      raise ApiError.new(404, "no pdf") unless plan&.source_pdf_key.present?
+
+      PlanPdfLink.url(plan)
+    end
+
     # Upsert the subscription's single draft (not visible to the client), replacing its contents.
     # `source_pdf_key` marks an import: the plan now matches that PDF. Without it a new draft
     # inherits the published plan's PDF and an existing draft keeps its own; either way the plan
@@ -87,6 +101,12 @@ module CoachApp
         raise(ApiError.new(404, "client not found"))
     end
     private_class_method :find_subscription!
+
+    def self.published_plan!(coach, subscription_id)
+      subscription = find_subscription!(coach, subscription_id)
+      Plan.find_by(subscription_id: subscription.id, status: "published")
+    end
+    private_class_method :published_plan!
 
     def self.inherit_pdf!(plan, from)
       return unless from
