@@ -1,0 +1,49 @@
+module ProviderApp
+  # Parses and validates a one-off session slot. Branch & coach must belong to the provider.
+  module SlotParams
+    KINDS = %w[private group].freeze
+
+    def self.parse(params, provider:)
+      branch = provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "branch not found"))
+
+      coach = nil
+      if (coach_id = params[:coachId].presence)
+        coach = provider.gym_users.find_by(id: coach_id)
+        raise ApiError.new(404, "coach not found") unless coach
+      end
+
+      kind = params[:kind]
+      CoachApp::Input.invalid! unless KINDS.include?(kind)
+
+      starts_at_raw = params[:startsAt]
+      ends_at_raw   = params[:endsAt]
+      CoachApp::Input.invalid! unless starts_at_raw.is_a?(String) && ends_at_raw.is_a?(String)
+
+      begin
+        starts_at = Time.zone.parse(starts_at_raw)
+        ends_at   = Time.zone.parse(ends_at_raw)
+      rescue ArgumentError, TypeError
+        CoachApp::Input.invalid!
+      end
+      CoachApp::Input.invalid! if starts_at.nil? || ends_at.nil?
+      CoachApp::Input.invalid! unless starts_at < ends_at
+
+      capacity = params[:capacity]
+      if kind == "group"
+        CoachApp::Input.invalid! unless capacity.is_a?(Integer) && capacity >= 1
+      else
+        capacity = 1 if capacity.nil?
+        CoachApp::Input.invalid! unless capacity == 1
+      end
+
+      {
+        branch_id:  branch.id,
+        coach_id:   coach&.id,
+        kind:       kind,
+        starts_at:  starts_at,
+        ends_at:    ends_at,
+        capacity:   capacity
+      }
+    end
+  end
+end
