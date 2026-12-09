@@ -1,0 +1,39 @@
+module ProviderApp
+  # Upcoming sessions that have clients booked, with who booked each (first names only), oldest first.
+  # `scope` is the provider's slots (already narrowed for an academy coach); `coach_id` optionally
+  # narrows to one coach, where the owner's id also matches the owner's own (coach_id NULL) slots.
+  module SessionList
+    def self.call(provider:, scope:, days:, coach_id: nil)
+      owner = provider.gym_users.find_by(is_owner: true)
+      slots = scope.where(starts_at: Time.current..days.days.from_now)
+                   .where(id: Booking.active.select(:slot_id))
+                   .includes(:branch, :coach, bookings: :client)
+                   .order(:starts_at, :id)
+      slots = filter_by_coach(slots, coach_id, owner) if coach_id.present?
+
+      { sessions: slots.map { |slot| json(slot, owner) } }
+    end
+
+    def self.filter_by_coach(slots, coach_id, owner)
+      owner && coach_id == owner.id ? slots.where(coach_id: [ nil, owner.id ]) : slots.where(coach_id: coach_id)
+    end
+
+    def self.json(slot, owner)
+      coach = slot.coach || owner
+      {
+        slotId: slot.id,
+        startsAt: slot.starts_at.iso8601,
+        endsAt: slot.ends_at.iso8601,
+        kind: slot.kind,
+        status: slot.status,
+        capacity: slot.capacity,
+        bookedCount: slot.booked_count,
+        branch: { id: slot.branch.id, name: slot.branch.name },
+        coach: coach && { id: coach.id, name: coach.name, removed: coach.status == "removed" },
+        bookings: slot.bookings.select { _1.status == "booked" }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
+          { id: booking.id, clientFirstName: booking.client.full_name.to_s.split.first || "", partySize: booking.party_size }
+        end
+      }
+    end
+  end
+end

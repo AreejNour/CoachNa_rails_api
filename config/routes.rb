@@ -110,6 +110,7 @@ Rails.application.routes.draw do
     patch  "availability/:id/publish", to: "availability_rules#publish"
     delete "availability/:id",      to: "availability_rules#destroy"
     get    "slots",                 to: "slots#index"
+    get    "sessions",              to: "booked_sessions#index"
     post   "slots",                 to: "slots#create"
     delete "slots/:id",             to: "slots#destroy"
     get    "staff",                 to: "staff#index"
