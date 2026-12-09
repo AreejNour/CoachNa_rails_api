@@ -110,6 +110,7 @@ Rails.application.routes.draw do
     post   "documents",             to: "documents#create"
     delete "documents/:id",         to: "documents#destroy"
     get    "documents/:id/file",    to: "documents#file"
+    get    "reviews",               to: "reviews#index"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.

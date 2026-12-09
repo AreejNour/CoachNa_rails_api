@@ -2113,3 +2113,43 @@ ALTER TABLE ONLY public.support_messages ADD CONSTRAINT support_messages_ticket_
 CREATE INDEX support_tickets_opener_activity_idx ON public.support_tickets USING btree (opener_type, opener_id, last_activity_at DESC);
 CREATE INDEX support_tickets_status_activity_idx ON public.support_tickets USING btree (status, last_activity_at);
 CREATE INDEX support_messages_ticket_created_idx ON public.support_messages USING btree (ticket_id, created_at);
+
+-- Client reviews of providers (Node-owned; Rails reads them for GET /provider/reviews).
+-- gym_reviews: Node migration 0032. training_reviews: Node migration 0036 (trainers/academies).
+CREATE TABLE public.gym_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    subscription_id uuid,
+    client_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    rating integer NOT NULL,
+    body text,
+    status text DEFAULT 'visible'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT gym_reviews_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 1000)))),
+    CONSTRAINT gym_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
+    CONSTRAINT gym_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
+);
+
+CREATE TABLE public.training_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    booking_id uuid,
+    rating integer NOT NULL,
+    body text,
+    status text DEFAULT 'visible'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT training_reviews_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 1000)))),
+    CONSTRAINT training_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
+    CONSTRAINT training_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
+);
+
+ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_pkey PRIMARY KEY (id);
+CREATE INDEX gym_reviews_provider_status_idx ON public.gym_reviews USING btree (provider_id, status);
+CREATE UNIQUE INDEX gym_reviews_subscription_unique ON public.gym_reviews USING btree (subscription_id) WHERE ((subscription_id IS NOT NULL) AND (status <> 'hidden'::text));
+CREATE UNIQUE INDEX training_reviews_client_provider_unique ON public.training_reviews USING btree (client_id, provider_id) WHERE (status <> 'hidden'::text);
+CREATE INDEX training_reviews_provider_status_idx ON public.training_reviews USING btree (provider_id, status);
+ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
+ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
