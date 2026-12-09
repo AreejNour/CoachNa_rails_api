@@ -18,7 +18,7 @@ module ProviderApp
         next unless date.wday == rule.weekday
 
         starts_at = build_instant(date, rule.start_time)
-        ends_at   = build_instant(date, rule.end_time)
+        ends_at   = starts_at + session_seconds(rule)
         next if starts_at < Time.current
 
         SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at) do |slot|
@@ -50,6 +50,10 @@ module ProviderApp
     def self.build_instant(date, time_value)
       ProviderApp::ScheduleTime::ZONE.local(date.year, date.month, date.day, time_value.hour, time_value.min, 0)
     end
-    private_class_method :build_instant
+    # Wall-clock length of the rule, so a DST jump inside the session cannot shrink or flip it.
+    def self.session_seconds(rule)
+      (rule.end_time.hour * 3600 + rule.end_time.min * 60) - (rule.start_time.hour * 3600 + rule.start_time.min * 60)
+    end
+    private_class_method :build_instant, :session_seconds
   end
 end

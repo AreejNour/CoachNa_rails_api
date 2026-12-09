@@ -45,6 +45,17 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
     assert_equal Time.utc(2027, 1, 11, 1, 0), r2.session_slots.order(:starts_at).first.starts_at
   end
 
+  test "session length survives the spring-forward night" do
+    r = rule(weekday: 5, start_time: "00:30", end_time: "01:15") # Friday
+    travel_to Time.utc(2027, 4, 28, 10, 0) do
+      ProviderApp::SlotGenerator.materialize_rule(r, weeks_ahead: 2)
+    end
+    spring = r.session_slots.find_by!(starts_at: ProviderApp::ScheduleTime::ZONE.local(2027, 4, 30, 1, 30))
+    assert_equal 45.minutes, spring.ends_at - spring.starts_at
+    normal = r.session_slots.where.not(id: spring.id).first
+    assert_equal 45.minutes, normal.ends_at - normal.starts_at
+  end
+
   test "unpublished rule generates no slots" do
     r = rule(published: false)
     ProviderApp::SlotGenerator.materialize_rule(r)
