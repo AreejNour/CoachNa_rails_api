@@ -77,4 +77,22 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     @provider.update!(audience: "mixed")
     assert_equal "women", ProviderApp::ProviderAudience.for_session(@provider, "women")
   end
+
+  test "set! closes upcoming non-matching booked slots to new bookings" do
+    booked = make_slot(kind: "group", capacity: 12, booked_count: 1)
+    matching = make_slot(kind: "group", capacity: 12, booked_count: 1, audience: "women")
+    past = make_slot(kind: "group", capacity: 12, booked_count: 1, starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour)
+
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+
+    assert_equal [ "mixed", 1 ], [ booked.reload.audience, booked.capacity ]
+    assert_equal 12, matching.reload.capacity
+    assert_equal 12, past.reload.capacity
+  end
+
+  test "set! to mixed closes nothing" do
+    slot = make_slot(kind: "group", capacity: 12, booked_count: 1, audience: "women")
+    ProviderApp::ProviderAudience.set!(@provider, "mixed")
+    assert_equal 12, slot.reload.capacity
+  end
 end

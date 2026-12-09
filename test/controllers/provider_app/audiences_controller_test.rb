@@ -3,8 +3,8 @@ require "test_helper"
 class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
-  def sign_in_as(status: "approved", owner: true)
-    @provider = Provider.create!(name: "Acad", kind: "academy", status: status)
+  def sign_in_as(status: "approved", owner: true, kind: "academy")
+    @provider = Provider.create!(name: "Acad", kind: kind, status: status)
     Branch.create!(provider: @provider, name: "Main", status: "active")
     user = GymUser.create!(provider: @provider, name: "U", phone: "+201099770001", password_hash: HASH,
                            is_owner: owner, status: "active")
@@ -47,5 +47,13 @@ class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
   test "unauthenticated is rejected" do
     patch_audience("women", token: nil)
     assert_response :unauthorized
+  end
+
+  test "a gym cannot set the audience" do
+    sign_in_as(kind: "gym")
+    patch_audience("women")
+    assert_response :forbidden
+    assert_equal "audience not available", response.parsed_body["error"]
+    assert_equal "mixed", @provider.reload.audience
   end
 end

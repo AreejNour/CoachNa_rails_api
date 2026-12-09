@@ -25,7 +25,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
 
   def rule_params(overrides = {})
     { branch_id: @main.id, weekday: "0", start_time: "18:00", end_time: "19:00", kind: "group",
-      capacity: "12", audience: "mixed", note: "", published: "1" }.merge(overrides)
+      capacity: "12", audience: "mixed", note: "", published: "1" }.merge(overrides).compact
   end
 
   def make_rule(provider, branch, attrs = {})
@@ -314,5 +314,24 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     ProviderApp::ProviderAudience.set!(@provider, "women")
     post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: "mixed") }
     assert_equal "women", @provider.availability_rules.order(:created_at).last.audience
+  end
+
+  test "locked provider: create with no audience key succeeds with the provider's audience" do
+    sign_in
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+    assert_difference -> { AvailabilityRule.count }, 1 do
+      post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: nil) }
+    end
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal "women", @provider.availability_rules.order(:created_at).last.audience
+  end
+
+  test "locked provider: update with no audience key succeeds with the provider's audience" do
+    rule = make_rule(@provider, @main, audience: "mixed")
+    sign_in
+    ProviderApp::ProviderAudience.set!(@provider, "kids")
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(audience: nil, capacity: "8") }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal [ "kids", 8 ], [ rule.reload.audience, rule.capacity ]
   end
 end

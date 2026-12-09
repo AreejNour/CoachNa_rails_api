@@ -19,7 +19,10 @@ module ProviderApp
 
       Provider.transaction do
         provider.update!(audience: audience)
-        apply_locked!(provider) if locked?(provider)
+        if locked?(provider)
+          apply_locked!(provider)
+          close_booked_mismatches!(provider)
+        end
       end
       provider
     end
@@ -34,5 +37,12 @@ module ProviderApp
               .update_all(audience: provider.audience, updated_at: Time.current)
     end
     private_class_method :apply_locked!
+
+    # Booked upcoming slots keep their audience and bookings but take no new ones.
+    def close_booked_mismatches!(provider)
+      provider.session_slots.where("starts_at > ? AND booked_count > 0 AND audience <> ?", Time.current, provider.audience)
+              .update_all([ "capacity = booked_count, updated_at = ?", Time.current ])
+    end
+    private_class_method :close_booked_mismatches!
   end
 end

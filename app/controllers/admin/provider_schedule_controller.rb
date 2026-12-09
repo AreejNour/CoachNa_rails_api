@@ -99,12 +99,15 @@ module Admin
     def parse_form
       p = form_params
       kind = p[:kind].to_s
-      ProviderApp::AvailabilityRuleParams.parse({
+      attrs = {
         branchId: p[:branch_id].to_s, coachId: (@provider.kind == "academy" ? p[:coach_id].presence : nil),
         kind: kind, weekday: integer(p[:weekday]), startTime: time(p[:start_time]), endTime: time(p[:end_time]),
         capacity: kind == "group" ? integer(p[:capacity]) : nil, note: p[:note].to_s,
-        published: p[:published] == "1", audience: p[:audience].to_s
-      }.with_indifferent_access, provider: @provider)
+        published: p[:published] == "1"
+      }
+      # A locked provider's form sends no audience; the service forces the provider's value.
+      attrs[:audience] = p[:audience].to_s if p[:audience].present?
+      ProviderApp::AvailabilityRuleParams.parse(attrs.with_indifferent_access, provider: @provider)
     end
 
     # <input type="time"> may send HH:MM:SS.
