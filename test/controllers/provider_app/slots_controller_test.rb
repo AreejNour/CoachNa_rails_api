@@ -83,6 +83,7 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     inside  = slot(starts_at: zone.local(day.year, day.month, day.day, 0, 30), ends_at: zone.local(day.year, day.month, day.day, 1, 30))
     outside = slot(starts_at: zone.local(day.year, day.month, day.day, 0, 0) - 1.hour, ends_at: zone.local(day.year, day.month, day.day, 0, 0) - 30.minutes)
     get "/provider/slots?from=#{day.iso8601}&to=#{(day + 1).iso8601}", headers: auth_headers
+    assert_response :ok
     ids = data["slots"].map { _1["id"] }
     assert_includes ids, inside.id
     assert_not_includes ids, outside.id

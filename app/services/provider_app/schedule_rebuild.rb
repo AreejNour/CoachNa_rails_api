@@ -1,6 +1,8 @@
 module ProviderApp
   # One-off repair: regenerate every published rule's future open slots in Cairo time.
-  # Booked future sessions are left exactly as they were and listed in the output.
+  # Booked future sessions stay (the clients already hold them), but any that sit at a
+  # time other than the rule's Cairo start are closed to new bookings (capacity = booked_count)
+  # and listed in the output.
   module ScheduleRebuild
     def self.call(io: $stdout)
       zone   = ProviderApp::ScheduleTime::ZONE
@@ -12,12 +14,19 @@ module ProviderApp
           ProviderApp::SlotGenerator.purge_future_open(rule)
           ProviderApp::SlotGenerator.materialize_rule(rule)
         end
-        booked.concat(rule.session_slots.upcoming.where("booked_count > 0").to_a)
+        want = rule.start_time.strftime("%H:%M")
+        rule.session_slots.upcoming.where("booked_count > 0").includes(:provider).each do |s|
+          next if s.starts_at.in_time_zone(zone).strftime("%H:%M") == want
+          original = s.capacity
+          s.update_columns(capacity: s.booked_count) if s.capacity != s.booked_count
+          booked << [s, original]
+        end
       end
 
-      io.puts "Rebuilt #{rules.count} rules. Booked future sessions kept at their booked time: #{booked.size}"
-      booked.each do |s|
-        io.puts "#{s.id} #{s.provider.name} #{s.starts_at.in_time_zone(zone).strftime('%a %d %b %H:%M')}"
+      io.puts "Rebuilt #{rules.count} rules. Booked sessions at the old time (kept, closed to new bookings): #{booked.size}"
+      booked.each do |s, original|
+        io.puts "#{s.id} #{s.provider.name} #{s.starts_at.in_time_zone(zone).strftime('%a %d %b %H:%M')} " \
+                "#{s.kind} #{s.booked_count}/#{original} booked — closed to new bookings"
       end
 
       { rules: rules.count, booked: booked.size }
