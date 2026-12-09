@@ -1,0 +1,102 @@
+module Admin
+  # An admin adds, edits and removes the coaches of an academy. Every data rule lives in
+  # ProviderApp::AcademyCoaches; this controller converts the form and turns its ApiErrors into form errors.
+  class ProviderCoachesController < BaseController
+    INVALID = "Check the values: name 1-100 characters, a valid phone, up to #{ProviderApp::Sports::MAX} sports, " \
+              "and pick at least one branch.".freeze
+
+    ERRORS = {
+      "phone already registered" => "Phone already registered.",
+      "academy sport set" => "This academy has one sport for everyone, so coaches can't have their own.",
+      "coach has slots at this branch" => "This coach still has weekly slots at a branch you un-ticked. " \
+                                          "Remove those slots first."
+    }.freeze
+
+    Service = ProviderApp::AcademyCoaches
+
+    before_action :load_provider
+    before_action :load_coach, only: %i[edit update remove]
+
+    def new
+      @form = { country: "EG" }
+    end
+
+    def create
+      Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.phone(form_params[:phone], form_params[:country]),
+                              sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add)
+      redirect_to admin_provider_path(@provider), notice: "Coach added. They activate in the coach app with “Activate my account”."
+    rescue ApiError => e
+      render_invalid(:new, e)
+    end
+
+    def edit
+      @form = { name: @coach.name, sports: @coach.sports, also_coaches: @coach.coaches ? "1" : "0",
+                branch_ids: ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || [] }
+    end
+
+    def update
+      Service.update!(@provider, @coach, name: form_params[:name].to_s, sports: sports_for_update,
+                                         coaches: coaches_for_update, branch_ids: branch_ids_for_update)
+      redirect_to admin_provider_path(@provider), notice: "Coach saved."
+    rescue ApiError => e
+      render_invalid(:edit, e)
+    end
+
+    def remove
+      Service.remove!(@provider, @coach)
+      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished."
+    rescue ApiError
+      redirect_to admin_provider_path(@provider), alert: "The owner can't be removed."
+    end
+
+    private
+
+    def load_provider
+      @provider = Provider.find(params[:provider_id])
+      Admin::ProviderEditing.check!(@provider)
+      redirect_to admin_provider_path(@provider), alert: "Only academies have coaches." unless @provider.kind == "academy"
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(@provider), alert: e.message
+    end
+
+    def load_coach
+      @coach = @provider.gym_users.current.find_by(id: params[:id])
+      redirect_to admin_provider_path(@provider), alert: "Coach not found." unless @coach
+    end
+
+    def form_params
+      raw = params[:coach]
+      (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
+        .permit(:name, :phone, :country, :sports_given, :also_coaches, sports: [], branch_ids: [])
+    end
+
+    def single_branch?
+      @provider.branches.active.count <= 1
+    end
+
+    # A one-branch academy sends nothing (the service assigns the only branch).
+    def branch_ids_for_add
+      single_branch? ? nil : Array(form_params[:branch_ids])
+    end
+
+    def branch_ids_for_update
+      single_branch? ? Service::KEEP : Array(form_params[:branch_ids])
+    end
+
+    def sports_for_update
+      form_params.key?(:sports) || form_params[:sports_given].present? ? Array(form_params[:sports]) : Service::KEEP
+    end
+
+    def coaches_for_update
+      return Service::KEEP unless @coach.is_owner && form_params.key?(:also_coaches)
+
+      form_params[:also_coaches] == "1"
+    end
+
+    def render_invalid(template, error)
+      @form = form_params.to_h.symbolize_keys
+      @error = ERRORS.fetch(error.message, INVALID)
+      render template, status: :unprocessable_entity
+    end
+  end
+end

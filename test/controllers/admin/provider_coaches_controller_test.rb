@@ -1,0 +1,197 @@
+require "test_helper"
+
+class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
+    @academy = create_provider("Stars Academy", kind: "academy", sports: [])
+    @main = @academy.branches.sole
+    @owner = @academy.gym_users.owner.sole
+  end
+
+  def sign_in
+    post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
+  end
+
+  @@seq = 0
+  def create_provider(name, kind: "trainer", sports: [ "padel" ])
+    @@seq += 1
+    Admin::ProviderCreation.call(admin: @admin, params: {
+      kind: kind, name: name, phone: format("10%08d", @@seq), country: "EG", sports: sports,
+      governorate: "giza", area: "sheikh_zayed", commission: "15", owner_sports: [ "yoga" ]
+    })
+  end
+
+  def add_branch(name = "Maadi")
+    @academy.branches.create!(name: name, status: "active", governorate: "cairo", area: "maadi")
+  end
+
+  def coach_params(overrides = {})
+    { name: "Sara", country: "EG", phone: "1011112222", sports: [ "yoga" ] }.merge(overrides)
+  end
+
+  def add_coach(branch_ids: nil)
+    ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: branch_ids)
+  end
+
+  def publish_rule(coach, branch)
+    AvailabilityRule.create!(provider: @academy, branch: branch, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5, published: true)
+  end
+
+  test "requires login" do
+    get new_admin_provider_coach_path(@academy)
+    assert_redirected_to admin_login_path
+  end
+
+  test "add a coach to a one-branch academy" do
+    sign_in
+    get new_admin_provider_coach_path(@academy)
+    assert_response :ok
+    assert_includes response.body, "coach[sports][]"
+    assert_includes response.body, "Works at Stars Academy"
+
+    post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "Coach added. They activate in the coach app with “Activate my account”.", flash[:notice]
+    coach = @academy.gym_users.find_by!(phone: "+201011112222")
+    assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+  end
+
+  test "add in a two-branch academy needs a branch" do
+    maadi = add_branch
+    sign_in
+    assert_no_difference -> { GymUser.count } do
+      post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Check the values:"
+    assert_includes response.body, "Sara"
+
+    post admin_provider_coaches_path(@academy), params: { coach: coach_params(branch_ids: [ maadi.id ]) }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal [ maadi.id ], @academy.gym_users.find_by!(phone: "+201011112222").coach_branches.pluck(:branch_id)
+  end
+
+  test "add refuses a phone already registered" do
+    add_coach
+    sign_in
+    assert_no_difference -> { GymUser.count } do
+      post admin_provider_coaches_path(@academy), params: { coach: coach_params(name: "Other") }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Phone already registered."
+  end
+
+  test "academy-wide sport hides coach sports and refuses forged sports" do
+    @academy.update!(sports: [ "padel" ])
+    sign_in
+    get new_admin_provider_coach_path(@academy)
+    assert_not_includes response.body, "coach[sports][]"
+
+    assert_no_difference -> { GymUser.count } do
+      post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This academy has one sport for everyone"
+  end
+
+  test "edit name, sports and works at" do
+    maadi = add_branch
+    coach = add_coach(branch_ids: [ @main.id ])
+    sign_in
+    get edit_admin_provider_coach_path(@academy, coach)
+    assert_response :ok
+    assert_includes response.body, "+201011112222"
+
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sarah", sports: [ "tennis" ], branch_ids: [ maadi.id ] } }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "Coach saved.", flash[:notice]
+    coach.reload
+    assert_equal [ "Sarah", %w[tennis], [ maadi.id ] ], [ coach.name, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+  end
+
+  test "un-ticking a branch with slots is refused" do
+    maadi = add_branch
+    coach = add_coach(branch_ids: [ @main.id, maadi.id ])
+    publish_rule(coach, maadi)
+    sign_in
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports: [ "yoga" ], branch_ids: [ @main.id ] } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Remove those slots first."
+    assert_equal [ @main.id, maadi.id ].sort, coach.coach_branches.pluck(:branch_id).sort
+  end
+
+  test "owner can stop coaching" do
+    sign_in
+    patch admin_provider_coach_path(@academy, @owner), params: { coach: { name: @owner.name, also_coaches: "0" } }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal false, @owner.reload.coaches
+  end
+
+  test "remove unpublishes and cancels open sessions" do
+    coach = add_coach
+    rule = AvailabilityRule.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                                    weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    open_slot = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
+                                    starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
+    booked = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                                 starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    sign_in
+    post remove_admin_provider_coach_path(@academy, coach)
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "Coach removed. Their weekly slots were unpublished.", flash[:notice]
+    assert_equal "removed", coach.reload.status
+    assert_equal false, rule.reload.published
+    assert_not SessionSlot.exists?(open_slot.id)
+    assert SessionSlot.exists?(booked.id)
+  end
+
+  test "the owner can't be removed" do
+    sign_in
+    post remove_admin_provider_coach_path(@academy, @owner)
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "The owner can't be removed.", flash[:alert]
+    assert_not_equal "removed", @owner.reload.status
+  end
+
+  test "trainer page is refused" do
+    trainer = create_provider("Captain")
+    sign_in
+    get new_admin_provider_coach_path(trainer)
+    assert_redirected_to admin_provider_path(trainer)
+    assert_equal "Only academies have coaches.", flash[:alert]
+  end
+
+  test "deactivated academy is refused" do
+    @academy.update!(status: "deactivated")
+    sign_in
+    get new_admin_provider_coach_path(@academy)
+    assert_redirected_to admin_provider_path(@academy)
+    assert_predicate flash[:alert], :present?
+    assert_not_equal "Only academies have coaches.", flash[:alert]
+  end
+
+  test "another academy's coach is not found" do
+    other = create_provider("Other Academy", kind: "academy", sports: [])
+    sign_in
+    get edit_admin_provider_coach_path(@academy, other.gym_users.owner.sole)
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "Coach not found.", flash[:alert]
+  end
+
+  test "show page lists coaches with actions" do
+    add_coach
+    sign_in
+    get admin_provider_path(@academy)
+    assert_response :ok
+    body = response.body
+    assert_includes body, "👥 Coaches"
+    assert_includes body, "Owner"
+    assert_includes body, "Invited"
+    assert_includes body, "Stars Academy"
+    assert body.index(@owner.name) < body.index("Sara")
+    assert_includes body, remove_admin_provider_coach_path(@academy, @academy.gym_users.find_by!(phone: "+201011112222"))
+    assert_not_includes body, remove_admin_provider_coach_path(@academy, @owner)
+    assert_includes body, "+ Add coach"
+  end
+end

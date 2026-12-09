@@ -1,0 +1,3 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Edit coach</div>
+<div class="page-head"><h1>Edit coach</h1></div>
+<%= render "form", url: admin_provider_coach_path(@provider, @coach), method: :patch, coach: @coach %>

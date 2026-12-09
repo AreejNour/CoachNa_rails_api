@@ -1,0 +1,72 @@
+<% f = @form || {} %>
+<% branches = @provider.branches.active.order(:created_at).to_a %>
+<% chosen_sports = Array(f[:sports]) %>
+<% chosen_branches = Array(f[:branch_ids]) %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :coach do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="coach_name">Name</label>
+        <input type="text" id="coach_name" name="coach[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::AcademyCoaches::NAME_MAX %>" required>
+      </div>
+      <% if coach %>
+        <div class="form-row">
+          <label>Phone</label>
+          <div><%= coach.phone %></div>
+        </div>
+      <% else %>
+        <div class="form-pair">
+          <div class="form-row">
+            <label for="coach_country">Country</label>
+            <select id="coach_country" name="coach[country]">
+              <% selected = f[:country].presence || "EG" %>
+              <% CoachApp::PhoneNumber.countries.each do |c| %>
+                <option value="<%= c[:country] %>" <%= "selected" if c[:country] == selected %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
+              <% end %>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="coach_phone">Phone</label>
+            <input type="text" id="coach_phone" name="coach[phone]" value="<%= f[:phone] %>" inputmode="tel" required>
+          </div>
+        </div>
+      <% end %>
+
+      <% if @provider.sports.empty? %>
+        <div class="form-row">
+          <input type="hidden" name="coach[sports_given]" value="1">
+          <label>Sports <small class="muted">Up to <%= ProviderApp::Sports::MAX %></small></label>
+          <% ProviderApp::Sports::KEYS.each do |key| %>
+            <label style="font-weight:500;display:block"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
+          <% end %>
+        </div>
+      <% end %>
+
+      <div class="form-row">
+        <label>Works at</label>
+        <% if branches.size == 1 %>
+          <div class="muted">Works at <%= branches.first.name %></div>
+        <% else %>
+          <% branches.each do |branch| %>
+            <label style="font-weight:500;display:block"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>> <%= branch.name %></label>
+          <% end %>
+        <% end %>
+      </div>
+
+      <% if coach&.is_owner %>
+        <div class="form-row">
+          <input type="hidden" name="coach[also_coaches]" value="0">
+          <label style="font-weight:500;display:block"><input type="checkbox" name="coach[also_coaches]" value="1" <%= "checked" unless f[:also_coaches].to_s == "0" %>> Also coaches</label>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_provider_path(@provider), class: "btn" %>
+  </div>
+<% end %>

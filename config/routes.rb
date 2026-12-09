@@ -195,6 +195,9 @@ Rails.application.routes.draw do
         post :hide, on: :member
         post :restore, on: :member
       end
+      resources :coaches, controller: "provider_coaches", only: %i[new create edit update] do
+        post :remove, on: :member
+      end
     end
     get "money", to: "money#index", as: :money
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do

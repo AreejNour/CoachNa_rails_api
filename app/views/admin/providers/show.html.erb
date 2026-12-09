@@ -129,7 +129,41 @@
   </div>
 </div>
 
-<% if @provider.gym_users.any? %>
+<% if @provider.kind == "academy" %>
+  <% members = @provider.gym_users.current.order(Arel.sql("is_owner DESC"), :created_at).to_a %>
+  <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>
+  <% branch_names = @provider.branches.active.pluck(:id, :name).to_h %>
+  <div class="card">
+    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+      <h2>👥 Coaches</h2>
+      <% if editable %><%= link_to "+ Add coach", new_admin_provider_coach_path(@provider), class: "btn primary" %><% end %>
+    </div>
+    <div class="card-body">
+      <% members.each do |member| %>
+        <% sports_text = if !member.coaches then "Doesn't coach"
+                         elsif @provider.sports.any? then "Academy sport"
+                         else member.sports.map(&:humanize).join(", ").presence || "—" end %>
+        <dl class="kv">
+          <dt>Coach</dt><dd><%= member.name %> <%= content_tag(:span, "Owner", class: "pill muted") if member.is_owner %></dd>
+          <dt>Phone</dt><dd><%= member.phone %></dd>
+          <dt>Status</dt><dd><%= status_pill(member.status) %></dd>
+          <dt>Sports</dt><dd><%= sports_text %></dd>
+          <dt>Works at</dt><dd><%= (assigned[member.id] || []).filter_map { branch_names[_1] }.join(", ").presence || "—" %></dd>
+        </dl>
+        <% if editable %>
+          <div style="display:flex;gap:8px;margin:6px 0 14px">
+            <%= link_to "Edit", edit_admin_provider_coach_path(@provider, member), class: "btn" %>
+            <% unless member.is_owner %>
+              <%= button_to "Remove", remove_admin_provider_coach_path(@provider, member), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{"Remove this coach? Their upcoming open sessions are cancelled; booked ones stay.".to_json})" } %>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
+<% if @provider.kind != "academy" && @provider.gym_users.any? %>
   <div class="card">
     <div class="card-body">
       <h3>Staff</h3>
