@@ -189,4 +189,25 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     get "/provider/me", headers: headers(coach_token), as: :json
     assert_response :unauthorized
   end
+  test "removing a coach stops their future sessions but keeps booked ones" do
+    branch = @academy.branch
+    add_coach
+    coach = GymUser.find(data["coach"]["id"])
+    rule = AvailabilityRule.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+                                    weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    open_slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, rule_id: rule.id, kind: "private",
+                                    starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
+    one_off = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+                                  starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1)
+    booked = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+                                 starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+
+    delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
+
+    assert_response :ok
+    assert_equal false, rule.reload.published
+    assert_not SessionSlot.exists?(open_slot.id)
+    assert_not SessionSlot.exists?(one_off.id)
+    assert SessionSlot.exists?(booked.id)
+  end
 end
