@@ -54,8 +54,10 @@ module Admin
       CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(audience)
       # Only a real change runs the session rewrite, so saving just the tag never touches sessions.
       changed = audience != provider.audience
-      ProviderApp::ProviderAudience.set!(provider, audience) if changed
-      provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
+      Provider.transaction do
+        ProviderApp::ProviderAudience.set!(provider, audience) if changed
+        provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
+      end
       label = AUDIENCE_LABELS.fetch(audience)
       notice = "Who this is for: #{label}."
       notice += " Upcoming sessions without bookings were updated." if changed && ProviderApp::ProviderAudience.locked?(provider)
