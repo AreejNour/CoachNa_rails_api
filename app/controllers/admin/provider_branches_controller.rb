@@ -1,0 +1,102 @@
+module Admin
+  # An admin adds, edits, hides and restores the branches of a private coach or academy. Every
+  # data rule lives in ProviderApp::BranchParams; this controller converts the form into its
+  # camelCase hash and turns its ApiErrors into form errors.
+  class ProviderBranchesController < BaseController
+    INVALID = "Check the values: name 1-100 characters, description up to " \
+              "#{ProviderApp::ProfileFieldParams::DESCRIPTION_MAX} characters, choose a governorate and area, " \
+              "session length 30, 45, 60 or 90 minutes.".freeze
+
+    before_action :load_provider
+    before_action :load_branch, only: %i[edit update hide restore]
+
+    def new
+      @branch = @provider.branches.new
+      @form = { session_minutes: 60 }
+    end
+
+    def create
+      attrs = parse_form(require_name: true, clear_description: false)
+      @provider.branches.create!(attrs.merge(status: "active"))
+      redirect_to admin_provider_path(@provider), notice: "Branch added."
+    rescue ApiError
+      @branch = @provider.branches.new
+      render_invalid(:new)
+    end
+
+    def edit
+      b = @branch
+      @form = { name: b.name, description: b.description, governorate: b.governorate, area: b.area,
+                session_minutes: b.session_minutes }
+    end
+
+    def update
+      @branch.update!(parse_form(require_name: true, clear_description: true))
+      redirect_to admin_provider_path(@provider), notice: "Branch saved."
+    rescue ApiError
+      render_invalid(:edit)
+    end
+
+    def hide
+      if @branch.status != "hidden"
+        if @provider.branches.active.where.not(id: @branch.id).none?
+          return redirect_to admin_provider_path(@provider), alert: "Can't hide the only active branch."
+        end
+
+        @branch.update!(status: "hidden")
+      end
+      redirect_to admin_provider_path(@provider), notice: "Branch hidden."
+    end
+
+    def restore
+      @branch.update!(status: "active")
+      redirect_to admin_provider_path(@provider), notice: "Branch restored."
+    end
+
+    private
+
+    def load_provider
+      @provider = Provider.find(params[:provider_id])
+      Admin::ProviderEditing.check!(@provider)
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(@provider), alert: e.message
+    end
+
+    def load_branch
+      @branch = @provider.branches.find_by(id: params[:id])
+      redirect_to admin_provider_path(@provider), alert: "Branch not found." unless @branch
+    end
+
+    def form_params
+      raw = params[:branch]
+      (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
+        .permit(:name, :description, :governorate, :area, :session_minutes)
+    end
+
+    def render_invalid(template)
+      @form = form_params.to_h.symbolize_keys
+      @error = INVALID
+      render template, status: :unprocessable_entity
+    end
+
+    # Runs the app's BranchParams validation. A blank governorate or area is an error (the admin
+    # always sets both). BranchParams rejects an empty description, so on update a blank one is cleared to nil here.
+    def parse_form(require_name:, clear_description:)
+      p = form_params
+      CoachApp::Input.invalid! if p[:governorate].blank? || p[:area].blank?
+
+      hash = { name: p[:name].to_s, governorate: p[:governorate].to_s, area: p[:area].to_s,
+               sessionMinutes: integer(p[:session_minutes]) }
+      hash[:description] = p[:description].to_s if p[:description].present?
+      attrs = ProviderApp::BranchParams.parse(hash.with_indifferent_access, require_name: require_name)
+      attrs[:description] = nil if clear_description && p[:description].blank?
+      attrs
+    end
+
+    def integer(text)
+      Integer(text.to_s.strip, 10)
+    rescue ArgumentError
+      text.to_s
+    end
+  end
+end

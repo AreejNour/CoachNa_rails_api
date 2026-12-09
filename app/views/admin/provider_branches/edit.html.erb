@@ -1,0 +1,3 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Edit branch</div>
+<div class="page-head"><h1>Edit branch</h1></div>
+<%= render "form", url: admin_provider_branch_path(@provider, @branch), method: :patch %>

@@ -1,0 +1,55 @@
+<% f = @form %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :branch do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="branch_name">Name</label>
+        <input type="text" id="branch_name" name="branch[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::BranchParams::NAME_MAX %>" required>
+      </div>
+      <div class="form-row">
+        <label for="branch_description">Description</label>
+        <textarea id="branch_description" name="branch[description]" rows="4" maxlength="<%= ProviderApp::ProfileFieldParams::DESCRIPTION_MAX %>"><%= f[:description] %></textarea>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="branch_governorate">Governorate</label>
+          <select id="branch_governorate" name="branch[governorate]" required>
+            <option value="">Choose…</option>
+            <% ProviderApp::Areas::LIST.each_key do |gov| %>
+              <option value="<%= gov %>" <%= "selected" if f[:governorate].to_s == gov %>><%= gov.humanize %></option>
+            <% end %>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="branch_area">Area</label>
+          <select id="branch_area" name="branch[area]" required>
+            <option value="">Choose…</option>
+            <% ProviderApp::Areas::LIST.each do |gov, areas| %>
+              <optgroup label="<%= gov.humanize %>">
+                <% areas.each do |area| %>
+                  <option value="<%= area %>" <%= "selected" if f[:area].to_s == area %>><%= area.humanize %></option>
+                <% end %>
+              </optgroup>
+            <% end %>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="branch_session_minutes">Session length</label>
+        <select id="branch_session_minutes" name="branch[session_minutes]">
+          <% Branch::SESSION_MINUTES.each do |m| %>
+            <option value="<%= m %>" <%= "selected" if (f[:session_minutes].presence || 60).to_s == m.to_s %>><%= m %> minutes</option>
+          <% end %>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_provider_path(@provider), class: "btn" %>
+  </div>
+<% end %>

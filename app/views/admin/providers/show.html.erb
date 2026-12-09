@@ -62,19 +62,41 @@
   </div>
 <% end %>
 
-<% @provider.branches.each do |branch| %>
-  <div class="card">
-    <div class="card-body">
-      <dl class="kv">
-        <dt>Branch</dt><dd><%= branch.name.presence || "—" %></dd>
-        <dt>Governorate / area</dt><dd><%= [branch.governorate, branch.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></dd>
-        <dt>Gender policy</dt><dd><%= branch.gender_policy.presence || "—" %></dd>
-        <dt>Location</dt><dd><%= [branch.latitude, branch.longitude].compact.join(", ").presence || "—" %></dd>
-        <dt>Working hours</dt><dd><%= branch.working_hours.presence || "—" %></dd>
-      </dl>
-    </div>
+<% editable = Admin::ProviderEditing.editable?(@provider) %>
+<div class="card">
+  <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+    <h2>📍 Branches</h2>
+    <% if editable %><%= link_to "+ Add branch", new_admin_provider_branch_path(@provider), class: "btn primary" %><% end %>
   </div>
-<% end %>
+  <div class="card-body">
+    <% if @provider.branches.empty? %>
+      <p class="muted" style="padding:10px 0">No branches yet.</p>
+    <% end %>
+    <% @provider.branches.order(:id).each do |branch| %>
+      <dl class="kv">
+        <dt>Branch</dt><dd><%= branch.name.presence || "—" %> <%= status_pill(branch.status) %></dd>
+        <dt>Governorate / area</dt><dd><%= [branch.governorate, branch.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></dd>
+        <dt>Session</dt><dd><%= branch.session_minutes %> min</dd>
+        <% if branch.description.present? %>
+          <dt>Description</dt><dd><%= truncate(branch.description, length: 120) %></dd>
+        <% end %>
+        <% if branch.gender_policy.present? %><dt>Gender policy</dt><dd><%= branch.gender_policy %></dd><% end %>
+        <% if branch.latitude || branch.longitude %><dt>Location</dt><dd><%= [branch.latitude, branch.longitude].compact.join(", ") %></dd><% end %>
+        <% if branch.working_hours.present? %><dt>Working hours</dt><dd><%= branch.working_hours %></dd><% end %>
+      </dl>
+      <% if editable %>
+        <div style="display:flex;gap:8px;margin:6px 0 14px">
+          <%= link_to "Edit", edit_admin_provider_branch_path(@provider, branch), class: "btn" %>
+          <% if branch.status == "hidden" %>
+            <%= button_to "Restore", restore_admin_provider_branch_path(@provider, branch), method: :post, class: "btn", form: { style: "display:inline" } %>
+          <% else %>
+            <%= button_to "Hide", hide_admin_provider_branch_path(@provider, branch), method: :post, class: "btn", form: { style: "display:inline" } %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>
 
 <% if @provider.gym_users.any? %>
   <div class="card">
