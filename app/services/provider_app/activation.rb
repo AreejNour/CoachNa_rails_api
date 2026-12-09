@@ -25,7 +25,7 @@ module ProviderApp
       end
 
       {
-        provider:     ProviderJson.call(user.provider),
+        provider:     ProviderJson.for_member(user.provider, user),
         user:         GymUserJson.call(user),
         accessToken:  AccessToken.sign(user.id),
         refreshToken: RefreshTokens.issue(user.id)

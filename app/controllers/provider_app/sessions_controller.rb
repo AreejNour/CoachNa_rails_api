@@ -10,7 +10,7 @@ module ProviderApp
       raise ApiError.new(403, "academy not available") if gym_user.academy_blocked?
 
       render_success({
-        provider:     ProviderJson.call(gym_user.provider),
+        provider:     ProviderJson.for_member(gym_user.provider, gym_user),
         user:         GymUserJson.call(gym_user),
         accessToken:  AccessToken.sign(gym_user.id),
         refreshToken: RefreshTokens.issue(gym_user.id)

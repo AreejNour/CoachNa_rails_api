@@ -26,6 +26,14 @@ module ProviderApp
       }
     end
 
+    # What a signed-in member gets: an academy coach (not the owner) sees only the academy's name,
+    # kind, status and sports ΓÇö never its commission, review notes or the owner's contact details.
+    def self.for_member(provider, user)
+      return call(provider) if user.is_owner || provider.kind != "academy"
+
+      { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports }
+    end
+
     def self.location(branch)
       return nil unless branch&.latitude && branch&.longitude
 

@@ -35,6 +35,9 @@ module ProviderApp
       @current_provider = current_gym_user&.provider
       # A removed member's access token stops working at once, not when it expires.
       raise ApiError.new(401, "unauthorized") unless current_gym_user&.status == "active"
+      # A coach of an academy that's been suspended/rejected/deactivated is signed out now (401, so the
+      # app clears the session rather than treating it as being offline).
+      raise ApiError.new(401, "unauthorized") if current_gym_user.academy_blocked?
     end
 
     # Returns true when the current gym user holds the given permission.

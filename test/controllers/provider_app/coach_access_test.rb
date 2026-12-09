@@ -77,4 +77,24 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
     get "/provider/availability", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }, as: :json
     assert_equal 2, data["rules"].size
   end
+
+  test "a coach gets the academy without its commission or the owner's details" do
+    @academy.update!(commission_percent: 20, rejection_reason: "old")
+    get "/provider/me", headers: as_sara, as: :json
+
+    assert_equal %w[id kind name sports status], data["provider"].keys.sort
+    assert_equal "Swim Academy", data["provider"]["name"]
+  end
+
+  test "the owner still gets the full provider" do
+    get "/provider/me", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }, as: :json
+    assert_includes data["provider"].keys, "commissionPercent"
+  end
+
+  test "a coach is signed out at once when the academy is suspended" do
+    @academy.update!(status: "suspended")
+    get "/provider/me", headers: as_sara, as: :json
+
+    assert_response :unauthorized
+  end
 end

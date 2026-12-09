@@ -19,7 +19,7 @@ class AuthController < ApplicationController
 
       return render_success({
         type:         "provider",
-        provider:     ProviderApp::ProviderJson.call(gym_user.provider),
+        provider:     ProviderApp::ProviderJson.for_member(gym_user.provider, gym_user),
         user:         ProviderApp::GymUserJson.call(gym_user),
         accessToken:  ProviderApp::AccessToken.sign(gym_user.id),
         refreshToken: ProviderApp::RefreshTokens.issue(gym_user.id)
