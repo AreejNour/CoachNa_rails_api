@@ -49,13 +49,16 @@ module Admin
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
             commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
           )
-          Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
-                         governorate: attrs[:governorate], area: attrs[:area])
-          GymUser.create!(
+          branch = Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
+                                  governorate: attrs[:governorate], area: attrs[:area])
+          owner = GymUser.create!(
             provider: provider, name: attrs[:name], phone: attrs[:phone], email: attrs[:email],
             password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
             coaches: attrs[:owner_coaches], sports: attrs[:owner_sports]
           )
+          # An academy rule/slot with no coach means the owner, which needs the owner at that branch.
+          # A trainer's schedule is not checked against branches; a non-coaching owner gets none.
+          owner.coach_branches.create!(branch_id: branch.id) if attrs[:kind] == "academy" && attrs[:owner_coaches]
           Role.seed_system!(provider)
           files.each do |document|
             stored = ProviderApp::DocumentStorage.save(provider, document[:file])

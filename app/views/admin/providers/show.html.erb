@@ -67,6 +67,7 @@
     <div class="card-body">
       <dl class="kv">
         <dt>Branch</dt><dd><%= branch.name.presence || "—" %></dd>
+        <dt>Governorate / area</dt><dd><%= [branch.governorate, branch.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></dd>
         <dt>Gender policy</dt><dd><%= branch.gender_policy.presence || "—" %></dd>
         <dt>Location</dt><dd><%= [branch.latitude, branch.longitude].compact.join(", ").presence || "—" %></dd>
         <dt>Working hours</dt><dd><%= branch.working_hours.presence || "—" %></dd>

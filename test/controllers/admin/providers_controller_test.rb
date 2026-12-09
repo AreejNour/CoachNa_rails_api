@@ -342,6 +342,15 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Invited — not activated yet"
     assert_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
     assert_includes response.body, "Activate my account"
+    assert_includes response.body, "<dt>Governorate / area</dt><dd>Giza · Sheikh zayed</dd>"
+  end
+
+  test "show uses a dash for a branch with no governorate or area" do
+    sign_in
+    provider = created_provider
+    provider.branches.sole.update_columns(governorate: nil, area: nil)
+    get admin_provider_path(provider)
+    assert_includes response.body, "<dt>Governorate / area</dt><dd>—</dd>"
   end
 
   test "show says active and hides the form for an active owner" do
@@ -349,7 +358,8 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     provider.owner.update!(status: "active")
     get admin_provider_path(provider)
-    assert_includes response.body, "Active"
+    assert_includes response.body, "<dt>Account</dt><dd>Active</dd>"
+    assert_not_includes response.body, "Invited — not activated yet"
     assert_not_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
   end
 

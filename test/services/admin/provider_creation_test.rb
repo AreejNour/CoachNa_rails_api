@@ -106,6 +106,23 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal [ false, [] ], [ provider.owner.coaches, provider.owner.sports ]
   end
 
+  test "a coaching academy owner is assigned to the first branch" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params)
+    branch = provider.branches.sole
+
+    assert_equal [ branch.id ], provider.owner.coach_branches.pluck(:branch_id)
+    assert ProviderApp::CoachBranches.assigned?(nil, branch.id, provider: provider)
+  end
+
+  test "a non-coaching academy owner and a trainer owner get no branch assignment" do
+    academy = Admin::ProviderCreation.call(admin: @admin, params: academy_params(owner_coaches: "0", owner_sports: []))
+    trainer = Admin::ProviderCreation.call(admin: @admin, params: params(phone: "1009876543", email: ""))
+
+    assert_empty academy.owner.coach_branches
+    assert_not ProviderApp::CoachBranches.assigned?(nil, academy.branches.sole.id, provider: academy)
+    assert_empty trainer.owner.coach_branches
+  end
+
   test "stores optional documents as approved" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: params(
       id_front: upload(PNG, "image/png", "front.png"),
