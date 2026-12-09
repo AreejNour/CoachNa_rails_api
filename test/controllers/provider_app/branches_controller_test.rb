@@ -323,4 +323,16 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :conflict, "branches not editable in current state"
     assert_nil @branch.reload.area
   end
+
+  test "PATCH with name in the query string plus area body on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+
+    patch "/provider/branches/#{@branch.id}?name=X",
+          params: { governorate: "cairo", area: "maadi" }, headers: auth_headers, as: :json
+
+    assert_failure :conflict, "branches not editable in current state"
+    @branch.reload
+    assert_equal "Primary Branch", @branch.name
+    assert_nil @branch.area
+  end
 end
