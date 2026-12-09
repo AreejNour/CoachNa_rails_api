@@ -50,4 +50,21 @@ class ProviderApp::StaffControllerTest < ActionDispatch::IntegrationTest
     assert_includes ids, active.id
     assert_not_includes ids, invited.id
   end
+  test "an academy's staff is its coaching members, invited ones included" do
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete")
+    Branch.create!(provider: academy, name: "Main", status: "active")
+    owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201099881100", is_owner: true, status: "active",
+                            password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S")
+    invited = GymUser.create!(provider: academy, name: "Sara", phone: "+201099881101", status: "invited")
+    gone = GymUser.create!(provider: academy, name: "Gone", phone: "+201099881102", status: "removed")
+
+    get "/provider/staff", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }, as: :json
+    ids = data["staff"].map { _1["id"] }
+    assert_equal [ owner.id, invited.id ].sort, ids.sort
+    assert_not_includes ids, gone.id
+
+    owner.update!(coaches: false)
+    get "/provider/staff", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }, as: :json
+    assert_equal [ invited.id ], data["staff"].map { _1["id"] }
+  end
 end

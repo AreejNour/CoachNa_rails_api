@@ -46,11 +46,21 @@ module ProviderApp
       GymUser.transaction do
         coach.update!(status: "removed", sports: [])
         RefreshTokens.revoke_all(coach.id)
+        stop_future_sessions(coach)
       end
       render_success({})
     end
 
     private
+
+    # A removed coach runs no more sessions: their weekly rules stop publishing and their future
+    # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
+    def stop_future_sessions(coach)
+      rules = current_provider.availability_rules.where(coach_id: coach.id)
+      rules.find_each { |rule| SlotGenerator.purge_future_open(rule) }
+      rules.update_all(published: false, updated_at: Time.current)
+      current_provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
+    end
 
     def require_academy_owner!
       raise ApiError.new(403, "forbidden") unless current_provider.kind == "academy" && current_gym_user.is_owner

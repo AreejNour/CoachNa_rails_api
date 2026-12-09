@@ -9,7 +9,8 @@ module ProviderApp
 
       coach = nil
       if (coach_id = params[:coachId].presence)
-        coach = provider.gym_users.find_by(id: coach_id)
+        # Only someone who coaches here (removed members and a non-coaching owner can't take sessions).
+        coach = provider.gym_users.coaching.find_by(id: coach_id)
         raise ApiError.new(404, "coach not found") unless coach
       end
 
