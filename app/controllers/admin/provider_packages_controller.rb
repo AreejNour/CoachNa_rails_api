@@ -8,6 +8,8 @@ module Admin
     INVALID = "Check the values: name 1-100 characters, sessions 1 or more, private party size 1-3, " \
               "duration 1-3660 days, price above EGP 0.".freeze
 
+    SUBSCRIBERS = "This package has active subscribers, so its type can't change. Archive it and add a new one.".freeze
+
     before_action :load_provider
     before_action :load_package, only: %i[edit update archive]
 
@@ -19,7 +21,7 @@ module Admin
     def create
       @provider.provider_packages.create!(parse_form)
       redirect_to admin_provider_path(@provider), notice: "Package added."
-    rescue ApiError
+    rescue ApiError, ActiveModel::RangeError
       @package = @provider.provider_packages.new
       render_invalid(:new)
     end
@@ -32,9 +34,15 @@ module Admin
     end
 
     def update
-      @package.update!(parse_form)
+      attrs = parse_form
+      if attrs[:booking_type] != @package.booking_type && active_subscribers?
+        @error = SUBSCRIBERS
+        @form = form_params.to_h.symbolize_keys
+        return render(:edit, status: :unprocessable_entity)
+      end
+      @package.update!(attrs)
       redirect_to admin_provider_path(@provider), notice: "Package saved."
-    rescue ApiError
+    rescue ApiError, ActiveModel::RangeError
       render_invalid(:edit)
     end
 
@@ -44,6 +52,10 @@ module Admin
     end
 
     private
+
+    def active_subscribers?
+      Subscription.where(provider_package_id: @package.id, status: "active").exists?
+    end
 
     def load_provider
       @provider = Provider.find(params[:provider_id])

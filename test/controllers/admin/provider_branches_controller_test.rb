@@ -190,4 +190,31 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, edit_admin_provider_branch_path(@provider, @branch)
     assert_not_includes response.body, hide_admin_provider_branch_path(@provider, @branch)
   end
+
+  test "hide unpublishes the branch's rules and clears future open slots, keeping booked ones" do
+    sign_in
+    second = @provider.branches.create!(name: "Second", status: "active")
+    rule = AvailabilityRule.create!(provider: @provider, branch: second, kind: "private", weekday: 1,
+                                    start_time: "09:00", end_time: "10:00", published: true)
+    other_rule = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 2,
+                                          start_time: "09:00", end_time: "10:00", published: true)
+    open_slot = SessionSlot.create!(provider: @provider, branch: second, rule_id: rule.id, kind: "private",
+                                    starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
+    booked = SessionSlot.create!(provider: @provider, branch: second, rule_id: rule.id, kind: "private",
+                                 starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    other_slot = SessionSlot.create!(provider: @provider, branch: @branch, rule_id: other_rule.id, kind: "private",
+                                     starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1)
+
+    post hide_admin_provider_branch_path(@provider, second)
+    assert_equal "Branch hidden. Its weekly slots were unpublished.", flash[:notice]
+    assert_equal false, rule.reload.published
+    assert_not SessionSlot.exists?(open_slot.id)
+    assert SessionSlot.exists?(booked.id)
+    assert other_rule.reload.published
+    assert SessionSlot.exists?(other_slot.id)
+
+    post restore_admin_provider_branch_path(@provider, second)
+    assert_equal "active", second.reload.status
+    assert_equal false, rule.reload.published
+  end
 end

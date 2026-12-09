@@ -151,7 +151,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     old.update!(archived_at: Time.current)
     get admin_provider_path(@provider)
     assert_includes response.body, "8 sessions · private (party 2)"
-    assert_includes response.body, "EGP 250"
+    assert_includes response.body, "EGP 250.00"
     assert_includes response.body, "Archived"
     assert_includes response.body, edit_admin_provider_package_path(@provider, pk)
     assert_includes response.body, archive_admin_provider_package_path(@provider, pk)
@@ -162,5 +162,55 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     get admin_provider_path(@provider)
     assert_not_includes response.body, "Add package"
     assert_not_includes response.body, edit_admin_provider_package_path(@provider, pk)
+  end
+
+  test "archive button confirms, warning when it is the last active package" do
+    sign_in
+    only = make_package(name: "Only")
+    get admin_provider_path(@provider)
+    assert_includes response.body, "Archive the last package? Clients won&#39;t be able to book this coach until a new package is added."
+    second = make_package(name: "Second")
+    get admin_provider_path(@provider)
+    assert_includes response.body, "Archive this package? Clients can&#39;t buy it after this."
+    assert_not_includes response.body, "Archive the last package?"
+    only.update!(archived_at: Time.current)
+    second.update!(archived_at: Time.current)
+    get admin_provider_path(@provider)
+    assert_includes response.body, "No packages yet — clients can't book until there is one."
+    assert_includes response.body, "Only"
+  end
+
+  test "show lists packages in creation order" do
+    sign_in
+    make_package(name: "Zeta first", created_at: 3.days.ago)
+    make_package(name: "Alpha second", created_at: 2.days.ago)
+    get admin_provider_path(@provider)
+    assert response.body.index("Zeta first") < response.body.index("Alpha second")
+  end
+
+  test "update refuses changing the booking type with active subscribers" do
+    sign_in
+    pk = make_package
+    client = Client.create!(full_name: "Cl", phone: "+201000000777", password_hash: "h", status: "active")
+    Subscription.create!(client: client, provider_id: @provider.id, provider_package_id: pk.id, partner_type: "gym",
+                         status: "active", price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500,
+                         starts_at: Time.current, ends_at: 30.days.from_now)
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(booking_type: "private", party_size: "2") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This package has active subscribers, so its type can&#39;t change."
+    assert_equal "group", pk.reload.booking_type
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(booking_type: "group", party_size: "", name: "Renamed") }
+    assert_equal "Renamed", pk.reload.name
+  end
+
+  test "a huge session count is a form error, not a 500" do
+    sign_in
+    assert_no_difference -> { ProviderPackage.count } do
+      post admin_provider_packages_path(@provider), params: { package: valid(session_count: "99999999999") }
+    end
+    assert_response :unprocessable_entity
+    pk = make_package
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "99999999999") }
+    assert_response :unprocessable_entity
   end
 end

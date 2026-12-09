@@ -13,7 +13,7 @@
       <div class="form-pair">
         <div class="form-row">
           <label for="package_session_count">Sessions</label>
-          <input type="number" id="package_session_count" name="package[session_count]" value="<%= f[:session_count] %>" min="1" step="1" required>
+          <input type="number" id="package_session_count" name="package[session_count]" value="<%= f[:session_count] %>" min="1" max="1000" step="1" required>
         </div>
         <div class="form-row">
           <label for="package_booking_type">Booking type</label>

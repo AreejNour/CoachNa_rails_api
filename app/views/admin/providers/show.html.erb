@@ -72,7 +72,7 @@
     <% if @provider.branches.empty? %>
       <p class="muted" style="padding:10px 0">No branches yet.</p>
     <% end %>
-    <% @provider.branches.order(:id).each do |branch| %>
+    <% @provider.branches.order(:created_at).each do |branch| %>
       <dl class="kv">
         <dt>Branch</dt><dd><%= branch.name.presence || "—" %> <%= status_pill(branch.status) %></dd>
         <dt>Governorate / area</dt><dd><%= [branch.governorate, branch.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></dd>
@@ -104,8 +104,9 @@
     <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
   </div>
   <div class="card-body">
-    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :id) %>
-    <% if packages.empty? %>
+    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
+    <% active_count = packages.count { |p| p.archived_at.nil? } %>
+    <% if active_count.zero? %>
       <p class="muted" style="padding:10px 0">No packages yet — clients can't book until there is one.</p>
     <% end %>
     <% packages.each do |pk| %>
@@ -116,12 +117,12 @@
           <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
         <% end %>
         <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
-        <dt>Price</dt><dd>EGP <%= (pk.price_piastres % 100).zero? ? pk.price_piastres / 100 : format("%.2f", pk.price_piastres / 100.0) %></dd>
+        <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>
       </dl>
       <% if editable && !archived %>
         <div style="display:flex;gap:8px;margin:6px 0 14px">
           <%= link_to "Edit", edit_admin_provider_package_path(@provider, pk), class: "btn" %>
-          <%= button_to "Archive", archive_admin_provider_package_path(@provider, pk), method: :post, class: "btn", form: { style: "display:inline" } %>
+          <%= button_to "Archive", archive_admin_provider_package_path(@provider, pk), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{(active_count == 1 ? "Archive the last package? Clients won't be able to book this coach until a new package is added." : "Archive this package? Clients can't buy it after this.").to_json})" } %>
         </div>
       <% end %>
     <% end %>
