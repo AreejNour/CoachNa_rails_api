@@ -6,7 +6,7 @@ class SessionSlot < ApplicationRecord
   has_many :bookings, foreign_key: :slot_id
 
   STATUSES = %w[open cancelled].freeze
-  AUDIENCES = %w[mixed women men kids].freeze
+  AUDIENCES = AvailabilityRule::AUDIENCES
 
   validates :audience, inclusion: { in: AUDIENCES }
 

@@ -74,7 +74,22 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_response :ok
     assert_equal "men", data["rule"]["audience"]
     assert_equal "women", booked.reload.audience
-    assert AvailabilityRule.find(id).session_slots.where.not(id: booked.id).all? { _1.audience == "men" }
+    regenerated = AvailabilityRule.find(id).session_slots.where.not(id: booked.id)
+    assert regenerated.count.positive?
+    assert regenerated.all? { _1.audience == "men" }
+  end
+
+  test "update without audience keeps the rule's audience and regenerated slots" do
+    do_post(valid_params(audience: "women"))
+    id = data["rule"]["id"]
+
+    patch "/provider/availability/#{id}", params: valid_params(startTime: "11:00", endTime: "12:00"), headers: auth_headers, as: :json
+
+    assert_response :ok
+    assert_equal "women", data["rule"]["audience"]
+    slots = AvailabilityRule.find(id).session_slots
+    assert slots.count.positive?
+    assert slots.all? { _1.audience == "women" }
   end
 
   # --- create ---
