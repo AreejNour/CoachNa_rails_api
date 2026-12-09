@@ -1,5 +1,5 @@
-# The `providers` table is owned by CoachNa_training_api (the gym app backend) and shared here so
-# the admin can approve gyms and set commission. Status lifecycle mirrors Coach.
+# The `providers` table is owned by this app (CoachNa_rails_api: ProviderApp mobile API + admin
+# approval; schema in db/structure.sql). The Node API only reads it. Status lifecycle mirrors Coach.
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze

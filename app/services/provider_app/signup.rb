@@ -19,12 +19,14 @@ module ProviderApp
       {}
     end
 
-    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: "trainer")
+    # A missing or blank kind signs up a private coach ("trainer"), the only kind the app offers today.
+    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: nil)
       code     = normalized_code(code)
       password = CoachApp::Password.digest(CoachApp::Input.password(password))
       name     = CoachApp::Input.full_name(name)
       email    = email.nil? ? nil : CoachApp::Input.email(email)
       e164     = CoachApp::Input.phone(phone, country)
+      kind     = kind.presence || "trainer"
       CoachApp::Input.invalid! unless Provider::KINDS.include?(kind)
       refuse_registered(e164)
 
