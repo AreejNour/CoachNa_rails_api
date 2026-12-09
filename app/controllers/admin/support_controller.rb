@@ -1,6 +1,6 @@
 module Admin
   # The support queue: tickets from patients and coaches. Admins read the thread, reply (which
-  # notifies the opener), close and reopen.
+  # notifies the opener) and set the status.
   class SupportController < BaseController
     # Only these are served inline; anything else is a download.
     INLINE_MIMES = %w[image/jpeg image/png image/webp image/gif].freeze
@@ -10,13 +10,13 @@ module Admin
                    "LEFT JOIN coaches ON support_tickets.opener_type = 'coach' AND coaches.id = support_tickets.opener_id".freeze
 
     def index
-      @status = params[:status] == "all" ? "all" : (params[:status].presence_in(SupportTicket::STATUSES) || "open")
+      @status = params[:status].presence_in(%w[all attention] + SupportTicket::STATUSES) || "attention"
       @opener = params[:opener].presence_in(SupportTicket::OPENER_TYPES)
       @topic = params[:topic].presence_in(SupportTicket::TOPICS)
       @q = params[:q].to_s.strip
 
       scope = SupportTicket.all
-      scope = scope.where(status: @status) unless @status == "all"
+      scope = scope.where(status: @status == "attention" ? SupportTicket::NEEDS_ATTENTION : @status) unless @status == "all"
       scope = scope.where(opener_type: @opener) if @opener
       scope = scope.where(topic: @topic) if @topic
       scope = search(scope, @q) if @q.present?
@@ -24,8 +24,8 @@ module Admin
       @total = scope.count
       @total_pages = [ (@total / PER_PAGE.to_f).ceil, 1 ].max
       @page = params[:page].to_i.clamp(1, @total_pages)
-      # Oldest waiting first in the open queue; newest activity first otherwise.
-      direction = @status == "open" ? "ASC" : "DESC"
+      # Oldest waiting first in the queues support must work; newest activity first otherwise.
+      direction = %w[attention open in_progress].include?(@status) ? "ASC" : "DESC"
       @tickets = scope.order(Arel.sql("support_tickets.last_activity_at #{direction}, support_tickets.id"))
                       .limit(PER_PAGE).offset((@page - 1) * PER_PAGE).to_a
       @counts = SupportMessage.where(ticket_id: @tickets.map(&:id)).group(:ticket_id).count
@@ -50,16 +50,13 @@ module Admin
       redirect_to admin_support_ticket_path(ticket)
     end
 
-    def close
+    def status
       ticket = SupportTicket.find(params[:id])
-      Admin::SupportDesk.close!(ticket: ticket)
-      redirect_to admin_support_ticket_path(ticket), notice: "Ticket closed."
-    end
-
-    def reopen
-      ticket = SupportTicket.find(params[:id])
-      Admin::SupportDesk.reopen!(ticket: ticket)
-      redirect_to admin_support_ticket_path(ticket), notice: "Ticket reopened."
+      changed = Admin::SupportDesk.set_status!(ticket: ticket, status: params[:status].to_s)
+      notice = changed ? "Status set to #{helpers.status_label(ticket.status).downcase}." : "Status unchanged."
+      redirect_to admin_support_ticket_path(ticket), notice: notice
+    rescue ApiError
+      head :unprocessable_entity
     end
 
     # Streams one photo of a message. The message must belong to the ticket in the URL.

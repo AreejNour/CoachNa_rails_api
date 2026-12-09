@@ -94,10 +94,12 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     sign_in
     make_ticket
     make_ticket(@coach)
+    make_ticket(subject: "Working on it", status: "in_progress")
     make_ticket(subject: "Answered one", status: "answered")
+    make_ticket(subject: "Resolved one", status: "resolved")
 
     get admin_support_tickets_path
-    assert_match(%r{<span class="ic">🛟</span> Support <span class="nav-count">2</span>}, @response.body)
+    assert_match(%r{<span class="ic">🛟</span> Support <span class="nav-count">3</span>}, @response.body)
   end
 
   # ── show ─────────────────────────────────────────────────────────────────────
@@ -121,7 +123,8 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes body, admin_coach_path(@coach)
     assert_includes body, admin_subscription_path(sub)
     assert_includes body, admin_reply_support_ticket_path(ticket)
-    assert_includes body, admin_close_support_ticket_path(ticket)
+    assert_includes body, admin_support_status_path(ticket)
+    %w[open in_progress answered resolved closed].each { |v| assert_includes body, %(value="#{v}") }
   end
 
   test "show links a patient's linked payment to its subscription" do
@@ -195,22 +198,144 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "flash alert"
   end
 
-  # ── close / reopen ───────────────────────────────────────────────────────────
+  # ── status control ───────────────────────────────────────────────────────────
 
-  test "close sets closed_at; reopen sets open again" do
+  test "resolved stamps resolved_at, clears closed_at, keeps last_activity_at and sends one push" do
     sign_in
-    ticket = make_ticket(last_activity_at: 1.day.ago)
+    ticket = make_ticket(status: "closed", closed_at: 1.day.ago, last_activity_at: 2.days.ago)
     activity = ticket.reload.last_activity_at
-    post admin_close_support_ticket_path(ticket)
+
+    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+      post admin_support_status_path(ticket), params: { status: "resolved" }
+    end
+    assert_redirected_to admin_support_ticket_path(ticket)
     ticket.reload
-    assert_equal "closed", ticket.status
-    assert ticket.closed_at
+    assert_equal "resolved", ticket.status
+    assert_in_delta Time.current, ticket.resolved_at, 5
+    assert_nil ticket.closed_at
     assert_equal activity, ticket.last_activity_at
 
-    post admin_reopen_support_ticket_path(ticket)
+    note = Notification.last
+    assert_equal [ "client", @client.id, "support_reply" ], [ note.recipient_type, note.recipient_id, note.type ]
+    assert_equal [ "تم حل طلبك", "Your ticket was resolved" ], [ note.title, note.title_en ]
+    assert_equal [ "Refund please", "Refund please" ], [ note.body, note.body_en ]
+    assert_equal({ "ticketId" => ticket.id, "screen" => "support_ticket" }, note.data)
+    push = OutboxMessage.last
+    assert_equal "push", push.kind
+    assert_equal note.id, push.payload["notificationId"]
+  end
+
+  test "setting the status the ticket already has is a no-op" do
+    sign_in
+    stamp = 3.days.ago.change(usec: 0)
+    %w[resolved closed].each do |value|
+      ticket = make_ticket(subject: "Same #{value}", status: value,
+                           resolved_at: (stamp if value == "resolved"), closed_at: (stamp if value == "closed"))
+      assert_no_difference -> { Notification.count } do
+        assert_no_difference -> { OutboxMessage.count } do
+          post admin_support_status_path(ticket), params: { status: value }
+        end
+      end
+      assert_redirected_to admin_support_ticket_path(ticket)
+      follow_redirect!
+      assert_includes @response.body, "Status unchanged"
+      ticket.reload
+      assert_equal stamp, ticket.resolved_at || ticket.closed_at
+    end
+  end
+
+  test "closed stamps closed_at, clears resolved_at and sends one push with the closed copy" do
+    sign_in
+    ticket = make_ticket(@coach, status: "resolved", resolved_at: 1.day.ago)
+
+    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+      post admin_support_status_path(ticket), params: { status: "closed" }
+    end
     ticket.reload
-    assert_equal "open", ticket.status
+    assert_equal "closed", ticket.status
+    assert_in_delta Time.current, ticket.closed_at, 5
+    assert_nil ticket.resolved_at
+    note = Notification.last
+    assert_equal [ "coach", @coach.id ], [ note.recipient_type, note.recipient_id ]
+    assert_equal [ "تم إغلاق طلبك", "Your ticket was closed" ], [ note.title, note.title_en ]
+  end
+
+  test "in_progress, open and answered send nothing and clear both stamps" do
+    sign_in
+    ticket = make_ticket(status: "resolved", resolved_at: 1.day.ago)
+    %w[in_progress open answered].each do |value|
+      assert_no_difference -> { Notification.count } do
+        assert_no_difference -> { OutboxMessage.count } do
+          post admin_support_status_path(ticket), params: { status: value }
+        end
+      end
+      ticket.reload
+      assert_equal value, ticket.status
+      assert_nil ticket.resolved_at
+      assert_nil ticket.closed_at
+    end
+  end
+
+  test "an invalid status is 422 and the ticket is unchanged" do
+    sign_in
+    ticket = make_ticket(status: "answered")
+    assert_no_difference -> { Notification.count } do
+      post admin_support_status_path(ticket), params: { status: "bogus" }
+    end
+    assert_response :unprocessable_entity
+    post admin_support_status_path(ticket), params: {}
+    assert_response :unprocessable_entity
+    ticket.reload
+    assert_equal "answered", ticket.status
+    assert_nil ticket.resolved_at
     assert_nil ticket.closed_at
+  end
+
+  test "the status route needs an admin session" do
+    ticket = make_ticket
+    post admin_support_status_path(ticket), params: { status: "resolved" }
+    assert_redirected_to "/admin/login"
+    assert_equal "open", ticket.reload.status
+  end
+
+  test "an admin reply on a resolved ticket sets answered and clears resolved_at" do
+    sign_in
+    ticket = make_ticket(status: "resolved", resolved_at: 1.day.ago)
+    post admin_reply_support_ticket_path(ticket), params: { body: "More info" }
+    ticket.reload
+    assert_equal "answered", ticket.status
+    assert_nil ticket.resolved_at
+  end
+
+  test "index defaults to needs attention: open and in progress; each status filters" do
+    sign_in
+    make_ticket(subject: "T open")
+    make_ticket(subject: "T progress", status: "in_progress")
+    make_ticket(subject: "T answered", status: "answered")
+    make_ticket(subject: "T resolved", status: "resolved")
+    make_ticket(subject: "T closed", status: "closed")
+
+    get admin_support_tickets_path
+    assert_includes @response.body, "T open"
+    assert_includes @response.body, "T progress"
+    %w[answered resolved closed].each { |s| assert_not_includes @response.body, "T #{s}" }
+
+    get admin_support_tickets_path, params: { status: "resolved" }
+    assert_includes @response.body, "T resolved"
+    assert_not_includes @response.body, "T open"
+    get admin_support_tickets_path, params: { status: "in_progress" }
+    assert_includes @response.body, "T progress"
+    assert_not_includes @response.body, "T open"
+    get admin_support_tickets_path, params: { status: "all" }
+    %w[open progress answered resolved closed].each { |s| assert_includes @response.body, "T #{s}" }
+  end
+
+  test "status pills are coloured per status" do
+    pill_helper = Class.new { include ActionView::Helpers::TagHelper; include AdminHelper }.new
+    { "open" => "warn", "in_progress" => "warn", "answered" => "ok", "resolved" => "ok", "closed" => "muted" }.each do |status, kind|
+      assert_includes pill_helper.status_pill(status), %(class="pill #{kind}")
+    end
+    assert_includes pill_helper.status_pill("in_progress"), "In progress"
   end
 
   # ── photos (Review Focus 5) ──────────────────────────────────────────────────

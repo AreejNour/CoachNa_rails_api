@@ -2067,7 +2067,7 @@ CREATE INDEX index_documents_on_provider_id ON public.documents USING btree (pro
 ALTER TABLE ONLY public.documents ADD CONSTRAINT documents_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
 
 --
--- Node-owned (CoachNa_api drizzle/0043_support_tickets.sql): support tickets opened by a patient
+-- Node-owned (CoachNa_api drizzle/0043_support_tickets.sql, widened by 0044_ticket_statuses.sql): support tickets opened by a patient
 -- or a coach, answered by admins. Hand-copied here (this repo has no migrations).
 --
 
@@ -2084,10 +2084,11 @@ CREATE TABLE public.support_tickets (
     last_activity_at timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     closed_at timestamp with time zone,
+    resolved_at timestamp with time zone,
     CONSTRAINT support_tickets_opener_type_check CHECK ((opener_type = ANY (ARRAY['client'::text, 'coach'::text]))),
     CONSTRAINT support_tickets_topic_check CHECK ((topic = ANY (ARRAY['payment'::text, 'subscription'::text, 'coach_or_client'::text, 'app'::text, 'other'::text]))),
     CONSTRAINT support_tickets_subject_length CHECK (((char_length(subject) >= 3) AND (char_length(subject) <= 120))),
-    CONSTRAINT support_tickets_status_check CHECK ((status = ANY (ARRAY['open'::text, 'answered'::text, 'closed'::text])))
+    CONSTRAINT support_tickets_status_check CHECK ((status = ANY (ARRAY['open'::text, 'in_progress'::text, 'answered'::text, 'resolved'::text, 'closed'::text])))
 );
 
 CREATE TABLE public.support_messages (
