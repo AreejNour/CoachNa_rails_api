@@ -13,6 +13,38 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
     }.merge(attrs))
   end
 
+  test "weekly 18:00 rule is Cairo wall-clock: 16:00Z in winter, 15:00Z in summer" do
+    r = rule(weekday: 0, start_time: "18:00", end_time: "19:00") # Sunday
+    travel_to Time.utc(2027, 1, 4, 10, 0) do
+      ProviderApp::SlotGenerator.materialize_rule(r, weeks_ahead: 1)
+    end
+    assert_equal Time.utc(2027, 1, 10, 16, 0), r.session_slots.order(:starts_at).first.starts_at
+    assert_equal Time.utc(2027, 1, 10, 17, 0), r.session_slots.order(:starts_at).first.ends_at
+
+    r2 = rule(weekday: 0, start_time: "18:00", end_time: "19:00")
+    travel_to Time.utc(2027, 7, 5, 10, 0) do
+      ProviderApp::SlotGenerator.materialize_rule(r2, weeks_ahead: 1)
+    end
+    assert_equal Time.utc(2027, 7, 11, 15, 0), r2.session_slots.order(:starts_at).first.starts_at
+  end
+
+  test "near midnight UTC uses Cairo's date and skips passed occurrences" do
+    # 2027-01-10 23:30 UTC is already Monday 2027-01-11 01:30 in Cairo.
+    r = rule(weekday: 1, start_time: "01:00", end_time: "02:00") # Monday 01:00 Cairo = 23:00Z Sunday, already passed
+    travel_to Time.utc(2027, 1, 10, 23, 30) do
+      ProviderApp::SlotGenerator.materialize_rule(r, weeks_ahead: 1)
+    end
+    starts = r.session_slots.order(:starts_at).pluck(:starts_at)
+    assert_equal Time.utc(2027, 1, 17, 23, 0), starts.first
+    assert_equal 1, starts.size
+
+    r2 = rule(weekday: 1, start_time: "03:00", end_time: "04:00") # Monday 03:00 Cairo, still ahead today
+    travel_to Time.utc(2027, 1, 10, 23, 30) do
+      ProviderApp::SlotGenerator.materialize_rule(r2, weeks_ahead: 1)
+    end
+    assert_equal Time.utc(2027, 1, 11, 1, 0), r2.session_slots.order(:starts_at).first.starts_at
+  end
+
   test "unpublished rule generates no slots" do
     r = rule(published: false)
     ProviderApp::SlotGenerator.materialize_rule(r)

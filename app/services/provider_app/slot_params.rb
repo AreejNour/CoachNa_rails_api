@@ -21,8 +21,8 @@ module ProviderApp
       CoachApp::Input.invalid! unless starts_at_raw.is_a?(String) && ends_at_raw.is_a?(String)
 
       begin
-        starts_at = Time.zone.parse(starts_at_raw)
-        ends_at   = Time.zone.parse(ends_at_raw)
+        starts_at = ProviderApp::ScheduleTime::ZONE.parse(starts_at_raw)
+        ends_at   = ProviderApp::ScheduleTime::ZONE.parse(ends_at_raw)
       rescue ArgumentError, TypeError
         CoachApp::Input.invalid!
       end

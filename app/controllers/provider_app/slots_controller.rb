@@ -1,8 +1,8 @@
 module ProviderApp
   class SlotsController < BaseController
     def index
-      from = (Time.zone.parse(params[:from].to_s) rescue nil)
-      to   = (Time.zone.parse(params[:to].to_s) rescue nil)
+      from = (ProviderApp::ScheduleTime::ZONE.parse(params[:from].to_s) rescue nil)
+      to   = (ProviderApp::ScheduleTime::ZONE.parse(params[:to].to_s) rescue nil)
 
       slots = own_rows(current_provider.session_slots).open.upcoming.order(:starts_at)
       slots = slots.where("starts_at >= ?", from) if from

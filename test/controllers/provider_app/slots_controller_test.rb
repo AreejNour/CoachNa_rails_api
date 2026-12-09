@@ -67,6 +67,27 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes ids, far.id
   end
 
+  test "one-off slot without an offset is Cairo time; with Z it is unchanged" do
+    do_post(valid_params(startsAt: "2027-07-11T18:00", endsAt: "2027-07-11T19:00"))
+    assert_response :created
+    assert_equal Time.utc(2027, 7, 11, 15, 0), SessionSlot.find(data["slot"]["id"]).starts_at
+
+    do_post(valid_params(startsAt: "2027-07-11T18:00:00Z", endsAt: "2027-07-11T19:00:00Z"))
+    assert_response :created
+    assert_equal Time.utc(2027, 7, 11, 18, 0), SessionSlot.find(data["slot"]["id"]).starts_at
+  end
+
+  test "index from/to bare dates are read as Cairo days" do
+    zone = ProviderApp::ScheduleTime::ZONE
+    day = zone.today + 5 # a Cairo calendar day in the future
+    inside  = slot(starts_at: zone.local(day.year, day.month, day.day, 0, 30), ends_at: zone.local(day.year, day.month, day.day, 1, 30))
+    outside = slot(starts_at: zone.local(day.year, day.month, day.day, 0, 0) - 1.hour, ends_at: zone.local(day.year, day.month, day.day, 0, 0) - 30.minutes)
+    get "/provider/slots?from=#{day.iso8601}&to=#{(day + 1).iso8601}", headers: auth_headers
+    ids = data["slots"].map { _1["id"] }
+    assert_includes ids, inside.id
+    assert_not_includes ids, outside.id
+  end
+
   # --- audience ---
   test "one-off slot accepts an audience" do
     do_post(valid_params(audience: "kids"))

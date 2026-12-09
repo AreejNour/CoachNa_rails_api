@@ -10,7 +10,7 @@ module ProviderApp
     def self.materialize_rule(rule, weeks_ahead: WEEKS_AHEAD_DEFAULT)
       return unless rule.published
 
-      today    = Date.current
+      today    = ProviderApp::ScheduleTime::ZONE.today
       end_date = today + (weeks_ahead * 7)
       capacity = rule.kind == "group" ? rule.capacity : 1
 
@@ -48,7 +48,7 @@ module ProviderApp
     end
 
     def self.build_instant(date, time_value)
-      Time.zone.local(date.year, date.month, date.day, time_value.hour, time_value.min, 0)
+      ProviderApp::ScheduleTime::ZONE.local(date.year, date.month, date.day, time_value.hour, time_value.min, 0)
     end
     private_class_method :build_instant
   end

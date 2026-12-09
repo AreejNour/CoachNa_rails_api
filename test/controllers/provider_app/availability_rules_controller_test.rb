@@ -158,7 +158,7 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_response :ok
     assert_equal "14:00", data["rule"]["startTime"]
     assert rule.session_slots.reload.any?
-    assert rule.session_slots.all? { |s| s.starts_at.hour == 14 }
+    assert rule.session_slots.all? { |s| s.starts_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).hour == 14 }
   end
 
   test "update another provider's rule returns 404" do

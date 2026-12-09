@@ -60,7 +60,7 @@ class ProviderApp::ScheduleRulesTest < ActiveSupport::TestCase
     assert SessionSlot.exists?(booked.id)
     others = rule.session_slots.where.not(id: booked.id)
     assert others.any?
-    assert others.all? { _1.starts_at.in_time_zone.strftime("%H:%M") == "11:00" }
+    assert others.all? { _1.starts_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%H:%M") == "11:00" }
   end
 
   test "destroy deletes future open unbooked slots and removes the rule" do
