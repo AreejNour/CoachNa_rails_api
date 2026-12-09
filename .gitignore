@@ -26,3 +26,6 @@
 /config/*.key
 
 /.superpowers
+
+# Provider verification documents (IDs, certifications) uploaded through the API. Never commit.
+/storage/
