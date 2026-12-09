@@ -1,0 +1,27 @@
+module Admin
+  # Decides whether the admin panel may edit a provider's branches and packages. Only private
+  # coaches (trainer) and academies may be edited, and not once they are rejected or deactivated.
+  module ProviderEditing
+    class Error < StandardError; end
+
+    KINDS = %w[trainer academy].freeze
+    BLOCKED_STATUSES = %w[rejected deactivated].freeze
+
+    def self.editable?(provider)
+      KINDS.include?(provider.kind) && !BLOCKED_STATUSES.include?(provider.status)
+    end
+
+    def self.check!(provider)
+      unless KINDS.include?(provider.kind)
+        raise Error, "Only private coaches and academies can be edited here."
+      end
+
+      if BLOCKED_STATUSES.include?(provider.status)
+        label = provider.kind == "trainer" ? "private coach" : "academy"
+        raise Error, "This #{label} is #{provider.status} and can't be edited."
+      end
+
+      nil
+    end
+  end
+end
