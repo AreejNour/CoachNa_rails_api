@@ -1,0 +1,47 @@
+<% f = @form %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :package do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="package_name">Name</label>
+        <input type="text" id="package_name" name="package[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::PackageParams::NAME_MAX %>" required>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="package_session_count">Sessions</label>
+          <input type="number" id="package_session_count" name="package[session_count]" value="<%= f[:session_count] %>" min="1" step="1" required>
+        </div>
+        <div class="form-row">
+          <label for="package_booking_type">Booking type</label>
+          <select id="package_booking_type" name="package[booking_type]">
+            <option value="group" <%= "selected" if f[:booking_type].to_s != "private" %>>Group</option>
+            <option value="private" <%= "selected" if f[:booking_type].to_s == "private" %>>Private</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="package_party_size">Party size</label>
+        <input type="number" id="package_party_size" name="package[party_size]" value="<%= f[:party_size] %>" min="1" max="3" step="1">
+        <small class="muted">Private only — people per session</small>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="package_duration_days">Duration (days)</label>
+          <input type="number" id="package_duration_days" name="package[duration_days]" value="<%= f[:duration_days] %>" min="1" max="<%= ProviderApp::PackageParams::DURATION_MAX %>" step="1" required>
+        </div>
+        <div class="form-row">
+          <label for="package_price_egp">Price (EGP)</label>
+          <input type="text" inputmode="decimal" id="package_price_egp" name="package[price_egp]" value="<%= f[:price_egp] %>" required>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_provider_path(@provider), class: "btn" %>
+  </div>
+<% end %>

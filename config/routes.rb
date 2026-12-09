@@ -188,6 +188,9 @@ Rails.application.routes.draw do
     post "providers/:id/documents/:document_id/approve", to: "providers#approve_document", as: :approve_provider_document
     post "providers/:id/documents/:document_id/reject", to: "providers#reject_document", as: :reject_provider_document
     scope "providers/:provider_id", as: :provider do
+      resources :packages, controller: "provider_packages", only: %i[new create edit update] do
+        post :archive, on: :member
+      end
       resources :branches, controller: "provider_branches", only: %i[new create edit update] do
         post :hide, on: :member
         post :restore, on: :member

@@ -98,6 +98,36 @@
   </div>
 </div>
 
+<div class="card">
+  <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+    <h2>📦 Packages</h2>
+    <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
+  </div>
+  <div class="card-body">
+    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :id) %>
+    <% if packages.empty? %>
+      <p class="muted" style="padding:10px 0">No packages yet — clients can't book until there is one.</p>
+    <% end %>
+    <% packages.each do |pk| %>
+      <% archived = pk.archived_at.present? %>
+      <dl class="kv" <%= raw('style="opacity:.55"') if archived %>>
+        <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
+        <% if pk.session_count %>
+          <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
+        <% end %>
+        <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
+        <dt>Price</dt><dd>EGP <%= (pk.price_piastres % 100).zero? ? pk.price_piastres / 100 : format("%.2f", pk.price_piastres / 100.0) %></dd>
+      </dl>
+      <% if editable && !archived %>
+        <div style="display:flex;gap:8px;margin:6px 0 14px">
+          <%= link_to "Edit", edit_admin_provider_package_path(@provider, pk), class: "btn" %>
+          <%= button_to "Archive", archive_admin_provider_package_path(@provider, pk), method: :post, class: "btn", form: { style: "display:inline" } %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+
 <% if @provider.gym_users.any? %>
   <div class="card">
     <div class="card-body">
