@@ -129,6 +129,19 @@
   </div>
 </div>
 
+<% if editable %>
+  <% rule_scope = @provider.availability_rules %>
+  <div class="card">
+    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+      <h2>🗓 Weekly schedule</h2>
+      <%= link_to "Open schedule", admin_provider_schedule_path(@provider), class: "btn primary" %>
+    </div>
+    <div class="card-body">
+      <p class="muted" style="padding:10px 0"><%= pluralize(rule_scope.count, "weekly slot") %>, <%= rule_scope.where(published: true).count %> published</p>
+    </div>
+  </div>
+<% end %>
+
 <% if @provider.kind == "academy" %>
   <% members = @provider.gym_users.current.order(Arel.sql("is_owner DESC"), :created_at).to_a %>
   <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>

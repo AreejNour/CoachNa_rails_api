@@ -1,0 +1,86 @@
+<% f = @form || {} %>
+<% branches = @provider.branches.active.order(:created_at).to_a %>
+<% academy = @provider.kind == "academy" %>
+<% members = academy ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : [] %>
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :rule do %>
+  <div class="card">
+    <div class="card-body" style="padding:16px 18px">
+      <div class="form-row">
+        <label for="rule_branch_id">Branch</label>
+        <select id="rule_branch_id" name="rule[branch_id]" required>
+          <% branches.each do |branch| %>
+            <option value="<%= branch.id %>" <%= "selected" if f[:branch_id].to_s == branch.id %>><%= branch.name %></option>
+          <% end %>
+        </select>
+      </div>
+      <% if academy %>
+        <div class="form-row">
+          <label for="rule_coach_id">Coach</label>
+          <select id="rule_coach_id" name="rule[coach_id]">
+            <% members.each do |member| %>
+              <% value = member.is_owner ? "" : member.id %>
+              <option value="<%= value %>" <%= "selected" if f[:coach_id].to_s == value.to_s %>><%= member.is_owner ? "#{member.name} (owner)" : member.name %></option>
+            <% end %>
+          </select>
+        </div>
+      <% end %>
+      <div class="form-row">
+        <label for="rule_weekday">Day</label>
+        <select id="rule_weekday" name="rule[weekday]">
+          <% Admin::ProviderScheduleController::WEEKDAYS.each_with_index do |name, i| %>
+            <option value="<%= i %>" <%= "selected" if f[:weekday].to_s == i.to_s %>><%= name %></option>
+          <% end %>
+        </select>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="rule_start_time">Starts</label>
+          <input type="time" id="rule_start_time" name="rule[start_time]" value="<%= f[:start_time] %>" required>
+        </div>
+        <div class="form-row">
+          <label for="rule_end_time">Ends</label>
+          <input type="time" id="rule_end_time" name="rule[end_time]" value="<%= f[:end_time] %>" required>
+        </div>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="rule_kind">Type</label>
+          <select id="rule_kind" name="rule[kind]">
+            <% Admin::ProviderScheduleController::KIND_LABELS.each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if f[:kind].to_s == value %>><%= label %></option>
+            <% end %>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="rule_capacity">Capacity <small class="muted">Group only</small></label>
+          <input type="number" id="rule_capacity" name="rule[capacity]" min="1" value="<%= f[:capacity] %>">
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="rule_audience">Who is it for</label>
+        <select id="rule_audience" name="rule[audience]">
+          <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
+            <option value="<%= value %>" <%= "selected" if (f[:audience].presence || "mixed") == value %>><%= label %></option>
+          <% end %>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="rule_note">Note</label>
+        <textarea id="rule_note" name="rule[note]" rows="3" maxlength="<%= ProviderApp::AvailabilityRuleParams::NOTE_MAX %>"><%= f[:note] %></textarea>
+      </div>
+      <div class="form-row">
+        <input type="hidden" name="rule[published]" value="0">
+        <label style="font-weight:500;display:block"><input type="checkbox" name="rule[published]" value="1" <%= "checked" if f[:published].to_s == "1" %>> Published</label>
+        <small class="muted">Unpublished slots stay as drafts and clients can't book them.</small>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_provider_schedule_path(@provider), class: "btn" %>
+  </div>
+<% end %>

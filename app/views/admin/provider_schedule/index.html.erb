@@ -1,0 +1,51 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Weekly schedule</div>
+<div class="page-head">
+  <h1>🗓 Weekly schedule</h1>
+  <%= link_to "+ Add weekly slot", new_admin_provider_rule_path(@provider, branch_id: @filter_branch&.id), class: "btn primary" %>
+</div>
+
+<% if @provider.kind == "academy" && @branches.size > 1 %>
+  <%= form_with url: admin_provider_schedule_path(@provider), method: :get do %>
+    <div class="form-row" style="display:flex;gap:8px;align-items:center">
+      <label for="branch" style="margin:0">Branch</label>
+      <select id="branch" name="branch" onchange="this.form.submit()">
+        <option value="">All branches</option>
+        <% @branches.each do |branch| %>
+          <option value="<%= branch.id %>" <%= "selected" if @filter_branch&.id == branch.id %>><%= branch.name %></option>
+        <% end %>
+      </select>
+      <noscript><button type="submit" class="btn">Filter</button></noscript>
+    </div>
+  <% end %>
+<% end %>
+
+<% @sections.each do |section| %>
+  <div class="card">
+    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+      <h2><%= section[:title] %></h2>
+      <% if section[:add_params] && @provider.kind == "academy" %>
+        <%= link_to "+ Add for #{section[:name]}", new_admin_provider_rule_path(@provider, section[:add_params]), class: "btn" %>
+      <% end %>
+    </div>
+    <div class="card-body">
+      <% if section[:rules].empty? %>
+        <p class="muted" style="padding:10px 0">No weekly slots yet.</p>
+      <% end %>
+      <% section[:rules].each do |rule| %>
+        <% text = "#{weekday_label(rule.weekday)} #{rule.start_time.strftime('%H:%M')}–#{rule.end_time.strftime('%H:%M')} · " \
+                  "#{kind_label(rule.kind)}#{" (#{rule.capacity})" if rule.kind == 'group' && rule.capacity} · " \
+                  "#{audience_label(rule.audience)} · #{rule.branch.name} · #{rule.published ? 'Published' : 'Draft'}" %>
+        <p style="margin:10px 0 4px"><strong><%= text %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
+        <div style="display:flex;gap:8px;margin:0 0 14px">
+          <%= link_to "Edit", edit_admin_provider_rule_path(@provider, rule), class: "btn" %>
+          <% if rule.published %>
+            <%= button_to "Unpublish", unpublish_admin_provider_rule_path(@provider, rule), method: :post, class: "btn", form: { style: "display:inline" } %>
+          <% else %>
+            <%= button_to "Publish", publish_admin_provider_rule_path(@provider, rule), method: :post, class: "btn", form: { style: "display:inline" } %>
+          <% end %>
+          <%= button_to "Remove", admin_provider_rule_path(@provider, rule), method: :delete, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{"Remove this weekly slot? Its upcoming open sessions are removed; booked ones stay.".to_json})" } %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

@@ -1,0 +1,234 @@
+require "test_helper"
+
+class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
+    @provider = create_provider("Hana Coach")
+    @main = @provider.branches.sole
+    @academy = create_provider("Stars Academy", kind: "academy", sports: [])
+    @a_main = @academy.branches.sole
+    @owner = @academy.gym_users.owner.sole
+  end
+
+  def sign_in
+    post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
+  end
+
+  @@seq = 0
+  def create_provider(name, kind: "trainer", sports: [ "padel" ])
+    @@seq += 1
+    Admin::ProviderCreation.call(admin: @admin, params: {
+      kind: kind, name: name, phone: format("10%08d", @@seq), country: "EG", sports: sports,
+      governorate: "giza", area: "sheikh_zayed", commission: "15", owner_sports: [ "yoga" ]
+    })
+  end
+
+  def rule_params(overrides = {})
+    { branch_id: @main.id, weekday: "0", start_time: "18:00", end_time: "19:00", kind: "group",
+      capacity: "12", audience: "mixed", note: "", published: "1" }.merge(overrides)
+  end
+
+  def make_rule(provider, branch, attrs = {})
+    AvailabilityRule.create!({ provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
+                               end_time: "19:00", capacity: 12, published: true }.merge(attrs))
+  end
+
+  test "requires login" do
+    get admin_provider_schedule_path(@provider)
+    assert_redirected_to admin_login_path
+  end
+
+  test "private coach: add a published group slot creates sessions" do
+    sign_in
+    get new_admin_provider_rule_path(@provider)
+    assert_response :ok
+    assert_includes response.body, "rule[start_time]"
+
+    post admin_provider_rules_path(@provider), params: { rule: rule_params }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal "Weekly slot added.", flash[:notice]
+    rule = @provider.availability_rules.sole
+    assert_equal [ "group", 12, 0, true ], [ rule.kind, rule.capacity, rule.weekday, rule.published ]
+    assert SessionSlot.where(rule_id: rule.id).exists?
+  end
+
+  test "academy: coach not at the branch is refused" do
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
+    sign_in
+    assert_no_difference -> { AvailabilityRule.count } do
+      post admin_provider_rules_path(@academy), params: { rule: rule_params(branch_id: maadi.id, coach_id: sara.id) }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This coach doesn&#39;t work at that branch. Tick the branch under Coaches first."
+  end
+
+  test "academy: owner slot needs the owner at the branch" do
+    sign_in
+    get new_admin_provider_rule_path(@academy)
+    assert_includes response.body, "#{@owner.name} (owner)"
+    post admin_provider_rules_path(@academy), params: { rule: rule_params(branch_id: @a_main.id, coach_id: "") }
+    assert_redirected_to admin_provider_schedule_path(@academy)
+    assert_nil @academy.availability_rules.sole.coach_id
+
+    maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
+    assert_no_difference -> { AvailabilityRule.count } do
+      post admin_provider_rules_path(@academy), params: { rule: rule_params(branch_id: maadi.id, coach_id: "") }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This coach doesn&#39;t work at that branch."
+  end
+
+  test "unknown branch is refused" do
+    sign_in
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(branch_id: SecureRandom.uuid) }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose one of this provider&#39;s branches and coaches."
+  end
+
+  test "bad times are refused" do
+    sign_in
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(start_time: "19:00", end_time: "18:00", note: "keep me") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Check the values:"
+    assert_includes response.body, "keep me"
+    assert_equal 0, AvailabilityRule.count
+  end
+
+  test "private slot ignores capacity" do
+    sign_in
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(kind: "private", capacity: "5") }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    rule = @provider.availability_rules.sole
+    assert_equal [ "private", nil ], [ rule.kind, rule.capacity ]
+  end
+
+  test "edit moves the time and keeps booked sessions" do
+    rule = make_rule(@provider, @main)
+    ProviderApp::SlotGenerator.materialize_rule(rule)
+    booked = rule.session_slots.order(:starts_at).first
+    booked.update!(booked_count: 1)
+    sign_in
+    get edit_admin_provider_rule_path(@provider, rule)
+    assert_response :ok
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(start_time: "20:00", end_time: "21:00") }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal "Weekly slot saved.", flash[:notice]
+    assert_equal "20:00", rule.reload.start_time.strftime("%H:%M")
+    assert SessionSlot.exists?(booked.id)
+    assert_operator rule.session_slots.where(booked_count: 0).count, :>, 0
+  end
+
+  test "unpublish and publish" do
+    rule = make_rule(@provider, @main)
+    ProviderApp::SlotGenerator.materialize_rule(rule)
+    sign_in
+    post unpublish_admin_provider_rule_path(@provider, rule)
+    assert_equal "Weekly slot unpublished.", flash[:notice]
+    assert_not rule.reload.published
+    assert_equal 0, rule.session_slots.count
+    post publish_admin_provider_rule_path(@provider, rule)
+    assert_equal "Weekly slot published.", flash[:notice]
+    assert rule.reload.published
+    assert_operator rule.session_slots.count, :>, 0
+  end
+
+  test "remove keeps booked sessions" do
+    rule = make_rule(@provider, @main)
+    ProviderApp::SlotGenerator.materialize_rule(rule)
+    booked = rule.session_slots.order(:starts_at).first
+    booked.update!(booked_count: 1)
+    sign_in
+    get admin_provider_schedule_path(@provider)
+    assert_includes response.body, "Remove this weekly slot? Its upcoming open sessions are removed; booked ones stay."
+    delete admin_provider_rule_path(@provider, rule)
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal "Weekly slot removed.", flash[:notice]
+    assert_not AvailabilityRule.exists?(rule.id)
+    assert SessionSlot.exists?(booked.id)
+    assert_nil booked.reload.rule_id
+  end
+
+  test "overlap at another branch saves with a heads-up" do
+    second = @provider.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
+    make_rule(@provider, second, start_time: "18:30", end_time: "19:30")
+    sign_in
+    assert_difference -> { AvailabilityRule.count }, 1 do
+      post admin_provider_rules_path(@provider), params: { rule: rule_params }
+    end
+    assert_equal "Weekly slot added. Heads-up: this coach also has a slot on Sunday 18:30–19:30 at Maadi.", flash[:notice]
+  end
+
+  test "touching slots give no heads-up" do
+    make_rule(@provider, @main, start_time: "19:00", end_time: "20:00")
+    sign_in
+    post admin_provider_rules_path(@provider), params: { rule: rule_params }
+    assert_equal "Weekly slot added.", flash[:notice]
+  end
+
+  test "another provider's rule is not found" do
+    other = make_rule(@academy, @a_main)
+    sign_in
+    patch admin_provider_rule_path(@provider, other), params: { rule: rule_params(start_time: "20:00", end_time: "21:00") }
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "Weekly slot not found.", flash[:alert]
+    assert_equal "18:00", other.reload.start_time.strftime("%H:%M")
+  end
+
+  test "rejected provider is refused" do
+    @provider.update!(status: "rejected")
+    sign_in
+    get admin_provider_schedule_path(@provider)
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "This private coach is rejected and can't be edited.", flash[:alert]
+    assert_no_difference -> { AvailabilityRule.count } do
+      post admin_provider_rules_path(@provider), params: { rule: rule_params }
+    end
+  end
+
+  test "index for a private coach groups by branch" do
+    second = @provider.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
+    make_rule(@provider, @main, weekday: 3, start_time: "09:00", end_time: "10:00", kind: "private", capacity: nil, note: "Bring a mat")
+    make_rule(@provider, second, audience: "women", published: false)
+    sign_in
+    get admin_provider_schedule_path(@provider)
+    assert_response :ok
+    body = response.body
+    assert_includes body, @main.name
+    assert_includes body, "Wednesday 09:00–10:00 · Private"
+    assert_includes body, "Sunday 18:00–19:00 · Group (12) · Women only · Maadi · Draft"
+    assert_includes body, "Bring a mat"
+    assert_includes body, "+ Add weekly slot"
+    assert_not_includes body, "All branches"
+  end
+
+  test "index for an academy groups by coach with a branch filter" do
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
+    ProviderApp::CoachBranches.assign!(sara, [ @a_main.id, maadi.id ], provider: @academy)
+    make_rule(@academy, @a_main, coach_id: sara.id)
+    make_rule(@academy, maadi, coach_id: sara.id, weekday: 2, start_time: "10:00", end_time: "11:00")
+    sign_in
+    get admin_provider_schedule_path(@academy)
+    assert_response :ok
+    assert_includes response.body, "All branches"
+    assert_includes response.body, "Sara"
+    assert_includes response.body, "+ Add for Sara"
+    assert_includes response.body, "Sunday 18:00–19:00"
+    assert_includes response.body, "Tuesday 10:00–11:00"
+
+    get admin_provider_schedule_path(@academy, branch: maadi.id)
+    assert_includes response.body, "Tuesday 10:00–11:00"
+    assert_not_includes response.body, "Sunday 18:00–19:00"
+  end
+
+  test "show page links to the schedule with counts" do
+    make_rule(@provider, @main)
+    make_rule(@provider, @main, weekday: 2, published: false)
+    sign_in
+    get admin_provider_path(@provider)
+    assert_includes response.body, "Weekly schedule"
+    assert_includes response.body, "2 weekly slots, 1 published"
+    assert_includes response.body, admin_provider_schedule_path(@provider)
+  end
+end
