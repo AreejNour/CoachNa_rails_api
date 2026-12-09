@@ -299,4 +299,20 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "2 weekly slots, 1 published"
     assert_includes response.body, admin_provider_schedule_path(@provider)
   end
+
+  test "a locked provider's new-rule page shows the audience as text, not a select" do
+    sign_in
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+    get new_admin_provider_rule_path(@provider)
+    assert_response :ok
+    assert_not_includes response.body, 'name="rule[audience]"'
+    assert_includes response.body, "Women only (set for the whole private coach)"
+  end
+
+  test "posting mixed for a locked provider stores the provider's audience" do
+    sign_in
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: "mixed") }
+    assert_equal "women", @provider.availability_rules.order(:created_at).last.audience
+  end
 end

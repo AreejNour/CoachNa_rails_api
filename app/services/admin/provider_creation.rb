@@ -47,7 +47,7 @@ module Admin
           now = Time.current
           provider = Provider.create!(
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
-            commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
+            audience: attrs[:audience], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
           )
           branch = Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
                                   governorate: attrs[:governorate], area: attrs[:area])
@@ -118,6 +118,7 @@ module Admin
         CoachApp::Input.invalid! if params[:governorate].blank? || params[:area].blank?
         attrs[:governorate], attrs[:area] = ProviderApp::Areas.parse(params[:governorate], params[:area])
       end
+      check(errors, "Choose who this is for") { attrs[:audience] = audience(params[:audience]) }
       check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
 
       files = documents(errors, attrs[:kind], params)
@@ -200,6 +201,15 @@ module Admin
       Array(value).map(&:to_s).reject(&:blank?)
     end
     private_class_method :list
+
+    # Missing means mixed; anything else must be one of the four.
+    def self.audience(value)
+      return "mixed" if value.blank?
+
+      CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(value.to_s)
+      value.to_s
+    end
+    private_class_method :audience
 
     def self.commission(value)
       number = Float(value.to_s.strip, exception: false)

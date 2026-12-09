@@ -129,6 +129,30 @@
   </div>
 </div>
 
+<% if %w[trainer academy].include?(@provider.kind) %>
+  <% audience_labels = Admin::ProviderScheduleController::AUDIENCE_LABELS %>
+  <div class="card">
+    <div class="card-head"><h2>👥 Who is this for</h2></div>
+    <div class="card-body">
+      <% if editable %>
+        <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: "return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})" } do %>
+          <div style="display:flex;gap:8px;align-items:center;padding:10px 0">
+            <select name="audience" aria-label="Who is this for">
+              <% audience_labels.each do |value, label| %>
+                <option value="<%= value %>" <%= "selected" if @provider.audience == value %>><%= label %></option>
+              <% end %>
+            </select>
+            <button type="submit" class="btn primary">💾 Save</button>
+          </div>
+          <small class="muted">Women only, Men only or Kids applies to every session.</small>
+        <% end %>
+      <% else %>
+        <p style="padding:10px 0"><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
 <% if editable %>
   <% rule_scope = @provider.availability_rules %>
   <div class="card">

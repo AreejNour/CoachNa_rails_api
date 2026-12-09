@@ -79,12 +79,17 @@
         </div>
       </div>
       <div class="form-row">
-        <label for="rule_audience">Who is it for</label>
-        <select id="rule_audience" name="rule[audience]">
-          <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
-            <option value="<%= value %>" <%= "selected" if (f[:audience].presence || "mixed") == value %>><%= label %></option>
-          <% end %>
-        </select>
+        <% if ProviderApp::ProviderAudience.locked?(@provider) %>
+          <label>Who is it for</label>
+          <p style="margin:4px 0">👥 <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audience) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
+        <% else %>
+          <label for="rule_audience">Who is it for</label>
+          <select id="rule_audience" name="rule[audience]">
+            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if (f[:audience].presence || "mixed") == value %>><%= label %></option>
+            <% end %>
+          </select>
+        <% end %>
       </div>
       <div class="form-row">
         <label for="rule_note">Note</label>

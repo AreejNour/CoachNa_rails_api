@@ -373,4 +373,72 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_path(provider)
     assert_equal "Name is invalid.", flash[:alert]
   end
+
+  test "create stores the chosen audience, defaulting to mixed" do
+    sign_in
+    post admin_providers_path, params: { provider: valid_params(audience: "women") }
+    assert_equal "women", Provider.order(:created_at).last.audience
+    post admin_providers_path, params: { provider: valid_params(phone: "1001234568", email: "o2@example.com") }
+    assert_equal "mixed", Provider.order(:created_at).last.audience
+  end
+
+  test "create with an unknown audience re-renders the form and creates nothing" do
+    sign_in
+    assert_no_difference "Provider.count" do
+      post admin_providers_path, params: { provider: valid_params(audience: "teens") }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose who this is for"
+  end
+
+  test "the new form has the who-is-this-for select" do
+    sign_in
+    get admin_new_provider_path(kind: "academy")
+    assert_includes response.body, 'name="provider[audience]"'
+    assert_includes response.body, "Women only, Men only or Kids applies to every session."
+  end
+
+  test "update_audience sets kids, rewrites rules and says so" do
+    sign_in
+    provider = created_provider
+    rule = AvailabilityRule.create!(provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
+                                    start_time: "18:00", end_time: "19:00", capacity: 5, published: true)
+    patch admin_provider_audience_path(provider), params: { audience: "kids" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Who this is for: Kids. Upcoming sessions without bookings were updated.", flash[:notice]
+    assert_equal "kids", provider.reload.audience
+    assert_equal "kids", rule.reload.audience
+    patch admin_provider_audience_path(provider), params: { audience: "mixed" }
+    assert_equal "Who this is for: Mixed.", flash[:notice]
+  end
+
+  test "update_audience on a rejected provider alerts and changes nothing" do
+    sign_in
+    provider = created_provider
+    provider.update!(status: "rejected")
+    patch admin_provider_audience_path(provider), params: { audience: "men" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "This private coach is rejected and can't be edited.", flash[:alert]
+    assert_equal "mixed", provider.reload.audience
+  end
+
+  test "update_audience with a bad value alerts" do
+    sign_in
+    provider = created_provider
+    patch admin_provider_audience_path(provider), params: { audience: "teens" }
+    assert_equal "Choose who this is for", flash[:alert]
+    assert_equal "mixed", provider.reload.audience
+  end
+
+  test "show has the audience card only when editable" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_includes response.body, "Who is this for"
+    assert_includes response.body, admin_provider_audience_path(provider)
+    provider.update!(status: "rejected")
+    get admin_provider_path(provider)
+    assert_not_includes response.body, admin_provider_audience_path(provider)
+    assert_includes response.body, "Mixed"
+  end
 end

@@ -1,6 +1,7 @@
 module Admin
   class ProvidersController < BaseController
     STATUSES = Provider::STATUSES
+    AUDIENCE_LABELS = Admin::ProviderScheduleController::AUDIENCE_LABELS
 
     # Every gym/provider, optionally filtered by status and a name/phone/email search. Defaults to
     # those waiting for review first, newest submission first.
@@ -26,7 +27,7 @@ module Admin
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
       @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches, :branch_name, :governorate, :area,
-                           :commission, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
+                           :commission, :audience, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
       render :new, status: :unprocessable_entity
     end
 
@@ -43,6 +44,22 @@ module Admin
       redirect_to admin_provider_path(provider), notice: "Owner updated."
     rescue Admin::ProviderOwnerUpdate::Invalid => e
       redirect_to admin_provider_path(provider), alert: e.message
+    end
+
+    # Sets who the provider is for (everyone, women, men or kids) while it can still be edited.
+    def update_audience
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      audience = params[:audience].to_s
+      ProviderApp::ProviderAudience.set!(provider, audience)
+      label = AUDIENCE_LABELS.fetch(audience)
+      notice = "Who this is for: #{label}."
+      notice += " Upcoming sessions without bookings were updated." if ProviderApp::ProviderAudience.locked?(provider)
+      redirect_to admin_provider_path(provider), notice: notice
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ApiError
+      redirect_to admin_provider_path(provider), alert: "Choose who this is for"
     end
 
     def approve
