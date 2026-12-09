@@ -9,19 +9,24 @@ module ProviderApp
 
     def index
       coaches = current_provider.gym_users.current.order(is_owner: :desc, created_at: :asc)
-      render_success({ coaches: coaches.map { json(_1) } })
+      assigned = CoachBranches.active_ids_by_member(coaches)
+      render_success({ coaches: coaches.map { json(_1, assigned[_1.id] || []) } })
     end
 
     def create
       name   = CoachApp::Input.trimmed(params[:name].to_s, max: NAME_MAX)
       phone  = CoachApp::Input.phone(params[:phone], params[:country])
       sports = coach_sports(params.fetch(:sports, []))
+      branch_ids = CoachBranches.parse(params[:branchIds], provider: current_provider) if params.key?(:branchIds)
 
       coach = current_provider.gym_users.find_by(phone: phone, status: "removed")
       raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
       coach ||= current_provider.gym_users.new(phone: phone)
-      coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
+      GymUser.transaction do
+        coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
+        CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids, provider: current_provider)
+      end
       render_success({ coach: json(coach) }, status: :created)
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "phone already registered")
@@ -33,9 +38,13 @@ module ProviderApp
       attrs[:name]    = CoachApp::Input.trimmed(params[:name].to_s, max: NAME_MAX) if params.key?(:name)
       attrs[:sports]  = coach_sports(params[:sports]) if params.key?(:sports)
       attrs[:coaches] = coaches_flag(coach) if params.key?(:coaches)
-      CoachApp::Input.invalid! if attrs.empty?
+      branch_ids = CoachBranches.parse(params[:branchIds], provider: current_provider) if params.key?(:branchIds)
+      CoachApp::Input.invalid! if attrs.empty? && branch_ids.nil?
 
-      coach.update!(attrs)
+      GymUser.transaction do
+        coach.update!(attrs) if attrs.any?
+        CoachBranches.assign!(coach, branch_ids, provider: current_provider) if branch_ids
+      end
       render_success({ coach: json(coach) })
     end
 
@@ -60,6 +69,12 @@ module ProviderApp
       rules.find_each { |rule| SlotGenerator.purge_future_open(rule) }
       rules.update_all(published: false, updated_at: Time.current)
       current_provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
+    end
+
+    # A one-branch academy needs no choice; with several, the owner must pick (assign! raises 400).
+    def default_branch_ids
+      ids = current_provider.branches.active.pluck(:id)
+      ids.size == 1 ? ids : []
     end
 
     def require_academy_owner!
@@ -96,7 +111,7 @@ module ProviderApp
       GymUser.current.exists?(phone: phone) || Coach.exists?(phone: phone)
     end
 
-    def json(coach)
+    def json(coach, branch_ids = CoachBranches.active_ids_by_member([ coach ])[coach.id] || [])
       {
         id: coach.id,
         name: coach.name,
@@ -104,7 +119,8 @@ module ProviderApp
         status: coach.status,
         isOwner: coach.is_owner,
         coaches: coach.coaches,
-        sports: coach.sports
+        sports: coach.sports,
+        branchIds: branch_ids
       }
     end
   end
