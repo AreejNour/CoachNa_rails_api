@@ -153,7 +153,54 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :unauthorized, "unauthorized"
   end
 
+  test "POST create with governorate and area returns both" do
+    do_post({ name: "Giza Branch", governorate: "giza", area: "october" })
+
+    assert_response :created
+    assert_equal "giza", data["branch"]["governorate"]
+    assert_equal "october", data["branch"]["area"]
+  end
+
+  test "POST create without area returns nulls" do
+    do_post({ name: "No Area" })
+
+    assert_nil data["branch"]["governorate"]
+    assert_nil data["branch"]["area"]
+  end
+
+  test "POST create with mismatched area returns 400" do
+    do_post({ name: "Bad", governorate: "giza", area: "nasr_city" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
   # --- PATCH update ---
+  test "PATCH update clears governorate and area with nulls" do
+    @branch.update!(governorate: "cairo", area: "maadi")
+
+    do_patch(@branch.id, { governorate: nil, area: nil })
+
+    assert_response :ok
+    assert_nil data["branch"]["governorate"]
+    assert_nil data["branch"]["area"]
+  end
+
+  test "PATCH update with mismatched area returns 400" do
+    do_patch(@branch.id, { governorate: "giza", area: "nasr_city" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "PATCH update omitting area leaves it unchanged" do
+    @branch.update!(governorate: "cairo", area: "maadi")
+
+    do_patch(@branch.id, { name: "Renamed" })
+
+    assert_response :ok
+    assert_equal "maadi", @branch.reload.area
+    assert_equal "maadi", data["branch"]["area"]
+  end
+
 
   test "PATCH update changes a field and reflects it" do
     do_patch(@branch.id, { name: "Renamed" })
@@ -236,5 +283,56 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     do_delete(@branch.id, token: nil)
 
     assert_failure :unauthorized, "unauthorized"
+  end
+
+  # --- area-only edits once approved ---
+
+  test "PATCH area only on an approved provider saves it" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { governorate: "cairo", area: "maadi" })
+
+    assert_response :ok
+    assert_equal %w[cairo maadi], [@branch.reload.governorate, @branch.area]
+  end
+
+  test "PATCH name on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { name: "X" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_equal "Primary Branch", @branch.reload.name
+  end
+
+  test "PATCH name plus area on an approved provider returns 409 and saves nothing" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { name: "X", governorate: "cairo", area: "maadi" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_nil @branch.reload.area
+    assert_equal "Primary Branch", @branch.name
+  end
+
+  test "PATCH area only on a pending_review provider returns 409" do
+    @provider.update!(status: "pending_review")
+
+    do_patch(@branch.id, { governorate: "cairo", area: "maadi" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_nil @branch.reload.area
+  end
+
+  test "PATCH with name in the query string plus area body on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+
+    patch "/provider/branches/#{@branch.id}?name=X",
+          params: { governorate: "cairo", area: "maadi" }, headers: auth_headers, as: :json
+
+    assert_failure :conflict, "branches not editable in current state"
+    @branch.reload
+    assert_equal "Primary Branch", @branch.name
+    assert_nil @branch.area
   end
 end

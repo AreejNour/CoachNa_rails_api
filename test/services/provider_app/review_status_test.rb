@@ -7,11 +7,11 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   test "bare trainer is missing gender_policy, package, and documents" do
-    assert_equal %w[gender_policy sports package documents], ProviderApp::ReviewStatus.missing(@provider)
+    assert_equal %w[gender_policy sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
   end
 
   test "trainer with gender_policy + sport + 1 active package + all 3 docs has nothing missing" do
-    @branch.update!(gender_policy: "mixed")
+    @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
     @provider.update!(sports: %w[football])
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
@@ -27,11 +27,11 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   test "trainer with gender_policy but no package still missing package and documents" do
     @branch.update!(gender_policy: "women")
 
-    assert_equal %w[sports package documents], ProviderApp::ReviewStatus.missing(@provider)
+    assert_equal %w[sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
   end
 
   test "trainer with gender_policy + package but only 2 docs still missing documents" do
-    @branch.update!(gender_policy: "mixed")
+    @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
     @provider.update!(sports: %w[tennis])
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
@@ -54,10 +54,11 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     # working_hours blank => gap
     assert_includes ProviderApp::ReviewStatus.missing(@provider), "working_hours"
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "documents"
+    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "area"
   end
   def complete_academy(docs:)
     academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete", sports: %w[swimming])
-    Branch.create!(provider: academy, name: "Main", status: "active", gender_policy: "mixed")
+    Branch.create!(provider: academy, name: "Main", status: "active", gender_policy: "mixed", governorate: "giza", area: "october")
     ProviderPackage.create!(provider: academy, name: "Group", duration_days: 30, price_piastres: 10_000,
                             session_count: 8, booking_type: "group", party_size: nil)
     docs.each { |kind| Document.create!(provider: academy, kind: kind, file_path: "x") }

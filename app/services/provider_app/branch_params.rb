@@ -17,6 +17,9 @@ module ProviderApp
       if params.key?(:location)
         attrs[:latitude], attrs[:longitude] = ProfileFieldParams.location(params[:location])
       end
+      if params.key?(:governorate) || params.key?(:area)
+        attrs[:governorate], attrs[:area] = Areas.parse(params[:governorate], params[:area])
+      end
       attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
 
       if params.key?(:sessionMinutes)

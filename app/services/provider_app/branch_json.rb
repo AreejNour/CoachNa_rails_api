@@ -8,6 +8,8 @@ module ProviderApp
         genderPolicy: branch.gender_policy,
         description:  branch.description,
         location:     location(branch),
+        governorate:  branch.governorate,
+        area:         branch.area,
         workingHours: branch.working_hours,
         sessionMinutes: branch.session_minutes,
         status:       branch.status
