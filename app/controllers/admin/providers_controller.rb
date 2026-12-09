@@ -13,8 +13,25 @@ module Admin
         .order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC"))
     end
 
+    def new
+      @kind = params[:kind].presence_in(Admin::ProviderCreation::KINDS) || "trainer"
+      @form = {}
+    end
+
+    def create
+      attrs = params[:provider].is_a?(ActionController::Parameters) ? params[:provider] : ActionController::Parameters.new
+      provider = Admin::ProviderCreation.call(admin: current_admin, params: attrs)
+      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_kind_label(provider)} created and approved."
+    rescue Admin::ProviderCreation::Invalid => e
+      @errors = e.errors + [ "Choose the files again." ]
+      @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
+      @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches, :branch_name, :governorate, :area,
+                           :commission, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
+      render :new, status: :unprocessable_entity
+    end
+
     def show
-      @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
+      @provider =Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
     end
 

@@ -261,4 +261,69 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     post admin_approve_provider_document_path(@provider, document)
     assert_redirected_to admin_login_path
   end
+
+  def valid_params(overrides = {})
+    {
+      kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", email: "omar@example.com",
+      sports: [ "padel" ], branch_name: "Zayed Padel", governorate: "giza", area: "sheikh_zayed", commission: "15"
+    }.merge(overrides)
+  end
+
+  test "new shows the private coach form" do
+    sign_in
+    get admin_new_provider_path(kind: "trainer")
+    assert_response :ok
+    assert_includes response.body, "New private coach"
+    assert_includes response.body, "sheikh_zayed"
+  end
+
+  test "new academy form has the owner-also-coaches box ticked" do
+    sign_in
+    get admin_new_provider_path(kind: "academy")
+    assert_response :ok
+    assert_includes response.body, "New academy"
+    assert_includes response.body, 'name="provider[owner_coaches]"'
+    assert_match(/name="provider\[owner_coaches\]" value="1"[^>]*checked/, response.body)
+  end
+
+  test "new with an unknown kind falls back to private coach" do
+    sign_in
+    get admin_new_provider_path(kind: "gym")
+    assert_response :ok
+    assert_includes response.body, "New private coach"
+  end
+
+  test "create redirects to the new provider page with a notice" do
+    sign_in
+    post admin_providers_path, params: { provider: valid_params }
+    provider = Provider.order(:created_at).last
+    assert_redirected_to admin_provider_path(provider)
+    follow_redirect!
+    assert_includes response.body, "Private coach created and approved."
+  end
+
+  test "create with errors re-renders the form with values kept" do
+    sign_in
+    post admin_providers_path, params: { provider: valid_params.merge(commission: "200") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Commission must be a number from 0 to 100."
+    assert_includes response.body, "Choose the files again."
+    assert_includes response.body, valid_params[:name]
+  end
+
+  test "index shows the two create buttons" do
+    sign_in
+    get admin_providers_path
+    assert_includes response.body, "New private coach"
+    assert_includes response.body, "New academy"
+    get admin_providers_path(q: "zzzz-no-match")
+    assert_includes response.body, "No providers match this view."
+  end
+
+  test "new and create require login" do
+    get admin_new_provider_path
+    assert_redirected_to admin_login_path
+    post admin_providers_path, params: { provider: valid_params }
+    assert_redirected_to admin_login_path
+  end
 end

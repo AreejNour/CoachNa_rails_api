@@ -1,0 +1,173 @@
+<% f = @form || {} %>
+<% academy = @kind == "academy" %>
+<% title = academy ? "New academy" : "New private coach" %>
+<% chosen_sports = Array(f[:sports]) %>
+<% chosen_owner_sports = Array(f[:owner_sports]) %>
+<% doc_accept = ".jpg,.jpeg,.png,.pdf" %>
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= title %></div>
+
+<div class="page-head">
+  <div>
+    <h1><%= title %></h1>
+    <div class="sub">Creates an approved account. The owner activates it in the coach app with their phone.</div>
+  </div>
+</div>
+
+<% if @errors.present? %>
+  <div class="flash alert" role="alert">
+    <strong>Couldn't create the <%= academy ? "academy" : "private coach" %>:</strong>
+    <ul style="margin:6px 0 0;padding-left:18px">
+      <% @errors.each do |msg| %><li><%= msg %></li><% end %>
+    </ul>
+  </div>
+<% end %>
+
+<%= form_with url: admin_providers_path, method: :post, scope: :provider, multipart: true do %>
+  <input type="hidden" name="provider[kind]" value="<%= @kind %>">
+  <div class="detail">
+    <div class="card">
+      <div class="card-head"><h2>Account</h2></div>
+      <div class="card-body" style="padding:16px 18px">
+        <div class="form-row">
+          <label for="provider_name">Name</label>
+          <input type="text" id="provider_name" name="provider[name]" value="<%= f[:name] %>" maxlength="100" required>
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="provider_country">Country</label>
+              <select id="provider_country" name="provider[country]">
+                <% selected = f[:country].presence || "EG" %>
+                <% CoachApp::PhoneNumber.countries.each do |c| %>
+                  <option value="<%= c[:country] %>" <%= "selected" if c[:country] == selected %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
+                <% end %>
+              </select>
+            </div>
+            <div>
+              <label for="provider_phone">Phone</label>
+              <input type="text" id="provider_phone" name="provider[phone]" value="<%= f[:phone] %>" inputmode="tel" required>
+            </div>
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="provider_email">Email (optional)</label>
+          <input type="email" id="provider_email" name="provider[email]" value="<%= f[:email] %>" maxlength="254">
+        </div>
+        <div class="form-row">
+          <label for="provider_commission">Commission (%)</label>
+          <input type="text" id="provider_commission" name="provider[commission]" value="<%= f[:commission] %>" inputmode="decimal" required>
+          <small class="muted">0 to 100. The share CoachNa keeps.</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Sport</h2></div>
+      <div class="card-body" style="padding:16px 18px">
+        <div class="form-row">
+          <label for="provider_sports"><%= academy ? "Academy sport" : "Sport" %></label>
+          <select id="provider_sports" name="provider[sports][]" <%= "required" unless academy %>>
+            <% if academy %>
+              <option value="">Per coach</option>
+            <% else %>
+              <option value="">Choose</option>
+            <% end %>
+            <% ProviderApp::Sports::KEYS.each do |key| %>
+              <option value="<%= key %>" <%= "selected" if chosen_sports.include?(key) %>><%= key.humanize %></option>
+            <% end %>
+          </select>
+        </div>
+        <% if academy %>
+          <div class="form-row">
+            <input type="hidden" name="provider[owner_coaches]" value="0">
+            <label style="font-weight:500;display:block"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
+          </div>
+          <div class="form-row">
+            <label>Owner's sports (when the academy sport is "Per coach")</label>
+            <% ProviderApp::Sports::KEYS.each do |key| %>
+              <label style="font-weight:500;display:block"><input type="checkbox" name="provider[owner_sports][]" value="<%= key %>" <%= "checked" if chosen_owner_sports.include?(key) %>> <%= key.humanize %></label>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>First branch</h2></div>
+      <div class="card-body" style="padding:16px 18px">
+        <div class="form-row">
+          <label for="provider_branch_name">Branch name (optional)</label>
+          <input type="text" id="provider_branch_name" name="provider[branch_name]" value="<%= f[:branch_name] %>" maxlength="100" placeholder="Same as name">
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="provider_governorate">Governorate</label>
+              <select id="provider_governorate" name="provider[governorate]" required>
+                <option value="">Choose</option>
+                <% ProviderApp::Areas::LIST.each_key do |gov| %>
+                  <option value="<%= gov %>" <%= "selected" if f[:governorate] == gov %>><%= gov.humanize %></option>
+                <% end %>
+              </select>
+            </div>
+            <div>
+              <label for="provider_area">Area</label>
+              <select id="provider_area" name="provider[area]" required>
+                <option value="">Choose</option>
+                <% ProviderApp::Areas::LIST.each do |gov, areas| %>
+                  <optgroup label="<%= gov.humanize %>">
+                    <% areas.each do |key| %>
+                      <option value="<%= key %>" <%= "selected" if f[:area] == key %>><%= key.humanize %></option>
+                    <% end %>
+                  </optgroup>
+                <% end %>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Documents (optional)</h2></div>
+      <div class="card-body" style="padding:16px 18px">
+        <div class="form-row">
+          <label for="provider_id_front">ID, front</label>
+          <input type="file" id="provider_id_front" name="provider[id_front]" accept="<%= doc_accept %>">
+        </div>
+        <div class="form-row">
+          <label for="provider_id_back">ID, back</label>
+          <input type="file" id="provider_id_back" name="provider[id_back]" accept="<%= doc_accept %>">
+        </div>
+        <% if academy %>
+          <div class="form-row">
+            <label for="provider_commercial_registration">Commercial registration</label>
+            <input type="file" id="provider_commercial_registration" name="provider[commercial_registration]" accept="<%= doc_accept %>">
+          </div>
+        <% else %>
+          <div class="form-row">
+            <label for="provider_certification">Certification</label>
+            <input type="file" id="provider_certification" name="provider[certification]" accept="<%= doc_accept %>">
+          </div>
+          <div class="form-row">
+            <div class="form-pair">
+              <div>
+                <label for="provider_certification_name">Certification name</label>
+                <input type="text" id="provider_certification_name" name="provider[certification_name]" value="<%= f[:certification_name] %>" maxlength="100">
+              </div>
+              <div>
+                <label for="provider_certification_issuer">Issuer</label>
+                <input type="text" id="provider_certification_issuer" name="provider[certification_issuer]" value="<%= f[:certification_issuer] %>" maxlength="100">
+              </div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px">
+    <button type="submit" class="btn primary">Create <%= academy ? "academy" : "private coach" %></button>
+    <%= link_to "Cancel", admin_providers_path, class: "btn" %>
+  </div>
+<% end %>

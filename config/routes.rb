@@ -174,6 +174,8 @@ Rails.application.routes.draw do
     post "clients/:id/reactivate", to: "clients#reactivate", as: :reactivate_client
     post "clients/:id/deactivate", to: "clients#deactivate", as: :deactivate_client
     get "providers", to: "providers#index", as: :providers
+    get "providers/new", to: "providers#new", as: :new_provider
+    post "providers", to: "providers#create"
     get "providers/:id", to: "providers#show", as: :provider
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider

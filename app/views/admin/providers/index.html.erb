@@ -3,6 +3,10 @@
     <h1>Providers</h1>
     <div class="sub"><%= pluralize(@providers.size, "provider") %><%= " · #{@status.humanize}" if @status %></div>
   </div>
+  <div style="display:flex;gap:8px">
+    <%= link_to "New private coach", admin_new_provider_path(kind: "trainer"), class: "btn primary" %>
+    <%= link_to "New academy", admin_new_provider_path(kind: "academy"), class: "btn primary" %>
+  </div>
 </div>
 
 <div class="card table-card">
@@ -24,7 +28,7 @@
   </div>
 
   <% if @providers.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No gyms match this view.</p></div>
+    <div class="card-body"><p class="muted" style="padding:14px 0">No providers match this view.</p></div>
   <% else %>
     <table>
       <thead>
