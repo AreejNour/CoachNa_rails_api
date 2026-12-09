@@ -74,6 +74,26 @@ class ProviderApp::ScheduleRulesTest < ActiveSupport::TestCase
     assert_equal 0, SessionSlot.where(rule_id: rule.id, booked_count: 0).count
   end
 
+  test "destroy keeps booked and past slots (detached) and removes open future ones" do
+    rule = ProviderApp::ScheduleRules.create!(@provider, attrs)
+    booked = rule.session_slots.order(:starts_at).first
+    booked.update!(booked_count: 1)
+    past = SessionSlot.create!(rule_id: rule.id, provider_id: @provider.id, branch_id: @branch.id, kind: "private",
+                               starts_at: 3.days.ago.change(hour: 9), ends_at: 3.days.ago.change(hour: 10),
+                               capacity: 1, booked_count: 0, status: "open", audience: "mixed")
+    open_ids = rule.session_slots.where.not(id: [booked.id, past.id]).pluck(:id)
+    assert open_ids.any?
+
+    ProviderApp::ScheduleRules.destroy!(@provider, rule)
+
+    assert_not AvailabilityRule.exists?(rule.id)
+    assert_nil booked.reload.rule_id
+    assert_equal 1, booked.booked_count
+    assert_equal "open", booked.status
+    assert_nil past.reload.rule_id
+    assert_equal 0, SessionSlot.where(id: open_ids).count
+  end
+
   test "set_published! false purges and true regenerates; non-boolean is 400" do
     rule = ProviderApp::ScheduleRules.create!(@provider, attrs)
     assert rule.session_slots.any?

@@ -38,7 +38,9 @@ module ProviderApp
     def destroy!(_provider, rule)
       AvailabilityRule.transaction do
         ProviderApp::SlotGenerator.purge_future_open(rule)
-        rule.destroy!
+        # Booked (and past) slots outlive the rule: bookings reference them, so detach, never cascade.
+        rule.session_slots.update_all(rule_id: nil, updated_at: Time.current)
+        rule.reload.destroy!
       end
       nil
     end
