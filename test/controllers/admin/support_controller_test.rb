@@ -65,6 +65,20 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes body, admin_support_ticket_path(older)
   end
 
+  test "each ticket row has an Open button and a name link to the ticket page" do
+    sign_in
+    ticket = make_ticket
+
+    get admin_support_tickets_path
+    assert_response :ok
+    assert_select "a.btn[href=?]", admin_support_ticket_path(ticket), text: "Open"
+    assert_select "span.name a[href=?]", admin_support_ticket_path(ticket), text: "Layla Patient"
+
+    get admin_support_ticket_path(ticket)
+    assert_response :ok
+    assert_includes @response.body, "First message of Refund please"
+  end
+
   test "other statuses list newest activity first; filters narrow by opener, topic and search" do
     sign_in
     make_ticket(subject: "Old closed", status: "closed", last_activity_at: 2.days.ago)
