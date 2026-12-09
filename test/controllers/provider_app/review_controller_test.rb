@@ -17,6 +17,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
 
   def make_fully_satisfied
     @branch.update!(gender_policy: "mixed")
+    @provider.update!(sports: %w[football])
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
       session_count: 8, booking_type: "private", party_size: 1
@@ -37,7 +38,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     get "/provider/profile/status", headers: auth_headers
 
     assert_response :ok
-    assert_equal %w[gender_policy package documents], data["missing"]
+    assert_equal %w[gender_policy sports package documents], data["missing"]
     assert_equal "incomplete", data["status"]
     assert_nil data["rejectionReason"]
   end
@@ -67,7 +68,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
-    assert_equal %w[gender_policy package documents], body["missing"]
+    assert_equal %w[gender_policy sports package documents], body["missing"]
     assert_equal "incomplete", @provider.reload.status
   end
 

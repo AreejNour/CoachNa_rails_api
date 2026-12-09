@@ -13,8 +13,8 @@ module ProviderApp
 
       attrs  = ProviderApp::DocumentParams.parse(params, file: file)
 
-      # id_front / id_back are singletons: replace any existing one for this provider.
-      if %w[id_front id_back].include?(attrs[:kind])
+      # id_front / id_back / commercial_registration are singletons: replace any existing one.
+      if %w[id_front id_back commercial_registration].include?(attrs[:kind])
         existing = current_provider.documents.find_by(kind: attrs[:kind])
         if existing
           ProviderApp::DocumentStorage.delete(existing.file_path)

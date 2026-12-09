@@ -87,6 +87,7 @@ Rails.application.routes.draw do
     post "auth/logout",             to: "sessions#logout"
     get  "me",                      to: "me#show"
     patch "profile",                to: "profiles#update"
+    patch "sports",                 to: "sports#update"
     get  "profile/status",          to: "review#status"
     post "profile/submit",          to: "review#submit"
     get  "packages",                to: "packages#index"

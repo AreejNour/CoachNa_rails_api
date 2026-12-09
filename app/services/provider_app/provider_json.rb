@@ -14,6 +14,7 @@ module ProviderApp
         phone: owner&.phone,
         email: owner&.email,
         status: provider.status,
+        sports: provider.sports,
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),

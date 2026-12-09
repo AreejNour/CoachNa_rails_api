@@ -133,6 +133,23 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_failure :bad_request, "validation failed"
   end
 
+  test "POST commercial_registration twice keeps one (singleton)" do
+    post_document(kind: "commercial_registration")
+    track_created
+    assert_response :created
+    post_document(kind: "commercial_registration")
+    track_created
+    assert_response :created
+
+    assert_equal 1, @provider.documents.where(kind: "commercial_registration").count
+  end
+
+  test "POST commercial_registration with a name returns 400" do
+    post_document(kind: "commercial_registration", extra_params: { name: "CR" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
   # --- GET index ---
 
   test "GET index lists all documents for the current provider" do
