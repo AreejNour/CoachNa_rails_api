@@ -1,6 +1,8 @@
 class GymUser < ApplicationRecord
   belongs_to :provider
   has_many :user_branch_roles
+  has_many :coach_branches, dependent: :destroy
+  has_many :assigned_branches, through: :coach_branches, source: :branch
 
   scope :owner, -> { where(is_owner: true) }
   # Members who haven't been removed from the provider.

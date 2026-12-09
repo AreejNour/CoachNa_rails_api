@@ -16,6 +16,7 @@ module ProviderApp
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
       branch = current_provider.branches.find(attrs[:branch_id])
       authorize!("schedule.manage", branch: branch)
+      require_assigned!(attrs[:coach_id], attrs[:branch_id])
       slot = current_provider.session_slots.create!(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
       render_success({ slot: ProviderApp::SlotJson.call(slot) }, status: :created)
     end

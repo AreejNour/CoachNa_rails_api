@@ -210,4 +210,166 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_not SessionSlot.exists?(one_off.id)
     assert SessionSlot.exists?(booked.id)
   end
+
+  # --- branch assignment ---
+  def two_branches
+    @main = @academy.branches.first
+    @zayed = Branch.create!(provider: @academy, name: "Zayed", status: "active")
+  end
+
+  def patch_coach(coach, body) = patch("/provider/coaches/#{coach.id}", params: body, headers: headers, as: :json)
+
+  def make_coach(branches: [])
+    coach = GymUser.create!(provider: @academy, name: "Sara", phone: "+2010#{rand(10**8).to_s.rjust(8, '0')}", status: "invited")
+    branches.each { coach.coach_branches.create!(branch: _1) }
+    coach
+  end
+
+  test "index returns branchIds (active only)" do
+    two_branches
+    hidden = Branch.create!(provider: @academy, name: "Old", status: "hidden")
+    coach = make_coach(branches: [ @main, hidden ])
+
+    get "/provider/coaches", headers: headers, as: :json
+
+    row = data["coaches"].find { _1["id"] == coach.id }
+    assert_equal [ @main.id ], row["branchIds"]
+  end
+
+  test "create with branchIds assigns them" do
+    two_branches
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", branchIds: [ @zayed.id ] },
+                              headers: headers, as: :json
+
+    assert_response :created
+    assert_equal [ @zayed.id ], data["coach"]["branchIds"]
+  end
+
+  test "create in a one-branch academy auto-assigns" do
+    add_coach
+
+    assert_response :created
+    assert_equal [ @academy.branches.first.id ], data["coach"]["branchIds"]
+  end
+
+  test "create with no branches in a two-branch academy is 400" do
+    two_branches
+    add_coach
+
+    assert_response :bad_request
+    assert_nil GymUser.find_by(phone: "+201011112222")
+  end
+
+  test "patch branchIds replaces assignments" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+
+    patch_coach(coach, { branchIds: [ @zayed.id ] })
+
+    assert_response :ok
+    assert_equal [ @zayed.id ], data["coach"]["branchIds"]
+  end
+
+  test "patch name only never checks branches" do
+    two_branches
+    coach = make_coach
+
+    patch_coach(coach, { name: "Sara M" })
+
+    assert_response :ok
+    assert_equal [], data["coach"]["branchIds"]
+  end
+
+  test "patch branchIds [] in a two-branch academy is 400" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+
+    patch_coach(coach, { branchIds: [] })
+
+    assert_response :bad_request
+    assert_equal [ @main.id ], coach.coach_branches.pluck(:branch_id)
+  end
+
+  test "un-assigning a branch with a weekly rule there is 409" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5)
+
+    patch_coach(coach, { branchIds: [ @zayed.id ] })
+
+    assert_response :conflict
+    assert_equal "coach has slots at this branch", response.parsed_body["error"]
+  end
+
+  test "un-assigning a branch with only a future booked one-off slot is 409" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    SessionSlot.create!(provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.from_now,
+                        ends_at: 2.days.from_now + 1.hour, capacity: 5, booked_count: 1)
+
+    patch_coach(coach, { branchIds: [ @zayed.id ] })
+
+    assert_response :conflict
+    assert_equal "coach has slots at this branch", response.parsed_body["error"]
+  end
+
+  test "un-assigning a branch with only past slots is fine" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    SessionSlot.create!(provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.ago,
+                        ends_at: 2.days.ago + 1.hour, capacity: 5, booked_count: 1)
+
+    patch_coach(coach, { branchIds: [ @zayed.id ] })
+
+    assert_response :ok
+    assert_equal [ @zayed.id ], data["coach"]["branchIds"]
+  end
+
+  test "owner can set their own branchIds" do
+    two_branches
+
+    patch_coach(@owner, { branchIds: [ @main.id, @zayed.id ] })
+
+    assert_response :ok
+    assert_equal [ @main.id, @zayed.id ].sort, data["coach"]["branchIds"].sort
+  end
+
+  test "re-adding a removed coach keeps branches where they still have rules" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    coach.update!(phone: "+201011112222")
+    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5)
+    delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
+    assert_response :ok
+
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", branchIds: [ @zayed.id ] },
+                              headers: headers, as: :json
+
+    assert_response :created
+    assert_equal [ @main.id, @zayed.id ].sort, data["coach"]["branchIds"].sort
+  end
+
+  test "patch with an uppercased branch id is a no-op" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5)
+
+    patch_coach(coach, { branchIds: [ @main.id.upcase ] })
+
+    assert_response :ok
+    assert_equal [ @main.id ], data["coach"]["branchIds"]
+  end
+
+  test "a non-coaching owner may have no branches in a two-branch academy" do
+    two_branches
+    @owner.update!(coaches: false)
+
+    patch_coach(@owner, { branchIds: [] })
+
+    assert_response :ok
+    assert_equal [], data["coach"]["branchIds"]
+  end
 end

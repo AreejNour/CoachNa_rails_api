@@ -131,4 +131,36 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     delete "/provider/slots/#{theirs.id}", headers: auth_headers, as: :json
     assert_failure :not_found, "not found"
   end
+
+  # --- academy: coach must be assigned to the branch ---
+  def academy_setup
+    @acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @main = Branch.create!(provider: @acad, name: "Main", status: "active")
+    @zayed = Branch.create!(provider: @acad, name: "Zayed", status: "active")
+    hash = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S"
+    owner = GymUser.create!(provider: @acad, name: "Owner", phone: "+201012370099", password_hash: hash,
+                            is_owner: true, coaches: true, status: "active")
+    @sara = GymUser.create!(provider: @acad, name: "Sara", phone: "+201012370001", password_hash: hash,
+                            coaches: true, status: "active")
+    @sara.coach_branches.create!(branch_id: @main.id)
+    owner.coach_branches.create!(branch_id: @main.id)
+    @acad_token = ProviderApp::AccessToken.sign(owner.id)
+  end
+
+  def acad_post(**overrides)
+    post "/provider/slots", params: valid_params(**overrides),
+         headers: { "Authorization" => "Bearer #{@acad_token}" }, as: :json
+  end
+
+  test "one-off slot for Sara at Zayed is 409" do
+    academy_setup
+    acad_post(branchId: @zayed.id, coachId: @sara.id)
+    assert_failure :conflict, "coach not at this branch"
+  end
+
+  test "one-off slot for Sara at Main is 201" do
+    academy_setup
+    acad_post(branchId: @main.id, coachId: @sara.id)
+    assert_response :created
+  end
 end
