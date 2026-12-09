@@ -16,6 +16,7 @@
         <div>
           <label for="status">Status</label>
           <select name="status" id="status">
+            <option value="attention" <%= "selected" if @status == "attention" %>>Needs attention</option>
             <% SupportTicket::STATUSES.each do |s| %>
               <option value="<%= s %>" <%= "selected" if @status == s %>><%= status_label(s) %></option>
             <% end %>

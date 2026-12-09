@@ -3,7 +3,9 @@
 # and the admin queue. `opener_last_read_at` is the opener's read cursor for support's replies.
 class SupportTicket < ApplicationRecord
   TOPICS = %w[payment subscription coach_or_client app other].freeze
-  STATUSES = %w[open answered closed].freeze
+  STATUSES = %w[open in_progress answered resolved closed].freeze
+  # Waiting for support: the admin default filter and the nav badge.
+  NEEDS_ATTENTION = %w[open in_progress].freeze
   OPENER_TYPES = %w[client coach].freeze
 
   has_many :messages, -> { order(:created_at, :id) }, class_name: "SupportMessage", foreign_key: :ticket_id,

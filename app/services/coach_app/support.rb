@@ -76,7 +76,8 @@ module CoachApp
           ticket.lock!
           ticket.messages.create!(author_type: "coach", author_id: coach.id, body: body,
                                   photo_keys: keys, created_at: now)
-          ticket.update!(status: "open", closed_at: nil, last_activity_at: now, opener_last_read_at: now)
+          ticket.update!(status: "open", closed_at: nil, resolved_at: nil, last_activity_at: now,
+                         opener_last_read_at: now)
           detail(ticket)
         end
       end
@@ -85,7 +86,7 @@ module CoachApp
     # Closing is not activity: last_activity_at stays. Returns the whole thread.
     def self.close!(coach, ticket_id, now: Time.current)
       ticket = find_owned!(coach, ticket_id)
-      ticket.update!(status: "closed", closed_at: now) unless ticket.status == "closed"
+      ticket.update!(status: "closed", closed_at: now, resolved_at: nil) unless ticket.status == "closed"
       detail(ticket)
     end
 

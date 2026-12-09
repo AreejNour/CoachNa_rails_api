@@ -15,7 +15,7 @@ module AdminHelper
     # coach document review statuses
     "in_review" => "warn", "needs_replacement" => "danger",
     # support ticket statuses
-    "open" => "warn", "answered" => "ok", "closed" => "muted"
+    "open" => "warn", "in_progress" => "warn", "answered" => "ok", "resolved" => "ok", "closed" => "muted"
   }.freeze
 
   SUPPORT_TOPICS = {
@@ -25,7 +25,8 @@ module AdminHelper
 
   # Statuses whose humanized name would mislead.
   STATUS_LABELS = {
-    "checkout_open" => "Card form opened, not paid"
+    "checkout_open" => "Card form opened, not paid",
+    "answered" => "Waiting for user"
   }.freeze
 
   # The words shown for a status, e.g. "Pending payment".
@@ -145,7 +146,7 @@ module AdminHelper
 
   # Tickets waiting for support, for the sidebar badge.
   def support_open_count
-    @support_open_count ||= SupportTicket.where(status: "open").count
+    @support_open_count ||= SupportTicket.where(status: SupportTicket::NEEDS_ATTENTION).count
   end
 
   # Marks the sidebar link for `section` active when it matches the current controller.

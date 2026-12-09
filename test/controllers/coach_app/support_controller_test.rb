@@ -217,6 +217,16 @@ class CoachApp::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_nil ticket.closed_at
   end
 
+  test "a coach reply on a resolved ticket reopens it and clears resolved_at" do
+    ticket = open_ticket
+    ticket.update!(status: "resolved", resolved_at: 1.day.ago)
+    post "/coach/support/tickets/#{ticket.id}/messages", params: { body: "Not fixed" }, headers: auth
+    assert_response :created
+    ticket.reload
+    assert_equal "open", ticket.status
+    assert_nil ticket.resolved_at
+  end
+
   test "reply needs a body or a photo" do
     ticket = open_ticket
     post "/coach/support/tickets/#{ticket.id}/messages", params: { body: "" }, headers: auth
