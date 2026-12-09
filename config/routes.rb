@@ -90,6 +90,7 @@ Rails.application.routes.draw do
     get  "me",                      to: "me#show"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
+    patch "audience",               to: "audiences#update"
     get    "coaches",              to: "coaches#index"
     post   "coaches",              to: "coaches#create"
     patch  "coaches/:id",          to: "coaches#update"

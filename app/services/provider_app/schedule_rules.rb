@@ -15,6 +15,7 @@ module ProviderApp
     end
 
     def create!(provider, attrs)
+      attrs = force_audience(provider, attrs)
       require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       AvailabilityRule.transaction do
         rule = provider.availability_rules.create!(attrs)
@@ -24,6 +25,7 @@ module ProviderApp
     end
 
     def update!(provider, rule, attrs)
+      attrs = force_audience(provider, attrs)
       if attrs[:branch_id] != rule.branch_id || attrs[:coach_id] != rule.coach_id
         require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       end
@@ -33,6 +35,13 @@ module ProviderApp
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
       rule
+    end
+
+    # A locked provider audience wins over whatever the request asked for; mixed leaves attrs alone.
+    def force_audience(provider, attrs)
+      return attrs unless ProviderApp::ProviderAudience.locked?(provider)
+
+      attrs.merge(audience: provider.audience)
     end
 
     def destroy!(_provider, rule)

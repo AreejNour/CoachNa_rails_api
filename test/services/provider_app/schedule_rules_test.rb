@@ -124,4 +124,19 @@ class ProviderApp::ScheduleRulesTest < ActiveSupport::TestCase
     make_rule(coach_id: sara.id, start_time: "10:00", end_time: "11:00")
     assert_nil ProviderApp::ScheduleRules.overlap_for(@provider, a)
   end
+
+  test "a locked provider forces its audience on create and update" do
+    @provider.update!(audience: "women")
+    rule = ProviderApp::ScheduleRules.create!(@provider, attrs(audience: "mixed"))
+    assert_equal "women", rule.audience
+    assert rule.session_slots.all? { |s| s.audience == "women" }
+
+    ProviderApp::ScheduleRules.update!(@provider, rule, attrs(audience: "men"))
+    assert_equal "women", rule.reload.audience
+  end
+
+  test "a mixed provider keeps the requested audience" do
+    rule = ProviderApp::ScheduleRules.create!(@provider, attrs(audience: "men"))
+    assert_equal "men", rule.audience
+  end
 end

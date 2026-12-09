@@ -14,6 +14,7 @@ module ProviderApp
     def create
       require_schedulable!
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
+      attrs[:audience] = ProviderApp::ProviderAudience.for_session(current_provider, attrs[:audience]) if attrs.key?(:audience)
       branch = current_provider.branches.find(attrs[:branch_id])
       authorize!("schedule.manage", branch: branch)
       require_assigned!(attrs[:coach_id], attrs[:branch_id])

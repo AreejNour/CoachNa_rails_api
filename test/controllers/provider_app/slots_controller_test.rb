@@ -203,4 +203,11 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     acad_post(branchId: @main.id, coachId: @sara.id)
     assert_response :created
   end
+
+  test "create forces a locked provider audience" do
+    @provider.update!(audience: "kids")
+    do_post(valid_params(audience: "mixed"))
+    assert_response :created
+    assert_equal "kids", SessionSlot.find(data["slot"]["id"]).audience
+  end
 end

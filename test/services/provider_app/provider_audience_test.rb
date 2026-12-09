@@ -1,0 +1,80 @@
+require "test_helper"
+
+class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
+  setup do
+    @provider = Provider.create!(name: "Aud Academy", kind: "academy", status: "approved")
+    @branch = Branch.create!(provider: @provider, name: "Main", status: "active")
+  end
+
+  def make_rule(**o)
+    AvailabilityRule.create!({ provider: @provider, branch: @branch, kind: "private", weekday: 1,
+                               start_time: "09:00", end_time: "10:00", published: true, audience: "mixed" }.merge(o))
+  end
+
+  def make_slot(**o)
+    SessionSlot.create!({ provider: @provider, branch: @branch, kind: "private", starts_at: 3.days.from_now,
+                          ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open",
+                          audience: "mixed" }.merge(o))
+  end
+
+  test "set! to women rewrites every rule and regenerates open slots" do
+    published = make_rule
+    ProviderApp::SlotGenerator.materialize_rule(published)
+    unpublished = make_rule(weekday: 2, published: false, audience: "men")
+
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+
+    assert_equal "women", @provider.reload.audience
+    assert_equal "women", published.reload.audience
+    assert_equal "women", unpublished.reload.audience
+    slots = published.session_slots.where("starts_at > ?", Time.current)
+    assert slots.any?
+    assert slots.all? { |s| s.audience == "women" }
+    assert_equal 0, unpublished.session_slots.where("starts_at > ?", Time.current).count
+  end
+
+  test "set! keeps booked slots as they were" do
+    rule = make_rule
+    booked = make_slot(rule_id: rule.id, booked_count: 1)
+
+    ProviderApp::ProviderAudience.set!(@provider, "kids")
+
+    assert SessionSlot.exists?(booked.id)
+    assert_equal "mixed", booked.reload.audience
+  end
+
+  test "set! updates future unbooked one-off slots, not past or booked ones" do
+    open_one = make_slot
+    booked_one = make_slot(booked_count: 1)
+    past_one = make_slot(starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour)
+
+    ProviderApp::ProviderAudience.set!(@provider, "men")
+
+    assert_equal "men", open_one.reload.audience
+    assert_equal "mixed", booked_one.reload.audience
+    assert_equal "mixed", past_one.reload.audience
+  end
+
+  test "set! to mixed changes no rule or slot" do
+    rule = make_rule(audience: "women")
+    slot = make_slot(audience: "women")
+
+    ProviderApp::ProviderAudience.set!(@provider, "mixed")
+
+    assert_equal "mixed", @provider.reload.audience
+    assert_equal "women", rule.reload.audience
+    assert_equal "women", slot.reload.audience
+  end
+
+  test "set! rejects unknown audience" do
+    assert_raises(ApiError) { ProviderApp::ProviderAudience.set!(@provider, "teens") }
+    assert_equal "mixed", @provider.reload.audience
+  end
+
+  test "for_session forces a locked audience only" do
+    @provider.update!(audience: "kids")
+    assert_equal "kids", ProviderApp::ProviderAudience.for_session(@provider, "mixed")
+    @provider.update!(audience: "mixed")
+    assert_equal "women", ProviderApp::ProviderAudience.for_session(@provider, "women")
+  end
+end
