@@ -334,4 +334,42 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal [ @main.id, @zayed.id ].sort, data["coach"]["branchIds"].sort
   end
+
+  test "re-adding a removed coach keeps branches where they still have rules" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    coach.update!(phone: "+201011112222")
+    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5)
+    delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
+    assert_response :ok
+
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", branchIds: [ @zayed.id ] },
+                              headers: headers, as: :json
+
+    assert_response :created
+    assert_equal [ @main.id, @zayed.id ].sort, data["coach"]["branchIds"].sort
+  end
+
+  test "patch with an uppercased branch id is a no-op" do
+    two_branches
+    coach = make_coach(branches: [ @main ])
+    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+                             start_time: "10:00", end_time: "11:00", capacity: 5)
+
+    patch_coach(coach, { branchIds: [ @main.id.upcase ] })
+
+    assert_response :ok
+    assert_equal [ @main.id ], data["coach"]["branchIds"]
+  end
+
+  test "a non-coaching owner may have no branches in a two-branch academy" do
+    two_branches
+    @owner.update!(coaches: false)
+
+    patch_coach(@owner, { branchIds: [] })
+
+    assert_response :ok
+    assert_equal [], data["coach"]["branchIds"]
+  end
 end

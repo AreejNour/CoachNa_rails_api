@@ -12,15 +12,18 @@ module ProviderApp
 
       active = provider.branches.active.where(id: value.select { _1.match?(UUID) }).pluck(:id)
       CoachApp::Input.invalid! unless active.size == value.size
-      value
+      active # normalised (lowercase) ids
     end
 
     # Replaces the member's assignments among active branches (hidden-branch ones are kept).
-    def assign!(member, branch_ids, provider:)
+    # keep_busy: never un-assign (and never 409 on) a branch where the member still has slots; used
+    # when a removed member is re-added, whose old rules are invisible to the owner.
+    def assign!(member, branch_ids, provider:, keep_busy: false)
       active_ids = provider.branches.active.pluck(:id)
-      CoachApp::Input.invalid! if branch_ids.empty? && active_ids.size >= 2
-
       current = member.coach_branches.where(branch_id: active_ids).pluck(:branch_id)
+      branch_ids |= current.select { slots_at?(member, _1, provider: provider) } if keep_busy
+      CoachApp::Input.invalid! if branch_ids.empty? && member.coaches && active_ids.size >= 2
+
       removed = current - branch_ids
       removed.each do |branch_id|
         raise ApiError.new(409, "coach has slots at this branch") if slots_at?(member, branch_id, provider: provider)

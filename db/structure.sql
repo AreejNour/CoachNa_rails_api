@@ -1929,6 +1929,8 @@ CREATE TABLE public.coach_branches (
 ALTER TABLE ONLY public.coach_branches ADD CONSTRAINT coach_branches_pkey PRIMARY KEY (id);
 CREATE UNIQUE INDEX coach_branches_member_branch_idx ON public.coach_branches USING btree (gym_user_id, branch_id);
 CREATE INDEX coach_branches_branch_id_idx ON public.coach_branches USING btree (branch_id);
+ALTER TABLE ONLY public.coach_branches ADD CONSTRAINT coach_branches_gym_user_id_fkey FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id);
+ALTER TABLE ONLY public.coach_branches ADD CONSTRAINT coach_branches_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
 
 CREATE TABLE public.roles (
     id uuid DEFAULT gen_random_uuid() NOT NULL,

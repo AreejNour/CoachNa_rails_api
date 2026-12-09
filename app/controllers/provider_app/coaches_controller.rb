@@ -25,7 +25,7 @@ module ProviderApp
       coach ||= current_provider.gym_users.new(phone: phone)
       GymUser.transaction do
         coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
-        CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids, provider: current_provider)
+        CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids, provider: current_provider, keep_busy: true)
       end
       render_success({ coach: json(coach) }, status: :created)
     rescue ActiveRecord::RecordNotUnique
