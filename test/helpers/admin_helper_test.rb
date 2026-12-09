@@ -75,3 +75,28 @@ class AdminHelperTest < ActionView::TestCase
                   locals: { actions: [], record_id: "x", return_to: "/admin", trigger: :dots }).strip
   end
 end
+
+class AdminProviderLabelsHelperTest < ActionView::TestCase
+  include AdminHelper
+
+  test "provider_document_label for an ID side" do
+    assert_equal "ID front", provider_document_label(Document.new(kind: "id_front"))
+    assert_equal "ID back", provider_document_label(Document.new(kind: "id_back"))
+  end
+
+  test "provider_document_label for a certification with name and issuer" do
+    doc = Document.new(kind: "certification", name: "CPR", issuer: "Red Crescent")
+    assert_equal "Certification — CPR (Red Crescent)", provider_document_label(doc)
+  end
+
+  test "provider_document_label for a bare certification" do
+    assert_equal "Certification", provider_document_label(Document.new(kind: "certification"))
+    assert_equal "Certification — CPR", provider_document_label(Document.new(kind: "certification", name: "CPR"))
+  end
+
+  test "provider_kind_label" do
+    assert_equal "Gym", provider_kind_label(Provider.new(kind: "gym"))
+    assert_equal "Private coach", provider_kind_label(Provider.new(kind: "trainer"))
+    assert_equal "Academy", provider_kind_label(Provider.new(kind: "academy"))
+  end
+end

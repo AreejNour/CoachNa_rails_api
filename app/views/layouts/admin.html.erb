@@ -214,7 +214,7 @@
             <span class="ic">🛟</span> Support<% if support_open_count.positive? %> <span class="nav-count"><%= support_open_count %></span><% end %>
           <% end %>
           <%= link_to admin_providers_path, class: ("active" if admin_nav_active?(:providers)) do %>
-            <span class="ic">🏋️</span> Gyms
+            <span class="ic">🏋️</span> Providers
           <% end %>
           <%= link_to admin_money_path, class: ("active" if admin_nav_active?(:money)) do %>
             <span class="ic">💰</span> Money

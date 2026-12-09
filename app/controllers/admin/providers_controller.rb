@@ -15,11 +15,12 @@ module Admin
 
     def show
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
+      @documents = @provider.documents.order(:kind, :created_at)
     end
 
     def approve
       provider = Provider.find(params[:id])
-      decision(provider, "Gym approved.") { Admin::ProviderDecision.approve!(provider: provider, admin: current_admin, commission: params[:commission]) }
+      decision(provider, "#{helpers.provider_kind_label(provider)} approved.") { Admin::ProviderDecision.approve!(provider: provider, admin: current_admin, commission: params[:commission]) }
     end
 
     def request_changes
@@ -29,22 +30,52 @@ module Admin
 
     def reject
       provider = Provider.find(params[:id])
-      decision(provider, "Gym rejected.") { Admin::ProviderDecision.reject!(provider: provider, admin: current_admin, reason: params[:reason]) }
+      decision(provider, "#{helpers.provider_kind_label(provider)} rejected.") { Admin::ProviderDecision.reject!(provider: provider, admin: current_admin, reason: params[:reason]) }
     end
 
     def suspend
       provider = Provider.find(params[:id])
-      decision(provider, "Gym suspended.") { Admin::ProviderDecision.suspend!(provider: provider, admin: current_admin, reason: params[:reason]) }
+      decision(provider, "#{helpers.provider_kind_label(provider)} suspended.") { Admin::ProviderDecision.suspend!(provider: provider, admin: current_admin, reason: params[:reason]) }
     end
 
     def reactivate
       provider = Provider.find(params[:id])
-      decision(provider, "Gym reactivated.") { Admin::ProviderDecision.reactivate!(provider: provider, admin: current_admin, reason: params[:reason]) }
+      decision(provider, "#{helpers.provider_kind_label(provider)} reactivated.") { Admin::ProviderDecision.reactivate!(provider: provider, admin: current_admin, reason: params[:reason]) }
     end
 
     def deactivate
       provider = Provider.find(params[:id])
-      decision(provider, "Gym deactivated.") { Admin::ProviderDecision.deactivate!(provider: provider, admin: current_admin, reason: params[:reason]) }
+      decision(provider, "#{helpers.provider_kind_label(provider)} deactivated.") { Admin::ProviderDecision.deactivate!(provider: provider, admin: current_admin, reason: params[:reason]) }
+    end
+
+    # Opens one of the provider's verification documents. Another provider's, or a file that is
+    # missing or outside the documents folder, is 404.
+    def document
+      provider = Provider.find(params[:id])
+      doc = provider.documents.find(params[:document_id])
+      path = doc.file_path
+      return head(:not_found) unless ProviderApp::DocumentStorage.under_root?(path) && File.exist?(path)
+
+      response.headers["Cache-Control"] = "no-store"
+      send_data File.binread(path), type: doc.content_type.presence || "application/octet-stream", disposition: "inline"
+    rescue ActiveRecord::RecordNotFound
+      head :not_found
+    end
+
+    def approve_document
+      provider = Provider.find(params[:id])
+      document = Admin::ProviderDocumentReview.approve!(document: provider.documents.find(params[:document_id]))
+      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} approved."
+    end
+
+    # Rejects one document with a reason the coach sees in the app.
+    def reject_document
+      provider = Provider.find(params[:id])
+      document = provider.documents.find(params[:document_id])
+      Admin::ProviderDocumentReview.reject!(document: document, reason: params[:reason])
+      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} rejected."
+    rescue Admin::ProviderDocumentReview::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
     end
 
     private
