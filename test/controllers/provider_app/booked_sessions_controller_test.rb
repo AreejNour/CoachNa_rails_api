@@ -1,0 +1,139 @@
+require "test_helper"
+
+# GET /provider/sessions: upcoming sessions that have clients booked, and who booked them.
+class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTest
+  HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+
+  setup do
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
+    @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012360099", password_hash: HASH,
+                             is_owner: true, status: "active")
+    @sara = GymUser.create!(provider: @academy, name: "Sara", phone: "+201012360001", password_hash: HASH, status: "active")
+    @omar = GymUser.create!(provider: @academy, name: "Omar", phone: "+201012360002", password_hash: HASH, status: "active")
+    @headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
+    @phone_seq = 0
+  end
+
+  def data = response.parsed_body["data"]
+  def sessions = data["sessions"]
+
+  def slot_for(coach_id, at:, provider: @academy, branch: @branch)
+    SessionSlot.create!(provider: provider, branch: branch, coach_id: coach_id, kind: "private",
+                        starts_at: at, ends_at: at + 1.hour, capacity: 2)
+  end
+
+  def book(slot, name:, status: "booked", party: 1)
+    @phone_seq += 1
+    client = Client.create!(phone: format("+2010999%05d", @phone_seq), password_hash: HASH, full_name: name)
+    Booking.create!(client: client, slot: slot, provider: slot.provider, subscription_id: SecureRandom.uuid,
+                    party_size: party, status: status)
+  end
+
+  test "owner sees booked upcoming sessions with first names, oldest first" do
+    later = slot_for(nil, at: 3.days.from_now)
+    sooner = slot_for(nil, at: 1.day.from_now)
+    slot_for(nil, at: 2.days.from_now)
+    book(later, name: "Layla Hassan")
+    book(sooner, name: "Nour Ali")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_response :ok
+    assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
+    assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
+    assert_equal %w[slotId startsAt endsAt kind status capacity bookedCount branch coach bookings], sessions.first.keys
+  end
+
+  test "cancelled bookings are not who-booked" do
+    only_cancelled = slot_for(nil, at: 1.day.from_now)
+    mixed = slot_for(nil, at: 2.days.from_now)
+    book(only_cancelled, name: "Nour Ali", status: "cancelled")
+    book(mixed, name: "Layla Hassan")
+    book(mixed, name: "Omar Said", status: "cancelled")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal [ mixed.id ], sessions.map { _1["slotId"] }
+    assert_equal 1, sessions.first["bookings"].size
+  end
+
+  test "past and beyond-window slots are excluded" do
+    book(slot_for(nil, at: 1.hour.ago), name: "Nour Ali")
+    far = slot_for(nil, at: 20.days.from_now)
+    book(far, name: "Layla Hassan")
+
+    get "/provider/sessions", headers: @headers, as: :json
+    assert_empty sessions
+
+    get "/provider/sessions?days=30", headers: @headers, as: :json
+    assert_equal [ far.id ], sessions.map { _1["slotId"] }
+
+    get "/provider/sessions?days=500", headers: @headers, as: :json
+    assert_equal [ far.id ], sessions.map { _1["slotId"] }
+
+    get "/provider/sessions?days=0", headers: @headers, as: :json
+    assert_empty sessions
+  end
+
+  test "days is clamped to 1..60" do
+    in_12_hours = slot_for(nil, at: 12.hours.from_now)
+    in_two_days = slot_for(nil, at: 2.days.from_now)
+    in_50_days = slot_for(nil, at: 50.days.from_now)
+    in_70_days = slot_for(nil, at: 70.days.from_now)
+    [ in_12_hours, in_two_days, in_50_days, in_70_days ].each { book(_1, name: "Nour Ali") }
+
+    get "/provider/sessions?days=500", headers: @headers, as: :json
+    assert_equal [ in_12_hours.id, in_two_days.id, in_50_days.id ], sessions.map { _1["slotId"] }
+
+    get "/provider/sessions?days=0", headers: @headers, as: :json
+    assert_equal [ in_12_hours.id ], sessions.map { _1["slotId"] }
+  end
+
+  test "owner's null-coach slot shows the owner as coach" do
+    book(slot_for(nil, at: 1.day.from_now), name: "Nour Ali")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal({ "id" => @owner.id, "name" => "Owner", "removed" => false }, sessions.first["coach"])
+  end
+
+  test "coachId filters; owner id matches null-coach slots" do
+    for_sara = slot_for(@sara.id, at: 1.day.from_now)
+    for_omar = slot_for(@omar.id, at: 2.days.from_now)
+    for_owner = slot_for(nil, at: 3.days.from_now)
+    [ for_sara, for_omar, for_owner ].each { book(_1, name: "Nour Ali") }
+
+    get "/provider/sessions?coachId=#{@sara.id}", headers: @headers, as: :json
+    assert_equal [ for_sara.id ], sessions.map { _1["slotId"] }
+
+    get "/provider/sessions?coachId=#{@owner.id}", headers: @headers, as: :json
+    assert_equal [ for_owner.id ], sessions.map { _1["slotId"] }
+
+    get "/provider/sessions?coachId=#{SecureRandom.uuid}", headers: @headers, as: :json
+    assert_response :ok
+    assert_empty sessions
+  end
+
+  test "removed coach's booked slot stays, flagged" do
+    slot = slot_for(@sara.id, at: 1.day.from_now)
+    book(slot, name: "Nour Ali")
+    @sara.update!(status: "removed")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal [ slot.id ], sessions.map { _1["slotId"] }
+    assert_equal true, sessions.first["coach"]["removed"]
+  end
+
+  test "another provider's bookings never appear" do
+    other = Provider.create!(name: "Other Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    other_branch = Branch.create!(provider: other, name: "Other", status: "active")
+    book(slot_for(nil, at: 1.day.from_now, provider: other, branch: other_branch), name: "Nour Ali")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_response :ok
+    assert_empty sessions
+  end
+end

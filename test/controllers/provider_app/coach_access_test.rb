@@ -56,6 +56,19 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
     assert_equal [ mine.id ], data["slots"].map { _1["id"] }
   end
 
+  test "a coach sees only their own sessions, whatever coachId they send" do
+    mine = slot_for(@sara.id)
+    [ mine, slot_for(@omar.id), slot_for(nil) ].each do |slot|
+      client = Client.create!(phone: "+2010888#{rand(10_000..99_999)}", password_hash: HASH, full_name: "Nour Ali")
+      Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid)
+    end
+
+    get "/provider/sessions?coachId=#{@omar.id}", headers: as_sara, as: :json
+
+    assert_response :ok
+    assert_equal [ mine.id ], data["sessions"].map { _1["slotId"] }
+  end
+
   test "a coach cannot change anything or read the owner's screens" do
     post "/provider/packages", params: { name: "X", durationDays: 30, pricePiastres: 100 }, headers: as_sara, as: :json
     assert_response :forbidden

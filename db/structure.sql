@@ -2156,3 +2156,22 @@ CREATE INDEX training_reviews_provider_status_idx ON public.training_reviews USI
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+-- Client session bookings (Node-owned, migration 0046; Rails reads it for GET /provider/sessions).
+-- The subscription_id FK to subscriptions is omitted here so Rails tests needn't build subscriptions.
+CREATE TABLE public.bookings (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    slot_id uuid NOT NULL,
+    subscription_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    party_size integer DEFAULT 1 NOT NULL,
+    status text DEFAULT 'booked'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, slot_id) WHERE (status = 'booked'::text);
+CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
+CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
+ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
