@@ -10,7 +10,7 @@ module Admin
       percent = parse_commission(commission)
       transition!(
         provider, admin,
-        from: %w[pending_review], to: "approved", reason: nil, commission: percent,
+        from: %w[pending_review], to: "approved", reason: nil, commission: percent, approve_documents: true,
         attrs: { status: "approved", commission_percent: percent, reviewed_at: Time.current, rejection_reason: nil }
       )
     end
@@ -51,7 +51,8 @@ module Admin
     end
 
     # -------------------------------------------------------------------------
-    private_class_method def self.transition!(provider, admin, from:, to:, reason:, attrs:, commission: nil)
+    private_class_method def self.transition!(provider, admin, from:, to:, reason:, attrs:, commission: nil,
+                                                  approve_documents: false)
       current_status = provider.status
       unless from.include?(current_status)
         raise Error, "Cannot perform this action: provider is #{current_status} (expected one of: #{from.join(", ")})"
@@ -59,6 +60,8 @@ module Admin
 
       Provider.transaction do
         provider.update!(attrs)
+        # Approving the provider approves everything they sent, including any the team had rejected.
+        provider.documents.update_all(status: "approved", rejection_reason: nil, updated_at: Time.current) if approve_documents
         provider.provider_status_changes.create!(
           admin_id: admin.id, from_status: current_status, to_status: to,
           reason: reason, commission_percent: commission
