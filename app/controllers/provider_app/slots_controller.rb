@@ -4,7 +4,7 @@ module ProviderApp
       from = (Time.zone.parse(params[:from].to_s) rescue nil)
       to   = (Time.zone.parse(params[:to].to_s) rescue nil)
 
-      slots = current_provider.session_slots.open.upcoming.order(:starts_at)
+      slots = own_rows(current_provider.session_slots).open.upcoming.order(:starts_at)
       slots = slots.where("starts_at >= ?", from) if from
       slots = slots.where("starts_at <= ?", to)   if to
 

@@ -7,6 +7,7 @@ module ProviderApp
       unless gym_user&.can_sign_in? && CoachApp::Password.verify(password, gym_user.password_hash)
         raise ApiError.new(401, "invalid credentials")
       end
+      raise ApiError.new(403, "academy not available") if gym_user.academy_blocked?
 
       render_success({
         provider:     ProviderJson.call(gym_user.provider),
@@ -20,7 +21,8 @@ module ProviderApp
       presented = CoachApp::Input.text(params[:refreshToken])
       tokens = ProviderRefreshToken.transaction do
         gym_user_id = RefreshTokens.rotate(presented) || raise(ApiError.new(401, "invalid refresh token"))
-        raise ApiError.new(401, "invalid refresh token") unless GymUser.find_by(id: gym_user_id)&.can_sign_in?
+        user = GymUser.find_by(id: gym_user_id)
+        raise ApiError.new(401, "invalid refresh token") unless user&.can_sign_in? && !user.academy_blocked?
         { accessToken: AccessToken.sign(gym_user_id), refreshToken: RefreshTokens.issue(gym_user_id) }
       end
       render_success(tokens)
