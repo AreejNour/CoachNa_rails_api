@@ -66,7 +66,7 @@ module ProviderApp
 
     # One phone = one type: refuse if already registered as a GymUser OR as a Coach.
     def self.refuse_registered(e164)
-      if GymUser.exists?(phone: e164) || Coach.exists?(phone: e164)
+      if GymUser.current.exists?(phone: e164) || Coach.exists?(phone: e164)
         raise ApiError.new(409, "phone already registered")
       end
     end

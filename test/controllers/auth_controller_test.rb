@@ -103,4 +103,10 @@ class AuthControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :unauthorized, "invalid credentials"
   end
+  test "a removed academy coach is refused by the unified login" do
+    @gym_user.update!(status: "removed")
+    login(phone: "01055500002")
+
+    assert_failure 401, "invalid credentials"
+  end
 end

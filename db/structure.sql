@@ -1903,16 +1903,18 @@ CREATE TABLE public.gym_users (
     name character varying NOT NULL,
     phone character varying NOT NULL,
     email character varying,
-    password_hash character varying NOT NULL,
+    password_hash character varying,
     phone_verified_at timestamp(6) without time zone,
     is_owner boolean DEFAULT false NOT NULL,
     status character varying DEFAULT 'active'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    sports jsonb DEFAULT '[]'::jsonb NOT NULL,
+    coaches boolean DEFAULT true NOT NULL
 );
 
 ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id);
-CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone);
+CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone) WHERE ((status)::text <> 'removed'::text);
 CREATE UNIQUE INDEX gym_users_email_unique ON public.gym_users USING btree (email) WHERE email IS NOT NULL;
 CREATE INDEX index_gym_users_on_provider_id ON public.gym_users USING btree (provider_id);
 

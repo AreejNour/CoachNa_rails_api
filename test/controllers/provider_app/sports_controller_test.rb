@@ -40,6 +40,36 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
     assert_invalid
   end
 
+  test "an academy can clear its sport to go per coach, which copies it onto every coach" do
+    sign_in_as(kind: "academy")
+    @provider.update!(sports: %w[swimming])
+    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660001", status: "invited")
+    gone = GymUser.create!(provider: @provider, name: "Gone", phone: "+201066660002", status: "removed")
+
+    put_sports([])
+
+    assert_response :ok
+    assert_equal [], @provider.reload.sports
+    assert_equal %w[swimming], coach.reload.sports
+    assert_equal [], gone.reload.sports
+  end
+
+  test "setting an academy sport clears every coach's own sports" do
+    sign_in_as(kind: "academy")
+    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660003", status: "invited", sports: %w[tennis])
+
+    put_sports(%w[swimming])
+
+    assert_response :ok
+    assert_equal [], coach.reload.sports
+  end
+
+  test "a private coach still needs at least one sport" do
+    sign_in_as(kind: "trainer")
+    put_sports([])
+    assert_invalid
+  end
+
   test "junk sports are refused" do
     sign_in_as(kind: "trainer")
     [ %w[chess], %w[football football], "football", %w[football swimming tennis padel basketball yoga], [] ].each do |value|

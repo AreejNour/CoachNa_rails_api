@@ -85,4 +85,25 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     Branch.create!(provider: gym, name: "Main", status: "active")
     assert_not_includes ProviderApp::ReviewStatus.missing(gym), "sports"
   end
+  test "a per-coach academy needs every coaching member to have a sport" do
+    academy = complete_academy(docs: %w[id_front id_back commercial_registration])
+    academy.update!(sports: [])
+    owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201055550001", is_owner: true, status: "active")
+    coach = GymUser.create!(provider: academy, name: "Sara", phone: "+201055550002", status: "invited", sports: %w[tennis])
+    assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
+
+    owner.update!(sports: %w[football])
+    assert_equal [], ProviderApp::ReviewStatus.missing(academy)
+
+    coach.update!(status: "removed", sports: [])
+    assert_equal [], ProviderApp::ReviewStatus.missing(academy)
+  end
+
+  test "a per-coach academy with nobody coaching has a sports gap" do
+    academy = complete_academy(docs: %w[id_front id_back commercial_registration])
+    academy.update!(sports: [])
+    GymUser.create!(provider: academy, name: "Owner", phone: "+201055550003", is_owner: true, status: "active", coaches: false)
+
+    assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
+  end
 end

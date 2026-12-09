@@ -13,8 +13,8 @@ class AuthController < ApplicationController
       })
     end
 
-    gym_user = GymUser.find_by(phone: e164)
-    if gym_user && gym_user.password_hash.present? && CoachApp::Password.verify(password, gym_user.password_hash)
+    gym_user = GymUser.current.find_by(phone: e164)
+    if gym_user&.can_sign_in? && CoachApp::Password.verify(password, gym_user.password_hash)
       return render_success({
         type:         "provider",
         provider:     ProviderApp::ProviderJson.call(gym_user.provider),

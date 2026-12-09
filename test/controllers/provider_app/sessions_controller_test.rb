@@ -156,4 +156,23 @@ class ProviderApp::SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
   end
+  test "a removed member cannot log in or refresh" do
+    login
+    refresh_token = data["refreshToken"]
+    @gym_user.update!(status: "removed")
+
+    login
+    assert_failure 401, "invalid credentials"
+    refresh(refresh_token)
+    assert_failure 401, "invalid refresh token"
+  end
+  test "login finds the live account when an old removed row shares the phone" do
+    @gym_user.update!(status: "removed")
+    other = Provider.create!(name: "New Home", kind: "trainer", status: "incomplete")
+    live = GymUser.create!(provider: other, name: "Live", phone: E164, password_hash: NODE_HASH, is_owner: true, status: "active")
+
+    login
+    assert_response :ok
+    assert_equal live.id, data["user"]["id"]
+  end
 end
