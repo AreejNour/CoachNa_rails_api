@@ -147,9 +147,7 @@ Rails.application.routes.draw do
     get "support", to: "support#index", as: :support_tickets
     get "support/:id", to: "support#show", as: :support_ticket
     post "support/:id/reply", to: "support#reply", as: :reply_support_ticket
-    post "support/:id/close", to: "support#close", as: :close_support_ticket
     post "support/:id/status", to: "support#status", as: :support_status
-    post "support/:id/reopen", to: "support#reopen", as: :reopen_support_ticket
     get "support/:id/messages/:message_id/photos/:index", to: "support#photo", as: :support_ticket_photo
     post "payments/:payment_id/refunds", to: "payment_refunds#create", as: :payment_refunds
     get "clients", to: "clients#index", as: :clients

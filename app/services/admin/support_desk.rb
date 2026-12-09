@@ -1,5 +1,5 @@
 module Admin
-  # The admin side of support tickets: reply, close, reopen and set status. A reply sets `answered` and tells
+  # The admin side of support tickets: reply and set status. A reply sets `answered` and tells
   # the opener (patient or coach) with a bell row and a push, written together through the outbox.
   # Input errors raise ApiError (the same body and photo rules as the apps).
   module SupportDesk
@@ -26,25 +26,21 @@ module Admin
       end
     end
 
-    def self.close!(ticket:, now: Time.current)
-      ticket.update!(status: "closed", closed_at: now) unless ticket.status == "closed"
-    end
-
-    def self.reopen!(ticket:)
-      ticket.update!(status: "open", closed_at: nil) if ticket.status == "closed"
-    end
-
     # An admin sets the status directly. `resolved` stamps resolved_at, `closed` stamps closed_at, any
     # other value clears both; last_activity_at stays. Only resolved and closed tell the opener.
+    # Setting the status the ticket already has changes nothing (no push, no restamp). Returns whether it changed.
     def self.set_status!(ticket:, status:, now: Time.current)
       raise ApiError.new(422, "invalid status") unless SupportTicket::STATUSES.include?(status)
 
       SupportTicket.transaction do
         ticket.lock!
+        next false if ticket.status == status
+
         ticket.update!(status: status,
                        resolved_at: (now if status == "resolved"),
                        closed_at: (now if status == "closed"))
         notify_opener!(ticket, STATUS_TITLES[status]) if STATUS_TITLES.key?(status)
+        true
       end
     end
 

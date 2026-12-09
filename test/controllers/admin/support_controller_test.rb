@@ -198,24 +198,6 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "flash alert"
   end
 
-  # ── close / reopen ───────────────────────────────────────────────────────────
-
-  test "close sets closed_at; reopen sets open again" do
-    sign_in
-    ticket = make_ticket(last_activity_at: 1.day.ago)
-    activity = ticket.reload.last_activity_at
-    post admin_close_support_ticket_path(ticket)
-    ticket.reload
-    assert_equal "closed", ticket.status
-    assert ticket.closed_at
-    assert_equal activity, ticket.last_activity_at
-
-    post admin_reopen_support_ticket_path(ticket)
-    ticket.reload
-    assert_equal "open", ticket.status
-    assert_nil ticket.closed_at
-  end
-
   # ── status control ───────────────────────────────────────────────────────────
 
   test "resolved stamps resolved_at, clears closed_at, keeps last_activity_at and sends one push" do
@@ -241,6 +223,25 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     push = OutboxMessage.last
     assert_equal "push", push.kind
     assert_equal note.id, push.payload["notificationId"]
+  end
+
+  test "setting the status the ticket already has is a no-op" do
+    sign_in
+    stamp = 3.days.ago.change(usec: 0)
+    %w[resolved closed].each do |value|
+      ticket = make_ticket(subject: "Same #{value}", status: value,
+                           resolved_at: (stamp if value == "resolved"), closed_at: (stamp if value == "closed"))
+      assert_no_difference -> { Notification.count } do
+        assert_no_difference -> { OutboxMessage.count } do
+          post admin_support_status_path(ticket), params: { status: value }
+        end
+      end
+      assert_redirected_to admin_support_ticket_path(ticket)
+      follow_redirect!
+      assert_includes @response.body, "Status unchanged"
+      ticket.reload
+      assert_equal stamp, ticket.resolved_at || ticket.closed_at
+    end
   end
 
   test "closed stamps closed_at, clears resolved_at and sends one push with the closed copy" do

@@ -1,6 +1,6 @@
 module Admin
   # The support queue: tickets from patients and coaches. Admins read the thread, reply (which
-  # notifies the opener), close and reopen.
+  # notifies the opener) and set the status.
   class SupportController < BaseController
     # Only these are served inline; anything else is a download.
     INLINE_MIMES = %w[image/jpeg image/png image/webp image/gif].freeze
@@ -52,22 +52,11 @@ module Admin
 
     def status
       ticket = SupportTicket.find(params[:id])
-      Admin::SupportDesk.set_status!(ticket: ticket, status: params[:status].to_s)
-      redirect_to admin_support_ticket_path(ticket), notice: "Status set to #{helpers.status_label(ticket.status).downcase}."
+      changed = Admin::SupportDesk.set_status!(ticket: ticket, status: params[:status].to_s)
+      notice = changed ? "Status set to #{helpers.status_label(ticket.status).downcase}." : "Status unchanged."
+      redirect_to admin_support_ticket_path(ticket), notice: notice
     rescue ApiError
       head :unprocessable_entity
-    end
-
-    def close
-      ticket = SupportTicket.find(params[:id])
-      Admin::SupportDesk.close!(ticket: ticket)
-      redirect_to admin_support_ticket_path(ticket), notice: "Ticket closed."
-    end
-
-    def reopen
-      ticket = SupportTicket.find(params[:id])
-      Admin::SupportDesk.reopen!(ticket: ticket)
-      redirect_to admin_support_ticket_path(ticket), notice: "Ticket reopened."
     end
 
     # Streams one photo of a message. The message must belong to the ticket in the URL.
