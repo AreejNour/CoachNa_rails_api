@@ -92,6 +92,22 @@ class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "trainer", gym_user.provider.kind
   end
 
+  test "verify with a blank kind uses default trainer kind" do
+    add_code
+    verify(kind: "")
+
+    assert_response :created
+    assert_equal "trainer", data["provider"]["kind"]
+  end
+
+  test "verify with an unknown kind is refused" do
+    add_code
+    verify(kind: "spaceship")
+
+    assert_failure 400, "validation failed"
+    assert_nil GymUser.find_by(phone: E164)
+  end
+
   test "verify with kind academy creates academy provider" do
     add_code
     verify(kind: "academy")
