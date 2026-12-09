@@ -31,8 +31,18 @@ module Admin
     end
 
     def show
-      @provider =Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
+      @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
+    end
+
+    # Fixes the owner's name/phone while they are still invited.
+    def update_owner
+      provider = Provider.find(params[:id])
+      owner = params[:owner].is_a?(ActionController::Parameters) ? params[:owner] : ActionController::Parameters.new
+      Admin::ProviderOwnerUpdate.call(provider: provider, name: owner[:name], phone: owner[:phone], country: owner[:country])
+      redirect_to admin_provider_path(provider), notice: "Owner updated."
+    rescue Admin::ProviderOwnerUpdate::Invalid => e
+      redirect_to admin_provider_path(provider), alert: e.message
     end
 
     def approve

@@ -24,6 +24,44 @@
   </div>
 </div>
 
+<% owner = @provider.owner %>
+<% if owner %>
+  <div class="card">
+    <div class="card-body">
+      <h3>Owner</h3>
+      <dl class="kv">
+        <dt>Name</dt><dd><%= owner.name %></dd>
+        <dt>Phone</dt><dd><%= owner.phone %></dd>
+        <dt>Account</dt><dd><%= owner.status == "invited" ? "Invited — not activated yet" : owner.status.humanize %></dd>
+      </dl>
+      <% if owner.status == "invited" %>
+        <p class="muted">Ask the owner to open the CoachNa coach app and tap “Activate my account”.</p>
+        <%= form_with url: admin_provider_owner_path(@provider), method: :patch do %>
+          <div class="form-pair">
+            <div class="form-row">
+              <label for="owner_name">Name</label>
+              <input type="text" id="owner_name" name="owner[name]" value="<%= owner.name %>" required>
+            </div>
+            <div class="form-row">
+              <label for="owner_country">Country</label>
+              <select id="owner_country" name="owner[country]">
+                <% CoachApp::PhoneNumber.countries.each do |c| %>
+                  <option value="<%= c[:country] %>" <%= "selected" if c[:country] == "EG" %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
+                <% end %>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="owner_phone">Phone</label>
+              <input type="text" id="owner_phone" name="owner[phone]" value="<%= owner.phone %>" inputmode="tel" required>
+            </div>
+          </div>
+          <button type="submit" class="btn primary">Save owner</button>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
 <% @provider.branches.each do |branch| %>
   <div class="card">
     <div class="card-body">

@@ -326,4 +326,41 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     post admin_providers_path, params: { provider: valid_params }
     assert_redirected_to admin_login_path
   end
+
+  def created_provider
+    admin = AdminUser.first || AdminUser.create!(name: "A", email: "a_#{SecureRandom.hex(3)}@example.com", password: "password123")
+    Admin::ProviderCreation.call(admin: admin, params: {
+      kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", sports: [ "padel" ],
+      governorate: "giza", area: "sheikh_zayed", commission: "15"
+    })
+  end
+
+  test "show says the owner is invited and shows the edit form" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_includes response.body, "Invited — not activated yet"
+    assert_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
+    assert_includes response.body, "Activate my account"
+  end
+
+  test "show says active and hides the form for an active owner" do
+    sign_in
+    provider = created_provider
+    provider.owner.update!(status: "active")
+    get admin_provider_path(provider)
+    assert_includes response.body, "Active"
+    assert_not_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
+  end
+
+  test "update_owner redirects with notice or alert" do
+    sign_in
+    provider = created_provider
+    patch admin_provider_owner_path(provider), params: { owner: { name: "Omar Hassan", phone: "1009876543", country: "EG" } }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Owner updated.", flash[:notice]
+    patch admin_provider_owner_path(provider), params: { owner: { name: "", phone: "1009876543", country: "EG" } }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Name is invalid.", flash[:alert]
+  end
 end

@@ -177,6 +177,7 @@ Rails.application.routes.draw do
     get "providers/new", to: "providers#new", as: :new_provider
     post "providers", to: "providers#create"
     get "providers/:id", to: "providers#show", as: :provider
+    patch "providers/:id/owner", to: "providers#update_owner", as: :provider_owner
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider
     post "providers/:id/reject", to: "providers#reject", as: :reject_provider
