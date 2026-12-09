@@ -284,4 +284,43 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :unauthorized, "unauthorized"
   end
+
+  # --- area-only edits once approved ---
+
+  test "PATCH area only on an approved provider saves it" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { governorate: "cairo", area: "maadi" })
+
+    assert_response :ok
+    assert_equal %w[cairo maadi], [@branch.reload.governorate, @branch.area]
+  end
+
+  test "PATCH name on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { name: "X" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_equal "Primary Branch", @branch.reload.name
+  end
+
+  test "PATCH name plus area on an approved provider returns 409 and saves nothing" do
+    @provider.update!(status: "approved")
+
+    do_patch(@branch.id, { name: "X", governorate: "cairo", area: "maadi" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_nil @branch.reload.area
+    assert_equal "Primary Branch", @branch.name
+  end
+
+  test "PATCH area only on a pending_review provider returns 409" do
+    @provider.update!(status: "pending_review")
+
+    do_patch(@branch.id, { governorate: "cairo", area: "maadi" })
+
+    assert_failure :conflict, "branches not editable in current state"
+    assert_nil @branch.reload.area
+  end
 end
