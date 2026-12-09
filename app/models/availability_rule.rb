@@ -3,7 +3,7 @@ class AvailabilityRule < ApplicationRecord
   belongs_to :branch
   belongs_to :coach, class_name: "GymUser", optional: true
 
-  has_many :session_slots, foreign_key: :rule_id, dependent: :destroy
+  has_many :session_slots, foreign_key: :rule_id, dependent: :nullify
 
   KINDS = %w[private group].freeze
   AUDIENCES = %w[mixed women men kids].freeze

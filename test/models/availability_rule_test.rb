@@ -13,7 +13,7 @@ class AvailabilityRuleTest < ActiveSupport::TestCase
     }.merge(attrs))
   end
 
-  test "destroying a rule destroys its session slots" do
+  test "destroying a rule detaches its session slots instead of deleting them" do
     rule = build_rule
     slot = SessionSlot.create!(
       provider: @provider, branch: @branch, rule: rule, kind: "private",
@@ -22,7 +22,7 @@ class AvailabilityRuleTest < ActiveSupport::TestCase
 
     rule.destroy!
 
-    assert_not SessionSlot.exists?(slot.id)
+    assert_nil slot.reload.rule_id
   end
 
   test "branch rejects an invalid session_minutes and accepts a valid one" do

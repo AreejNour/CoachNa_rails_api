@@ -34,7 +34,7 @@
       <% section[:rules].each do |rule| %>
         <% text = "#{weekday_label(rule.weekday)} #{rule.start_time.strftime('%H:%M')}–#{rule.end_time.strftime('%H:%M')} · " \
                   "#{kind_label(rule.kind)}#{" (#{rule.capacity})" if rule.kind == 'group' && rule.capacity} · " \
-                  "#{audience_label(rule.audience)} · #{rule.branch.name} · #{rule.published ? 'Published' : 'Draft'}" %>
+                  "#{audience_label(rule.audience)} · #{rule.branch.name}#{' (hidden)' if @provider.kind == 'academy' && rule.branch.status != 'active'} · #{rule.published ? 'Published' : 'Draft'}" %>
         <p style="margin:10px 0 4px"><strong><%= text %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
         <div style="display:flex;gap:8px;margin:0 0 14px">
           <%= link_to "Edit", edit_admin_provider_rule_path(@provider, rule), class: "btn" %>

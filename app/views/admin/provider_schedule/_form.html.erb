@@ -2,6 +2,18 @@
 <% branches = @provider.branches.active.order(:created_at).to_a %>
 <% academy = @provider.kind == "academy" %>
 <% members = academy ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : [] %>
+<%# Editing: keep the saved branch/coach as a selected option even when it is no longer listed, so a save never silently moves the slot. %>
+<% extra_branch = f[:branch_id].present? && branches.none? { |b| b.id == f[:branch_id].to_s } ? @provider.branches.find_by(id: f[:branch_id]) : nil %>
+<% extra_coach = nil %>
+<% if academy && @rule&.persisted? %>
+  <% if @rule.coach_id.nil? && members.none?(&:is_owner) && f[:coach_id].to_s == "" %>
+    <% owner = @provider.gym_users.owner.first %>
+    <% extra_coach = { value: "", label: "#{owner&.name} (owner, not coaching)" } %>
+  <% elsif @rule.coach_id && members.none? { |m| m.id == @rule.coach_id } && f[:coach_id].to_s == @rule.coach_id.to_s %>
+    <% gone = @provider.gym_users.find_by(id: @rule.coach_id) %>
+    <% extra_coach = { value: @rule.coach_id, label: "#{gone&.name || 'Unknown'} (removed)" } %>
+  <% end %>
+<% end %>
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
 <% end %>
@@ -12,6 +24,9 @@
       <div class="form-row">
         <label for="rule_branch_id">Branch</label>
         <select id="rule_branch_id" name="rule[branch_id]" required>
+          <% if extra_branch %>
+            <option value="<%= extra_branch.id %>" selected><%= extra_branch.name %> (hidden)</option>
+          <% end %>
           <% branches.each do |branch| %>
             <option value="<%= branch.id %>" <%= "selected" if f[:branch_id].to_s == branch.id %>><%= branch.name %></option>
           <% end %>
@@ -21,6 +36,9 @@
         <div class="form-row">
           <label for="rule_coach_id">Coach</label>
           <select id="rule_coach_id" name="rule[coach_id]">
+            <% if extra_coach %>
+              <option value="<%= extra_coach[:value] %>" selected><%= extra_coach[:label] %></option>
+            <% end %>
             <% members.each do |member| %>
               <% value = member.is_owner ? "" : member.id %>
               <option value="<%= value %>" <%= "selected" if f[:coach_id].to_s == value.to_s %>><%= member.is_owner ? "#{member.name} (owner)" : member.name %></option>

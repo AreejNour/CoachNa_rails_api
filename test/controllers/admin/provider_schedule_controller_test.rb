@@ -119,6 +119,74 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_operator rule.session_slots.where(booked_count: 0).count, :>, 0
   end
 
+  test "edit pre-fills the saved time and the current coach" do
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    ProviderApp::CoachBranches.assign!(sara, [ @a_main.id ], provider: @academy)
+    sara_rule = make_rule(@academy, @a_main, coach_id: sara.id)
+    owner_rule = make_rule(@academy, @a_main, weekday: 2)
+    sign_in
+    get edit_admin_provider_rule_path(@academy, sara_rule)
+    assert_select "input#rule_start_time[value='18:00']"
+    assert_select "select#rule_coach_id option[selected][value='#{sara.id}']", text: "Sara"
+    assert_select "select#rule_branch_id option[selected][value='#{@a_main.id}']"
+    get edit_admin_provider_rule_path(@academy, owner_rule)
+    assert_select "select#rule_coach_id option[selected][value='']"
+    assert_select "select#rule_coach_id option", count: 2
+  end
+
+  test "edit of a hidden-branch rule keeps that branch" do
+    maadi = @provider.branches.create!(name: "Maadi", status: "hidden", governorate: "cairo", area: "maadi")
+    rule = make_rule(@provider, maadi)
+    sign_in
+    get edit_admin_provider_rule_path(@provider, rule)
+    assert_select "select#rule_branch_id option[selected][value='#{maadi.id}']", text: "Maadi (hidden)"
+    patch admin_provider_rule_path(@provider, rule),
+          params: { rule: rule_params(branch_id: maadi.id, start_time: "20:00", end_time: "21:00") }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    rule.reload
+    assert_equal maadi.id, rule.branch_id
+    assert_equal "20:00", rule.start_time.strftime("%H:%M")
+  end
+
+  test "edit of an owner rule when the owner does not coach keeps coach nil" do
+    @owner.update!(coaches: false)
+    rule = make_rule(@academy, @a_main)
+    sign_in
+    get edit_admin_provider_rule_path(@academy, rule)
+    assert_select "select#rule_coach_id option[selected][value='']", text: "#{@owner.name} (owner, not coaching)"
+    patch admin_provider_rule_path(@academy, rule),
+          params: { rule: rule_params(branch_id: @a_main.id, coach_id: "", start_time: "20:00", end_time: "21:00") }
+    assert_redirected_to admin_provider_schedule_path(@academy)
+    rule.reload
+    assert_nil rule.coach_id
+    assert_equal "20:00", rule.start_time.strftime("%H:%M")
+  end
+
+  test "edit of a removed coach's rule shows the removed option and a save is refused" do
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    ProviderApp::CoachBranches.assign!(sara, [ @a_main.id ], provider: @academy)
+    rule = make_rule(@academy, @a_main, coach_id: sara.id)
+    sara.update!(status: "removed")
+    sign_in
+    get edit_admin_provider_rule_path(@academy, rule)
+    assert_select "select#rule_coach_id option[selected][value='#{sara.id}']", text: "Sara (removed)"
+    patch admin_provider_rule_path(@academy, rule),
+          params: { rule: rule_params(branch_id: @a_main.id, coach_id: sara.id, start_time: "20:00", end_time: "21:00") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose one of this provider"
+    assert_select "select#rule_coach_id option[selected][value='#{sara.id}']", text: "Sara (removed)"
+    rule.reload
+    assert_equal [ sara.id, "18:00" ], [ rule.coach_id, rule.start_time.strftime("%H:%M") ]
+  end
+
+  test "academy list marks rules at a hidden branch" do
+    maadi = @academy.branches.create!(name: "Maadi", status: "hidden", governorate: "cairo", area: "maadi")
+    make_rule(@academy, maadi)
+    sign_in
+    get admin_provider_schedule_path(@academy)
+    assert_includes response.body, "Maadi (hidden)"
+  end
+
   test "unpublish and publish" do
     rule = make_rule(@provider, @main)
     ProviderApp::SlotGenerator.materialize_rule(rule)
