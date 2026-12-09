@@ -33,4 +33,10 @@ class ProviderApp::StaffControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
     assert_equal({ "success" => false, "error" => "unauthorized" }, response.parsed_body)
   end
+  test "index leaves out removed members" do
+    gone = GymUser.create!(provider: @provider, name: "Gone", phone: "+201099882277", status: "removed")
+    get "/provider/staff", headers: auth_headers, as: :json
+
+    assert_not_includes data["staff"].map { _1["id"] }, gone.id
+  end
 end

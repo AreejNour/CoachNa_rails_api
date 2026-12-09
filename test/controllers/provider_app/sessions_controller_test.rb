@@ -156,4 +156,14 @@ class ProviderApp::SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
   end
+  test "a removed member cannot log in or refresh" do
+    login
+    refresh_token = data["refreshToken"]
+    @gym_user.update!(status: "removed")
+
+    login
+    assert_failure 401, "invalid credentials"
+    refresh(refresh_token)
+    assert_failure 401, "invalid refresh token"
+  end
 end

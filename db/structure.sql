@@ -1903,12 +1903,14 @@ CREATE TABLE public.gym_users (
     name character varying NOT NULL,
     phone character varying NOT NULL,
     email character varying,
-    password_hash character varying NOT NULL,
+    password_hash character varying,
     phone_verified_at timestamp(6) without time zone,
     is_owner boolean DEFAULT false NOT NULL,
     status character varying DEFAULT 'active'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    sports jsonb DEFAULT '[]'::jsonb NOT NULL,
+    coaches boolean DEFAULT true NOT NULL
 );
 
 ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id);

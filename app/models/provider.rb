@@ -7,6 +7,8 @@ class Provider < ApplicationRecord
   SCHEDULABLE_STATUSES  = %w[incomplete approved].freeze
   # Sports stay editable after approval with no re-review (same rule as the schedule).
   SPORTS_EDITABLE_STATUSES = SCHEDULABLE_STATUSES
+  # The academy's coaches list follows the same rule.
+  COACHES_EDITABLE_STATUSES = SCHEDULABLE_STATUSES
 
   has_many :provider_status_changes
   has_many :branches

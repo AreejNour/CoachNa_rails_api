@@ -10,6 +10,8 @@ module ProviderApp
         email: user.email,
         isOwner: user.is_owner,
         status: user.status,
+        sports: user.sports,
+        coaches: user.coaches,
         roles: user.user_branch_roles.map { |ubr|
           { roleId: ubr.role_id, roleName: ubr.role.name, branchId: ubr.branch_id }
         }

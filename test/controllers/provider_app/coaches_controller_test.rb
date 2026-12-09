@@ -1,0 +1,171 @@
+require "test_helper"
+
+class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
+  HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+
+  setup do
+    @academy = make_provider(kind: "academy")
+    @owner = @academy.gym_users.first
+    @token = ProviderApp::AccessToken.sign(@owner.id)
+  end
+
+  def make_provider(kind:, status: "incomplete", sports: [])
+    @seq = (@seq || 0) + 1
+    provider = Provider.create!(name: "P#{@seq}", kind: kind, status: status, sports: sports)
+    Branch.create!(provider: provider, name: "Main", status: "active")
+    GymUser.create!(provider: provider, name: "Owner #{@seq}", phone: "+20108877#{@seq.to_s.rjust(4, '0')}",
+                    password_hash: HASH, is_owner: true, status: "active")
+    provider
+  end
+
+  def headers(token = @token) = { "Authorization" => "Bearer #{token}" }
+  def data = response.parsed_body["data"]
+
+  def add_coach(name: "Sara", phone: "01011112222", sports: %w[swimming], token: @token)
+    post "/provider/coaches", params: { name: name, phone: phone, country: "EG", sports: sports },
+                              headers: headers(token), as: :json
+  end
+
+  test "the owner adds a coach, who starts invited with no password" do
+    add_coach
+
+    assert_response :created
+    coach = data["coach"]
+    assert_equal [ "Sara", "+201011112222", "invited", %w[swimming], true, false ],
+                 coach.values_at("name", "phone", "status", "sports", "coaches", "isOwner")
+    assert_nil GymUser.find(coach["id"]).password_hash
+  end
+
+  test "index lists the owner and coaches, not removed ones" do
+    add_coach
+    removed = GymUser.create!(provider: @academy, name: "Gone", phone: "+201099990000", status: "removed")
+
+    get "/provider/coaches", headers: headers, as: :json
+
+    assert_response :ok
+    ids = data["coaches"].map { _1["id"] }
+    assert_includes ids, @owner.id
+    assert_not_includes ids, removed.id
+    assert_equal 2, ids.size
+  end
+
+  test "a phone already used elsewhere is refused" do
+    other = make_provider(kind: "trainer")
+    add_coach(phone: other.gym_users.first.phone.delete_prefix("+20").prepend("0"))
+
+    assert_response :conflict
+    assert_equal "phone already registered", response.parsed_body["error"]
+  end
+
+  test "per-coach sports are refused while the academy has one sport" do
+    @academy.update!(sports: %w[swimming])
+    add_coach(sports: %w[tennis])
+
+    assert_response :conflict
+    assert_equal "academy sport set", response.parsed_body["error"]
+  end
+
+  test "a coach can be added with no sports while the academy has one sport" do
+    @academy.update!(sports: %w[swimming])
+    add_coach(sports: [])
+
+    assert_response :created
+    assert_equal [], data["coach"]["sports"]
+  end
+
+  test "junk sports or a missing name are refused" do
+    add_coach(sports: %w[chess])
+    assert_response :bad_request
+    add_coach(name: "")
+    assert_response :bad_request
+  end
+
+  test "the owner edits a coach's name and sports" do
+    add_coach
+    id = data["coach"]["id"]
+
+    patch "/provider/coaches/#{id}", params: { name: "Sara M", sports: %w[swimming tennis] }, headers: headers, as: :json
+
+    assert_response :ok
+    assert_equal [ "Sara M", %w[swimming tennis] ], data["coach"].values_at("name", "sports")
+  end
+
+  test "the owner unticks I also coach" do
+    patch "/provider/coaches/#{@owner.id}", params: { coaches: false }, headers: headers, as: :json
+
+    assert_response :ok
+    assert_equal false, @owner.reload.coaches
+  end
+
+  test "removing a coach marks them removed, clears sports and revokes sessions" do
+    add_coach
+    coach = GymUser.find(data["coach"]["id"])
+    coach.update!(password_hash: HASH, status: "active")
+    ProviderApp::RefreshTokens.issue(coach.id)
+
+    delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
+
+    assert_response :ok
+    coach.reload
+    assert_equal [ "removed", [] ], [ coach.status, coach.sports ]
+    assert_equal 0, ProviderRefreshToken.where(gym_user_id: coach.id).count
+  end
+
+  test "the owner cannot be removed" do
+    delete "/provider/coaches/#{@owner.id}", headers: headers, as: :json
+
+    assert_response :conflict
+    assert_equal "cannot remove the owner", response.parsed_body["error"]
+  end
+
+  test "re-adding a removed coach's phone brings the same row back as invited" do
+    add_coach
+    id = data["coach"]["id"]
+    delete "/provider/coaches/#{id}", headers: headers, as: :json
+
+    add_coach(name: "Sara Again", sports: %w[tennis])
+
+    assert_response :created
+    assert_equal [ id, "invited", "Sara Again", %w[tennis] ], data["coach"].values_at("id", "status", "name", "sports")
+  end
+
+  test "another academy's coach is 404" do
+    other = make_provider(kind: "academy")
+    theirs = other.gym_users.first
+
+    patch "/provider/coaches/#{theirs.id}", params: { name: "X" }, headers: headers, as: :json
+    assert_response :not_found
+    delete "/provider/coaches/#{theirs.id}", headers: headers, as: :json
+    assert_response :not_found
+  end
+
+  test "a private coach cannot use the coaches list" do
+    trainer = make_provider(kind: "trainer")
+    get "/provider/coaches", headers: headers(ProviderApp::AccessToken.sign(trainer.gym_users.first.id)), as: :json
+
+    assert_response :forbidden
+  end
+
+  test "a coach who is not the owner cannot manage coaches" do
+    coach = GymUser.create!(provider: @academy, name: "Coach", phone: "+201077770000", password_hash: HASH, status: "active")
+
+    add_coach(token: ProviderApp::AccessToken.sign(coach.id))
+    assert_response :forbidden
+  end
+
+  test "coaches can't be changed while under review" do
+    @academy.update!(status: "pending_review")
+    add_coach
+
+    assert_response :conflict
+    assert_equal "coaches not editable", response.parsed_body["error"]
+  end
+
+  test "an approved academy can still add coaches" do
+    @academy.update!(status: "approved")
+    add_coach
+
+    assert_response :created
+    assert_equal "approved", @academy.reload.status
+  end
+end
