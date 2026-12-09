@@ -21,13 +21,19 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "validation failed", response.parsed_body["error"]
   end
 
-  test "a private coach sets several sports" do
+  test "a private coach sets exactly one sport" do
     sign_in_as(kind: "trainer")
-    put_sports(%w[football swimming])
+    put_sports(%w[swimming])
 
     assert_response :ok
-    assert_equal %w[football swimming], response.parsed_body["data"]["provider"]["sports"]
-    assert_equal %w[football swimming], @provider.reload.sports
+    assert_equal %w[swimming], response.parsed_body["data"]["provider"]["sports"]
+    assert_equal %w[swimming], @provider.reload.sports
+  end
+
+  test "a private coach cannot set two sports" do
+    sign_in_as(kind: "trainer")
+    put_sports(%w[swimming padel])
+    assert_invalid
   end
 
   test "an academy sets exactly one sport" do

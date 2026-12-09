@@ -5,7 +5,7 @@ module ProviderApp
     KEYS = %w[football swimming tennis padel basketball volleyball martial_arts gymnastics athletics fitness yoga].freeze
     MAX  = 5
 
-    # A private coach picks 1-5 sports. An academy picks one sport for everyone, or none to set
+    # A private coach picks exactly one sport. An academy picks one sport for everyone, or none to set
     # sports per coach (each coach 1-5, see #parse_coach).
     # Gyms don't have sports. Anything else is a 400.
     def self.parse(value, kind:)
@@ -13,7 +13,7 @@ module ProviderApp
       CoachApp::Input.invalid! unless value.uniq.size == value.size
 
       case kind
-      when "trainer" then CoachApp::Input.invalid! unless value.size.between?(1, MAX)
+      when "trainer" then CoachApp::Input.invalid! unless value.size == 1
       when "academy" then CoachApp::Input.invalid! unless value.size <= 1
       else CoachApp::Input.invalid!
       end
@@ -31,7 +31,7 @@ module ProviderApp
     # least one coaching member, and every coaching member needs a sport.
     def self.complete?(provider)
       case provider.kind
-      when "trainer" then provider.sports.size.between?(1, MAX)
+      when "trainer" then provider.sports.size == 1
       when "academy"
         return true if provider.sports.size == 1
 
