@@ -142,4 +142,18 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_not AvailabilityRule.exists?(rule.id)
     assert_equal 0, SessionSlot.where(rule_id: rule.id).count
   end
+  test "a removed coach cannot be given a slot" do
+    gone = GymUser.create!(provider: @provider, name: "Gone", phone: "+201044440001", status: "removed")
+    do_post(valid_params(coachId: gone.id))
+
+    assert_failure 404, "coach not found"
+  end
+
+  test "an invited coach can be given a slot" do
+    invited = GymUser.create!(provider: @provider, name: "Sara", phone: "+201044440002", status: "invited")
+    do_post(valid_params(coachId: invited.id))
+
+    assert_response :created
+    assert_equal invited.id, data["rule"]["coachId"]
+  end
 end
