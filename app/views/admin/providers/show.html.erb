@@ -135,9 +135,10 @@
     <div class="card-head"><h2>👥 Who is this for</h2></div>
     <div class="card-body">
       <% if editable %>
-        <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: "return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})" } do %>
+        <% confirm_js = "var s=this.elements['audience'];if(s.value!==s.dataset.current&&['women','men','kids'].indexOf(s.value)>-1){return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})}return true" %>
+        <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: confirm_js } do %>
           <div style="display:flex;gap:8px;align-items:center;padding:10px 0">
-            <select name="audience" aria-label="Who is this for">
+            <select name="audience" aria-label="Who is this for" data-current="<%= @provider.audience %>">
               <% audience_labels.each do |value, label| %>
                 <option value="<%= value %>" <%= "selected" if @provider.audience == value %>><%= label %></option>
               <% end %>
@@ -145,9 +146,14 @@
             <button type="submit" class="btn primary">💾 Save</button>
           </div>
           <small class="muted">Women only, Men only or Kids applies to every session.</small>
+          <div style="padding:10px 0">
+            <input type="hidden" name="people_of_determination" value="0">
+            <label style="font-weight:500;display:block"><input type="checkbox" name="people_of_determination" value="1" <%= "checked" if @provider.people_of_determination %>> ♿ Trains people of determination</label>
+          </div>
         <% end %>
       <% else %>
         <p style="padding:10px 0"><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
+        <p style="padding:0 0 10px">♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
       <% end %>
     </div>
   </div>

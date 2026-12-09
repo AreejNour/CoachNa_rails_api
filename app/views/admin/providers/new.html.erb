@@ -73,6 +73,10 @@
           </select>
           <small class="muted">Women only, Men only or Kids applies to every session.</small>
         </div>
+        <div class="form-row">
+          <input type="hidden" name="provider[people_of_determination]" value="0">
+          <label style="font-weight:500;display:block"><input type="checkbox" name="provider[people_of_determination]" value="1" <%= "checked" if f[:people_of_determination].to_s == "1" %>> ♿ Trains people of determination</label>
+        </div>
       </div>
     </div>
 

@@ -441,4 +441,61 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, admin_provider_audience_path(provider)
     assert_includes response.body, "Mixed"
   end
+
+  test "create stores the people-of-determination tag, defaulting to false" do
+    sign_in
+    post admin_providers_path, params: { provider: valid_params(people_of_determination: "1") }
+    assert_equal true, Provider.order(:created_at).last.people_of_determination
+    post admin_providers_path, params: { provider: valid_params(phone: "1001234568", email: "o2@example.com", people_of_determination: "0") }
+    assert_equal false, Provider.order(:created_at).last.people_of_determination
+    post admin_providers_path, params: { provider: valid_params(phone: "1001234569", email: "o3@example.com") }
+    assert_equal false, Provider.order(:created_at).last.people_of_determination
+  end
+
+  test "the new form has the people-of-determination checkbox" do
+    sign_in
+    get admin_new_provider_path(kind: "trainer")
+    assert_includes response.body, 'name="provider[people_of_determination]"'
+    assert_includes response.body, "Trains people of determination"
+  end
+
+  test "update_audience saves the tag with the audience and unticking saves false" do
+    sign_in
+    provider = created_provider
+    patch admin_provider_audience_path(provider), params: { audience: "mixed", people_of_determination: "1" }
+    assert_equal "Who this is for: Mixed. Trains people of determination.", flash[:notice]
+    assert_equal true, provider.reload.people_of_determination
+    patch admin_provider_audience_path(provider), params: { audience: "mixed", people_of_determination: "0" }
+    assert_equal "Who this is for: Mixed.", flash[:notice]
+    assert_equal false, provider.reload.people_of_determination
+    provider.update!(people_of_determination: true)
+    patch admin_provider_audience_path(provider), params: { audience: "mixed" }
+    assert_equal false, provider.reload.people_of_determination
+  end
+
+  test "saving only the tag does not rewrite sessions or say they were updated" do
+    sign_in
+    provider = created_provider
+    patch admin_provider_audience_path(provider), params: { audience: "kids" }
+    AvailabilityRule.create!(provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
+                             start_time: "18:00", end_time: "19:00", capacity: 5, published: true, audience: "mixed")
+    rule = provider.availability_rules.sole
+    patch admin_provider_audience_path(provider), params: { audience: "kids", people_of_determination: "1" }
+    assert_equal "Who this is for: Kids. Trains people of determination.", flash[:notice]
+    assert_equal "mixed", rule.reload.audience
+    assert_equal true, provider.reload.people_of_determination
+  end
+
+  test "show displays the tag as a checkbox and read-only as Yes/No" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_includes response.body, 'name="people_of_determination"'
+    provider.update!(status: "rejected", people_of_determination: true)
+    get admin_provider_path(provider)
+    assert_includes response.body, "♿ Trains people of determination: Yes"
+    provider.update!(people_of_determination: false)
+    get admin_provider_path(provider)
+    assert_includes response.body, "♿ Trains people of determination: No"
+  end
 end

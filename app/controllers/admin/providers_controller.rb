@@ -27,7 +27,7 @@ module Admin
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
       @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches, :branch_name, :governorate, :area,
-                           :commission, :audience, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
+                           :commission, :audience, :people_of_determination, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
       render :new, status: :unprocessable_entity
     end
 
@@ -51,10 +51,15 @@ module Admin
       provider = Provider.find(params[:id])
       Admin::ProviderEditing.check!(provider)
       audience = params[:audience].to_s
-      ProviderApp::ProviderAudience.set!(provider, audience)
+      CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(audience)
+      # Only a real change runs the session rewrite, so saving just the tag never touches sessions.
+      changed = audience != provider.audience
+      ProviderApp::ProviderAudience.set!(provider, audience) if changed
+      provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
       label = AUDIENCE_LABELS.fetch(audience)
       notice = "Who this is for: #{label}."
-      notice += " Upcoming sessions without bookings were updated." if ProviderApp::ProviderAudience.locked?(provider)
+      notice += " Upcoming sessions without bookings were updated." if changed && ProviderApp::ProviderAudience.locked?(provider)
+      notice += " Trains people of determination." if provider.people_of_determination
       redirect_to admin_provider_path(provider), notice: notice
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(provider), alert: e.message

@@ -47,7 +47,7 @@ module Admin
           now = Time.current
           provider = Provider.create!(
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
-            audience: attrs[:audience], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
+            audience: attrs[:audience], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
           )
           branch = Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
                                   governorate: attrs[:governorate], area: attrs[:area])
@@ -119,6 +119,7 @@ module Admin
         attrs[:governorate], attrs[:area] = ProviderApp::Areas.parse(params[:governorate], params[:area])
       end
       check(errors, "Choose who this is for") { attrs[:audience] = audience(params[:audience]) }
+      attrs[:people_of_determination] = %w[1 true].include?(params[:people_of_determination].to_s)
       check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
 
       files = documents(errors, attrs[:kind], params)
