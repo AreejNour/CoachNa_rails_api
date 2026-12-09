@@ -19,6 +19,7 @@ module ProviderApp
           gaps << "documents"
         end
       end
+      gaps << "area" if provider.kind != "gym" && !provider.branches.active.where.not(area: nil).exists?
       gaps
     end
   end

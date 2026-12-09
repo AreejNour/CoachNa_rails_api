@@ -16,7 +16,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
   def data = response.parsed_body["data"]
 
   def make_fully_satisfied
-    @branch.update!(gender_policy: "mixed")
+    @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
     @provider.update!(sports: %w[football])
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
@@ -38,7 +38,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     get "/provider/profile/status", headers: auth_headers
 
     assert_response :ok
-    assert_equal %w[gender_policy sports package documents], data["missing"]
+    assert_equal %w[gender_policy sports package documents area], data["missing"]
     assert_equal "incomplete", data["status"]
     assert_nil data["rejectionReason"]
   end
@@ -59,6 +59,27 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "GET status flags a missing area for a trainer and clears it once set" do
+    make_fully_satisfied
+    @branch.update!(governorate: nil, area: nil)
+
+    get "/provider/profile/status", headers: auth_headers
+    assert_equal %w[area], data["missing"]
+
+    @branch.update!(governorate: "giza", area: "october")
+    get "/provider/profile/status", headers: auth_headers
+    assert_equal [], data["missing"]
+  end
+
+  test "GET status never asks a gym for an area" do
+    @provider.update!(kind: "gym")
+    @branch.update!(working_hours: { "mon" => ["09:00", "17:00"] })
+
+    get "/provider/profile/status", headers: auth_headers
+
+    assert_not_includes data["missing"], "area"
+  end
+
   # --- POST /provider/profile/submit ---
 
   test "POST submit with gaps returns 400 with missing list" do
@@ -68,7 +89,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
-    assert_equal %w[gender_policy sports package documents], body["missing"]
+    assert_equal %w[gender_policy sports package documents area], body["missing"]
     assert_equal "incomplete", @provider.reload.status
   end
 

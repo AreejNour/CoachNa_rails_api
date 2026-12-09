@@ -1846,6 +1846,8 @@ CREATE TABLE public.branches (
     description text,
     status character varying DEFAULT 'active'::character varying NOT NULL,
     session_minutes integer DEFAULT 60 NOT NULL,
+    governorate character varying,
+    area character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );

@@ -153,7 +153,54 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :unauthorized, "unauthorized"
   end
 
+  test "POST create with governorate and area returns both" do
+    do_post({ name: "Giza Branch", governorate: "giza", area: "october" })
+
+    assert_response :created
+    assert_equal "giza", data["branch"]["governorate"]
+    assert_equal "october", data["branch"]["area"]
+  end
+
+  test "POST create without area returns nulls" do
+    do_post({ name: "No Area" })
+
+    assert_nil data["branch"]["governorate"]
+    assert_nil data["branch"]["area"]
+  end
+
+  test "POST create with mismatched area returns 400" do
+    do_post({ name: "Bad", governorate: "giza", area: "nasr_city" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
   # --- PATCH update ---
+  test "PATCH update clears governorate and area with nulls" do
+    @branch.update!(governorate: "cairo", area: "maadi")
+
+    do_patch(@branch.id, { governorate: nil, area: nil })
+
+    assert_response :ok
+    assert_nil data["branch"]["governorate"]
+    assert_nil data["branch"]["area"]
+  end
+
+  test "PATCH update with mismatched area returns 400" do
+    do_patch(@branch.id, { governorate: "giza", area: "nasr_city" })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "PATCH update omitting area leaves it unchanged" do
+    @branch.update!(governorate: "cairo", area: "maadi")
+
+    do_patch(@branch.id, { name: "Renamed" })
+
+    assert_response :ok
+    assert_equal "maadi", @branch.reload.area
+    assert_equal "maadi", data["branch"]["area"]
+  end
+
 
   test "PATCH update changes a field and reflects it" do
     do_patch(@branch.id, { name: "Renamed" })
