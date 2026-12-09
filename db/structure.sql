@@ -1914,7 +1914,7 @@ CREATE TABLE public.gym_users (
 );
 
 ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id);
-CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone);
+CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone) WHERE ((status)::text <> 'removed'::text);
 CREATE UNIQUE INDEX gym_users_email_unique ON public.gym_users USING btree (email) WHERE email IS NOT NULL;
 CREATE INDEX index_gym_users_on_provider_id ON public.gym_users USING btree (provider_id);
 

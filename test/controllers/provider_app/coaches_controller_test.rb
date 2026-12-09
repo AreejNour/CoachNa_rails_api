@@ -168,4 +168,25 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal "approved", @academy.reload.status
   end
+  test "a removed coach's phone is free for another academy" do
+    add_coach
+    delete "/provider/coaches/#{data['coach']['id']}", headers: headers, as: :json
+
+    other = make_provider(kind: "academy")
+    add_coach(token: ProviderApp::AccessToken.sign(other.gym_users.first.id))
+
+    assert_response :created
+    assert_equal other.id, GymUser.find(data["coach"]["id"]).provider_id
+  end
+
+  test "a removed member's access token stops working at once" do
+    add_coach
+    coach = GymUser.find(data["coach"]["id"])
+    coach.update!(password_hash: HASH, status: "active")
+    coach_token = ProviderApp::AccessToken.sign(coach.id)
+    delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
+
+    get "/provider/me", headers: headers(coach_token), as: :json
+    assert_response :unauthorized
+  end
 end

@@ -82,7 +82,8 @@ module ProviderApp
     end
 
     def phone_taken?(phone)
-      GymUser.exists?(phone: phone) || Coach.exists?(phone: phone)
+      # A removed member's phone is free again (the unique index ignores removed rows).
+      GymUser.current.exists?(phone: phone) || Coach.exists?(phone: phone)
     end
 
     def json(coach)

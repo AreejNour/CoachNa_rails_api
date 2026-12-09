@@ -12,7 +12,8 @@ module ProviderApp
       gym_user_id = AccessToken.verify(header.delete_prefix("Bearer ")) if header.start_with?("Bearer ")
       @current_gym_user = GymUser.find_by(id: gym_user_id) if gym_user_id
       @current_provider = current_gym_user&.provider
-      raise ApiError.new(401, "unauthorized") unless current_gym_user
+      # A removed member's access token stops working at once, not when it expires.
+      raise ApiError.new(401, "unauthorized") unless current_gym_user&.status == "active"
     end
 
     # Returns true when the current gym user holds the given permission.

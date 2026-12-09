@@ -3,7 +3,7 @@ module ProviderApp
     def login
       e164     = CoachApp::Input.phone(params[:phone], params[:country])
       password = CoachApp::Input.text(params[:password])
-      gym_user = GymUser.find_by(phone: e164)
+      gym_user = GymUser.current.find_by(phone: e164)
       unless gym_user&.can_sign_in? && CoachApp::Password.verify(password, gym_user.password_hash)
         raise ApiError.new(401, "invalid credentials")
       end

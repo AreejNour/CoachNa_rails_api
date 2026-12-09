@@ -48,7 +48,7 @@ module CoachApp
     private_class_method :normalized_code
 
     def self.refuse_registered(e164)
-      raise ApiError.new(409, "phone already registered") if Coach.exists?(phone: e164) || GymUser.exists?(phone: e164)
+      raise ApiError.new(409, "phone already registered") if Coach.exists?(phone: e164) || GymUser.current.exists?(phone: e164)
     end
     private_class_method :refuse_registered
   end
