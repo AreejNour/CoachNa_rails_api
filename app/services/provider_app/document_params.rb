@@ -11,7 +11,7 @@ module ProviderApp
         name   = CoachApp::Input.trimmed(params[:name].to_s,   max: 120)
         issuer = CoachApp::Input.trimmed(params[:issuer].to_s, max: 120)
       else
-        # id_front / id_back: name and issuer must be absent or blank
+        # id_front / id_back / commercial_registration: name and issuer must be absent or blank
         CoachApp::Input.invalid! if params[:name].present?
         CoachApp::Input.invalid! if params[:issuer].present?
         name   = nil

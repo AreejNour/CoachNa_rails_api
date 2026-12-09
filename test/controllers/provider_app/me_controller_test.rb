@@ -48,6 +48,7 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[provider user], data.keys.sort
     assert_equal @provider.id, data["provider"]["id"]
     assert_equal @gym_user.id, data["user"]["id"]
+    assert_equal [], data["provider"]["sports"]
   end
 
   test "data.user.isOwner is true for the owner" do

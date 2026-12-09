@@ -8,11 +8,14 @@ module ProviderApp
       branch = provider.branch
       gaps = []
       gaps << "gender_policy" if branch&.gender_policy.blank?
+      gaps << "sports" unless Sports.complete?(provider)
       gaps << "working_hours" if provider.kind == "gym" && branch&.working_hours.blank?
       gaps << "package" unless provider.provider_packages.active.exists?
       if provider.kind != "gym"
         kinds = provider.documents.pluck(:kind)
-        unless kinds.include?("id_front") && kinds.include?("id_back") && kinds.include?("certification")
+        # A private coach shows a coaching certification; an academy its commercial registration.
+        proof = provider.kind == "academy" ? "commercial_registration" : "certification"
+        unless kinds.include?("id_front") && kinds.include?("id_back") && kinds.include?(proof)
           gaps << "documents"
         end
       end

@@ -41,7 +41,8 @@ module AdminHelper
     PROVIDER_KIND_LABELS.fetch(provider.kind.to_s, "Provider")
   end
 
-  PROVIDER_DOCUMENT_LABELS = { "id_front" => "ID front", "id_back" => "ID back", "certification" => "Certification" }.freeze
+  PROVIDER_DOCUMENT_LABELS = { "id_front" => "ID front", "id_back" => "ID back", "certification" => "Certification",
+                               "commercial_registration" => "Commercial registration" }.freeze
 
   # "ID front", or "Certification — CPR (Red Crescent)" leaving out a blank name or issuer.
   def provider_document_label(document)
