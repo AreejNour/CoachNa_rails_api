@@ -37,7 +37,7 @@ module Admin
     # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
     # nutrition coach, already has it.
     def self.phone_taken?(e164, except_user_id: nil)
-      GymUser.current.where.not(id: except_user_id).exists?(phone: e164) || Coach.exists?(phone: e164)
+      ProviderApp::AcademyCoaches.phone_taken?(e164, except_user_id: except_user_id)
     end
 
     def self.create!(admin, attrs, files)

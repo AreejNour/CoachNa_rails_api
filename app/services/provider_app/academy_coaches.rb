@@ -1,0 +1,95 @@
+module ProviderApp
+  # An academy's coaches: add (invited, no password until they activate), edit, remove. The one place
+  # these rules live, shared by the provider API and the admin panel. Callers check who may do it
+  # (academy owner / admin) and that the provider is editable; this applies the rules.
+  module AcademyCoaches
+    NAME_MAX = 100
+    KEEP = :keep
+
+    class << self
+      # +phone+ is already E.164; +branch_ids+ is nil (the default) or raw ids, checked by CoachBranches.parse.
+      def add!(provider, name:, phone:, sports:, branch_ids: nil)
+        name   = CoachApp::Input.trimmed(name.to_s, max: NAME_MAX)
+        sports = coach_sports(provider, sports)
+        branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids.nil?
+
+        coach = provider.gym_users.find_by(phone: phone, status: "removed")
+        raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
+
+        coach ||= provider.gym_users.new(phone: phone)
+        GymUser.transaction do
+          coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
+          CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
+        end
+        coach
+      rescue ActiveRecord::RecordNotUnique
+        raise ApiError.new(409, "phone already registered")
+      end
+
+      # Every argument defaults to :keep ("not given"); at least one must be given.
+      def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP)
+        attrs = {}
+        attrs[:name]    = CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) unless name == KEEP
+        attrs[:sports]  = coach_sports(provider, sports) unless sports == KEEP
+        attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
+        branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids == KEEP
+        CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
+
+        GymUser.transaction do
+          coach.update!(attrs) if attrs.any?
+          CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
+        end
+        coach
+      end
+
+      def remove!(provider, coach)
+        raise ApiError.new(409, "cannot remove the owner") if coach.is_owner
+
+        GymUser.transaction do
+          coach.update!(status: "removed", sports: [])
+          RefreshTokens.revoke_all(coach.id)
+          stop_future_sessions(provider, coach)
+        end
+        nil
+      end
+
+      # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
+      # nutrition coach, already has it. A removed member's phone is free again (the unique index ignores
+      # removed rows).
+      def phone_taken?(e164, except_user_id: nil)
+        GymUser.current.where.not(id: except_user_id).exists?(phone: e164) || Coach.exists?(phone: e164)
+      end
+
+      private
+
+      # A removed coach runs no more sessions: their weekly rules stop publishing and their future
+      # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
+      def stop_future_sessions(provider, coach)
+        rules = provider.availability_rules.where(coach_id: coach.id)
+        rules.find_each { |rule| SlotGenerator.purge_future_open(rule) }
+        rules.update_all(published: false, updated_at: Time.current)
+        provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
+      end
+
+      # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).
+      def default_branch_ids(provider)
+        ids = provider.branches.active.pluck(:id)
+        ids.size == 1 ? ids : []
+      end
+
+      # Coaches get their own sports only while the academy has no single academy sport.
+      def coach_sports(provider, value)
+        sports = Sports.parse_coach(value)
+        raise ApiError.new(409, "academy sport set") if sports.any? && provider.sports.any?
+
+        sports
+      end
+
+      # Only the owner's "I also coach" can be switched; a coach is always a coach.
+      def coaches_flag(coach, value)
+        CoachApp::Input.invalid! unless coach.is_owner && [ true, false ].include?(value)
+        value
+      end
+    end
+  end
+end
