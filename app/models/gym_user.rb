@@ -12,4 +12,12 @@ class GymUser < ApplicationRecord
   def can_sign_in?
     status == "active" && password_hash.present?
   end
+
+  # A provider that's out of business (suspended, rejected, deactivated) locks its coaches out; the
+  # owner still signs in to see their status screen.
+  BLOCKED_PROVIDER_STATUSES = %w[suspended rejected deactivated].freeze
+
+  def academy_blocked?
+    !is_owner && BLOCKED_PROVIDER_STATUSES.include?(provider.status)
+  end
 end

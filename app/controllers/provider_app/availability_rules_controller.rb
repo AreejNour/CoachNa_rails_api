@@ -1,7 +1,7 @@
 module ProviderApp
   class AvailabilityRulesController < BaseController
     def index
-      rules = current_provider.availability_rules.order(:created_at)
+      rules = own_rows(current_provider.availability_rules).order(:created_at)
       render_success({ rules: rules.map { ProviderApp::AvailabilityRuleJson.call(_1) } })
     end
 

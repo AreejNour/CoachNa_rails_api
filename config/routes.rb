@@ -85,6 +85,8 @@ Rails.application.routes.draw do
     post "auth/login",              to: "sessions#login"
     post "auth/refresh",            to: "sessions#refresh"
     post "auth/logout",             to: "sessions#logout"
+    post "auth/activate/request-otp", to: "activations#request_otp"
+    post "auth/activate",           to: "activations#activate"
     get  "me",                      to: "me#show"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
