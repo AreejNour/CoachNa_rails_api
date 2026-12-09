@@ -52,7 +52,7 @@
     <table>
       <thead>
         <tr>
-          <th>From</th><th>Topic</th><th>Subject</th><th>Status</th><th>Last activity</th><th class="right">Messages</th>
+          <th>From</th><th>Topic</th><th>Subject</th><th>Status</th><th>Last activity</th><th class="right">Messages</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -60,7 +60,7 @@
           <% opener = @openers[ticket.id] %>
           <tr>
             <td>
-              <span class="name"><%= opener&.full_name || "—" %></span><br>
+              <span class="name"><%= link_to (opener&.full_name || "—"), admin_support_ticket_path(ticket) %></span><br>
               <small><%= Admin::SupportController::OPENERS[ticket.opener_type] %><%= " · #{opener.phone}" if opener %></small>
             </td>
             <td><%= support_topic_label(ticket.topic) %></td>
@@ -68,6 +68,7 @@
             <td><%= status_pill(ticket.status) %></td>
             <td><small><%= cairo_time(ticket.last_activity_at) %></small></td>
             <td class="right amount"><%= @counts[ticket.id] || 0 %></td>
+            <td class="right"><%= link_to "Open", admin_support_ticket_path(ticket), class: "btn" %></td>
           </tr>
         <% end %>
       </tbody>
