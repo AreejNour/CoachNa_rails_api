@@ -123,3 +123,142 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Main Branch"
   end
 end
+
+class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
+  setup do
+    @admin = AdminUser.create!(email: "docs@coachna.app", name: "Team", password: "Secret123")
+    @provider = Provider.create!(name: "Coach Sara", kind: "trainer", status: "pending_review",
+                                 profile_submitted_at: Time.current)
+    GymUser.create!(provider: @provider, name: "Sara", phone: "+201550009991", password_hash: "h", is_owner: true)
+    @dir = File.join(ProviderApp::DocumentStorage.root, "test-#{SecureRandom.hex(4)}")
+    FileUtils.mkdir_p(@dir)
+  end
+
+  teardown { FileUtils.rm_rf(@dir) }
+
+  def sign_in
+    post "/admin/login", params: { email: "docs@coachna.app", password: "Secret123" }
+  end
+
+  def doc(kind: "id_front", provider: @provider, status: "pending", reason: nil, name: nil, issuer: nil,
+          path: nil, bytes: "IMGDATA")
+    path ||= File.join(@dir, "#{SecureRandom.hex(4)}.jpg")
+    File.binwrite(path, bytes) if bytes
+    Document.create!(provider: provider, kind: kind, name: name, issuer: issuer, file_path: path,
+                     content_type: "image/jpeg", status: status, rejection_reason: reason)
+  end
+
+  test "show lists documents with status and reason" do
+    sign_in
+    doc(kind: "id_front")
+    doc(kind: "certification", name: "CPR", issuer: "Red Crescent", status: "rejected", reason: "Too blurry")
+
+    get admin_provider_path(@provider)
+
+    assert_response :ok
+    assert_includes response.body, "ID front"
+    assert_includes response.body, "Certification — CPR (Red Crescent)"
+    assert_includes response.body, "Rejected"
+    assert_includes response.body, "Too blurry"
+  end
+
+  test "show with no documents says so" do
+    sign_in
+    get admin_provider_path(@provider)
+    assert_includes response.body, "No documents uploaded."
+  end
+
+  test "document serves the file inline with no-store" do
+    sign_in
+    document = doc
+
+    get admin_provider_document_path(@provider, document)
+
+    assert_response :ok
+    assert_equal "IMGDATA", response.body
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_includes response.headers["Content-Disposition"], "inline"
+  end
+
+  test "document with a missing file is 404" do
+    sign_in
+    document = doc(bytes: nil)
+    get admin_provider_document_path(@provider, document)
+    assert_response :not_found
+  end
+
+  test "document outside the storage root is 404" do
+    sign_in
+    outside = Rails.root.join("tmp", "outside-#{SecureRandom.hex(4)}.jpg").to_s
+    File.binwrite(outside, "SECRET")
+    document = doc(path: outside, bytes: nil)
+
+    get admin_provider_document_path(@provider, document)
+
+    assert_response :not_found
+  ensure
+    File.delete(outside) if outside && File.exist?(outside)
+  end
+
+  test "another provider's document is 404 for every action" do
+    sign_in
+    other = Provider.create!(name: "Other", kind: "trainer", status: "pending_review")
+    theirs = doc(provider: other)
+
+    get admin_provider_document_path(@provider, theirs)
+    assert_response :not_found
+    post admin_approve_provider_document_path(@provider, theirs)
+    assert_response :not_found
+    post admin_reject_provider_document_path(@provider, theirs), params: { reason: "No" }
+    assert_response :not_found
+    assert_equal "pending", theirs.reload.status
+  end
+
+  test "approve_document approves and redirects back to the provider" do
+    sign_in
+    document = doc(status: "rejected", reason: "blurry")
+
+    post admin_approve_provider_document_path(@provider, document)
+
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "ID front approved.", flash[:notice]
+    assert_equal "approved", document.reload.status
+  end
+
+  test "reject_document stores the reason" do
+    sign_in
+    document = doc
+
+    post admin_reject_provider_document_path(@provider, document), params: { reason: "Too blurry" }
+
+    assert_redirected_to admin_provider_path(@provider)
+    document.reload
+    assert_equal "rejected", document.status
+    assert_equal "Too blurry", document.rejection_reason
+  end
+
+  test "reject_document with a blank reason shows an alert and changes nothing" do
+    sign_in
+    document = doc
+
+    post admin_reject_provider_document_path(@provider, document), params: { reason: "  " }
+
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "Write a reason telling the coach what to fix.", flash[:alert]
+    assert_equal "pending", document.reload.status
+  end
+
+  test "approve notice uses the kind" do
+    sign_in
+    post admin_approve_provider_path(@provider), params: { commission: "20" }
+    assert_equal "Private coach approved.", flash[:notice]
+  end
+
+  test "document actions require login" do
+    document = doc
+    get admin_provider_document_path(@provider, document)
+    assert_redirected_to admin_login_path
+    post admin_approve_provider_document_path(@provider, document)
+    assert_redirected_to admin_login_path
+  end
+end

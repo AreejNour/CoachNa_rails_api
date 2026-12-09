@@ -34,6 +34,23 @@ module AdminHelper
     STATUS_LABELS[status.to_s] || status.to_s.humanize
   end
 
+  PROVIDER_KIND_LABELS = { "gym" => "Gym", "trainer" => "Private coach", "academy" => "Academy" }.freeze
+
+  # "Private coach", "Academy" or "Gym" — admin wording for a provider's kind.
+  def provider_kind_label(provider)
+    PROVIDER_KIND_LABELS.fetch(provider.kind.to_s, "Provider")
+  end
+
+  PROVIDER_DOCUMENT_LABELS = { "id_front" => "ID front", "id_back" => "ID back", "certification" => "Certification" }.freeze
+
+  # "ID front", or "Certification — CPR (Red Crescent)" leaving out a blank name or issuer.
+  def provider_document_label(document)
+    label = PROVIDER_DOCUMENT_LABELS.fetch(document.kind.to_s, document.kind.to_s.humanize)
+    label += " — #{document.name}" if document.name.present?
+    label += " (#{document.issuer})" if document.issuer.present?
+    label
+  end
+
   # Renders a coloured status badge, e.g. <%= status_pill(coach.status) %>.
   def status_pill(status)
     return "—".html_safe if status.blank?

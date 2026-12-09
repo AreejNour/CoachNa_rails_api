@@ -173,6 +173,9 @@ Rails.application.routes.draw do
     post "providers/:id/suspend", to: "providers#suspend", as: :suspend_provider
     post "providers/:id/reactivate", to: "providers#reactivate", as: :reactivate_provider
     post "providers/:id/deactivate", to: "providers#deactivate", as: :deactivate_provider
+    get "providers/:id/documents/:document_id", to: "providers#document", as: :provider_document
+    post "providers/:id/documents/:document_id/approve", to: "providers#approve_document", as: :approve_provider_document
+    post "providers/:id/documents/:document_id/reject", to: "providers#reject_document", as: :reject_provider_document
     get "money", to: "money#index", as: :money
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member

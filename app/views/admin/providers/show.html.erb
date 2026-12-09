@@ -1,4 +1,4 @@
-<div class="crumbs"><%= link_to "Gyms", admin_providers_path %> › <%= @provider.name %></div>
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= @provider.name %></div>
 
 <div class="page-head">
   <div>
@@ -76,6 +76,46 @@
     </div>
   </div>
 <% end %>
+
+<div class="card">
+  <div class="card-head"><h2>📄 Documents</h2></div>
+  <% if @documents.empty? %>
+    <div class="card-body"><p class="muted" style="padding:10px 0">No documents uploaded.</p></div>
+  <% else %>
+    <div class="card-body">
+      <ul class="doc-list">
+        <% @documents.each do |doc| %>
+          <li>
+            <%= link_to "📎 #{provider_document_label(doc)}", admin_provider_document_path(@provider, doc),
+                  target: "_blank", rel: "noopener" %>
+            <% if doc.content_type.present? %><small>(<%= doc.content_type %>)</small><% end %>
+            <%= status_pill(doc.status) %>
+            <% if doc.status == "rejected" && doc.rejection_reason.present? %>
+              <div class="muted"><small>Reason shown to the coach: <%= doc.rejection_reason %></small></div>
+            <% end %>
+            <% unless doc.status == "approved" %>
+              <%= form_with url: admin_approve_provider_document_path(@provider, doc), method: :post,
+                    style: "display:inline" do %>
+                <button type="submit" class="btn">✓ Approve</button>
+              <% end %>
+            <% end %>
+            <details>
+              <summary class="muted"><small>✕ Reject…</small></summary>
+              <%= form_with url: admin_reject_provider_document_path(@provider, doc), method: :post do %>
+                <div class="form-row">
+                  <%= label_tag "reason-#{doc.id}", "What should the coach fix? (they see this reason)" %>
+                  <%= text_area_tag :reason, nil, id: "reason-#{doc.id}", required: true, rows: 2 %>
+                </div>
+                <button type="submit" class="btn danger">Reject document</button>
+              <% end %>
+            </details>
+          </li>
+        <% end %>
+      </ul>
+      <p class="muted"><small>Approving the <%= provider_kind_label(@provider).downcase %> approves all their documents.</small></p>
+    </div>
+  <% end %>
+</div>
 
 <% ret = request.fullpath %>
 <% if @provider.status == "pending_review" %>

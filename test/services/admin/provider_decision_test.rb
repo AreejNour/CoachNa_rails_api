@@ -72,3 +72,36 @@ class Admin::ProviderDecisionTest < ActiveSupport::TestCase
     assert_equal "deactivated", @provider.reload.status
   end
 end
+
+class Admin::ProviderDecisionDocumentsTest < ActiveSupport::TestCase
+  setup do
+    @admin = AdminUser.create!(email: "provider_docs@example.com", password: "secret123", name: "Admin")
+    @provider = Provider.create!(name: "Coach Sara", kind: "trainer", status: "pending_review")
+  end
+
+  def doc(status, reason = nil)
+    Document.create!(provider: @provider, kind: "certification", file_path: "/nowhere",
+                     status: status, rejection_reason: reason)
+  end
+
+  test "approve! approves every document" do
+    pending = doc("pending")
+    rejected = doc("rejected", "blurry")
+
+    Admin::ProviderDecision.approve!(provider: @provider, admin: @admin, commission: "20")
+
+    [ pending, rejected ].each do |document|
+      document.reload
+      assert_equal "approved", document.status
+      assert_nil document.rejection_reason
+    end
+  end
+
+  test "request_changes! leaves documents alone" do
+    pending = doc("pending")
+
+    Admin::ProviderDecision.request_changes!(provider: @provider, admin: @admin, reason: "Add a photo")
+
+    assert_equal "pending", pending.reload.status
+  end
+end
