@@ -156,4 +156,79 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_response :created
     assert_equal invited.id, data["rule"]["coachId"]
   end
+
+  # --- academy: coach must be assigned to the branch ---
+  def academy_setup(owner_coaches: true)
+    @acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @main = Branch.create!(provider: @acad, name: "Main", status: "active")
+    @zayed = Branch.create!(provider: @acad, name: "Zayed", status: "active")
+    hash = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S"
+    @acad_owner = GymUser.create!(provider: @acad, name: "Owner", phone: "+201012360099", password_hash: hash,
+                                  is_owner: true, coaches: owner_coaches, status: "active")
+    @sara = GymUser.create!(provider: @acad, name: "Sara", phone: "+201012360001", password_hash: hash,
+                            coaches: true, status: "active")
+    @sara.coach_branches.create!(branch_id: @main.id)
+    @acad_owner.coach_branches.create!(branch_id: @main.id) if owner_coaches
+    @acad_token = ProviderApp::AccessToken.sign(@acad_owner.id)
+  end
+
+  def acad_post(**overrides)
+    post "/provider/availability", params: valid_params(branchId: @main.id, **overrides),
+         headers: { "Authorization" => "Bearer #{@acad_token}" }, as: :json
+  end
+
+  test "rule for Sara at Zayed is 409" do
+    academy_setup
+    acad_post(branchId: @zayed.id, coachId: @sara.id)
+    assert_failure :conflict, "coach not at this branch"
+  end
+
+  test "rule for Sara at Main is 201" do
+    academy_setup
+    acad_post(coachId: @sara.id)
+    assert_response :created
+  end
+
+  test "null-coach rule at Zayed is 409 (owner not assigned there)" do
+    academy_setup
+    acad_post(branchId: @zayed.id)
+    assert_failure :conflict, "coach not at this branch"
+  end
+
+  test "null-coach rule at Main is 201" do
+    academy_setup
+    acad_post
+    assert_response :created
+  end
+
+  test "null-coach rule when owner isn't coaching and has no assignments is 409" do
+    academy_setup(owner_coaches: false)
+    acad_post
+    assert_failure :conflict, "coach not at this branch"
+  end
+
+  test "updating a rule's time only skips the check" do
+    academy_setup
+    rule = AvailabilityRule.create!(provider: @acad, branch: @zayed, coach_id: @sara.id, kind: "private",
+                                    weekday: 1, start_time: "09:00", end_time: "10:00")
+    patch "/provider/availability/#{rule.id}",
+          params: valid_params(branchId: @zayed.id, coachId: @sara.id, startTime: "11:00", endTime: "12:00"),
+          headers: { "Authorization" => "Bearer #{@acad_token}" }, as: :json
+    assert_response :ok
+  end
+
+  test "moving a rule to an unassigned branch is 409" do
+    academy_setup
+    rule = AvailabilityRule.create!(provider: @acad, branch: @main, coach_id: @sara.id, kind: "private",
+                                    weekday: 1, start_time: "09:00", end_time: "10:00")
+    patch "/provider/availability/#{rule.id}", params: valid_params(branchId: @zayed.id, coachId: @sara.id),
+          headers: { "Authorization" => "Bearer #{@acad_token}" }, as: :json
+    assert_failure :conflict, "coach not at this branch"
+  end
+
+  test "private coach rules are unaffected" do
+    assert_equal 0, CoachBranch.count
+    do_post(valid_params)
+    assert_response :created
+  end
 end

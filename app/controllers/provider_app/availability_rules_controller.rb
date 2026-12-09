@@ -10,6 +10,7 @@ module ProviderApp
       attrs  = ProviderApp::AvailabilityRuleParams.parse(params, provider: current_provider)
       branch = current_provider.branches.find(attrs[:branch_id])
       authorize!("schedule.manage", branch: branch)
+      require_assigned!(attrs[:coach_id], attrs[:branch_id])
       rule = current_provider.availability_rules.create!(attrs)
       ProviderApp::SlotGenerator.materialize_rule(rule)
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) }, status: :created)
@@ -20,6 +21,9 @@ module ProviderApp
       require_schedulable!
       authorize!("schedule.manage", branch: rule.branch)
       attrs = ProviderApp::AvailabilityRuleParams.parse(params, provider: current_provider)
+      if attrs[:branch_id] != rule.branch_id || attrs[:coach_id] != rule.coach_id
+        require_assigned!(attrs[:coach_id], attrs[:branch_id])
+      end
       ProviderApp::SlotGenerator.purge_future_open(rule)
       rule.update!(attrs)
       ProviderApp::SlotGenerator.materialize_rule(rule)
