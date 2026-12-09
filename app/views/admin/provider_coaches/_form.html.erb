@@ -49,7 +49,11 @@
       <div class="form-row">
         <label>Works at</label>
         <% if branches.size == 1 %>
-          <div class="muted">Works at <%= branches.first.name %></div>
+          <% if coach.nil? || coach.coach_branches.exists?(branch_id: branches.first.id) %>
+            <div class="muted">Works at <%= branches.first.name %></div>
+          <% else %>
+            <div class="muted">Not assigned to a branch yet — saving will assign <%= branches.first.name %>.</div>
+          <% end %>
         <% else %>
           <% branches.each do |branch| %>
             <label style="font-weight:500;display:block"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>> <%= branch.name %></label>
@@ -61,6 +65,7 @@
         <div class="form-row">
           <input type="hidden" name="coach[also_coaches]" value="0">
           <label style="font-weight:500;display:block"><input type="checkbox" name="coach[also_coaches]" value="1" <%= "checked" unless f[:also_coaches].to_s == "0" %>> Also coaches</label>
+          <small class="muted">If you untick this, the owner's existing weekly slots stay published — remove them from the schedule if they shouldn't run.</small>
         </div>
       <% end %>
     </div>

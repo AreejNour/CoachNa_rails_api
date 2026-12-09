@@ -43,13 +43,25 @@ module Admin
     end
 
     def remove
+      booked = booked_future_sessions
       Service.remove!(@provider, @coach)
-      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished."
-    rescue ApiError
-      redirect_to admin_provider_path(@provider), alert: "The owner can't be removed."
+      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished.#{booked_note(booked)}"
+    rescue ApiError => e
+      alert = e.message == "cannot remove the owner" ? "The owner can't be removed." : "Couldn't remove the coach."
+      redirect_to admin_provider_path(@provider), alert: alert
     end
 
     private
+
+    def booked_future_sessions
+      @provider.session_slots.upcoming.where(coach_id: @coach.id).where.not(status: "cancelled").where("booked_count > 0").count
+    end
+
+    def booked_note(count)
+      return "" if count.zero?
+
+      count == 1 ? " 1 booked session remains — sort it out with the client." : " #{count} booked sessions remain — sort them out with the clients."
+    end
 
     def load_provider
       @provider = Provider.find(params[:provider_id])
@@ -79,8 +91,18 @@ module Admin
       single_branch? ? nil : Array(form_params[:branch_ids])
     end
 
+    # One-branch academy: nothing is asked, but a member who will be coaching must sit at the only branch
+    # (an owner created as non-coaching has no row yet). assign! is a no-op for an already-assigned branch.
     def branch_ids_for_update
-      single_branch? ? Service::KEEP : Array(form_params[:branch_ids])
+      return Array(form_params[:branch_ids]) unless single_branch?
+
+      only_id = @provider.branches.active.pick(:id)
+      only_id && coaching_after_update? ? [ only_id ] : Service::KEEP
+    end
+
+    def coaching_after_update?
+      flag = coaches_for_update
+      flag == Service::KEEP ? @coach.coaches : flag
     end
 
     def sports_for_update

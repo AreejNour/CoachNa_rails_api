@@ -139,11 +139,82 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
     assert_redirected_to admin_provider_path(@academy)
-    assert_equal "Coach removed. Their weekly slots were unpublished.", flash[:notice]
+    assert_equal "Coach removed. Their weekly slots were unpublished. 1 booked session remains — sort it out with the client.", flash[:notice]
     assert_equal "removed", coach.reload.status
     assert_equal false, rule.reload.published
     assert_not SessionSlot.exists?(open_slot.id)
     assert SessionSlot.exists?(booked.id)
+  end
+
+  test "remove notice counts booked future sessions that remain" do
+    coach = add_coach
+    [ 3, 4 ].each do |days|
+      SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                          starts_at: days.days.from_now, ends_at: days.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    end
+    SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private", status: "cancelled",
+                        starts_at: 5.days.from_now, ends_at: 5.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    sign_in
+    post remove_admin_provider_coach_path(@academy, coach)
+    assert_equal "Coach removed. Their weekly slots were unpublished. 2 booked sessions remain — sort them out with the clients.", flash[:notice]
+  end
+
+  test "remove notice for a single booked session" do
+    coach = add_coach
+    SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                        starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    sign_in
+    post remove_admin_provider_coach_path(@academy, coach)
+    assert_equal "Coach removed. Their weekly slots were unpublished. 1 booked session remains — sort it out with the client.", flash[:notice]
+  end
+
+  test "non-coaching owner who is ticked as also coaching gets the only branch" do
+    academy = Admin::ProviderCreation.call(admin: @admin, params: {
+      kind: "academy", name: "Solo Academy", phone: "1055556666", country: "EG", sports: [],
+      governorate: "giza", area: "sheikh_zayed", commission: "15", owner_coaches: "0"
+    })
+    owner = academy.gym_users.owner.sole
+    branch = academy.branches.sole
+    assert_equal false, owner.coaches
+    assert_not ProviderApp::CoachBranches.assigned?(nil, branch.id, provider: academy)
+    sign_in
+    get edit_admin_provider_coach_path(academy, owner)
+    assert_includes response.body, "Not assigned to a branch yet"
+    patch admin_provider_coach_path(academy, owner), params: { coach: { name: owner.name, also_coaches: "1", sports_given: "1", sports: [ "yoga" ] } }
+    assert_redirected_to admin_provider_path(academy)
+    assert_equal true, owner.reload.coaches
+    assert ProviderApp::CoachBranches.assigned?(nil, branch.id, provider: academy)
+    get edit_admin_provider_coach_path(academy, owner)
+    assert_includes response.body, "Works at Solo Academy"
+  end
+
+  test "owner edit form explains that slots stay when un-ticking" do
+    sign_in
+    get edit_admin_provider_coach_path(@academy, @owner)
+    assert_includes response.body, "weekly slots stay published"
+  end
+
+  test "sports_given with no sports clears the coach's sports" do
+    coach = add_coach
+    sign_in
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports_given: "1" } }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal [], coach.reload.sports
+  end
+
+  test "update and remove on a deactivated academy are refused" do
+    coach = add_coach
+    @academy.update!(status: "deactivated")
+    sign_in
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Changed" } }
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "This academy is deactivated and can't be edited.", flash[:alert]
+    assert_equal "Sara", coach.reload.name
+
+    post remove_admin_provider_coach_path(@academy, coach)
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "This academy is deactivated and can't be edited.", flash[:alert]
+    assert_equal "invited", coach.reload.status
   end
 
   test "the owner can't be removed" do

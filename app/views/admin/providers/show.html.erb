@@ -154,7 +154,7 @@
           <div style="display:flex;gap:8px;margin:6px 0 14px">
             <%= link_to "Edit", edit_admin_provider_coach_path(@provider, member), class: "btn" %>
             <% unless member.is_owner %>
-              <%= button_to "Remove", remove_admin_provider_coach_path(@provider, member), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{"Remove this coach? Their upcoming open sessions are cancelled; booked ones stay.".to_json})" } %>
+              <%= button_to "Remove", remove_admin_provider_coach_path(@provider, member), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{"Remove this coach? Their upcoming open sessions are removed; booked ones stay.".to_json})" } %>
             <% end %>
           </div>
         <% end %>
