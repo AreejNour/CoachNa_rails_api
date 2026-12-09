@@ -1,0 +1,208 @@
+module Admin
+  # An admin creates an approved private coach ("trainer") or academy: provider, first branch, an
+  # invited owner (no password; they activate in the coach app), roles, optional documents and the
+  # status history, all in one transaction. Applies the provider app's rules.
+  module ProviderCreation
+    class Invalid < StandardError
+      attr_reader :errors
+
+      def initialize(errors)
+        @errors = Array(errors)
+        super(@errors.join(" "))
+      end
+    end
+
+    KINDS = %w[trainer academy].freeze
+    REASON = "Created by admin".freeze
+    # The documents each kind may carry (all optional).
+    DOCUMENT_KINDS = {
+      "trainer" => %w[id_front id_back certification],
+      "academy" => %w[id_front id_back commercial_registration]
+    }.freeze
+    LABELS = { "id_front" => "ID front", "id_back" => "ID back", "certification" => "Certification",
+               "commercial_registration" => "Commercial registration" }.freeze
+    NOT_ALLOWED = { "certification" => "Certification is only for a private coach.",
+                    "commercial_registration" => "Commercial registration is only for an academy." }.freeze
+    CERTIFICATION_TEXT_MAX = 120
+
+    def self.call(admin:, params:)
+      params = params.with_indifferent_access if params.is_a?(Hash)
+      attrs, files, errors = parse(params)
+      errors.concat(duplicates(attrs))
+      raise Invalid, errors if errors.any?
+
+      create!(admin, attrs, files)
+    end
+
+    # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
+    # nutrition coach, already has it.
+    def self.phone_taken?(e164, except_user_id: nil)
+      GymUser.current.where.not(id: except_user_id).exists?(phone: e164) || Coach.exists?(phone: e164)
+    end
+
+    def self.create!(admin, attrs, files)
+      stored_paths = []
+      begin
+        created = Provider.transaction do
+          now = Time.current
+          provider = Provider.create!(
+            name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
+            commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
+          )
+          Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
+                         governorate: attrs[:governorate], area: attrs[:area])
+          GymUser.create!(
+            provider: provider, name: attrs[:name], phone: attrs[:phone], email: attrs[:email],
+            password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
+            coaches: attrs[:owner_coaches], sports: attrs[:owner_sports]
+          )
+          Role.seed_system!(provider)
+          files.each do |document|
+            stored = ProviderApp::DocumentStorage.save(provider, document[:file])
+            stored_paths << stored[:path]
+            provider.documents.create!(
+              kind: document[:kind], name: document[:name], issuer: document[:issuer],
+              file_path: stored[:path], original_filename: stored[:original_filename],
+              content_type: stored[:content_type], byte_size: stored[:byte_size], status: "approved"
+            )
+          end
+          provider.provider_status_changes.create!(
+            admin_id: admin.id, from_status: nil, to_status: "approved",
+            reason: REASON, commission_percent: attrs[:commission_percent]
+          )
+          provider
+        end
+      rescue StandardError => error
+        stored_paths.each { |path| delete_file(path) }
+        raise translate(error)
+      end
+      created.reload
+    end
+    private_class_method :create!
+
+    def self.translate(error)
+      case error
+      when Invalid then error
+      when ApiError then Invalid.new(error.message.to_s.capitalize + ".")
+      when ActiveRecord::RecordNotUnique
+        Invalid.new(error.message.include?("gym_users_email_unique") ? "Email already registered." : "Phone already registered.")
+      when ActiveRecord::RecordInvalid then Invalid.new(error.record.errors.full_messages)
+      else
+        Rails.logger.error("[provider_creation] failed: #{error.class}: #{error.message.to_s.gsub(/\s+/, ' ')[0, 200]}")
+        Invalid.new("Could not create the provider. Please try again.")
+      end
+    end
+    private_class_method :translate
+
+    def self.delete_file(path)
+      ProviderApp::DocumentStorage.delete(path)
+    rescue StandardError => error
+      Rails.logger.error("Could not delete stored document #{path}: #{error.class}")
+    end
+    private_class_method :delete_file
+
+    # Returns [attributes, [{kind:, name:, issuer:, file:}, ...], errors].
+    def self.parse(params)
+      errors = []
+      attrs = {}
+      check(errors, "Choose private coach or academy.") { attrs[:kind] = kind(params[:kind]) }
+      check(errors, "Name is invalid.") { attrs[:name] = CoachApp::Input.full_name(params[:name]) }
+      check(errors, "Phone is invalid.") { attrs[:phone] = CoachApp::Input.phone(params[:phone], params[:country].presence || "EG") }
+      check(errors, "Email is invalid.") { attrs[:email] = params[:email].blank? ? nil : CoachApp::Input.email(params[:email]) }
+      sports(errors, attrs, params) if attrs[:kind]
+      attrs[:branch_name] = params[:branch_name].to_s.strip.presence || attrs[:name]
+      check(errors, "Choose a governorate and area.") do
+        CoachApp::Input.invalid! if params[:governorate].blank? || params[:area].blank?
+        attrs[:governorate], attrs[:area] = ProviderApp::Areas.parse(params[:governorate], params[:area])
+      end
+      check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
+
+      files = documents(errors, attrs[:kind], params)
+      [ attrs, files, errors ]
+    end
+    private_class_method :parse
+
+    # A trainer's sport lives on the provider; its owner always coaches with no own sports. An
+    # academy has one sport for everyone or none (sports per coach): then a coaching owner needs 1-5.
+    def self.sports(errors, attrs, params)
+      check(errors, "Choose the sport.") do
+        attrs[:sports] = ProviderApp::Sports.parse(list(params[:sports]), kind: attrs[:kind])
+      end
+      attrs[:owner_coaches] = attrs[:kind] == "trainer" || params[:owner_coaches].to_s != "0"
+      attrs[:owner_sports] = []
+      return unless attrs[:kind] == "academy" && attrs[:owner_coaches] && attrs[:sports] == []
+
+      check(errors, "Choose at least one sport for the owner.") do
+        owner_sports = ProviderApp::Sports.parse_coach(list(params[:owner_sports]))
+        CoachApp::Input.invalid! if owner_sports.empty?
+        attrs[:owner_sports] = owner_sports
+      end
+    end
+    private_class_method :sports
+
+    def self.documents(errors, kind, params)
+      files = []
+      LABELS.each_key do |doc_kind|
+        file = params[doc_kind]
+        next unless file?(file)
+
+        if kind && !DOCUMENT_KINDS[kind].include?(doc_kind)
+          errors << NOT_ALLOWED[doc_kind]
+          next
+        end
+
+        name = issuer = nil
+        if doc_kind == "certification"
+          check(errors, "Certification needs a name and issuer.") do
+            name = CoachApp::Input.trimmed(params[:certification_name].to_s, max: CERTIFICATION_TEXT_MAX)
+            issuer = CoachApp::Input.trimmed(params[:certification_issuer].to_s, max: CERTIFICATION_TEXT_MAX)
+          end
+        end
+        check(errors, "#{LABELS[doc_kind]}: file must be a JPG, PNG or PDF up to 10 MB.") do
+          # A missing name/issuer is already reported above; stand-ins let the file itself be checked too.
+          text = doc_kind == "certification" ? { name: name || "-", issuer: issuer || "-" } : {}
+          ProviderApp::DocumentParams.parse({ kind: doc_kind, **text }, file: file)
+          files << { kind: doc_kind, name: name, issuer: issuer, file: file }
+        end
+      end
+      files
+    end
+    private_class_method :documents
+
+    def self.duplicates(attrs)
+      attrs[:phone] && phone_taken?(attrs[:phone]) ? [ "Phone already registered." ] : []
+    end
+    private_class_method :duplicates
+
+    def self.check(errors, message)
+      yield
+    rescue ApiError
+      errors << message
+    end
+    private_class_method :check
+
+    def self.file?(value)
+      value.respond_to?(:content_type) && value.respond_to?(:read) && value.respond_to?(:size)
+    end
+    private_class_method :file?
+
+    def self.kind(value)
+      CoachApp::Input.invalid! unless KINDS.include?(value.to_s)
+      value.to_s
+    end
+    private_class_method :kind
+
+    # Form checkbox lists may carry a blank hidden value; an absent list is empty.
+    def self.list(value)
+      Array(value).map(&:to_s).reject(&:blank?)
+    end
+    private_class_method :list
+
+    def self.commission(value)
+      number = Float(value.to_s.strip, exception: false)
+      CoachApp::Input.invalid! unless number&.between?(0, 100)
+      number
+    end
+    private_class_method :commission
+  end
+end
