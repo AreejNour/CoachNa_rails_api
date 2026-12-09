@@ -9,6 +9,7 @@ module ProviderApp
         kind:        slot.kind,
         startsAt:    slot.starts_at.iso8601,
         endsAt:      slot.ends_at.iso8601,
+        audience:    slot.audience,
         capacity:    slot.capacity,
         bookedCount: slot.booked_count,
         status:      slot.status

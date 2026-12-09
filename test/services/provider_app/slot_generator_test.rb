@@ -32,6 +32,29 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "generated slots copy the rule's audience" do
+    r = rule(audience: "kids")
+    ProviderApp::SlotGenerator.materialize_rule(r)
+    assert r.session_slots.count.positive?
+    assert r.session_slots.all? { |s| s.audience == "kids" }
+  end
+
+  test "regeneration after an audience change keeps booked slots on the old audience" do
+    r = rule(audience: "women")
+    booked = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", audience: "women",
+                                 starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1, status: "open")
+    ProviderApp::SlotGenerator.materialize_rule(r)
+
+    ProviderApp::SlotGenerator.purge_future_open(r)
+    r.update!(audience: "men")
+    ProviderApp::SlotGenerator.materialize_rule(r)
+
+    assert_equal "women", booked.reload.audience
+    others = r.session_slots.where.not(id: booked.id)
+    assert others.count.positive?
+    assert others.all? { |s| s.audience == "men" }
+  end
+
   test "group rule uses the rule capacity" do
     r = rule(kind: "group", capacity: 12)
     ProviderApp::SlotGenerator.materialize_rule(r)

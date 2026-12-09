@@ -6,6 +6,9 @@ class SessionSlot < ApplicationRecord
   has_many :bookings, foreign_key: :slot_id
 
   STATUSES = %w[open cancelled].freeze
+  AUDIENCES = AvailabilityRule::AUDIENCES
+
+  validates :audience, inclusion: { in: AUDIENCES }
 
   scope :open,     -> { where(status: "open") }
   scope :upcoming, -> { where("starts_at >= ?", Time.current) }

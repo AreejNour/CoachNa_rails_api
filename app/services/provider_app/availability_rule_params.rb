@@ -45,9 +45,16 @@ module ProviderApp
 
       attrs[:note] = note(params[:note]) if params.key?(:note)
       attrs[:published] = !!params[:published] if params.key?(:published)
+      attrs[:audience] = audience(params[:audience]) if params.key?(:audience)
 
       attrs
     end
+
+    def self.audience(raw)
+      CoachApp::Input.invalid! unless AvailabilityRule::AUDIENCES.include?(raw)
+      raw
+    end
+    private_class_method :audience
 
     def self.note(raw)
       return nil if raw.nil?

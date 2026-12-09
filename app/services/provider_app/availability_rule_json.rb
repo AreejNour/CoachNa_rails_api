@@ -10,6 +10,7 @@ module ProviderApp
         weekday:   rule.weekday,
         startTime: rule.start_time.strftime("%H:%M"),
         endTime:   rule.end_time.strftime("%H:%M"),
+        audience:  rule.audience,
         capacity:  rule.capacity,
         note:      rule.note,
         published: rule.published

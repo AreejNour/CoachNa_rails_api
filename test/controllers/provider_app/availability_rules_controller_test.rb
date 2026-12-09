@@ -45,6 +45,53 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_not_includes ids, theirs.id
   end
 
+  # --- audience ---
+  test "create accepts an audience and returns it" do
+    do_post(valid_params(audience: "women"))
+    assert_response :created
+    assert_equal "women", data["rule"]["audience"]
+  end
+
+  test "create defaults audience to mixed" do
+    do_post(valid_params)
+    assert_response :created
+    assert_equal "mixed", data["rule"]["audience"]
+  end
+
+  test "create rejects an unknown audience with 400" do
+    do_post(valid_params(audience: "adults"))
+    assert_response :bad_request
+  end
+
+  test "update to a new audience regenerates unbooked slots only" do
+    do_post(valid_params(audience: "women"))
+    id = data["rule"]["id"]
+    booked = AvailabilityRule.find(id).session_slots.order(:starts_at).first
+    booked.update!(booked_count: 1)
+
+    patch "/provider/availability/#{id}", params: valid_params(audience: "men"), headers: auth_headers, as: :json
+
+    assert_response :ok
+    assert_equal "men", data["rule"]["audience"]
+    assert_equal "women", booked.reload.audience
+    regenerated = AvailabilityRule.find(id).session_slots.where.not(id: booked.id)
+    assert regenerated.count.positive?
+    assert regenerated.all? { _1.audience == "men" }
+  end
+
+  test "update without audience keeps the rule's audience and regenerated slots" do
+    do_post(valid_params(audience: "women"))
+    id = data["rule"]["id"]
+
+    patch "/provider/availability/#{id}", params: valid_params(startTime: "11:00", endTime: "12:00"), headers: auth_headers, as: :json
+
+    assert_response :ok
+    assert_equal "women", data["rule"]["audience"]
+    slots = AvailabilityRule.find(id).session_slots
+    assert slots.count.positive?
+    assert slots.all? { _1.audience == "women" }
+  end
+
   # --- create ---
   test "create a private rule returns 201 and materializes slots when published" do
     do_post(valid_params)

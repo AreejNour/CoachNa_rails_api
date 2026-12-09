@@ -38,7 +38,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     get "/provider/profile/status", headers: auth_headers
 
     assert_response :ok
-    assert_equal %w[gender_policy sports package documents area], data["missing"]
+    assert_equal %w[sports package documents area], data["missing"]
     assert_equal "incomplete", data["status"]
     assert_nil data["rejectionReason"]
   end
@@ -89,7 +89,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
-    assert_equal %w[gender_policy sports package documents area], body["missing"]
+    assert_equal %w[sports package documents area], body["missing"]
     assert_equal "incomplete", @provider.reload.status
   end
 

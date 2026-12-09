@@ -67,6 +67,24 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes ids, far.id
   end
 
+  # --- audience ---
+  test "one-off slot accepts an audience" do
+    do_post(valid_params(audience: "kids"))
+    assert_response :created
+    assert_equal "kids", data["slot"]["audience"]
+  end
+
+  test "one-off slot defaults audience to mixed" do
+    do_post(valid_params)
+    assert_response :created
+    assert_equal "mixed", data["slot"]["audience"]
+  end
+
+  test "one-off slot rejects an unknown audience with 400" do
+    do_post(valid_params(audience: "adults"))
+    assert_response :bad_request
+  end
+
   # --- create one-off ---
   test "create a one-off slot returns 201 with rule_id nil and open status" do
     do_post(valid_params)
