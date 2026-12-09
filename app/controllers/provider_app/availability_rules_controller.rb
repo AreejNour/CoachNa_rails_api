@@ -10,9 +10,7 @@ module ProviderApp
       attrs  = ProviderApp::AvailabilityRuleParams.parse(params, provider: current_provider)
       branch = current_provider.branches.find(attrs[:branch_id])
       authorize!("schedule.manage", branch: branch)
-      require_assigned!(attrs[:coach_id], attrs[:branch_id])
-      rule = current_provider.availability_rules.create!(attrs)
-      ProviderApp::SlotGenerator.materialize_rule(rule)
+      rule = ProviderApp::ScheduleRules.create!(current_provider, attrs)
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) }, status: :created)
     end
 
@@ -21,12 +19,7 @@ module ProviderApp
       require_schedulable!
       authorize!("schedule.manage", branch: rule.branch)
       attrs = ProviderApp::AvailabilityRuleParams.parse(params, provider: current_provider)
-      if attrs[:branch_id] != rule.branch_id || attrs[:coach_id] != rule.coach_id
-        require_assigned!(attrs[:coach_id], attrs[:branch_id])
-      end
-      ProviderApp::SlotGenerator.purge_future_open(rule)
-      rule.update!(attrs)
-      ProviderApp::SlotGenerator.materialize_rule(rule)
+      ProviderApp::ScheduleRules.update!(current_provider, rule, attrs)
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) })
     end
 
@@ -34,8 +27,7 @@ module ProviderApp
       rule = owned!(params[:id])
       require_schedulable!
       authorize!("schedule.manage", branch: rule.branch)
-      ProviderApp::SlotGenerator.purge_future_open(rule)
-      rule.destroy!
+      ProviderApp::ScheduleRules.destroy!(current_provider, rule)
       render_success({})
     end
 
@@ -43,11 +35,7 @@ module ProviderApp
       rule = owned!(params[:id])
       require_schedulable!
       authorize!("schedule.manage", branch: rule.branch)
-      value = params[:published]
-      CoachApp::Input.invalid! unless value == true || value == false
-      rule.update!(published: value)
-      ProviderApp::SlotGenerator.purge_future_open(rule)
-      ProviderApp::SlotGenerator.materialize_rule(rule)
+      ProviderApp::ScheduleRules.set_published!(current_provider, rule, params[:published])
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) })
     end
 

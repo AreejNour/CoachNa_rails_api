@@ -54,12 +54,7 @@ module ProviderApp
 
     # Academies only: a coach (nil = the owner) may only get slots at branches they are assigned to.
     def require_assigned!(coach_id, branch_id)
-      return unless current_provider.kind == "academy"
-
-      member = coach_id && current_provider.gym_users.find_by(id: coach_id)
-      return if ProviderApp::CoachBranches.assigned?(member, branch_id, provider: current_provider)
-
-      raise ApiError.new(409, "coach not at this branch")
+      ProviderApp::ScheduleRules.require_assigned!(current_provider, coach_id, branch_id)
     end
   end
 end
