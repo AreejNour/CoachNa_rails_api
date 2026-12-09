@@ -87,6 +87,14 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
   end
 
+  test "a private coach with two sports has a sports gap" do
+    @provider.update!(sports: %w[football tennis])
+    assert_includes ProviderApp::ReviewStatus.missing(@provider), "sports"
+
+    @provider.update!(sports: %w[tennis])
+    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "sports"
+  end
+
   test "a gym never has a sports gap" do
     gym = Provider.create!(name: "Gym", kind: "gym", status: "incomplete")
     Branch.create!(provider: gym, name: "Main", status: "active")
