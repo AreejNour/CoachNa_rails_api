@@ -46,6 +46,19 @@ class ProviderApp::ScheduleRebuildTest < ActiveSupport::TestCase
     assert_equal "#{booked.id} Test Trainer #{booked.starts_at.in_time_zone(ZONE).strftime('%a %d %b %H:%M')} private 1/1 booked — closed to new bookings", lines.second
   end
 
+  test "clears leftover open unbooked sessions of unpublished rules, keeps their booked ones" do
+    off     = rule(published: false)
+    stale   = slot(off, Time.utc(2027, 1, 10, 18, 0))
+    kept    = slot(off, Time.utc(2027, 1, 17, 18, 0), booked: 1)
+
+    result = ProviderApp::ScheduleRebuild.call(io: StringIO.new)
+
+    assert_equal 0, result[:rules]
+    assert_not SessionSlot.exists?(stale.id)
+    assert SessionSlot.exists?(kept.id)
+    assert_equal 1, off.session_slots.count
+  end
+
   test "partly booked group slot at the old time is closed to new bookings and listed" do
     r = rule(kind: "group", capacity: 10)
     g = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "group",

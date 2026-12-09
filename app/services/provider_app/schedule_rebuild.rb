@@ -1,5 +1,6 @@
 module ProviderApp
-  # One-off repair: regenerate every published rule's future open slots in Cairo time.
+  # One-off repair: regenerate every published rule's future open slots in Cairo time (and clear
+  # unpublished rules' leftover open unbooked ones).
   # Booked future sessions stay (the clients already hold them), but any that sit at a
   # time other than the rule's Cairo start are closed to new bookings (capacity = booked_count)
   # and listed in the output.
@@ -8,6 +9,11 @@ module ProviderApp
       zone   = ProviderApp::ScheduleTime::ZONE
       rules  = AvailabilityRule.where(published: true).includes(:provider)
       booked = []
+
+      # An unpublished rule should have no upcoming open sessions; clear any left behind.
+      AvailabilityRule.where(published: false).find_each do |rule|
+        ProviderApp::SlotGenerator.purge_future_open(rule)
+      end
 
       rules.find_each do |rule|
         ActiveRecord::Base.transaction do
