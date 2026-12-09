@@ -89,4 +89,21 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal "kids", data["provider"]["audience"]
   end
+
+  test "data.provider includes peopleOfDetermination for the owner" do
+    get_me(token: ProviderApp::AccessToken.sign(@gym_user.id))
+    assert_equal false, data["provider"]["peopleOfDetermination"]
+  end
+
+  test "data.provider includes peopleOfDetermination for an academy coach" do
+    academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete", people_of_determination: true)
+    Branch.create!(provider: academy, name: "Acad Branch", status: "active")
+    coach = GymUser.create!(
+      provider: academy, name: "Coach", phone: "+201099887701",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: false, status: "active"
+    )
+    get_me(token: ProviderApp::AccessToken.sign(coach.id))
+    assert_equal true, data["provider"]["peopleOfDetermination"]
+  end
 end

@@ -56,4 +56,63 @@ class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "audience not available", response.parsed_body["error"]
     assert_equal "mixed", @provider.reload.audience
   end
+
+  def patch_body(body)
+    patch "/provider/audience", params: body, headers: { "Authorization" => "Bearer #{@token}" }, as: :json
+  end
+
+  test "tag only saves the tag and leaves audience and sessions alone" do
+    sign_in_as
+    @provider.update!(audience: "women")
+    patch_body({ peopleOfDetermination: true })
+    assert_response :ok
+    assert_equal true, response.parsed_body["data"]["provider"]["peopleOfDetermination"]
+    assert_equal true, @provider.reload.people_of_determination
+    assert_equal "women", @provider.audience
+  end
+
+  test "audience only leaves the tag unchanged" do
+    sign_in_as
+    @provider.update!(people_of_determination: true)
+    patch_body({ audience: "men" })
+    assert_response :ok
+    assert_equal "men", @provider.reload.audience
+    assert_equal true, @provider.people_of_determination
+  end
+
+  test "both keys save both" do
+    sign_in_as
+    patch_body({ audience: "kids", peopleOfDetermination: true })
+    assert_response :ok
+    assert_equal "kids", @provider.reload.audience
+    assert_equal true, @provider.people_of_determination
+  end
+
+  test "tag can be switched off" do
+    sign_in_as
+    @provider.update!(people_of_determination: true)
+    patch_body({ peopleOfDetermination: false })
+    assert_response :ok
+    assert_equal false, @provider.reload.people_of_determination
+  end
+
+  test "string tag is rejected without coercion" do
+    sign_in_as
+    patch_body({ peopleOfDetermination: "true" })
+    assert_response :bad_request
+    assert_equal false, @provider.reload.people_of_determination
+  end
+
+  test "empty body is rejected" do
+    sign_in_as
+    patch_body({})
+    assert_response :bad_request
+  end
+
+  test "invalid audience with a valid tag writes nothing" do
+    sign_in_as
+    patch_body({ audience: "teens", peopleOfDetermination: true })
+    assert_response :bad_request
+    assert_equal false, @provider.reload.people_of_determination
+  end
 end

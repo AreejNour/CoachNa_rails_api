@@ -95,7 +95,7 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
     @academy.update!(commission_percent: 20, rejection_reason: "old")
     get "/provider/me", headers: as_sara, as: :json
 
-    assert_equal %w[audience id kind name sports status], data["provider"].keys.sort
+    assert_equal %w[audience id kind name peopleOfDetermination sports status], data["provider"].keys.sort
     assert_equal "Swim Academy", data["provider"]["name"]
   end
 

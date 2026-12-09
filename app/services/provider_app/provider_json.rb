@@ -16,6 +16,7 @@ module ProviderApp
         status: provider.status,
         sports: provider.sports,
         audience: provider.audience,
+        peopleOfDetermination: provider.people_of_determination,
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),
@@ -33,7 +34,7 @@ module ProviderApp
       return call(provider) if user.is_owner || provider.kind != "academy"
 
       { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports,
-        audience: provider.audience }
+        audience: provider.audience, peopleOfDetermination: provider.people_of_determination }
     end
 
     def self.location(branch)
