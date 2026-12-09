@@ -3,6 +3,8 @@ module Admin
   # CoachApp::Packages; this controller converts the form (EGP, one include per line), turns its
   # ApiErrors into form errors, and tells the coach once per throttle window.
   class CoachPackagesController < BaseController
+    include Admin::FormNumbers
+
     INVALID = "Check the values: name 1-80 characters, price EGP 0.01-100,000, duration 1-365 days, " \
               "1-20 includes (one per line, up to 120 characters each), description up to 2000 characters.".freeze
 
@@ -94,27 +96,12 @@ module Admin
       }
     end
 
-    def egp_to_piastres(text)
-      value = BigDecimal(text.to_s.strip)
-      return text.to_s unless value.finite? && value.abs <= 1_000_000
-
-      (value * 100).round.to_i
-    rescue ArgumentError, TypeError, FloatDomainError
-      text.to_s
-    end
-
-    def integer(text)
-      Integer(text.to_s.strip, 10)
-    rescue ArgumentError
-      text.to_s
-    end
-
     def saved_form
       pk = @package
       price = pk.price_piastres
       {
         name: pk.name, description: pk.description,
-        price_egp: (price % 100).zero? ? (price / 100).to_s : format("%.2f", price / 100.0),
+        price_egp: piastres_to_egp(price),
         duration_days: pk.duration_days,
         includes: Array(pk.includes).join("\n")
       }

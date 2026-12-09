@@ -3,6 +3,8 @@ module Admin
   # data rule lives in ProviderApp::BranchParams; this controller converts the form into its
   # camelCase hash and turns its ApiErrors into form errors.
   class ProviderBranchesController < BaseController
+    include Admin::FormNumbers
+
     INVALID = "Check the values: name 1-100 characters, description up to " \
               "#{ProviderApp::ProfileFieldParams::DESCRIPTION_MAX} characters, choose a governorate and area, " \
               "session length 30, 45, 60 or 90 minutes.".freeze
@@ -91,12 +93,6 @@ module Admin
       attrs = ProviderApp::BranchParams.parse(hash.with_indifferent_access, require_name: require_name)
       attrs[:description] = nil if clear_description && p[:description].blank?
       attrs
-    end
-
-    def integer(text)
-      Integer(text.to_s.strip, 10)
-    rescue ArgumentError
-      text.to_s
     end
   end
 end
