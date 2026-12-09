@@ -3,6 +3,9 @@
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
+  # Who a trainer / academy is for, declared once on the provider. Locked = anything but mixed.
+  AUDIENCES        = %w[mixed women men kids].freeze
+  LOCKED_AUDIENCES = %w[women men kids].freeze
   EDITABLE_STATUSES     = %w[incomplete].freeze
   SCHEDULABLE_STATUSES  = %w[incomplete approved].freeze
   # Sports stay editable after approval with no re-review (same rule as the schedule).
@@ -20,6 +23,8 @@ class Provider < ApplicationRecord
   has_many :session_slots, dependent: :destroy
   has_many :training_reviews
   has_many :gym_reviews
+
+  validates :audience, inclusion: { in: AUDIENCES }
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {

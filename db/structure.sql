@@ -1830,7 +1830,8 @@ CREATE TABLE public.providers (
     profile_submitted_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    sports jsonb DEFAULT '[]'::jsonb NOT NULL
+    sports jsonb DEFAULT '[]'::jsonb NOT NULL,
+    audience character varying DEFAULT 'mixed' NOT NULL
 );
 
 ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id);

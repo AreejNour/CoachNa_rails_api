@@ -67,4 +67,26 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     assert_equal "trainer",        data["provider"]["kind"]
     assert_equal "Test Trainer",   data["provider"]["name"]
   end
+
+  test "data.provider includes audience for the owner" do
+    token = ProviderApp::AccessToken.sign(@gym_user.id)
+    get_me(token: token)
+
+    assert_response :ok
+    assert_equal "mixed", data["provider"]["audience"]
+  end
+
+  test "data.provider includes audience for an academy coach (non-owner)" do
+    academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete", audience: "kids")
+    Branch.create!(provider: academy, name: "Acad Branch", status: "active")
+    coach = GymUser.create!(
+      provider: academy, name: "Coach", phone: "+201099887700",
+      password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+      is_owner: false, status: "active"
+    )
+    get_me(token: ProviderApp::AccessToken.sign(coach.id))
+
+    assert_response :ok
+    assert_equal "kids", data["provider"]["audience"]
+  end
 end

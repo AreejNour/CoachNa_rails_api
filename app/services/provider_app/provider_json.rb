@@ -15,6 +15,7 @@ module ProviderApp
         email: owner&.email,
         status: provider.status,
         sports: provider.sports,
+        audience: provider.audience,
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),
@@ -31,7 +32,8 @@ module ProviderApp
     def self.for_member(provider, user)
       return call(provider) if user.is_owner || provider.kind != "academy"
 
-      { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports }
+      { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports,
+        audience: provider.audience }
     end
 
     def self.location(branch)
