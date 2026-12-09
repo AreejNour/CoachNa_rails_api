@@ -26,6 +26,7 @@ module ProviderApp
         endsAt: slot.ends_at.iso8601,
         kind: slot.kind,
         status: slot.status,
+        audience: slot.audience,
         capacity: slot.capacity,
         bookedCount: slot.booked_count,
         branch: { id: slot.branch.id, name: slot.branch.name },

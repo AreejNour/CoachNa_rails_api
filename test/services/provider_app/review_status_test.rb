@@ -6,8 +6,8 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     @branch   = Branch.create!(provider: @provider, name: "Test Trainer Branch", status: "active")
   end
 
-  test "bare trainer is missing gender_policy, package, and documents" do
-    assert_equal %w[gender_policy sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
+  test "bare trainer is missing sports, package, documents and area (not gender_policy)" do
+    assert_equal %w[sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
   end
 
   test "trainer with gender_policy + sport + 1 active package + all 3 docs has nothing missing" do
@@ -41,6 +41,12 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     Document.create!(provider: @provider, kind: "id_back", file_path: "x")
 
     assert_equal %w[documents], ProviderApp::ReviewStatus.missing(@provider)
+  end
+
+  test "gender_policy is a gap only for gyms" do
+    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "gender_policy"
+    @provider.update!(kind: "gym")
+    assert_includes ProviderApp::ReviewStatus.missing(@provider), "gender_policy"
   end
 
   test "gym kind does not require documents but requires working_hours if blank" do

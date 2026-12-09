@@ -26,6 +26,9 @@ module ProviderApp
       CoachApp::Input.invalid! unless end_time.is_a?(String) && end_time.match?(TIME)
       CoachApp::Input.invalid! unless start_time < end_time
 
+      audience = params[:audience].nil? ? "mixed" : params[:audience]
+      CoachApp::Input.invalid! unless AvailabilityRule::AUDIENCES.include?(audience)
+
       capacity = params[:capacity]
       if kind == "group"
         CoachApp::Input.invalid! unless capacity.is_a?(Integer) && capacity >= 1
@@ -40,7 +43,8 @@ module ProviderApp
         weekday:    weekday,
         start_time: start_time,
         end_time:   end_time,
-        capacity:   capacity
+        capacity:   capacity,
+        audience:   audience
       }
 
       attrs[:note] = note(params[:note]) if params.key?(:note)

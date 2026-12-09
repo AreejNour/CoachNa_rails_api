@@ -30,6 +30,7 @@ module ProviderApp
           slot.capacity     = capacity
           slot.booked_count = 0
           slot.status       = "open"
+          slot.audience     = rule.audience
         end
       end
     end

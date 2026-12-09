@@ -42,7 +42,17 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt kind status capacity bookedCount branch coach bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt kind status audience capacity bookedCount branch coach bookings], sessions.first.keys
+  end
+
+  test "session items carry the slot's audience" do
+    s = slot_for(nil, at: 1.day.from_now)
+    s.update!(audience: "kids")
+    book(s, name: "Nour Ali")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal "kids", sessions.first["audience"]
   end
 
   test "cancelled bookings are not who-booked" do

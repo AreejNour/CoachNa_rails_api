@@ -1,5 +1,6 @@
 # Where a provider stands with review, and sending their profile in. A gym may submit only once
 # its profile is complete (gender policy + working hours) and it has at least one active package.
+# Who a trainer or academy session is for is set per session (audience), so gender policy is gym-only.
 # Trainers and academies don't set gym-style open/close working hours — they publish bookable
 # times through the availability grid (availability_rules) — so working_hours isn't required of them.
 module ProviderApp
@@ -7,7 +8,7 @@ module ProviderApp
     def self.missing(provider)
       branch = provider.branch
       gaps = []
-      gaps << "gender_policy" if branch&.gender_policy.blank?
+      gaps << "gender_policy" if provider.kind == "gym" && branch&.gender_policy.blank?
       gaps << "sports" unless Sports.complete?(provider)
       gaps << "working_hours" if provider.kind == "gym" && branch&.working_hours.blank?
       gaps << "package" unless provider.provider_packages.active.exists?

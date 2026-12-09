@@ -1867,6 +1867,7 @@ CREATE TABLE public.availability_rules (
     capacity integer,
     note text,
     published boolean DEFAULT false NOT NULL,
+    audience character varying DEFAULT 'mixed' NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -1889,6 +1890,7 @@ CREATE TABLE public.session_slots (
     capacity integer NOT NULL,
     booked_count integer DEFAULT 0 NOT NULL,
     status character varying DEFAULT 'open'::character varying NOT NULL,
+    audience character varying DEFAULT 'mixed' NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
