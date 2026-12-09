@@ -271,4 +271,15 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_includes error.errors, "Commission must be a number from 0 to 100."
     assert_includes error.errors, "Phone is invalid."
   end
+
+  test "the created owner can activate in the coach app" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params)
+    owner = provider.owner
+
+    otp = ProviderApp::Activation.request_otp(phone: owner.phone, country: "EG")
+    result = ProviderApp::Activation.activate(phone: owner.phone, country: "EG", code: otp[:devCode], password: "Secret123")
+
+    assert_equal "active", owner.reload.status
+    assert_equal "approved", result[:provider][:status]
+  end
 end
