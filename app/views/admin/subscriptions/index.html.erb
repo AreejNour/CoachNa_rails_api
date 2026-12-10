@@ -6,9 +6,9 @@
 </div>
 
 <div class="card">
-  <div class="card-head" style="display:block">
+  <div class="card-head block">
     <%= form_with url: admin_subscriptions_path, method: :get do %>
-      <div class="filters">
+      <div class="filter-bar">
         <div>
           <label for="q">Search</label>
           <input type="text" id="q" name="q" value="<%= @q %>" placeholder="Client name, phone, or coach">
@@ -28,8 +28,9 @@
   </div>
 
   <% if @subscriptions.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No subscriptions match.</p></div>
+    <div class="card-body"><p class="empty">No subscriptions match.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr>
@@ -39,7 +40,7 @@
       </thead>
       <tbody>
         <% @subscriptions.each do |sub| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_subscription_path(sub) %>">
             <td><span class="name"><%= link_to sub.client.full_name, admin_subscription_path(sub) %></span></td>
             <td><%= sub.coach.full_name %></td>
             <td><%= sub.coach_package&.name %></td>
@@ -60,5 +61,6 @@
         <% end %>
       </tbody>
     </table>
+    </div>
   <% end %>
 </div>

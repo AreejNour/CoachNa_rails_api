@@ -1,13 +1,14 @@
 <div class="card">
   <div class="card-head"><h2>Support tickets</h2></div>
   <% if tickets.empty? %>
-    <div class="card-body"><p class="muted" style="padding:10px 0">No support tickets.</p></div>
+    <div class="card-body"><p class="empty">No support tickets.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead><tr><th>Subject</th><th>Topic</th><th>Status</th><th>Last activity</th></tr></thead>
       <tbody>
         <% tickets.each do |ticket| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_support_ticket_path(ticket) %>">
             <td><%= link_to ticket.subject, admin_support_ticket_path(ticket) %></td>
             <td><%= support_topic_label(ticket.topic) %></td>
             <td><%= status_pill(ticket.status) %></td>
@@ -16,5 +17,6 @@
         <% end %>
       </tbody>
     </table>
+    </div>
   <% end %>
 </div>

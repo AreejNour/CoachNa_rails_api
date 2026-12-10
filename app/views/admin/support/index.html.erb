@@ -6,9 +6,9 @@
 </div>
 
 <div class="card">
-  <div class="card-head" style="display:block">
+  <div class="card-head block">
     <%= form_with url: admin_support_tickets_path, method: :get do %>
-      <div class="filters">
+      <div class="filter-bar">
         <div>
           <label for="q">Search</label>
           <input type="text" id="q" name="q" value="<%= @q %>" placeholder="Name or phone">
@@ -47,8 +47,9 @@
   </div>
 
   <% if @tickets.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No tickets match.</p></div>
+    <div class="card-body"><p class="empty">No tickets match.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr>
@@ -58,7 +59,7 @@
       <tbody>
         <% @tickets.each do |ticket| %>
           <% opener = @openers[ticket.id] %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_support_ticket_path(ticket) %>">
             <td>
               <span class="name"><%= link_to (opener&.full_name || "—"), admin_support_ticket_path(ticket) %></span><br>
               <small><%= Admin::SupportController::OPENERS[ticket.opener_type] %><%= " · #{opener.phone}" if opener %></small>
@@ -73,10 +74,11 @@
         <% end %>
       </tbody>
     </table>
+    </div>
 
     <% if @total_pages > 1 %>
       <% filters = { q: @q.presence, status: @status, opener: @opener, topic: @topic } %>
-      <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div class="card-body pager">
         <% if @page > 1 %>
           <%= link_to "← Prev", admin_support_tickets_path(filters.merge(page: @page - 1)), class: "btn" %>
         <% else %>

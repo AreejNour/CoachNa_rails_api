@@ -6,9 +6,9 @@
 </div>
 
 <div class="card">
-  <div class="card-head" style="display:block">
+  <div class="card-head block">
     <%= form_with url: admin_chats_path, method: :get do %>
-      <div class="filters">
+      <div class="filter-bar">
         <div>
           <label for="q">Search</label>
           <input type="text" id="q" name="q" value="<%= @q %>" placeholder="Patient or coach name or phone">
@@ -28,8 +28,9 @@
   </div>
 
   <% if @conversations.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0"><%= @q.present? || @status ? "No chats match." : "No chats yet" %></p></div>
+    <div class="card-body"><p class="empty"><%= @q.present? || @status ? "No chats match." : "No chats yet" %></p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr>
@@ -40,7 +41,7 @@
         <% @conversations.each do |conv| %>
           <% sub = conv.subscription %>
           <% last = @last_messages[conv.id] %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_chat_path(conv) %>">
             <td>
               <span class="name"><%= link_to sub.client.full_name, admin_chat_path(conv) %></span><br>
               <small><%= sub.client.phone %></small>
@@ -61,9 +62,10 @@
         <% end %>
       </tbody>
     </table>
+    </div>
 
     <% if @total_pages > 1 %>
-      <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div class="card-body pager">
         <% if @page > 1 %>
           <%= link_to "← Prev", admin_chats_path(q: @q.presence, status: @status, page: @page - 1), class: "btn" %>
         <% else %>
