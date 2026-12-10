@@ -2,32 +2,84 @@
 
 <div class="page-head">
   <div>
-    <h1><%= @provider.name %></h1>
+    <div class="hstack"><h1><%= @provider.name %></h1> <%= status_pill(@provider.status) %></div>
     <div class="sub">
-      <%= status_pill(@provider.status) %>
-      <% if @provider.profile_submitted_at %>· submitted <%= @provider.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
+      <% if @provider.profile_submitted_at %>Submitted <%= @provider.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
     </div>
   </div>
 </div>
 
+<% owner = @provider.owner %>
+<% editable = Admin::ProviderEditing.editable?(@provider) %>
+<% ret = request.fullpath %>
+<% if @provider.status == "pending_review" %>
+  <div class="card">
+    <div class="card-head"><h2>Review</h2></div>
+    <div class="card-body">
+    
+    <%= form_with url: admin_approve_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.number_field :commission, step: "0.01", min: 0, max: 100, placeholder: "Commission %", required: true %>
+      <%= f.submit "Approve", class: "btn primary" %>
+    <% end %>
+    <%= form_with url: admin_request_changes_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Request changes", class: "btn" %>
+    <% end %>
+    <%= form_with url: admin_reject_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Reject", class: "btn danger" %>
+    <% end %>
+  </div>
+  </div>
+<% elsif @provider.status == "approved" %>
+  <div class="card">
+    <div class="card-head"><h2>Account status</h2></div>
+    <div class="card-body">
+    <%= form_with url: admin_suspend_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Suspend", class: "btn" %>
+    <% end %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Deactivate", class: "btn danger" %>
+    <% end %>
+  </div>
+  </div>
+<% elsif @provider.status == "suspended" %>
+  <div class="card">
+    <div class="card-head"><h2>Account status</h2></div>
+    <div class="card-body">
+    <%= form_with url: admin_reactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Reactivate", class: "btn primary" %>
+    <% end %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+      <%= hidden_field_tag :return_to, ret %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.submit "Deactivate", class: "btn danger" %>
+    <% end %>
+  </div>
+  </div>
+<% end %>
+
 <div class="card">
+  <div class="card-head"><h2>Profile</h2></div>
   <div class="card-body">
     <dl class="kv">
       <dt>Phone</dt><dd><%= @provider.owner&.phone || "—" %></dd>
       <dt>Email</dt><dd><%= @provider.owner&.email.presence || "—" %></dd>
       <dt>Kind</dt><dd><%= @provider.kind.humanize %></dd>
       <dt>Commission</dt><dd><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></dd>
-      <% if @provider.rejection_reason.present? %>
-        <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
-      <% end %>
     </dl>
-  </div>
-</div>
 
-<% owner = @provider.owner %>
 <% if owner %>
-  <div class="card">
-    <div class="card-body">
+  <div class="mt">
       <h3>Owner</h3>
       <dl class="kv">
         <dt>Name</dt><dd><%= owner.name %></dd>
@@ -58,19 +110,46 @@
           <button type="submit" class="btn primary">Save owner</button>
         <% end %>
       <% end %>
-    </div>
   </div>
 <% end %>
+<% if %w[trainer academy].include?(@provider.kind) %>
+  <% audience_labels = Admin::ProviderScheduleController::AUDIENCE_LABELS %>
+  <div class="mt">
+      <h3>👥 Who is this for</h3>
+      <% if editable %>
+        <% confirm_js = "var s=this.elements['audience'];if(s.value!==s.dataset.current&&['women','men','kids'].indexOf(s.value)>-1){return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})}return true" %>
+        <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: confirm_js } do %>
+          <div class="hstack">
+            <select name="audience" aria-label="Who is this for" data-current="<%= @provider.audience %>">
+              <% audience_labels.each do |value, label| %>
+                <option value="<%= value %>" <%= "selected" if @provider.audience == value %>><%= label %></option>
+              <% end %>
+            </select>
+          </div>
+          <small class="muted">Women only, Men only or Kids applies to every session.</small>
+          <div class="mt">
+            <input type="hidden" name="people_of_determination" value="0">
+            <label class="check"><input type="checkbox" name="people_of_determination" value="1" <%= "checked" if @provider.people_of_determination %>> ♿ Trains people of determination</label>
+          </div>
+          <div class="mt"><button type="submit" class="btn primary">💾 Save</button></div>
+        <% end %>
+      <% else %>
+        <p><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
+        <p>♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
+      <% end %>
+  </div>
+<% end %>
+  </div>
+</div>
 
-<% editable = Admin::ProviderEditing.editable?(@provider) %>
 <div class="card">
-  <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+  <div class="card-head">
     <h2>📍 Branches</h2>
     <% if editable %><%= link_to "+ Add branch", new_admin_provider_branch_path(@provider), class: "btn primary" %><% end %>
   </div>
   <div class="card-body">
     <% if @provider.branches.empty? %>
-      <p class="muted" style="padding:10px 0">No branches yet.</p>
+      <p class="empty">No branches yet.</p>
     <% end %>
     <% @provider.branches.order(:created_at).each do |branch| %>
       <dl class="kv">
@@ -85,12 +164,12 @@
         <% if branch.working_hours.present? %><dt>Working hours</dt><dd><%= branch.working_hours %></dd><% end %>
       </dl>
       <% if editable %>
-        <div style="display:flex;gap:8px;margin:6px 0 14px">
+        <div class="hstack mt">
           <%= link_to "Edit", edit_admin_provider_branch_path(@provider, branch), class: "btn" %>
           <% if branch.status == "hidden" %>
-            <%= button_to "Restore", restore_admin_provider_branch_path(@provider, branch), method: :post, class: "btn", form: { style: "display:inline" } %>
+            <%= button_to "Restore", restore_admin_provider_branch_path(@provider, branch), method: :post, class: "btn" %>
           <% else %>
-            <%= button_to "Hide", hide_admin_provider_branch_path(@provider, branch), method: :post, class: "btn", form: { style: "display:inline" } %>
+            <%= button_to "Hide", hide_admin_provider_branch_path(@provider, branch), method: :post, class: "btn" %>
           <% end %>
         </div>
       <% end %>
@@ -98,86 +177,12 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
-    <h2>📦 Packages</h2>
-    <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
-  </div>
-  <div class="card-body">
-    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
-    <% active_count = packages.count { |p| p.archived_at.nil? } %>
-    <% if active_count.zero? %>
-      <p class="muted" style="padding:10px 0">No packages yet — clients can't book until there is one.</p>
-    <% end %>
-    <% packages.each do |pk| %>
-      <% archived = pk.archived_at.present? %>
-      <dl class="kv" <%= raw('style="opacity:.55"') if archived %>>
-        <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
-        <% if pk.session_count %>
-          <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
-        <% end %>
-        <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
-        <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>
-      </dl>
-      <% if editable && !archived %>
-        <div style="display:flex;gap:8px;margin:6px 0 14px">
-          <%= link_to "Edit", edit_admin_provider_package_path(@provider, pk), class: "btn" %>
-          <%= button_to "Archive", archive_admin_provider_package_path(@provider, pk), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{(active_count == 1 ? "Archive the last package? Clients won't be able to book this coach until a new package is added." : "Archive this package? Clients can't buy it after this.").to_json})" } %>
-        </div>
-      <% end %>
-    <% end %>
-  </div>
-</div>
-
-<% if %w[trainer academy].include?(@provider.kind) %>
-  <% audience_labels = Admin::ProviderScheduleController::AUDIENCE_LABELS %>
-  <div class="card">
-    <div class="card-head"><h2>👥 Who is this for</h2></div>
-    <div class="card-body">
-      <% if editable %>
-        <% confirm_js = "var s=this.elements['audience'];if(s.value!==s.dataset.current&&['women','men','kids'].indexOf(s.value)>-1){return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})}return true" %>
-        <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: confirm_js } do %>
-          <div style="display:flex;gap:8px;align-items:center;padding:10px 0">
-            <select name="audience" aria-label="Who is this for" data-current="<%= @provider.audience %>">
-              <% audience_labels.each do |value, label| %>
-                <option value="<%= value %>" <%= "selected" if @provider.audience == value %>><%= label %></option>
-              <% end %>
-            </select>
-          </div>
-          <small class="muted">Women only, Men only or Kids applies to every session.</small>
-          <div style="padding:10px 0">
-            <input type="hidden" name="people_of_determination" value="0">
-            <label style="font-weight:500;display:block"><input type="checkbox" name="people_of_determination" value="1" <%= "checked" if @provider.people_of_determination %>> ♿ Trains people of determination</label>
-          </div>
-          <div style="padding:0 0 10px"><button type="submit" class="btn primary">💾 Save</button></div>
-        <% end %>
-      <% else %>
-        <p style="padding:10px 0"><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
-        <p style="padding:0 0 10px">♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
-      <% end %>
-    </div>
-  </div>
-<% end %>
-
-<% if editable %>
-  <% rule_scope = @provider.availability_rules %>
-  <div class="card">
-    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
-      <h2>🗓 Weekly schedule</h2>
-      <%= link_to "Open schedule", admin_provider_schedule_path(@provider), class: "btn primary" %>
-    </div>
-    <div class="card-body">
-      <p class="muted" style="padding:10px 0"><%= pluralize(rule_scope.count, "weekly slot") %>, <%= rule_scope.where(published: true).count %> published</p>
-    </div>
-  </div>
-<% end %>
-
 <% if @provider.kind == "academy" %>
   <% members = @provider.gym_users.current.order(Arel.sql("is_owner DESC"), :created_at).to_a %>
   <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>
   <% branch_names = @provider.branches.active.pluck(:id, :name).to_h %>
   <div class="card">
-    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center">
+    <div class="card-head">
       <h2>👥 Coaches</h2>
       <% if editable %><%= link_to "+ Add coach", new_admin_provider_coach_path(@provider), class: "btn primary" %><% end %>
     </div>
@@ -194,10 +199,10 @@
           <dt>Works at</dt><dd><%= (assigned[member.id] || []).filter_map { branch_names[_1] }.join(", ").presence || "—" %></dd>
         </dl>
         <% if editable %>
-          <div style="display:flex;gap:8px;margin:6px 0 14px">
+          <div class="hstack mt">
             <%= link_to "Edit", edit_admin_provider_coach_path(@provider, member), class: "btn" %>
             <% unless member.is_owner %>
-              <%= button_to "Remove", remove_admin_provider_coach_path(@provider, member), method: :post, class: "btn", form: { style: "display:inline", onsubmit: "return confirm(#{"Remove this coach? Their upcoming open sessions are removed; booked ones stay.".to_json})" } %>
+              <%= button_to "Remove", remove_admin_provider_coach_path(@provider, member), method: :post, class: "btn", form: { onsubmit: "return confirm(#{"Remove this coach? Their upcoming open sessions are removed; booked ones stay.".to_json})" } %>
             <% end %>
           </div>
         <% end %>
@@ -208,8 +213,8 @@
 
 <% if @provider.kind != "academy" && @provider.gym_users.any? %>
   <div class="card">
+    <div class="card-head"><h2>Staff</h2></div>
     <div class="card-body">
-      <h3>Staff</h3>
       <% @provider.gym_users.each do |user| %>
         <dl class="kv">
           <dt>Name</dt><dd><%= user.name %></dd>
@@ -234,8 +239,8 @@
 
 <% if @provider.roles.any? %>
   <div class="card">
+    <div class="card-head"><h2>Roles</h2></div>
     <div class="card-body">
-      <h3>Roles</h3>
       <dl class="kv">
         <% @provider.roles.each do |role| %>
           <dt><%= role.name %></dt>
@@ -247,26 +252,72 @@
 <% end %>
 
 <div class="card">
+  <div class="card-head">
+    <h2>📦 Packages</h2>
+    <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
+  </div>
+  <div class="card-body">
+    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
+    <% active_count = packages.count { |p| p.archived_at.nil? } %>
+    <% if active_count.zero? %>
+      <p class="empty">No packages yet — clients can't book until there is one.</p>
+    <% end %>
+    <% packages.each do |pk| %>
+      <% archived = pk.archived_at.present? %>
+      <dl class="kv" <%= raw('style="opacity:.55"') if archived %>>
+        <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
+        <% if pk.session_count %>
+          <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
+        <% end %>
+        <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
+        <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>
+      </dl>
+      <% if editable && !archived %>
+        <div class="hstack mt">
+          <%= link_to "Edit", edit_admin_provider_package_path(@provider, pk), class: "btn" %>
+          <%= button_to "Archive", archive_admin_provider_package_path(@provider, pk), method: :post, class: "btn", form: { onsubmit: "return confirm(#{(active_count == 1 ? "Archive the last package? Clients won't be able to book this coach until a new package is added." : "Archive this package? Clients can't buy it after this.").to_json})" } %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+
+<% if editable %>
+  <% rule_scope = @provider.availability_rules %>
+  <div class="card">
+    <div class="card-head">
+      <h2>🗓 Weekly schedule</h2>
+      <%= link_to "Open schedule", admin_provider_schedule_path(@provider), class: "btn primary" %>
+    </div>
+    <div class="card-body">
+      <p class="empty"><%= pluralize(rule_scope.count, "weekly slot") %>, <%= rule_scope.where(published: true).count %> published</p>
+    </div>
+  </div>
+<% end %>
+
+<% editable = Admin::ProviderEditing.editable?(@provider) %>
+<div class="card">
   <div class="card-head"><h2>📄 Documents</h2></div>
   <% if @documents.empty? %>
-    <div class="card-body"><p class="muted" style="padding:10px 0">No documents uploaded.</p></div>
+    <div class="card-body"><p class="empty">No documents uploaded.</p></div>
   <% else %>
     <div class="card-body">
       <ul class="doc-list">
         <% @documents.each do |doc| %>
           <li>
-            <%= link_to "📎 #{provider_document_label(doc)}", admin_provider_document_path(@provider, doc),
-                  target: "_blank", rel: "noopener" %>
-            <% if doc.content_type.present? %><small>(<%= doc.content_type %>)</small><% end %>
-            <%= status_pill(doc.status) %>
+            <div class="hstack">
+              <%= link_to "📎 #{provider_document_label(doc)}", admin_provider_document_path(@provider, doc),
+                    target: "_blank", rel: "noopener" %>
+              <% if doc.content_type.present? %><small>(<%= doc.content_type %>)</small><% end %>
+              <%= status_pill(doc.status) %>
+              <% unless doc.status == "approved" %>
+                <%= form_with url: admin_approve_provider_document_path(@provider, doc), method: :post do %>
+                  <button type="submit" class="btn">✓ Approve</button>
+                <% end %>
+              <% end %>
+            </div>
             <% if doc.status == "rejected" && doc.rejection_reason.present? %>
               <div class="muted"><small>Reason shown to the coach: <%= doc.rejection_reason %></small></div>
-            <% end %>
-            <% unless doc.status == "approved" %>
-              <%= form_with url: admin_approve_provider_document_path(@provider, doc), method: :post,
-                    style: "display:inline" do %>
-                <button type="submit" class="btn">✓ Approve</button>
-              <% end %>
             <% end %>
             <details>
               <summary class="muted"><small>✕ Reject…</small></summary>
@@ -286,50 +337,15 @@
   <% end %>
 </div>
 
-<% ret = request.fullpath %>
-<% if @provider.status == "pending_review" %>
-  <div class="card"><div class="card-body">
-    <h3>Review</h3>
-    <%= form_with url: admin_approve_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.number_field :commission, step: "0.01", min: 0, max: 100, placeholder: "Commission %", required: true %>
-      <%= f.submit "Approve", class: "btn primary" %>
-    <% end %>
-    <%= form_with url: admin_request_changes_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Request changes", class: "btn" %>
-    <% end %>
-    <%= form_with url: admin_reject_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Reject", class: "btn danger" %>
-    <% end %>
-  </div></div>
-<% elsif @provider.status == "approved" %>
-  <div class="card"><div class="card-body">
-    <%= form_with url: admin_suspend_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Suspend", class: "btn" %>
-    <% end %>
-    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Deactivate", class: "btn danger" %>
-    <% end %>
-  </div></div>
-<% elsif @provider.status == "suspended" %>
-  <div class="card"><div class="card-body">
-    <%= form_with url: admin_reactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Reactivate", class: "btn primary" %>
-    <% end %>
-    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
-      <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
-      <%= f.submit "Deactivate", class: "btn danger" %>
-    <% end %>
-  </div></div>
-<% end %>
+<div class="card">
+  <div class="card-head"><h2>History</h2></div>
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Status</dt><dd><%= status_pill(@provider.status) %></dd>
+      <dt>Submitted</dt><dd><%= @provider.profile_submitted_at ? @provider.profile_submitted_at.strftime("%b %d, %Y") : "—" %></dd>
+      <% if @provider.rejection_reason.present? %>
+        <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
+      <% end %>
+    </dl>
+  </div>
+</div>
