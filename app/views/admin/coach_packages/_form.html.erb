@@ -5,7 +5,7 @@
 
 <%= form_with url: url, method: method, scope: :package do %>
   <div class="card">
-    <div class="card-body" style="padding:16px 18px">
+    <div class="card-body pad">
       <div class="form-row">
         <label for="package_name">Name</label>
         <input type="text" id="package_name" name="package[name]" value="<%= f[:name] %>" maxlength="80" required>
@@ -32,7 +32,7 @@
       </div>
     </div>
   </div>
-  <div style="display:flex;gap:8px;margin-top:14px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", admin_coach_path(@coach, tab: "packages"), class: "btn" %>
   </div>

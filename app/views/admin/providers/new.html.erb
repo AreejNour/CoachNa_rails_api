@@ -16,7 +16,7 @@
 <% if @errors.present? %>
   <div class="flash alert" role="alert">
     <strong>Couldn't create the <%= academy ? "academy" : "private coach" %>:</strong>
-    <ul style="margin:6px 0 0;padding-left:18px">
+    <ul>
       <% @errors.each do |msg| %><li><%= msg %></li><% end %>
     </ul>
   </div>
@@ -27,7 +27,7 @@
   <div class="detail">
     <div class="card">
       <div class="card-head"><h2>Account</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="provider_name">Name</label>
           <input type="text" id="provider_name" name="provider[name]" value="<%= f[:name] %>" maxlength="100" required>
@@ -63,7 +63,7 @@
 
     <div class="card">
       <div class="card-head"><h2>👥 Who is this for</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="provider_audience">Who is this for</label>
           <select id="provider_audience" name="provider[audience]">
@@ -75,14 +75,14 @@
         </div>
         <div class="form-row">
           <input type="hidden" name="provider[people_of_determination]" value="0">
-          <label style="font-weight:500;display:block"><input type="checkbox" name="provider[people_of_determination]" value="1" <%= "checked" if f[:people_of_determination].to_s == "1" %>> ♿ Trains people of determination</label>
+          <label class="check"><input type="checkbox" name="provider[people_of_determination]" value="1" <%= "checked" if f[:people_of_determination].to_s == "1" %>> ♿ Trains people of determination</label>
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head"><h2>Sport</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="provider_sports"><%= academy ? "Academy sport" : "Sport" %></label>
           <select id="provider_sports" name="provider[sports][]" <%= "required" unless academy %>>
@@ -99,12 +99,12 @@
         <% if academy %>
           <div class="form-row">
             <input type="hidden" name="provider[owner_coaches]" value="0">
-            <label style="font-weight:500;display:block"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
+            <label class="check"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
           </div>
           <div class="form-row">
             <label>Owner's sports (when the academy sport is "Per coach")</label>
             <% ProviderApp::Sports::KEYS.each do |key| %>
-              <label style="font-weight:500;display:block"><input type="checkbox" name="provider[owner_sports][]" value="<%= key %>" <%= "checked" if chosen_owner_sports.include?(key) %>> <%= key.humanize %></label>
+              <label class="check"><input type="checkbox" name="provider[owner_sports][]" value="<%= key %>" <%= "checked" if chosen_owner_sports.include?(key) %>> <%= key.humanize %></label>
             <% end %>
           </div>
         <% end %>
@@ -113,7 +113,7 @@
 
     <div class="card">
       <div class="card-head"><h2>Branches</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <% branch_forms = f[:branches].respond_to?(:sort_by) && f[:branches].present? ? f[:branches].sort_by { |index, _| index.to_s.to_i } : [ [ "0", {} ] ] %>
         <div id="branch-list">
           <% branch_forms.each_with_index do |(index, values), position| %>
@@ -124,13 +124,13 @@
           <%= render "branch_box", index: "__INDEX__", number: 0, values: {} %>
         </template>
         <button type="button" class="btn" id="add-branch">+ Add another branch</button>
-        <small class="muted" style="display:block;margin-top:6px">Up to <%= Admin::ProviderCreation::MAX_BRANCHES %> branches.</small>
+        <small class="muted hint">Up to <%= Admin::ProviderCreation::MAX_BRANCHES %> branches.</small>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head"><h2>Documents (optional)</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="provider_id_front">ID, front</label>
           <input type="file" id="provider_id_front" name="provider[id_front]" accept="<%= doc_accept %>">
@@ -166,7 +166,7 @@
     </div>
   </div>
 
-  <div style="display:flex;gap:8px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Create <%= academy ? "academy" : "private coach" %></button>
     <%= link_to "Cancel", admin_providers_path, class: "btn" %>
   </div>

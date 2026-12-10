@@ -5,7 +5,7 @@
 
 <%= form_with url: url, method: method, scope: :branch do %>
   <div class="card">
-    <div class="card-body" style="padding:16px 18px">
+    <div class="card-body pad">
       <div class="form-row">
         <label for="branch_name">Name</label>
         <input type="text" id="branch_name" name="branch[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::BranchParams::NAME_MAX %>" required>
@@ -48,7 +48,7 @@
       </div>
     </div>
   </div>
-  <div style="display:flex;gap:8px;margin-top:14px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", admin_provider_path(@provider), class: "btn" %>
   </div>
