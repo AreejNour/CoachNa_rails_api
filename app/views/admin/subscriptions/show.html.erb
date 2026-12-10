@@ -3,8 +3,8 @@
 
 <div class="page-head">
   <div>
-    <h1>Subscription</h1>
-    <div class="sub"><%= status_pill(sub.status) %> · <%= sub.client.full_name %></div>
+    <div class="hstack"><h1>Subscription</h1> <%= status_pill(sub.status) %></div>
+    <div class="sub"><%= sub.client.full_name %></div>
   </div>
   <% if sub.conversation %>
     <%= link_to "View chat", admin_chat_path(sub.conversation), class: "btn" %>
@@ -60,7 +60,7 @@
           <div class="field"><span class="k">Price</span><span class="v"><%= number_to_currency(sub.coach_package.price_piastres / 100.0, unit: "EGP ", precision: 2) %></span></div>
         </div>
       <% else %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">Package not found.</p></div>
+        <div class="card-body"><p class="empty">Package not found.</p></div>
       <% end %>
     </div>
   </div>

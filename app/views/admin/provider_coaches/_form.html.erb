@@ -8,7 +8,7 @@
 
 <%= form_with url: url, method: method, scope: :coach do %>
   <div class="card">
-    <div class="card-body" style="padding:16px 18px">
+    <div class="card-body pad">
       <div class="form-row">
         <label for="coach_name">Name</label>
         <input type="text" id="coach_name" name="coach[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::AcademyCoaches::NAME_MAX %>" required>
@@ -41,7 +41,7 @@
           <input type="hidden" name="coach[sports_given]" value="1">
           <label>Sports <small class="muted">Up to <%= ProviderApp::Sports::MAX %></small></label>
           <% ProviderApp::Sports::KEYS.each do |key| %>
-            <label style="font-weight:500;display:block"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
+            <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
           <% end %>
         </div>
       <% end %>
@@ -56,7 +56,7 @@
           <% end %>
         <% else %>
           <% branches.each do |branch| %>
-            <label style="font-weight:500;display:block"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>> <%= branch.name %></label>
+            <label class="check"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>> <%= branch.name %></label>
           <% end %>
         <% end %>
       </div>
@@ -64,13 +64,13 @@
       <% if coach&.is_owner %>
         <div class="form-row">
           <input type="hidden" name="coach[also_coaches]" value="0">
-          <label style="font-weight:500;display:block"><input type="checkbox" name="coach[also_coaches]" value="1" <%= "checked" unless f[:also_coaches].to_s == "0" %>> Also coaches</label>
+          <label class="check"><input type="checkbox" name="coach[also_coaches]" value="1" <%= "checked" unless f[:also_coaches].to_s == "0" %>> Also coaches</label>
           <small class="muted">If you untick this, the owner's existing weekly slots stay published — remove them from the schedule if they shouldn't run.</small>
         </div>
       <% end %>
     </div>
   </div>
-  <div style="display:flex;gap:8px;margin-top:14px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", admin_provider_path(@provider), class: "btn" %>
   </div>

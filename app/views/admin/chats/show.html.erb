@@ -13,12 +13,11 @@
 
 <div class="page-head">
   <div>
-    <h1>Chat</h1>
+    <div class="hstack"><h1>Chat</h1> <%= status_pill(sub.status) %></div>
     <div class="sub">
       <%= link_to sub.client.full_name, admin_client_path(sub.client) %> with
       <% if sub.coach %><%= link_to sub.coach.full_name, admin_coach_path(sub.coach) %><% else %>—<% end %>
       · <%= sub.coach_package&.name || "—" %>
-      · <%= status_pill(sub.status) %>
       · <%= cairo_time(sub.starts_at) %> – <%= cairo_time(sub.ends_at) %>
       · <%= link_to "Subscription", admin_subscription_path(sub) %>
     </div>

@@ -2,17 +2,16 @@
 
 <div class="page-head">
   <div>
-    <h1><%= @coach.full_name %></h1>
+    <div class="hstack"><h1><%= @coach.full_name %></h1> <%= status_pill(@coach.status) %></div>
     <div class="sub">
-      <%= status_pill(@coach.status) %>
-      <% if @coach.profile_submitted_at %>· submitted <%= @coach.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
+      <% if @coach.profile_submitted_at %>Submitted <%= @coach.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
     </div>
   </div>
   <%= render "admin/shared/action_menu", actions: coach_actions(@coach), record_id: @coach.id,
         return_to: request.fullpath, trigger: :button %>
 </div>
 
-<div class="filters" style="margin-bottom:18px">
+<div class="filter-tabs mt">
   <%= link_to "Profile", admin_coach_path(@coach),
         class: "pill #{'active' if @tab == 'profile'}" %>
   <%= link_to "Clients", admin_coach_path(@coach, tab: "clients"),

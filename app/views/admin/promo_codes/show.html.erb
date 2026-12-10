@@ -3,10 +3,10 @@
 
 <div class="page-head">
   <div>
-    <h1><%= code.code %></h1>
-    <div class="sub"><%= promo_status_pill(code) %> · <%= promo_discount_label(code) %> · CoachNa pays the discount</div>
+    <div class="hstack"><h1><%= code.code %></h1> <%= promo_status_pill(code) %></div>
+    <div class="sub"><%= promo_discount_label(code) %> · CoachNa pays the discount</div>
   </div>
-  <div style="display:flex;gap:8px">
+  <div class="hstack">
     <%= link_to "Edit", edit_admin_promo_code_path(code), class: "btn" %>
     <% if code.active %>
       <%= button_to "Switch off", deactivate_admin_promo_code_path(code), method: :post, class: "btn danger",
@@ -37,7 +37,7 @@
   <div class="card">
     <div class="card-head"><h2>Specific patients</h2></div>
     <% if @allowed_clients.empty? %>
-      <div class="card-body"><p class="muted" style="padding:10px 0">Anyone can use this code.</p></div>
+      <div class="card-body"><p class="empty">Anyone can use this code.</p></div>
     <% else %>
       <div class="card-body">
         <ul class="doc-list">

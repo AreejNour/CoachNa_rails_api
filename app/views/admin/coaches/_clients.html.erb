@@ -1,6 +1,6 @@
 <div class="card">
-  <div class="card-head" style="display:block">
-    <div class="filters">
+  <div class="card-head">
+    <div class="filter-tabs">
       <%= link_to "Active", admin_coach_path(@coach, tab: "clients", filter: "active"),
             class: "pill #{'active' if @client_filter == 'active'}" %>
       <%= link_to "All", admin_coach_path(@coach, tab: "clients", filter: "all"),
@@ -10,18 +10,19 @@
 
   <% if @clients.rows.empty? %>
     <div class="card-body">
-      <p class="muted" style="padding:14px 0">
+      <p class="empty">
         <%= @client_filter == "active" ? "No active clients." : "No clients yet." %>
       </p>
     </div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr><th>Client</th><th>Account</th><th>Subscription</th><th>Started</th><th></th></tr>
       </thead>
       <tbody>
         <% @clients.rows.each do |row| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_client_path(row.client) %>">
             <td><span class="name"><%= link_to row.client.full_name, admin_client_path(row.client) %></span></td>
             <td><%= status_pill(row.client.status) %></td>
             <td><%= status_pill(row.latest_status) %></td>
@@ -31,9 +32,10 @@
         <% end %>
       </tbody>
     </table>
+    </div>
 
     <% if @clients.total_pages > 1 %>
-      <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div class="card-body pager">
         <% if @clients.page > 1 %>
           <%= link_to "← Prev", admin_coach_path(@coach, tab: "clients", filter: @client_filter, page: @clients.page - 1), class: "btn" %>
         <% else %>

@@ -20,7 +20,7 @@
 
 <%= form_with url: url, method: method, scope: :rule do %>
   <div class="card">
-    <div class="card-body" style="padding:16px 18px">
+    <div class="card-body pad">
       <div class="form-row">
         <label for="rule_branch_id">Branch</label>
         <select id="rule_branch_id" name="rule[branch_id]" required>
@@ -97,12 +97,12 @@
       </div>
       <div class="form-row">
         <input type="hidden" name="rule[published]" value="0">
-        <label style="font-weight:500;display:block"><input type="checkbox" name="rule[published]" value="1" <%= "checked" if f[:published].to_s == "1" %>> Published</label>
+        <label class="check"><input type="checkbox" name="rule[published]" value="1" <%= "checked" if f[:published].to_s == "1" %>> Published</label>
         <small class="muted">Unpublished slots stay as drafts and clients can't book them.</small>
       </div>
     </div>
   </div>
-  <div style="display:flex;gap:8px;margin-top:14px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", admin_provider_schedule_path(@provider), class: "btn" %>
   </div>

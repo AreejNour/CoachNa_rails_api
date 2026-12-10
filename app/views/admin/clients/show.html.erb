@@ -2,10 +2,9 @@
 
 <div class="page-head">
   <div>
-    <h1><%= @client.full_name %></h1>
+    <div class="hstack"><h1><%= @client.full_name %></h1> <%= status_pill(@client.status) %></div>
     <div class="sub">
-      <%= status_pill(@client.status) %>
-      · joined <%= @client.created_at.strftime("%b %d, %Y") %>
+      Joined <%= @client.created_at.strftime("%b %d, %Y") %>
     </div>
   </div>
   <%= render "admin/shared/action_menu", actions: client_actions(@client), record_id: @client.id,
@@ -49,7 +48,7 @@
     <div class="card">
       <div class="card-head"><h2>Health profile</h2></div>
       <% if @profile.nil? %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">No health profile yet.</p></div>
+        <div class="card-body"><p class="empty">No health profile yet.</p></div>
       <% else %>
         <div class="card-body">
           <div class="field"><span class="k">Age</span><span class="v"><%= age_from(@profile.date_of_birth) || "—" %></span></div>
@@ -68,15 +67,16 @@
     <div class="card">
       <div class="card-head"><h2>Subscriptions</h2></div>
       <% if @subscriptions.empty? %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">No subscriptions.</p></div>
+        <div class="card-body"><p class="empty">No subscriptions.</p></div>
       <% else %>
+        <div class="scroll-x">
         <table>
           <thead>
             <tr><th>Status</th><th>Coach</th><th>Package</th><th>Started</th><th>Ends</th><th></th></tr>
           </thead>
           <tbody>
             <% @subscriptions.each do |sub| %>
-              <tr>
+              <tr class="clickable" data-href="<%= admin_subscription_path(sub) %>">
                 <td><%= link_to status_pill(sub.status), admin_subscription_path(sub) %></td>
                 <td><%= sub.coach&.full_name %></td>
                 <td><%= sub.coach_package&.name || "—" %></td>
@@ -87,6 +87,7 @@
             <% end %>
           </tbody>
         </table>
+        </div>
       <% end %>
     </div>
 

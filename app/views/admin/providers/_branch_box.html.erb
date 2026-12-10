@@ -1,8 +1,8 @@
 <%# One branch on the create form. The template copy uses index "__INDEX__"; the script swaps it. %>
 <% values = values.presence || {} %>
 <% first = number == 1 %>
-<div class="branch-box" style="border:1px solid var(--border, #ddd);border-radius:8px;padding:12px;margin-bottom:12px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+<div class="branch-box">
+  <div class="branch-head">
     <strong class="branch-title">Branch <%= number %></strong>
     <button type="button" class="btn branch-remove" <%= "style=display:none" if first %>>Remove</button>
   </div>

@@ -1,0 +1,42 @@
+<%# Shared UI vocabulary for admin list pages and forms (batches 2 and 3). One style block plus one tiny script. %>
+<style>
+  .empty{padding:14px 0;color:var(--muted)}
+  .card-body.pad{padding:16px 18px}
+  .hstack{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .hstack.between{justify-content:space-between}
+  .mt{margin-top:14px}
+  .check{display:block;font-weight:500}
+  .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px}
+  .pager .muted{color:var(--muted)}
+  .filter-tabs{display:flex;flex-wrap:wrap;gap:6px}
+  .filter-tabs .pill{background:#F3F5F4;color:var(--muted);cursor:pointer;text-decoration:none;
+       padding:5px 12px;border:1px solid transparent}
+  .filter-tabs .pill:hover{background:#EBEEED}
+  .filter-tabs .pill.active{background:#fff;color:var(--ink);border-color:var(--line);font-weight:700}
+  .filter-tabs .pill .count{margin-left:6px;font-weight:700;opacity:.65}
+  .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .filter-bar input[type=text]{min-width:240px;width:auto}
+  .filter-bar select{width:auto}
+  .scroll-x{overflow-x:auto}
+  .table-card .scroll-x{overflow:visible} /* row action menus must not be clipped on wide screens */
+  @media (max-width:900px){.table-card .scroll-x{overflow-x:auto}}
+  tr.clickable{cursor:pointer}
+  tr.clickable:hover td{background:#FAFBFB}
+  .card-head.block{display:block}
+  .card-head.wrap{flex-wrap:wrap;gap:10px}
+  .flash ul{margin:6px 0 0;padding-left:18px}
+  .hint{display:block;margin-top:6px}
+  .branch-box{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+  .branch-box .branch-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .schedule-slot{margin:10px 0 4px}
+  .schedule-actions{display:flex;gap:8px;margin:0 0 14px}
+  .schedule-actions form{display:inline}
+</style>
+<script>
+  // tr.clickable[data-href]: the whole row navigates, except clicks on links, buttons, inputs and summaries.
+  document.addEventListener("click", function (event) {
+    var row = event.target.closest("tr.clickable[data-href]");
+    if (!row || event.target.closest("a, button, input, select, textarea, summary, details, form, label, dialog")) return;
+    window.location.href = row.dataset.href;
+  });
+</script>

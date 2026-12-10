@@ -2,7 +2,7 @@
 <% if @code.errors.any? %>
   <div class="flash alert" role="alert">
     <strong>Couldn't save:</strong>
-    <ul style="margin:6px 0 0;padding-left:18px">
+    <ul>
       <% @code.errors.full_messages.each do |msg| %><li><%= msg %></li><% end %>
     </ul>
   </div>
@@ -14,7 +14,7 @@
   <div class="detail">
     <div class="card">
       <div class="card-head"><h2>Code</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="promo_code_code">Code</label>
           <% if @code.persisted? %>
@@ -66,14 +66,14 @@
         </div>
         <div class="form-row">
           <input type="hidden" name="promo_code[active]" value="0">
-          <label><input type="checkbox" name="promo_code[active]" value="1" <%= "checked" if f[:active] == "1" || f[:active] == true %>> Active</label>
+          <label class="check"><input type="checkbox" name="promo_code[active]" value="1" <%= "checked" if f[:active] == "1" || f[:active] == true %>> Active</label>
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head"><h2>Who and what it applies to</h2></div>
-      <div class="card-body" style="padding:16px 18px">
+      <div class="card-body pad">
         <div class="form-row">
           <label for="promo_code_restrict_coach_id">Coach</label>
           <select id="promo_code_restrict_coach_id" name="promo_code[restrict_coach_id]">
@@ -100,7 +100,7 @@
         </div>
         <div class="form-row">
           <input type="hidden" name="promo_code[new_patients_only]" value="0">
-          <label><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New patients only (no paid subscription yet)</label>
+          <label class="check"><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New patients only (no paid subscription yet)</label>
         </div>
 
         <div class="form-row">
@@ -109,16 +109,16 @@
           <input type="hidden" name="promo_code[client_ids][]" value="">
           <ul class="doc-list">
             <% @selected_clients.each do |client| %>
-              <li><label style="font-weight:500"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>" checked> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
+              <li><label class="check"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>" checked> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
             <% end %>
             <% @client_results.each do |client| %>
-              <li><label style="font-weight:500"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>"> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
+              <li><label class="check"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>"> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
             <% end %>
           </ul>
           <% if params[:search_clients].present? && @client_q.present? && @client_results.empty? %>
             <p class="muted">No other clients match “<%= @client_q %>”.</p>
           <% end %>
-          <div style="display:flex;gap:8px;margin-top:8px">
+          <div class="hstack mt">
             <input type="text" name="promo_code[client_q]" value="<%= @client_q %>" placeholder="Search name or phone">
             <button type="submit" name="search_clients" value="1" class="btn">Search clients</button>
           </div>
@@ -127,7 +127,7 @@
     </div>
   </div>
 
-  <div style="display:flex;gap:8px">
+  <div class="hstack mt">
     <button type="submit" name="preview" value="1" class="btn">Check for losses</button>
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", @code.persisted? ? admin_promo_code_path(@code) : admin_promo_codes_path, class: "btn" %>

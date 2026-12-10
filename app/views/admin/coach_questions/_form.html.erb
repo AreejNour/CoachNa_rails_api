@@ -6,7 +6,7 @@
 
 <%= form_with url: url, method: method, scope: :question do %>
   <div class="card">
-    <div class="card-body" style="padding:16px 18px">
+    <div class="card-body pad">
       <div class="form-row">
         <label for="question_type">Type</label>
         <% if editing %>
@@ -25,7 +25,7 @@
       </div>
       <div class="form-row">
         <input type="hidden" name="question[required]" value="0">
-        <label for="question_required"><input type="checkbox" id="question_required" name="question[required]" value="1" <%= "checked" unless f[:required] == "0" %>> Required</label>
+        <label for="question_required" class="check"><input type="checkbox" id="question_required" name="question[required]" value="1" <%= "checked" unless f[:required] == "0" %>> Required</label>
       </div>
       <% if !editing || CoachApp::Questions::CHOICE_TYPES.include?(@question.type) %>
         <div class="form-row">
@@ -35,7 +35,7 @@
       <% end %>
     </div>
   </div>
-  <div style="display:flex;gap:8px;margin-top:14px">
+  <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>
     <%= link_to "Cancel", admin_coach_path(@coach, tab: "intake"), class: "btn" %>
   </div>
