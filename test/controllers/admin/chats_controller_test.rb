@@ -274,6 +274,6 @@ class Admin::ChatsControllerTest < ActionDispatch::IntegrationTest
   test "the nav shows Chats" do
     sign_in
     get admin_chats_path
-    assert_match(/class="active"[^>]*>\s*<span class="ic">💬<\/span> Chats/, @response.body)
+    assert_select "nav.side a.active[href=?]", admin_chats_path, text: /Chats/
   end
 end

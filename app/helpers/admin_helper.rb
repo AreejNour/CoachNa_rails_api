@@ -168,11 +168,6 @@ module AdminHelper
     @admin_attention_counts ||= Admin::OverviewStats.attention_counts
   end
 
-  # Tickets waiting for support, for the sidebar badge.
-  def support_open_count
-    admin_attention_counts[:support]
-  end
-
   # "Good morning" / "Good afternoon" / "Good evening" for a Cairo time (before 12, before 17, later).
   def admin_greeting(time)
     hour = time.in_time_zone(PromoCode::TIME_ZONE).hour
@@ -182,9 +177,51 @@ module AdminHelper
     "Good evening"
   end
 
-  # Marks the sidebar link for `section` active when it matches the current controller.
+  # The sidebar: [group label (nil for none), [[section, label, path helper, icon]]]. A section with
+  # an admin_attention_counts key gets a count badge.
+  ADMIN_NAV = [
+    [ nil, [ [ :overview, "Overview", :admin_root_path, "home" ] ] ],
+    [ "People", [ [ :coaches, "Coaches", :admin_coaches_path, "users" ],
+                  [ :providers, "Providers", :admin_providers_path, "dumbbell" ],
+                  [ :clients, "Clients", :admin_clients_path, "user" ] ] ],
+    [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
+                    [ :chats, "Chats", :admin_chats_path, "chat" ],
+                    [ :reviews, "Reviews", :admin_reviews_path, "star" ],
+                    [ :support, "Support", :admin_support_tickets_path, "lifebuoy" ] ] ],
+    [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
+                 [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ]
+  ].freeze
+
+  # Controllers whose pages belong to another controller's nav section.
+  NAV_SECTION_FOR = {
+    "coach_packages" => :coaches, "coach_questions" => :coaches,
+    "provider_branches" => :providers, "provider_coaches" => :providers,
+    "provider_packages" => :providers, "provider_schedule" => :providers,
+    "payment_refunds" => :money
+  }.freeze
+
+  NAV_LABELS = ADMIN_NAV.flat_map { |_, links| links }.to_h { |section, label, *| [ section, label ] }
+                        .merge(sessions: "Log in").freeze
+
+  # The nav section the current page belongs to, e.g. :coaches on a coach's package form.
+  def admin_nav_section
+    NAV_SECTION_FOR[controller_name] || controller_name.to_sym
+  end
+
+  # Marks the sidebar link for `section` active when the current page belongs to it.
   def admin_nav_active?(section)
-    controller_name == section.to_s
+    admin_nav_section == section.to_sym
+  end
+
+  # "<Page> · CoachNa Admin": the view's content_for(:title), else the nav section's name.
+  def admin_page_title
+    page = content_for(:title).presence || NAV_LABELS[admin_nav_section]
+    safe_join([ page, "CoachNa Admin" ].compact, " · ")
+  end
+
+  # An icon from the layout's SVG sprite.
+  def admin_icon(name)
+    tag.svg(tag.use(href: "#i-#{name}"), class: "i", "aria-hidden": "true")
   end
 
   # The admin actions available for a coach in its current status, for the shared action menu.

@@ -14,14 +14,14 @@
 <h2 class="ov-h">Needs attention</h2>
 <div class="ov-att">
   <% [
-       [ :coaches, "Coaches to review", admin_coaches_path(status: "pending_review"), "Open queue" ],
-       [ :providers, "Providers to review", admin_providers_path(status: "pending_review"), "Open queue" ],
-       [ :reviews, "Reviews to moderate", admin_reviews_path, "Open queue" ],
-       [ :support, "Open support tickets", admin_support_tickets_path, "Open tickets" ]
-     ].each do |key, label, path, go| %>
+       [ :coaches, "Coaches to review", admin_coaches_path(status: "pending_review"), "Open queue", "users" ],
+       [ :providers, "Providers to review", admin_providers_path(status: "pending_review"), "Open queue", "dumbbell" ],
+       [ :reviews, "Reviews to moderate", admin_reviews_path, "Open queue", "star" ],
+       [ :support, "Open support tickets", admin_support_tickets_path, "Open tickets", "lifebuoy" ]
+     ].each do |key, label, path, go, icon| %>
     <% count = @stats.attention[key] %>
     <%= link_to path, class: "ov-card #{count.positive? ? 'hot' : 'zero'}" do %>
-      <span class="h"><%= label %></span>
+      <span class="h"><%= admin_icon(icon) %><%= label %></span>
       <span class="num"><%= count %></span>
       <span class="go"><%= count.positive? ? "#{go} →" : "All clear" %></span>
     <% end %>
