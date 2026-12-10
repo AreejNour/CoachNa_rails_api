@@ -468,6 +468,7 @@ CREATE TABLE public.payments (
     card_last4 text,
     provider_paid_at timestamp with time zone,
     provider_details jsonb,
+    refund_needed_at timestamp with time zone,
     CONSTRAINT payments_amount_positive CHECK ((amount_piastres > 0)),
     CONSTRAINT payments_purpose_valid CHECK ((purpose = ANY (ARRAY['subscription'::text, 'order'::text]))),
     CONSTRAINT payments_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
@@ -1832,7 +1833,11 @@ CREATE TABLE public.providers (
     updated_at timestamp(6) without time zone NOT NULL,
     sports jsonb DEFAULT '[]'::jsonb NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
-    people_of_determination boolean DEFAULT false NOT NULL
+    people_of_determination boolean DEFAULT false NOT NULL,
+    single_group_price_piastres integer,
+    single_private_price_piastres integer,
+    CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),
+    CONSTRAINT providers_single_private_price_positive CHECK (((single_private_price_piastres IS NULL) OR (single_private_price_piastres > 0)))
 );
 
 ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id);
@@ -2190,11 +2195,13 @@ CREATE TABLE public.bookings (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     attendance text,
     attendance_marked_at timestamp with time zone,
+    hold_expires_at timestamp with time zone,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text]))))
 );
 
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
-CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, slot_id) WHERE (status = 'booked'::text);
+CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, slot_id) WHERE (status = ANY (ARRAY['booked'::text, 'pending_payment'::text]));
+CREATE INDEX bookings_hold_expires_idx ON public.bookings USING btree (hold_expires_at) WHERE (status = 'pending_payment'::text);
 CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
 CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;

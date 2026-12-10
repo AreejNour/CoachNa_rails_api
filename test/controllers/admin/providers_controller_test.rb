@@ -484,6 +484,56 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal "mixed", provider.reload.audience
   end
 
+  test "create stores the single-session prices in piastres, blank means not offered" do
+    sign_in
+    post admin_providers_path, params: { provider: valid_params(single_group_egp: "150", single_private_egp: "400.50") }
+    provider = Provider.order(:created_at).last
+    assert_equal 15_000, provider.single_group_price_piastres
+    assert_equal 40_050, provider.single_private_price_piastres
+    post admin_providers_path, params: { provider: valid_params(phone: "1001234568", email: "o2@example.com", single_group_egp: "", single_private_egp: "") }
+    provider = Provider.order(:created_at).last
+    assert_nil provider.single_group_price_piastres
+    assert_nil provider.single_private_price_piastres
+  end
+
+  test "create with an invalid single price re-renders and creates nothing" do
+    sign_in
+    [ "0", "-5", "abc", "10.999" ].each do |bad|
+      assert_no_difference "Provider.count" do
+        post admin_providers_path, params: { provider: valid_params(single_group_egp: bad) }
+      end
+      assert_response :unprocessable_entity
+      assert_includes response.body, "Single group session price"
+    end
+  end
+
+  test "the new form has the two single-session price fields" do
+    sign_in
+    get admin_new_provider_path(kind: "trainer")
+    assert_includes response.body, 'name="provider[single_group_egp]"'
+    assert_includes response.body, 'name="provider[single_private_egp]"'
+  end
+
+  test "update_single_prices saves, clears and rejects bad values" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_includes response.body, admin_provider_single_prices_path(provider)
+    patch admin_provider_single_prices_path(provider), params: { single_group_egp: "120", single_private_egp: "300" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal [ 12_000, 30_000 ], provider.reload.then { [ _1.single_group_price_piastres, _1.single_private_price_piastres ] }
+    patch admin_provider_single_prices_path(provider), params: { single_group_egp: "", single_private_egp: "300" }
+    assert_nil provider.reload.single_group_price_piastres
+    assert_equal 30_000, provider.single_private_price_piastres
+    patch admin_provider_single_prices_path(provider), params: { single_group_egp: "-3", single_private_egp: "300" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal 30_000, provider.reload.single_private_price_piastres
+    assert_nil provider.single_group_price_piastres
+    provider.update!(status: "rejected")
+    patch admin_provider_single_prices_path(provider), params: { single_group_egp: "99" }
+    assert_nil provider.reload.single_group_price_piastres
+  end
+
   test "show has the audience card only when editable" do
     sign_in
     provider = created_provider

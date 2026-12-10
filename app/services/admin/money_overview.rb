@@ -4,6 +4,7 @@ module Admin
   # Mirrors the M24 coach-earnings math (CoachApp::Earnings): gross = payments.amount_piastres,
   # commission = the subscription's commission_piastres snapshot, net = gross - commission. A
   # subscription with N paid payments contributes its commission N times (same payment rows as M24).
+  # A payment flagged refund_needed (a single session paid after its seat was gone) is not income.
   # Refunds come out: a partly refunded payment's gross and commission scale to the part kept.
   module MoneyOverview
     CoachRow = Data.define(:coach_id, :coach_name, :gross_piastres, :commission_piastres,
@@ -14,7 +15,7 @@ module Admin
 
     def self.call
       refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
-      rows = Payment.where(purpose: "subscription", status: "paid")
+      rows = Payment.where(purpose: "subscription", status: "paid", refund_needed_at: nil)
                     .joins(subscription: :coach)
                     .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
                     .pluck(Arel.sql("coaches.id"),

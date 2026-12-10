@@ -13,7 +13,7 @@ module CoachApp
 
     # The payments that count as the coach's income (also the home screen's sales).
     def self.paid_payments(coach)
-      Payment.where(purpose: "subscription", status: "paid")
+      Payment.where(purpose: "subscription", status: "paid", refund_needed_at: nil)
              .joins(:subscription).where(subscriptions: { coach_id: coach.id })
     end
   end

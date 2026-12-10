@@ -59,6 +59,61 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     assert Nokogiri::HTML(@response.body).at_css("p.empty")
   end
 
+  def training_payment(refund_needed_at: nil, subscription_status: "cancelled")
+    client   = Client.create!(full_name: "Single Client", phone: uniq_phone, password_hash: "h")
+    provider = Provider.create!(name: "Padel House", kind: "trainer", status: "approved")
+    sub = Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id,
+                               provider_package_id: nil, status: subscription_status, price_piastres: 20_000,
+                               commission_percent: 10, commission_piastres: 2_000,
+                               starts_at: Time.current, ends_at: 1.day.from_now)
+    Payment.create!(client_id: client.id, purpose: "subscription", subscription_id: sub.id,
+                    amount_piastres: 20_000, provider: "paymob", status: "paid", paid_at: Time.current,
+                    refund_needed_at: refund_needed_at)
+  end
+
+  test "a refund-needed payment is flagged and not counted as revenue" do
+    sign_in
+    paid_sub(coach_name: "Mona Coach", gross: 50_000, commission: 5_000)
+    training_payment(refund_needed_at: Time.current)
+
+    get admin_money_path
+    assert_response :ok
+    assert_includes @response.body, "Refund needed"
+    assert_includes @response.body, "Padel House"
+    assert_includes @response.body, "EGP 200.00"
+    totals = Nokogiri::HTML(@response.body).css(".stats .stat .num").map { _1.text.strip }
+    assert_equal [ "EGP 500.00", "EGP 50.00", "EGP 450.00" ], totals
+  end
+
+  test "a client page labels a single-session subscription and badges its refund-needed payment" do
+    sign_in
+    payment = training_payment(refund_needed_at: Time.current)
+    get "/admin/clients/#{payment.client_id}"
+    assert_response :ok
+    assert_includes @response.body, "Single session"
+    assert_includes @response.body, "Refund needed"
+    get "/admin/subscriptions/#{payment.subscription_id}"
+    assert_response :not_found
+  end
+
+  test "no refund-needed section when there are none" do
+    sign_in
+    training_payment
+    get admin_money_path
+    assert_not_includes @response.body, "Refund needed"
+  end
+
+  test "the overview and earnings sums skip a refund-needed payment even on a coach subscription" do
+    sign_in
+    pay = paid_sub(coach_name: "Mona Coach", gross: 50_000, commission: 5_000)
+    pay.update!(refund_needed_at: Time.current)
+    overview = Admin::MoneyOverview.call
+    assert_equal 0, overview.totals.gross_piastres
+    assert_equal 0, CoachApp::Earnings.paid_payments(Coach.find_by!(full_name: "Mona Coach")).count
+    training_payment(refund_needed_at: Time.current)
+    assert_equal [ 0, 0 ], Admin::OverviewStats.send(:revenue, 1.day.ago..1.day.from_now)
+  end
+
   test "index redirects to login when not signed in" do
     get admin_money_path
     assert_redirected_to "/admin/login"

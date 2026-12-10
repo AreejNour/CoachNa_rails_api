@@ -59,6 +59,11 @@ module AdminHelper
     content_tag(:span, status_label(status), class: "pill #{kind}")
   end
 
+  # Flags a paid single-session payment whose seat was gone: the money goes back by hand.
+  def refund_needed_pill
+    content_tag(:span, "Refund needed", class: "pill danger")
+  end
+
   # Piastres as "EGP 1,234.50"; negative amounts keep their sign.
   def egp(piastres)
     number_to_currency(piastres / 100.0, unit: "EGP ", precision: 2, negative_format: "-%u%n")
@@ -81,13 +86,16 @@ module AdminHelper
     "#{fmt.(code.starts_at) || 'now'} – #{fmt.(code.ends_at) || 'no end'}"
   end
 
-  # "What for" cell of a payment: coach · package (linked to the subscription), Gym, or Order.
+  # "What for" cell of a payment: coach · package (linked to the subscription), Gym, Single session, or Order.
   def payment_purpose(payment)
     return "Order" if payment.purpose == "order"
     return "—" unless payment.purpose == "subscription"
 
     sub = payment.subscription
     return "Subscription" unless sub
+
+    # Training bookings have no coach page to open: a single session has no package at all.
+    return(sub.provider_package_id.nil? ? "Single session" : "Training package") if sub.partner_type == "training"
 
     label = if sub.partner_type == "gym"
       "Gym"

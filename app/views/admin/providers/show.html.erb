@@ -169,6 +169,25 @@
         <p>♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
       <% end %>
   </div>
+  <div class="mt">
+      <h3>🎟️ Single sessions</h3>
+      <% single = ->(piastres) { piastres ? egp(piastres) : "Not offered" } %>
+      <% if editable %>
+        <%= form_with url: admin_provider_single_prices_path(@provider), method: :patch do %>
+          <div class="form-row">
+            <label for="single_group_egp">Single group session price (EGP)</label>
+            <input type="text" inputmode="decimal" id="single_group_egp" name="single_group_egp" value="<%= egp_input(@provider.single_group_price_piastres) if @provider.single_group_price_piastres %>" placeholder="Not offered">
+            <label for="single_private_egp">Single private session price (EGP)</label>
+            <input type="text" inputmode="decimal" id="single_private_egp" name="single_private_egp" value="<%= egp_input(@provider.single_private_price_piastres) if @provider.single_private_price_piastres %>" placeholder="Not offered">
+            <small class="muted">What a client pays for one session without a package. Leave blank to not offer it.</small>
+          </div>
+          <div class="mt"><button type="submit" class="btn primary">💾 Save prices</button></div>
+        <% end %>
+      <% else %>
+        <p>Group: <%= single.(@provider.single_group_price_piastres) %></p>
+        <p>Private: <%= single.(@provider.single_private_price_piastres) %></p>
+      <% end %>
+  </div>
 <% end %>
   </div>
 </div>

@@ -17,6 +17,7 @@ module ProviderApp
         sports: provider.sports,
         audience: provider.audience,
         peopleOfDetermination: provider.people_of_determination,
+        singlePrices: single_prices(provider),
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),
@@ -35,6 +36,11 @@ module ProviderApp
 
       { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports,
         audience: provider.audience, peopleOfDetermination: provider.people_of_determination }
+    end
+
+    # What one session costs without a package, in piastres; nil = not offered.
+    def self.single_prices(provider)
+      { groupPiastres: provider.single_group_price_piastres, privatePiastres: provider.single_private_price_piastres }
     end
 
     def self.location(branch)

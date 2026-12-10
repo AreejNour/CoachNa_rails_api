@@ -29,7 +29,7 @@ module Admin
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
       @form = attrs.permit(:name, :owner_name, :phone, :country, :email, :owner_coaches,
-                           :commission, :audience, :people_of_determination, :certification_name, :certification_issuer, sports: [], owner_sports: [],
+                           :commission, :audience, :people_of_determination, :single_group_egp, :single_private_egp, :certification_name, :certification_issuer, sports: [], owner_sports: [],
                            branches: [ :name, :governorate, :area ]).to_h
       render :new, status: :unprocessable_entity
     end
@@ -97,6 +97,19 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     rescue ApiError
       redirect_to admin_provider_path(provider), alert: "Choose who this is for"
+    end
+
+    # Sets (or clears, when blank) the price of one session without a package, for group and private sessions.
+    def update_single_prices
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      prices, errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
+      return redirect_to(admin_provider_path(provider), alert: errors.first) if errors.any?
+
+      provider.update!(single_group_price_piastres: prices[:group], single_private_price_piastres: prices[:private])
+      redirect_to admin_provider_path(provider), notice: "Single-session prices saved."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
     end
 
     def approve

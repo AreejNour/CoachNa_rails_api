@@ -52,7 +52,9 @@ module Admin
           now = Time.current
           provider = Provider.create!(
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
-            audience: attrs[:audience], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
+            audience: attrs[:audience], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now,
+            single_group_price_piastres: attrs[:single_group_price_piastres],
+            single_private_price_piastres: attrs[:single_private_price_piastres]
           )
           branches = attrs[:branches].map do |branch|
             Branch.create!(provider: provider, name: branch[:name], status: "active",
@@ -127,6 +129,10 @@ module Admin
       check(errors, "Choose who this is for") { attrs[:audience] = audience(params[:audience]) }
       attrs[:people_of_determination] = %w[1 true].include?(params[:people_of_determination].to_s)
       check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
+      prices, price_errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
+      attrs[:single_group_price_piastres] = prices[:group]
+      attrs[:single_private_price_piastres] = prices[:private]
+      errors.concat(price_errors)
 
       files = documents(errors, attrs[:kind], params)
       [ attrs, files, errors ]
