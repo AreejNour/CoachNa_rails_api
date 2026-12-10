@@ -2,10 +2,9 @@
 
 <div class="page-head">
   <div>
-    <h1>Review #<%= @review.id %></h1>
+    <div class="hstack"><h1>Review #<%= @review.id %></h1> <%= status_pill(@review.status) %></div>
     <div class="sub">
       <span class="stars"><%= "★" * @review.rating.to_i %></span><span class="muted"><%= "★" * (5 - @review.rating.to_i) %></span>
-      · <%= status_pill(@review.status) %>
     </div>
   </div>
 </div>
@@ -30,7 +29,7 @@
     <div class="card">
       <div class="card-head"><h2>Photos</h2></div>
       <% if @review.review_photos.empty? %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">No photos attached.</p></div>
+        <div class="card-body"><p class="empty">No photos attached.</p></div>
       <% else %>
         <div class="card-body">
           <ul class="doc-list">
@@ -61,7 +60,7 @@
         <% end %>
       </div>
     <% else %>
-      <div class="card-body"><p class="muted" style="padding:10px 0">Already <%= @review.status %>.</p></div>
+      <div class="card-body"><p class="empty">Already <%= @review.status %>.</p></div>
     <% end %>
   </div>
 </div>

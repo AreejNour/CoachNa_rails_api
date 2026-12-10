@@ -66,6 +66,23 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Golden Fitness"
   end
 
+  test "show renders breadcrumb, header and grouped cards in order" do
+    sign_in
+    provider = make_provider("Champions Academy", "approved")
+    provider.update!(kind: "academy")
+
+    get admin_provider_path(provider)
+    assert_response :ok
+    doc = Nokogiri::HTML(response.body)
+    assert_equal "Providers › Champions Academy", doc.at_css(".crumbs").text.squish
+    assert_equal "Champions Academy", doc.at_css(".page-head h1").text
+    assert doc.at_css(".page-head .pill"), "status pill sits in the header"
+    titles = doc.css(".card-head h2").map { |h| h.text.gsub(/[^[:alnum:] ]/, "").squish }
+    expected = ["Profile", "Branches", "Coaches", "Packages", "Weekly schedule", "Documents", "History"]
+    assert_equal expected, titles & expected
+    assert_equal expected, titles.select { |t| expected.include?(t) }
+  end
+
   test "approve sets commission and redirects" do
     sign_in
     provider = make_provider("Golden Fitness", "pending_review")

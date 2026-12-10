@@ -14,8 +14,9 @@
     <% end %>
   </div>
   <% if payments.empty? %>
-    <div class="card-body"><p class="muted" style="padding:10px 0">No payments recorded.</p></div>
+    <div class="card-body"><p class="empty">No payments recorded.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table class="payments-table">
       <thead>
         <tr><th>Date</th><th>For</th><th>Amount</th><th>Refunded</th><th>Remaining</th><th>Status</th><th>Method</th></tr>
@@ -35,6 +36,7 @@
         <% end %>
       </tbody>
     </table>
+    </div>
 
     <% payments.each do |p| %>
       <% details = p.provider_details.is_a?(Hash) ? p.provider_details.except("hmac") : {} %>
@@ -54,7 +56,7 @@
         <div class="field"><span class="k">Failure reason</span><span class="v"><%= p.failure_reason.presence || "—" %></span></div>
         <div class="field"><span class="k">Received via</span><span class="v"><%= details["_source"].presence || "—" %></span></div>
         <% if details.any? %>
-          <details style="margin-top:8px">
+          <details class="mt">
             <summary class="muted" style="cursor:pointer">All Paymob data</summary>
             <% details.each do |key, value| %>
               <div class="field"><span class="k"><%= key == "_source" ? "Received via" : key %></span><span class="v" style="font-weight:400;word-break:break-all"><%= payment_detail_value(p, key, value) %></span></div>
@@ -62,7 +64,7 @@
           </details>
         <% end %>
         <% if p.refunds.any? || p.refundable? %>
-          <h4 style="margin:14px 0 6px">Refunds</h4>
+          <h4 class="mt">Refunds</h4>
           <div class="field"><span class="k">Refunded</span><span class="v"><%= egp(p.refunded_piastres) %></span></div>
           <div class="field"><span class="k">Remaining</span><span class="v"><%= egp(p.refundable_piastres) %></span></div>
           <% p.refunds.each do |r| %>
@@ -75,7 +77,7 @@
         <% if p.refundable? %>
           <% remaining = p.refundable_piastres %>
           <% ends = p.subscription && Admin::SubscriptionCancellation::CURRENT_STATUSES.include?(p.subscription.status) %>
-          <details class="refund-form" style="margin-top:10px">
+          <details class="refund-form mt">
             <summary class="btn danger">Refund</summary>
             <%= form_with url: admin_payment_refunds_path(p), method: :post,
                   html: { onsubmit: "var a=this.amount_egp.value,e=this.end_subscription&&this.end_subscription.checked;" \
@@ -88,7 +90,7 @@
                 <%= label_tag "refund-reason-#{p.id}", "Reason" %>
                 <%= text_area_tag :reason, nil, id: "refund-reason-#{p.id}", required: true, maxlength: 500, rows: 3 %>
                 <% if ends %>
-                  <label><%= check_box_tag :end_subscription, "1", true, id: "refund-end-#{p.id}" %> Also end the subscription</label>
+                  <label class="check"><%= check_box_tag :end_subscription, "1", true, id: "refund-end-#{p.id}" %> Also end the subscription</label>
                 <% end %>
               </div>
               <%= hidden_field_tag :return_to, return_to, id: nil %>

@@ -17,7 +17,7 @@
     <div class="card">
       <div class="card-head"><h2>Documents</h2></div>
       <% if @documents.empty? %>
-        <div class="card-body"><p class="muted" style="padding:10px 0">No documents uploaded.</p></div>
+        <div class="card-body"><p class="empty">No documents uploaded.</p></div>
       <% else %>
         <div class="card-body">
           <ul class="doc-list">
@@ -30,8 +30,7 @@
                   <div class="muted"><small>Note to the coach: <%= doc.review_note %></small></div>
                 <% end %>
                 <% unless doc.review_status == CoachDocument::APPROVED %>
-                  <%= form_with url: admin_approve_coach_document_path(@coach, doc), method: :post,
-                        style: "display:inline" do %>
+                  <%= form_with url: admin_approve_coach_document_path(@coach, doc), method: :post, class: "hstack" do %>
                     <button type="submit" class="btn">Approve</button>
                   <% end %>
                 <% end %>
