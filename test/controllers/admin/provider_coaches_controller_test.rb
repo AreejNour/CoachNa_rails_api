@@ -17,7 +17,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     @@seq += 1
     Admin::ProviderCreation.call(admin: @admin, params: {
       kind: kind, name: name, phone: format("10%08d", @@seq), country: "EG", sports: sports,
-      governorate: "giza", area: "sheikh_zayed", commission: "15", owner_sports: [ "yoga" ]
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_sports: [ "yoga" ]
     })
   end
 
@@ -171,7 +171,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   test "non-coaching owner who is ticked as also coaching gets the only branch" do
     academy = Admin::ProviderCreation.call(admin: @admin, params: {
       kind: "academy", name: "Solo Academy", phone: "1055556666", country: "EG", sports: [],
-      governorate: "giza", area: "sheikh_zayed", commission: "15", owner_coaches: "0"
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_coaches: "0"
     })
     owner = academy.gym_users.owner.sole
     branch = academy.branches.sole

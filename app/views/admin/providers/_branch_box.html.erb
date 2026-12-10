@@ -1,0 +1,39 @@
+<%# One branch on the create form. The template copy uses index "__INDEX__"; the script swaps it. %>
+<% values = values.presence || {} %>
+<% first = number == 1 %>
+<div class="branch-box" style="border:1px solid var(--border, #ddd);border-radius:8px;padding:12px;margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <strong class="branch-title">Branch <%= number %></strong>
+    <button type="button" class="btn branch-remove" <%= "style=display:none" if first %>>Remove</button>
+  </div>
+  <div class="form-row">
+    <label class="branch-name-label"><%= first ? "Name (optional)" : "Name" %></label>
+    <input type="text" class="branch-name" name="provider[branches][<%= index %>][name]" value="<%= values[:name] %>" maxlength="100" placeholder="<%= "Same as name" if first %>">
+  </div>
+  <div class="form-row">
+    <div class="form-pair">
+      <div>
+        <label>Governorate</label>
+        <select name="provider[branches][<%= index %>][governorate]" required>
+          <option value="">Choose</option>
+          <% ProviderApp::Areas::LIST.each_key do |gov| %>
+            <option value="<%= gov %>" <%= "selected" if values[:governorate] == gov %>><%= gov.humanize %></option>
+          <% end %>
+        </select>
+      </div>
+      <div>
+        <label>Area</label>
+        <select name="provider[branches][<%= index %>][area]" required>
+          <option value="">Choose</option>
+          <% ProviderApp::Areas::LIST.each do |gov, areas| %>
+            <optgroup label="<%= gov.humanize %>">
+              <% areas.each do |key| %>
+                <option value="<%= key %>" <%= "selected" if values[:area] == key %>><%= key.humanize %></option>
+              <% end %>
+            </optgroup>
+          <% end %>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>

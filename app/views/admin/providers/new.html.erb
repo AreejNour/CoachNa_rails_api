@@ -112,38 +112,19 @@
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>First branch</h2></div>
+      <div class="card-head"><h2>Branches</h2></div>
       <div class="card-body" style="padding:16px 18px">
-        <div class="form-row">
-          <label for="provider_branch_name">Branch name (optional)</label>
-          <input type="text" id="provider_branch_name" name="provider[branch_name]" value="<%= f[:branch_name] %>" maxlength="100" placeholder="Same as name">
+        <% branch_forms = f[:branches].respond_to?(:sort_by) && f[:branches].present? ? f[:branches].sort_by { |index, _| index.to_s.to_i } : [ [ "0", {} ] ] %>
+        <div id="branch-list">
+          <% branch_forms.each_with_index do |(index, values), position| %>
+            <%= render "branch_box", index: index, number: position + 1, values: values %>
+          <% end %>
         </div>
-        <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="provider_governorate">Governorate</label>
-              <select id="provider_governorate" name="provider[governorate]" required>
-                <option value="">Choose</option>
-                <% ProviderApp::Areas::LIST.each_key do |gov| %>
-                  <option value="<%= gov %>" <%= "selected" if f[:governorate] == gov %>><%= gov.humanize %></option>
-                <% end %>
-              </select>
-            </div>
-            <div>
-              <label for="provider_area">Area</label>
-              <select id="provider_area" name="provider[area]" required>
-                <option value="">Choose</option>
-                <% ProviderApp::Areas::LIST.each do |gov, areas| %>
-                  <optgroup label="<%= gov.humanize %>">
-                    <% areas.each do |key| %>
-                      <option value="<%= key %>" <%= "selected" if f[:area] == key %>><%= key.humanize %></option>
-                    <% end %>
-                  </optgroup>
-                <% end %>
-              </select>
-            </div>
-          </div>
-        </div>
+        <template id="branch-template">
+          <%= render "branch_box", index: "__INDEX__", number: 0, values: {} %>
+        </template>
+        <button type="button" class="btn" id="add-branch">+ Add another branch</button>
+        <small class="muted" style="display:block;margin-top:6px">Up to <%= Admin::ProviderCreation::MAX_BRANCHES %> branches.</small>
       </div>
     </div>
 
@@ -190,3 +171,38 @@
     <%= link_to "Cancel", admin_providers_path, class: "btn" %>
   </div>
 <% end %>
+
+<script>
+  (function () {
+    var list = document.getElementById("branch-list");
+    var template = document.getElementById("branch-template");
+    var max = <%= Admin::ProviderCreation::MAX_BRANCHES %>;
+    var addButton = document.getElementById("add-branch");
+
+    function refresh() {
+      var boxes = list.querySelectorAll(".branch-box");
+      boxes.forEach(function (box, i) {
+        box.querySelector(".branch-title").textContent = "Branch " + (i + 1);
+        box.querySelector(".branch-name-label").textContent = i === 0 ? "Name (optional)" : "Name";
+        box.querySelector(".branch-name").placeholder = i === 0 ? "Same as name" : "";
+        box.querySelector(".branch-remove").style.display = i === 0 ? "none" : "";
+      });
+      addButton.disabled = boxes.length >= max;
+    }
+
+    addButton.addEventListener("click", function () {
+      if (list.querySelectorAll(".branch-box").length >= max) return;
+      list.insertAdjacentHTML("beforeend", template.innerHTML.replace(/__INDEX__/g, Date.now().toString()));
+      refresh();
+    });
+
+    list.addEventListener("click", function (event) {
+      var button = event.target.closest(".branch-remove");
+      if (!button) return;
+      button.closest(".branch-box").remove();
+      refresh();
+    });
+
+    refresh();
+  })();
+</script>

@@ -16,7 +16,7 @@ module Admin
 
     def new
       @kind = params[:kind].presence_in(Admin::ProviderCreation::KINDS) || "trainer"
-      @form = {}
+      @form = { branches: { "0" => {} } }
     end
 
     def create
@@ -26,8 +26,9 @@ module Admin
     rescue Admin::ProviderCreation::Invalid => e
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
-      @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches, :branch_name, :governorate, :area,
-                           :commission, :audience, :people_of_determination, :certification_name, :certification_issuer, sports: [], owner_sports: []).to_h
+      @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches,
+                           :commission, :audience, :people_of_determination, :certification_name, :certification_issuer, sports: [], owner_sports: [],
+                           branches: [ :name, :governorate, :area ]).to_h
       render :new, status: :unprocessable_entity
     end
 
