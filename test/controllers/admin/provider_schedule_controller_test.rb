@@ -18,7 +18,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
   def create_provider(name, kind: "trainer", sports: [ "padel" ])
     @@seq += 1
     Admin::ProviderCreation.call(admin: @admin, params: {
-      kind: kind, name: name, phone: format("10%08d", @@seq), country: "EG", sports: sports,
+      kind: kind, name: name, owner_name: name, phone: format("10%08d", @@seq), country: "EG", sports: sports,
       branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_sports: [ "yoga" ]
     })
   end

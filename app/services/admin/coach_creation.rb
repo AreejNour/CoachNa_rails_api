@@ -125,7 +125,8 @@ module Admin
 
     def self.duplicates(attrs)
       errors = []
-      errors << "Phone already registered." if attrs[:phone] && Coach.exists?(phone: attrs[:phone])
+      # One phone = one type: a private coach or academy member's phone is taken too, as in app sign-up.
+      errors << "Phone already registered." if attrs[:phone] && ProviderApp::AcademyCoaches.phone_taken?(attrs[:phone])
       errors << "Email already registered." if attrs[:email] && Coach.exists?(email: attrs[:email])
       errors
     end
@@ -149,14 +150,12 @@ module Admin
       CoachApp::Input.invalid! unless number.between?(0, CoachApp::ProfileParams::YEARS_MAX)
       number
     end
-    private_class_method :years
 
     def self.specialties(value)
       list = Array(value).map(&:to_s).reject(&:blank?).uniq
       CoachApp::Input.invalid! if list.empty? || !list.all? { |key| Coach::SPECIALTIES.include?(key) }
       list
     end
-    private_class_method :specialties
 
     def self.gender(value)
       CoachApp::Input.invalid! unless Coach::GENDERS.include?(value.to_s)

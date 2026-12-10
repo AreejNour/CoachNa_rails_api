@@ -42,7 +42,7 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
   end
 
   def academy_params(overrides = {})
-    params(kind: "academy", name: "Nile Academy", sports: [], owner_coaches: "1",
+    params(kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", sports: [], owner_coaches: "1",
            owner_sports: %w[football swimming],
            branches: branches_param(branch)).merge(overrides)
   end
@@ -51,6 +51,51 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_raises(Admin::ProviderCreation::Invalid, overrides.inspect) do
       Admin::ProviderCreation.call(admin: @admin, params: overrides)
     end
+  end
+
+  def capture_texts
+    texts = []
+    original = CoachApp::OtpSender.method(:deliver_text)
+    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |phone, body| texts << [ phone, body ] }
+    yield
+    texts
+  ensure
+    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+  end
+
+  test "texts the owner to activate after creating the account" do
+    provider = nil
+    texts = capture_texts { provider = Admin::ProviderCreation.call(admin: @admin, params: params) }
+
+    assert_equal [ "+201001234567" ], texts.map(&:first)
+    assert_includes texts.first.last, "Captain Omar"
+    assert_includes texts.first.last, "Activate my account"
+    assert_equal true, provider.owner.invite_sms_sent
+  end
+
+  test "a failed invite text still creates the account" do
+    original = CoachApp::OtpSender.method(:deliver_text)
+    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |*| raise ApiError.new(502, "could not send code") }
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params)
+
+    assert_equal "approved", provider.status
+    assert_equal false, provider.owner.invite_sms_sent
+  ensure
+    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+  end
+
+  test "an academy owner has their own name; a private coach owner takes the account name" do
+    academy = Admin::ProviderCreation.call(admin: @admin, params: academy_params)
+    assert_equal "Hany Fahmy", academy.owner.name
+    assert_equal "Nile Academy", academy.name
+
+    trainer = Admin::ProviderCreation.call(admin: @admin, params: params(phone: "1007654321", email: "t@example.com"))
+    assert_equal "Captain Omar", trainer.owner.name
+  end
+
+  test "an academy needs a valid owner name" do
+    error = refused(academy_params(owner_name: ""))
+    assert_includes error.errors, "Owner name is invalid."
   end
 
   def make_provider(phone:, status: "active")

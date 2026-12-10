@@ -29,9 +29,16 @@
       <div class="card-head"><h2>Account</h2></div>
       <div class="card-body pad">
         <div class="form-row">
-          <label for="provider_name">Name</label>
+          <label for="provider_name"><%= academy ? "Academy name" : "Coach's full name" %></label>
           <input type="text" id="provider_name" name="provider[name]" value="<%= f[:name] %>" maxlength="100" required>
         </div>
+        <% if academy %>
+          <div class="form-row">
+            <label for="provider_owner_name">Owner's full name</label>
+            <input type="text" id="provider_owner_name" name="provider[owner_name]" value="<%= f[:owner_name] %>" maxlength="100" required>
+            <small class="muted">The person who signs in. Clients see this name when the owner coaches.</small>
+          </div>
+        <% end %>
         <div class="form-row">
           <div class="form-pair">
             <div>
@@ -101,8 +108,8 @@
             <input type="hidden" name="provider[owner_coaches]" value="0">
             <label class="check"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
           </div>
-          <div class="form-row">
-            <label>Owner's sports (when the academy sport is "Per coach")</label>
+          <div class="form-row" id="owner-sports">
+            <label>Owner's sports</label>
             <% ProviderApp::Sports::KEYS.each do |key| %>
               <label class="check"><input type="checkbox" name="provider[owner_sports][]" value="<%= key %>" <%= "checked" if chosen_owner_sports.include?(key) %>> <%= key.humanize %></label>
             <% end %>
@@ -204,5 +211,18 @@
     });
 
     refresh();
+
+    // The owner's own sports only apply when the academy has no single sport and the owner coaches.
+    var ownerSports = document.getElementById("owner-sports");
+    if (ownerSports) {
+      var sport = document.getElementById("provider_sports");
+      var coaches = document.querySelector('input[type="checkbox"][name="provider[owner_coaches]"]');
+      var syncOwnerSports = function () {
+        ownerSports.style.display = sport.value === "" && coaches.checked ? "" : "none";
+      };
+      sport.addEventListener("change", syncOwnerSports);
+      coaches.addEventListener("change", syncOwnerSports);
+      syncOwnerSports();
+    }
   })();
 </script>

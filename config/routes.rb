@@ -134,6 +134,8 @@ Rails.application.routes.draw do
     get "coaches/new", to: "coaches#new", as: :new_coach
     post "coaches", to: "coaches#create"
     get "coaches/:id", to: "coaches#show", as: :coach
+    get "coaches/:id/edit", to: "coaches#edit", as: :edit_coach
+    patch "coaches/:id", to: "coaches#update"
     get "coaches/:id/documents/:document_id", to: "coaches#document", as: :coach_document
     post "coaches/:id/documents/:document_id/approve", to: "coaches#approve_document", as: :approve_coach_document
     post "coaches/:id/documents/:document_id/needs-replacement", to: "coaches#document_needs_replacement",
@@ -182,6 +184,8 @@ Rails.application.routes.draw do
     post "providers", to: "providers#create"
     get "providers/:id", to: "providers#show", as: :provider
     patch "providers/:id/owner", to: "providers#update_owner", as: :provider_owner
+    post "providers/:id/owner/invite", to: "providers#resend_owner_invite", as: :provider_owner_invite
+    post "providers/:id/documents", to: "providers#add_document", as: :provider_documents
     patch "providers/:id/audience", to: "providers#update_audience", as: :provider_audience
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider

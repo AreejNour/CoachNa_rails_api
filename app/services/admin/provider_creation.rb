@@ -33,7 +33,10 @@ module Admin
       errors.concat(duplicates(attrs))
       raise Invalid, errors if errors.any?
 
-      create!(admin, attrs, files)
+      provider = create!(admin, attrs, files)
+      # After the commit: tell the owner to activate. A failed text doesn't undo the account.
+      provider.owner.invite_sms_sent = ProviderApp::OwnerInvite.deliver(provider)
+      provider
     end
 
     # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
@@ -56,7 +59,7 @@ module Admin
                            governorate: branch[:governorate], area: branch[:area])
           end
           owner = GymUser.create!(
-            provider: provider, name: attrs[:name], phone: attrs[:phone], email: attrs[:email],
+            provider: provider, name: attrs[:owner_name], phone: attrs[:phone], email: attrs[:email],
             password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
             coaches: attrs[:owner_coaches], sports: attrs[:owner_sports]
           )
@@ -116,6 +119,7 @@ module Admin
       attrs = {}
       check(errors, "Choose private coach or academy.") { attrs[:kind] = kind(params[:kind]) }
       check(errors, "Name is invalid.") { attrs[:name] = CoachApp::Input.full_name(params[:name]) }
+      owner_name(errors, attrs, params)
       check(errors, "Phone is invalid.") { attrs[:phone] = CoachApp::Input.phone(params[:phone], params[:country].presence || "EG") }
       check(errors, "Email is invalid.") { attrs[:email] = params[:email].blank? ? nil : CoachApp::Input.email(params[:email]) }
       sports(errors, attrs, params) if attrs[:kind]
@@ -165,6 +169,17 @@ module Admin
       branches
     end
     private_class_method :branches
+
+    # A private coach is the owner, so the owner takes the account name. An academy's owner is a person
+    # with their own name (clients see it when the owner coaches), so it is asked separately.
+    def self.owner_name(errors, attrs, params)
+      if attrs[:kind] == "academy"
+        check(errors, "Owner name is invalid.") { attrs[:owner_name] = CoachApp::Input.full_name(params[:owner_name]) }
+      else
+        attrs[:owner_name] = attrs[:name]
+      end
+    end
+    private_class_method :owner_name
 
     # A trainer's sport lives on the provider; its owner always coaches with no own sports. An
     # academy has one sport for everyone or none (sports per coach): then a coaching owner needs 1-5.

@@ -26,7 +26,33 @@ class Admin::ProviderOwnerUpdateTest < ActiveSupport::TestCase
 
   test "refuses once the owner is active" do
     @provider.owner.update!(status: "active")
-    refused "The owner has already activated; their phone can't be changed here.", name: "Other"
+    refused Admin::ProviderOwnerUpdate::ACTIVATED, name: "Other"
+    refused Admin::ProviderOwnerUpdate::ACTIVATED, phone: "1009876543"
+  end
+
+  test "an active owner's email can still change, and leaving the email out keeps it" do
+    @provider.owner.update!(status: "active", email: "old@example.com")
+    owner = Admin::ProviderOwnerUpdate.call(provider: @provider, email: "New@Example.com")
+    assert_equal "New@Example.com", owner.reload.email
+    assert_equal "Captain Omar", owner.name
+
+    update(name: "Captain Omar", phone: "1001234567")
+    assert_equal "New@Example.com", owner.reload.email, "no email given keeps the email"
+  end
+
+  test "sets, clears and validates the email" do
+    assert_equal "omar@example.com", update(email: "omar@example.com").reload.email
+    assert_nil update(email: "").reload.email
+    refused "Email is invalid.", email: "not-an-email"
+  end
+
+  test "refuses an email another member uses" do
+    other = Admin::ProviderCreation.call(admin: @admin, params: {
+      kind: "trainer", name: "Other", phone: "1002223333", country: "EG", email: "taken@example.com", sports: [ "padel" ],
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "10"
+    })
+    assert other
+    refused "Email already registered.", email: "taken@example.com"
   end
 
   test "refuses a phone used by a nutrition coach or another current member" do

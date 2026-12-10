@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Providers</h1>
-    <div class="sub"><%= pluralize(@providers.size, "provider") %><%= " · #{@status.humanize}" if @status %></div>
+    <div class="sub"><%= pluralize(@providers.size, "provider") %><%= " · #{AdminHelper::PROVIDER_KIND_LABELS[@kind]}" if @kind %><%= " · #{@status.humanize}" if @status %></div>
   </div>
   <div class="hstack">
     <%= link_to "New private coach", admin_new_provider_path(kind: "trainer"), class: "btn primary" %>
@@ -12,9 +12,9 @@
 <div class="card table-card">
   <div class="card-head wrap">
     <div class="filter-tabs">
-      <%= link_to "All", admin_providers_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
+      <%= link_to "All", admin_providers_path(kind: @kind, q: @query.presence), class: "pill #{'active' unless @status}" %>
       <% Admin::ProvidersController::STATUSES.each do |status| %>
-        <%= link_to admin_providers_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
+        <%= link_to admin_providers_path(status: status, kind: @kind, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
           <%= status.humanize %><% if @counts[status].to_i > 0 %> <span class="count"><%= @counts[status] %></span><% end %>
         <% end %>
       <% end %>
@@ -22,6 +22,8 @@
 
     <%= form_with url: admin_providers_path, method: :get, class: "search-form" do |f| %>
       <%= hidden_field_tag :status, @status if @status %>
+      <%= select_tag :kind, options_for_select(AdminHelper::PROVIDER_KIND_LABELS.map { |value, label| [ label, value ] }, @kind),
+            include_blank: "All kinds", "aria-label": "Kind", onchange: "this.form.submit()" %>
       <%= f.search_field :q, value: @query, placeholder: "Search name, phone, email" %>
       <%= f.submit "Search" %>
     <% end %>
@@ -33,12 +35,13 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Name</th><th>Status</th><th>Phone</th><th>Commission</th><th>Submitted</th></tr>
+        <tr><th>Name</th><th>Kind</th><th>Status</th><th>Phone</th><th>Commission</th><th>Submitted</th></tr>
       </thead>
       <tbody>
         <% @providers.each do |provider| %>
           <tr class="clickable" data-href="<%= admin_provider_path(provider) %>">
             <td><span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span></td>
+            <td><%= provider_kind_label(provider) %></td>
             <td><%= status_pill(provider.status) %></td>
             <td><%= provider.owner&.phone %></td>
             <td><%= provider.commission_percent ? "#{provider.commission_percent.to_f}%" : "—" %></td>

@@ -33,6 +33,25 @@ module Admin
       render :new, status: :unprocessable_entity
     end
 
+    def edit
+      @coach = Coach.find(params[:id])
+      return redirect_to(admin_coach_path(@coach), alert: "This coach can't be edited.") unless Admin::CoachProfileUpdate.editable?(@coach)
+
+      @form = { full_name: @coach.full_name, phone: national_phone(@coach.phone), country: "EG", email: @coach.email,
+                bio: @coach.bio, years_experience: @coach.years_experience, specialties: @coach.specialties }
+    end
+
+    def update
+      @coach = Coach.find(params[:id])
+      attrs = params[:coach].is_a?(ActionController::Parameters) ? params[:coach] : ActionController::Parameters.new
+      Admin::CoachProfileUpdate.call(coach: @coach, params: attrs)
+      redirect_to admin_coach_path(@coach), notice: "Coach profile saved."
+    rescue Admin::CoachProfileUpdate::Invalid => e
+      @errors = e.errors
+      @form = attrs.permit(:full_name, :phone, :country, :email, :bio, :years_experience, specialties: []).to_h
+      render :edit, status: :unprocessable_entity
+    end
+
     def show
       @coach = Coach.find(params[:id])
       @documents = @coach.coach_documents.order(:type)
@@ -145,6 +164,11 @@ module Admin
     end
 
     private
+
+    # The form shows an Egyptian number without its +20 (the country picker adds it back).
+    def national_phone(e164)
+      e164.to_s.start_with?("+20") ? e164.to_s.delete_prefix("+20") : e164.to_s
+    end
 
     def parse_date(value)
       Date.iso8601(value.to_s) if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/)
