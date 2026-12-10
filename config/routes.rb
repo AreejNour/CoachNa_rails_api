@@ -127,9 +127,10 @@ Rails.application.routes.draw do
     get "login", to: "sessions#new", as: :login
     post "login", to: "sessions#create"
     delete "logout", to: "sessions#destroy", as: :logout
-    get "", to: "coaches#index", as: :root
+    get "", to: "overview#index", as: :root
+    get "coaches", to: "coaches#index", as: :coaches
     get "coaches/new", to: "coaches#new", as: :new_coach
-    post "coaches", to: "coaches#create", as: :coaches
+    post "coaches", to: "coaches#create"
     get "coaches/:id", to: "coaches#show", as: :coach
     get "coaches/:id/documents/:document_id", to: "coaches#document", as: :coach_document
     post "coaches/:id/documents/:document_id/approve", to: "coaches#approve_document", as: :approve_coach_document

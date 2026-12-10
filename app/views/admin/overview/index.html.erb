@@ -1,0 +1,90 @@
+<% content_for :title, "Overview" %>
+<% total = @stats.attention_total %>
+<% month = @stats.month %>
+<div class="page-head">
+  <div>
+    <h1><%= admin_greeting(@now) %>, <%= current_admin.name %></h1>
+    <div class="sub">
+      <%= @now.strftime("%A %-d %B") %> ·
+      <%= total.zero? ? "Nothing needs attention" : "#{pluralize(total, 'item')} #{total == 1 ? 'needs' : 'need'} attention" %>
+    </div>
+  </div>
+</div>
+
+<h2 class="ov-h">Needs attention</h2>
+<div class="ov-att">
+  <% [
+       [ :coaches, "Coaches to review", admin_coaches_path(status: "pending_review"), "Open queue" ],
+       [ :providers, "Providers to review", admin_providers_path(status: "pending_review"), "Open queue" ],
+       [ :reviews, "Reviews to moderate", admin_reviews_path, "Open queue" ],
+       [ :support, "Open support tickets", admin_support_tickets_path, "Open tickets" ]
+     ].each do |key, label, path, go| %>
+    <% count = @stats.attention[key] %>
+    <%= link_to path, class: "ov-card #{count.positive? ? 'hot' : 'zero'}" do %>
+      <span class="h"><%= label %></span>
+      <span class="num"><%= count %></span>
+      <span class="go"><%= count.positive? ? "#{go} →" : "All clear" %></span>
+    <% end %>
+  <% end %>
+</div>
+
+<h2 class="ov-h">This month</h2>
+<div class="ov-stats">
+  <div class="ov-stat">
+    <div class="l">Revenue</div>
+    <div class="v"><%= egp(month.revenue_piastres) %></div>
+    <div class="d">CoachNa commission <%= egp(month.commission_piastres) %></div>
+  </div>
+  <div class="ov-stat">
+    <div class="l">Active subscriptions</div>
+    <div class="v"><%= month.active_subscriptions %></div>
+    <div class="d">+<%= month.started_this_month %> started this month</div>
+  </div>
+  <div class="ov-stat">
+    <div class="l">New clients</div>
+    <div class="v"><%= month.new_clients %></div>
+    <div class="d">since <%= month.starts_at.strftime("%-d %B") %></div>
+  </div>
+  <div class="ov-stat">
+    <div class="l">Approved coaches</div>
+    <div class="v"><%= month.approved_coaches %></div>
+    <div class="d">and <%= pluralize(month.approved_providers, "provider") %></div>
+  </div>
+</div>
+
+<div class="ov-two">
+  <div class="card ov-list">
+    <div class="card-head"><h2>Latest support tickets</h2><%= link_to "All →", admin_support_tickets_path %></div>
+    <% if @stats.latest_tickets.empty? %>
+      <p class="ov-empty muted">No open tickets.</p>
+    <% else %>
+      <% @stats.latest_tickets.each do |ticket| %>
+        <% opener = ticket.opener %>
+        <%= link_to admin_support_ticket_path(ticket), class: "ov-row" do %>
+          <span class="t">
+            <b><%= ticket.subject %></b>
+            <small><%= opener&.full_name || "Unknown" %><%= " (coach)" if ticket.opener_type == "coach" %> · <%= support_topic_label(ticket.topic) %> · <%= time_ago_in_words(ticket.last_activity_at) %> ago</small>
+          </span>
+          <%= status_pill(ticket.status) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+  <div class="card ov-list">
+    <div class="card-head"><h2>Waiting for approval</h2><%= link_to "All →", admin_coaches_path(status: "pending_review") %></div>
+    <% if @stats.waiting.empty? %>
+      <p class="ov-empty muted">Nobody is waiting.</p>
+    <% else %>
+      <% @stats.waiting.each do |item| %>
+        <% record = item.record %>
+        <%= link_to(item.kind == :coach ? admin_coach_path(record) : admin_provider_path(record), class: "ov-row") do %>
+          <span class="t">
+            <b><%= item.kind == :coach ? record.full_name : record.name %></b>
+            <small><%= item.kind == :coach ? "Coach" : provider_kind_label(record) %> · submitted <%= time_ago_in_words(item.submitted_at) %> ago</small>
+          </span>
+          <%= status_pill(record.status) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</div>

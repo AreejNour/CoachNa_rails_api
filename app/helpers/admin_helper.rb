@@ -162,9 +162,24 @@ module AdminHelper
     SUPPORT_TOPICS[topic.to_s] || topic.to_s.humanize
   end
 
+  # Items waiting in each admin queue ({ coaches:, providers:, reviews:, support: }), counted once per
+  # request; the sidebar badges and the Overview cards share it.
+  def admin_attention_counts
+    @admin_attention_counts ||= Admin::OverviewStats.attention_counts
+  end
+
   # Tickets waiting for support, for the sidebar badge.
   def support_open_count
-    @support_open_count ||= SupportTicket.where(status: SupportTicket::NEEDS_ATTENTION).count
+    admin_attention_counts[:support]
+  end
+
+  # "Good morning" / "Good afternoon" / "Good evening" for a Cairo time (before 12, before 17, later).
+  def admin_greeting(time)
+    hour = time.in_time_zone(PromoCode::TIME_ZONE).hour
+    return "Good morning" if hour < 12
+    return "Good afternoon" if hour < 17
+
+    "Good evening"
   end
 
   # Marks the sidebar link for `section` active when it matches the current controller.
