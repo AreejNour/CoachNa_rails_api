@@ -36,7 +36,7 @@
   // tr.clickable[data-href]: the whole row navigates, except clicks on links, buttons, inputs and summaries.
   document.addEventListener("click", function (event) {
     var row = event.target.closest("tr.clickable[data-href]");
-    if (!row || event.target.closest("a, button, input, select, textarea, summary, label, dialog")) return;
+    if (!row || event.target.closest("a, button, input, select, textarea, summary, details, form, label, dialog")) return;
     window.location.href = row.dataset.href;
   });
 </script>
