@@ -63,6 +63,20 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes @response.body, "Pending Pat"
   end
 
+  test "show renders breadcrumb, header pill and filter tabs" do
+    sign_in
+    coach = make_coach("Sara Coach", "approved", "+201001110001")
+
+    get admin_coach_path(coach)
+    assert_response :ok
+    doc = Nokogiri::HTML(response.body)
+    assert_equal "Coaches › Sara Coach", doc.at_css(".crumbs").text.squish
+    assert doc.at_css(".page-head .hstack h1"), "h1 sits in the header stack"
+    assert doc.at_css(".page-head .hstack .pill"), "status pill beside the name"
+    assert_equal %w[Profile Clients Packages Intake Reviews], doc.css(".filter-tabs a.pill").map { |a| a.text.strip }
+    assert_nil doc.at_css(".filters")
+  end
+
   test "index shows an empty state when there are no coaches" do
     sign_in
     get "/admin"

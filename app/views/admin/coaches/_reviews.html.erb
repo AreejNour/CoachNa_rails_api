@@ -6,13 +6,14 @@
     <% end %>
   </div>
   <% if @reviews.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No reviews yet.</p></div>
+    <div class="card-body"><p class="empty">No reviews yet.</p></div>
   <% else %>
-    <table>
+    <div class="scroll-x">
+  <table>
       <thead><tr><th>Client</th><th>Rating</th><th>Status</th><th>Body</th><th>Photos</th><th>Date</th><th></th></tr></thead>
       <tbody>
         <% @reviews.each do |review| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_review_path(review) %>">
             <td><%= review.client&.full_name %></td>
             <td><span class="stars"><%= "★" * review.rating.to_i %></span><span class="muted"><%= "★" * (5 - review.rating.to_i) %></span></td>
             <td><%= status_pill(review.status) %></td>
@@ -24,5 +25,6 @@
         <% end %>
       </tbody>
     </table>
+  </div>
   <% end %>
 </div>
