@@ -87,6 +87,8 @@ Rails.application.routes.draw do
     post "auth/logout",             to: "sessions#logout"
     post "auth/activate/request-otp", to: "activations#request_otp"
     post "auth/activate",           to: "activations#activate"
+    post   "devices",               to: "devices#create"
+    delete "devices/:token",        to: "devices#destroy", constraints: { token: /[^\/]+/ }
     get  "me",                      to: "me#show"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"

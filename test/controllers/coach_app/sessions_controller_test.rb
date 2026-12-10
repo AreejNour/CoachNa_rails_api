@@ -124,4 +124,13 @@ class CoachApp::SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
   end
+
+  test "the 11th login attempt is throttled with 429" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    swap_method(Rails, :cache, -> { store }) do
+      10.times { login(password: "wrong"); assert_response :unauthorized }
+      login(password: "wrong")
+      assert_failure :too_many_requests, "too many attempts"
+    end
+  end
 end

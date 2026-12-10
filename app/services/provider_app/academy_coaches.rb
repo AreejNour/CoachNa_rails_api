@@ -13,7 +13,10 @@ module ProviderApp
         sports = coach_sports(provider, sports)
         branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids.nil?
 
-        coach = provider.gym_users.find_by(phone: phone, status: "removed")
+        # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
+        # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
+        # nutrition coach) is a 409.
+        coach = provider.gym_users.find_by(phone: phone, status: %w[removed invited])
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
         coach ||= provider.gym_users.new(phone: phone)
@@ -21,6 +24,7 @@ module ProviderApp
           coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
+        send_invite(provider, coach)
         coach
       rescue ActiveRecord::RecordNotUnique
         raise ApiError.new(409, "phone already registered")
@@ -61,6 +65,21 @@ module ProviderApp
       end
 
       private
+
+      # After the commit (never for a rolled-back add). A failed send must not undo the add: the owner can
+      # add the coach again to resend. +invite_sms_sent+ tells the caller whether it went out.
+      def send_invite(provider, coach)
+        CoachApp::OtpSender.deliver_text(coach.phone, invite_text(provider))
+        coach.invite_sms_sent = true
+      rescue ApiError => error
+        Rails.logger.warn("[academy_coaches] invite SMS failed for coach #{coach.id}: #{error.message}")
+        coach.invite_sms_sent = false
+      end
+
+      def invite_text(provider)
+        "#{provider.name} دعاك للانضمام كمدرب على CoachNa. ثبّت تطبيق CoachNa للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
+          "#{provider.name} invited you to coach on CoachNa. Install the CoachNa coach app, then tap \"Activate my account\" and use this phone number."
+      end
 
       # A removed coach runs no more sessions: their weekly rules stop publishing and their future
       # unbooked open slots go. Booked ones stay for the owner to sort out with the client.

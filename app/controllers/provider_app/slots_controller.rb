@@ -15,7 +15,7 @@ module ProviderApp
       require_schedulable!
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
       attrs[:audience] = ProviderApp::ProviderAudience.for_session(current_provider, attrs[:audience]) if attrs.key?(:audience)
-      branch = current_provider.branches.find(attrs[:branch_id])
+      branch = current_provider.branches.find_by(id: attrs[:branch_id]) || raise(ApiError.new(404, "branch not found"))
       authorize!("schedule.manage", branch: branch)
       require_assigned!(attrs[:coach_id], attrs[:branch_id])
       slot = current_provider.session_slots.create!(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))

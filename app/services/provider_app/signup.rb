@@ -20,7 +20,7 @@ module ProviderApp
     end
 
     # A missing or blank kind signs up a private coach ("trainer"), the only kind the app offers today.
-    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: nil)
+    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: nil, owner_name: nil)
       code     = normalized_code(code)
       password = CoachApp::Password.digest(CoachApp::Input.password(password))
       name     = CoachApp::Input.full_name(name)
@@ -28,6 +28,8 @@ module ProviderApp
       e164     = CoachApp::Input.phone(phone, country)
       kind     = kind.presence || "trainer"
       CoachApp::Input.invalid! unless Provider::KINDS.include?(kind)
+      # An academy's owner is a person, distinct from the academy's name. Trainers ignore it.
+      owner_name = kind == "academy" ? CoachApp::Input.full_name(owner_name) : name
       refuse_registered(e164)
 
       provider = gym_user = nil
@@ -37,7 +39,7 @@ module ProviderApp
           Branch.create!(provider: provider, name: name, status: "active")
           gym_user = GymUser.create!(
             provider: provider,
-            name: name,
+            name: owner_name,
             phone: e164,
             email: email,
             password_hash: password,

@@ -15,6 +15,15 @@ module CoachApp
       end
     end
 
+    # Sends a plain text message (not a code), e.g. an invite. Console logs it; Twilio sends the body as is.
+    def self.deliver_text(phone, body)
+      if driver == "twilio"
+        Twilio.send_body(phone, body)
+      else
+        Rails.logger.info("[sms] text for #{phone}: #{body}")
+      end
+    end
+
     # Run at boot: a half-configured Twilio driver should stop the app, not fail on the first sign-up.
     def self.validate_settings!
       raise "SMS_DRIVER must be one of #{DRIVERS.join(", ")} (got #{driver.inspect})" unless DRIVERS.include?(driver)
@@ -37,7 +46,12 @@ module CoachApp
 
     module Twilio
       def self.send_code(phone, code)
-        response = post(phone, code)
+        minutes = (ENV.fetch("OTP_TTL_SECONDS", 300).to_i / 60.0).ceil
+        send_body(phone, "CoachNa code: #{code}. Valid #{minutes} minutes. رمز CoachNa: #{code}")
+      end
+
+      def self.send_body(phone, body)
+        response = post(phone, body)
         if response.is_a?(Net::HTTPSuccess)
           Rails.logger.info("[sms] sent sid=#{json(response)["sid"]} to=#{masked(phone)}")
         else
@@ -47,12 +61,12 @@ module CoachApp
         fail_with("timeout", "-", phone)
       end
 
-      def self.post(phone, code)
+      def self.post(phone, body)
         sid = ENV.fetch("TWILIO_ACCOUNT_SID").strip
         uri = URI("https://api.twilio.com/2010-04-01/Accounts/#{sid}/Messages.json")
         request = Net::HTTP::Post.new(uri)
         request.basic_auth(sid, ENV.fetch("TWILIO_AUTH_TOKEN").strip)
-        request.set_form_data(form(phone, code))
+        request.set_form_data(form(phone, body))
 
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = true
@@ -61,11 +75,10 @@ module CoachApp
       end
       private_class_method :post
 
-      def self.form(phone, code)
-        minutes = (ENV.fetch("OTP_TTL_SECONDS", 300).to_i / 60.0).ceil
+      def self.form(phone, body)
         service = ENV["TWILIO_MESSAGING_SERVICE_SID"].to_s.strip
         sender = service.empty? ? ["From", ENV.fetch("TWILIO_FROM").strip] : ["MessagingServiceSid", service]
-        { "To" => phone, "Body" => "CoachNa code: #{code}. Valid #{minutes} minutes. رمز CoachNa: #{code}", sender[0] => sender[1] }
+        { "To" => phone, "Body" => body, sender[0] => sender[1] }
       end
       private_class_method :form
 

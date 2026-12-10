@@ -336,7 +336,7 @@ CREATE TABLE public.device_tokens (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT device_tokens_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text]))),
-    CONSTRAINT device_tokens_owner_type_valid CHECK ((owner_type = ANY (ARRAY['client'::text, 'coach'::text]))),
+    CONSTRAINT device_tokens_owner_type_valid CHECK ((owner_type = ANY (ARRAY['client'::text, 'coach'::text, 'provider'::text]))),
     CONSTRAINT device_tokens_platform_valid CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text])))
 );
 

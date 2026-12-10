@@ -8,7 +8,7 @@ module ProviderApp
     def create
       require_schedulable!
       attrs  = ProviderApp::AvailabilityRuleParams.parse(params, provider: current_provider)
-      branch = current_provider.branches.find(attrs[:branch_id])
+      branch = current_provider.branches.find_by(id: attrs[:branch_id]) || raise(ApiError.new(404, "branch not found"))
       authorize!("schedule.manage", branch: branch)
       rule = ProviderApp::ScheduleRules.create!(current_provider, attrs)
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) }, status: :created)

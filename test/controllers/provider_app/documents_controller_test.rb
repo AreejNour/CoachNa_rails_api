@@ -246,4 +246,32 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :not_found, "not found"
   end
+
+  # --- locked after submit ---
+
+  test "an incomplete provider may upload and replace an id" do
+    post_document(kind: "id_front")
+    track_created
+    assert_response :created
+    post_document(kind: "id_front")
+    track_created
+    assert_response :created
+    assert_equal 1, @provider.documents.where(kind: "id_front").count
+  end
+
+  %w[pending_review approved].each do |status|
+    test "#{status} provider gets 409 on create and destroy and the file is untouched" do
+      doc = Document.create!(provider: @provider, kind: "id_front", file_path: "fake_kept", status: "approved")
+      @provider.update!(status: status)
+
+      post_document(kind: "id_front")
+      assert_failure :conflict, "documents not editable"
+
+      delete "/provider/documents/#{doc.id}", headers: auth_headers
+      assert_failure :conflict, "documents not editable"
+
+      assert Document.exists?(doc.id)
+      assert_equal "fake_kept", doc.reload.file_path
+    end
+  end
 end

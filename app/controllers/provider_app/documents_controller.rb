@@ -7,6 +7,7 @@ module ProviderApp
 
     def create
       authorize!("branch.edit", branch: current_provider.branch)
+      require_editable!
 
       file = params[:file]
       CoachApp::Input.invalid! unless file.respond_to?(:read) && file.respond_to?(:content_type)
@@ -39,6 +40,7 @@ module ProviderApp
 
     def destroy
       authorize!("branch.edit", branch: current_provider.branch)
+      require_editable!
 
       doc = owned!(params[:id])
       raise ApiError.new(409, "cannot delete an approved document") if doc.status == "approved"
@@ -56,6 +58,13 @@ module ProviderApp
     end
 
     private
+
+    # Documents are locked once the profile is submitted (and stay locked after approval).
+    def require_editable!
+      return if Provider::EDITABLE_STATUSES.include?(current_provider.status)
+
+      raise ApiError.new(409, "documents not editable")
+    end
 
     def owned!(id)
       current_provider.documents.find_by(id: id) || raise(ApiError.new(404, "not found"))

@@ -52,9 +52,23 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
     post admin_provider_coaches_path(@academy), params: { coach: coach_params }
     assert_redirected_to admin_provider_path(@academy)
-    assert_equal "Coach added. They activate in the coach app with “Activate my account”.", flash[:notice]
+    assert_equal "Coach added. We sent them an SMS; they activate in the coach app with “Activate my account”.", flash[:notice]
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
     assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+  end
+
+  test "add tells the admin when the invite SMS could not be sent" do
+    sign_in
+    original = CoachApp::OtpSender.method(:deliver_text)
+    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |*| raise ApiError.new(502, "could not send code") }
+    begin
+      post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+    ensure
+      CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+    end
+    assert_redirected_to admin_provider_path(@academy)
+    assert_match(/invite SMS could not be sent/, flash[:notice])
+    assert @academy.gym_users.exists?(phone: "+201011112222")
   end
 
   test "add in a two-branch academy needs a branch" do
@@ -73,7 +87,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "add refuses a phone already registered" do
-    add_coach
+    add_coach.update!(status: "active")
     sign_in
     assert_no_difference -> { GymUser.count } do
       post admin_provider_coaches_path(@academy), params: { coach: coach_params(name: "Other") }

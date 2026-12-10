@@ -122,4 +122,83 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   test "the owner cannot be removed" do
     assert_api_error(409, "cannot remove the owner") { Service.remove!(@academy, @owner) }
   end
+
+  def with_stub(target, name, impl)
+    original = target.method(name)
+    target.define_singleton_method(name) { |*args, **opts| impl.call(*args, **opts) }
+    yield
+  ensure
+    target.define_singleton_method(name, original)
+  end
+
+  def capture_sms
+    texts = []
+    with_stub(CoachApp::OtpSender, :deliver_text, ->(phone, body) { texts << [ phone, body ] }) { yield }
+    texts
+  end
+
+  test "add sends the invite SMS naming the academy, in Arabic and English" do
+    coach = nil
+    texts = capture_sms { coach = add }
+
+    assert_equal 1, texts.size
+    phone, body = texts.first
+    assert_equal "+201011112222", phone
+    assert_includes body, "Acad"
+    assert_match(/Activate my account/, body)
+    assert_match(/تفعيل حسابي/, body)
+    assert_equal true, coach.invite_sms_sent
+  end
+
+  test "re-adding a removed coach sends the invite again" do
+    coach = add
+    Service.remove!(@academy, coach)
+    texts = capture_sms { add }
+
+    assert_equal 1, texts.size
+  end
+
+  test "re-adding an invited coach of the same academy updates them and sends the SMS again" do
+    first = add
+    coach = nil
+    texts = capture_sms { coach = add(sports: %w[tennis]) }
+
+    assert_equal first.id, coach.id
+    assert_equal %w[tennis], coach.sports
+    assert_equal 1, texts.size
+    assert_equal true, coach.invite_sms_sent
+  end
+
+  test "re-adding an active coach is refused and sends nothing" do
+    coach = add
+    coach.update!(status: "active")
+    texts = capture_sms { assert_api_error(409, "phone already registered") { add } }
+
+    assert_empty texts
+  end
+
+  test "an invited coach of another provider still gives 409" do
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: [])
+    Branch.create!(provider: other, name: "B", status: "active")
+    Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming])
+    texts = capture_sms { assert_api_error(409) { add } }
+
+    assert_empty texts
+  end
+
+  test "no SMS when the transaction rolls back" do
+    texts = capture_sms do
+      with_stub(ProviderApp::CoachBranches, :assign!, ->(*, **) { raise "boom" }) { assert_raises(RuntimeError) { add } }
+    end
+
+    assert_empty texts
+  end
+
+  test "a failed SMS does not undo the add" do
+    with_stub(CoachApp::OtpSender, :deliver_text, ->(*) { raise ApiError.new(502, "could not send code") }) do
+      coach = add
+      assert_equal false, coach.invite_sms_sent
+      assert coach.persisted?
+    end
+  end
 end

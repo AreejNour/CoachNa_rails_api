@@ -38,6 +38,7 @@ class ProviderApp::SignupTest < ActiveSupport::TestCase
       code:     dev_code,
       password: "password123",
       name:     "Academy One",
+      owner_name: "Owner One",
       email:    nil,
       kind:     "academy"
     )
