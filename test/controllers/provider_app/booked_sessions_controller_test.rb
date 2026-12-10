@@ -42,7 +42,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt kind status audience capacity bookedCount branch coach bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status audience capacity bookedCount branch coach bookings], sessions.first.keys
   end
 
   test "session items carry the slot's audience" do
@@ -68,8 +68,24 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_equal 1, sessions.first["bookings"].size
   end
 
-  test "past and beyond-window slots are excluded" do
-    book(slot_for(nil, at: 1.hour.ago), name: "Nour Ali")
+  test "recent past sessions show with their marks; older than 7 days are excluded" do
+    recent = slot_for(nil, at: 2.days.ago)
+    attended = book(recent, name: "Nour Ali")
+    attended.update!(attendance: "attended", attendance_marked_at: 1.day.ago)
+    book(recent, name: "Layla Hassan")
+    upcoming = slot_for(nil, at: 1.day.from_now)
+    book(upcoming, name: "Omar Said")
+    book(slot_for(nil, at: 8.days.ago), name: "Old Timer")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal [ recent.id, upcoming.id ], sessions.map { _1["slotId"] }
+    assert_equal [ true, false ], sessions.map { _1["past"] }
+    assert_equal [ "attended", nil ], sessions.first["bookings"].map { _1["attendance"] }
+    assert_equal [ nil ], sessions.last["bookings"].map { _1["attendance"] }
+  end
+
+  test "beyond-window slots are excluded" do
     far = slot_for(nil, at: 20.days.from_now)
     book(far, name: "Layla Hassan")
 
