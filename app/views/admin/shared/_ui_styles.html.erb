@@ -31,6 +31,22 @@
   .schedule-slot{margin:10px 0 4px}
   .schedule-actions{display:flex;gap:8px;margin:0 0 14px}
   .schedule-actions form{display:inline}
+  /* label/value rows on detail pages (<dl class="kv">) */
+  .kv{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);margin:0;padding:4px 0}
+  .kv dt{color:var(--muted);padding:9px 0;border-bottom:1px solid var(--line)}
+  .kv dd{margin:0;padding:9px 0;font-weight:600;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .kv dt:last-of-type,.kv dd:last-of-type{border-bottom:0}
+  /* one-line action forms: reason input + button */
+  .inline-form{display:flex;gap:8px;align-items:center;padding:10px 0;margin:0}
+  .inline-form input[type=text]{flex:1}
+  /* .btn on <input type=submit> keeps the button look instead of the generic green submit */
+  input[type=submit].btn{background:#fff;color:var(--ink);border-color:var(--line)}
+  input[type=submit].btn:hover{background:#FAFBFB}
+  input[type=submit].btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  input[type=submit].btn.primary:hover{background:var(--brand-dark)}
+  input[type=submit].btn.danger{background:#fff;color:var(--danger);border-color:var(--danger-line)}
+  input[type=submit].btn.danger:hover{background:var(--danger-bg)}
+  @media (max-width:600px){.kv{grid-template-columns:1fr}.kv dt{border-bottom:0;padding-bottom:0}.inline-form{flex-wrap:wrap}}
 </style>
 <script>
   // tr.clickable[data-href]: the whole row navigates, except clicks on links, buttons, inputs and summaries.
