@@ -20,8 +20,9 @@
 <div class="card">
   <div class="card-head"><h2>By coach</h2></div>
   <% if @overview.coaches.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No paid subscriptions yet.</p></div>
+    <div class="card-body"><p class="empty">No paid subscriptions yet.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr><th>Coach</th><th class="right">Income</th><th class="right">CoachNa commission</th><th class="right">Owed</th><th class="right">Paid subs</th></tr>
@@ -38,5 +39,6 @@
         <% end %>
       </tbody>
     </table>
+    </div>
   <% end %>
 </div>

@@ -40,11 +40,23 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "EGP 50.00"   # CoachNa commission
   end
 
+  test "index puts the totals in stat cards and the coach table in a scroll wrapper" do
+    sign_in
+    paid_sub(coach_name: "Mona Coach", gross: 50_000, commission: 5_000)
+
+    get admin_money_path
+    doc = Nokogiri::HTML(@response.body)
+    assert_equal 3, doc.css(".stats .stat").size
+    assert doc.at_css(".scroll-x table"), "per-coach table sits in .scroll-x"
+    assert_equal "EGP 500.00", doc.at_css("td.right.amount").text.strip
+  end
+
   test "index shows an empty state when there are no paid subscriptions" do
     sign_in
     get admin_money_path
     assert_response :ok
     assert_includes @response.body, "No paid subscriptions yet."
+    assert Nokogiri::HTML(@response.body).at_css("p.empty")
   end
 
   test "index redirects to login when not signed in" do
