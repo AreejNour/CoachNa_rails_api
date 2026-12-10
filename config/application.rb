@@ -52,6 +52,11 @@ module CoachNaRailsApi
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use ActionDispatch::Session::CookieStore, key: "_coachna_admin_session"
     config.middleware.use ActionDispatch::Flash
+    # Browsers can only POST: the admin's edit and delete forms send PATCH / DELETE as a hidden
+    # `_method` field, which api_only drops support for. Only for /admin, so the mobile APIs keep
+    # their own body handling and error envelope.
+    require_relative "../lib/middleware/admin_method_override"
+    config.middleware.use AdminMethodOverride
 
     # The tables are shared with the Node API, and structure.sql keeps Postgres enums and defaults exactly.
     config.active_record.schema_format = :sql

@@ -137,6 +137,21 @@ module AdminHelper
   end
 
   # Active / Inactive / Expired badge for a promo code.
+  def home_banner_status_pill(status)
+    css = { "live" => "ok", "scheduled" => "warn", "hidden" => "danger" }.fetch(status, "muted")
+    label = status == "hidden" ? "Hidden: target not approved" : status.capitalize
+    content_tag(:span, label, class: "pill #{css}")
+  end
+
+  # "From 1 Jun 2026, 09:00 · until 30 Jun 2026, 23:59" in Cairo time, or "Always".
+  def home_banner_dates(banner)
+    fmt = ->(t) { t.in_time_zone(HomeBanner::TIME_ZONE).strftime("%-d %b %Y, %H:%M") }
+    parts = []
+    parts << "From #{fmt.(banner.starts_at)}" if banner.starts_at
+    parts << "until #{fmt.(banner.ends_at)}" if banner.ends_at
+    parts.any? ? parts.join(" · ") : "Always"
+  end
+
   def promo_status_pill(code)
     if !code.active
       content_tag(:span, "Inactive", class: "pill muted")
@@ -189,7 +204,8 @@ module AdminHelper
                     [ :reviews, "Reviews", :admin_reviews_path, "star" ],
                     [ :support, "Support", :admin_support_tickets_path, "lifebuoy" ] ] ],
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
-                 [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ]
+                 [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],
+    [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ] ] ]
   ].freeze
 
   # Controllers whose pages belong to another controller's nav section.

@@ -217,6 +217,14 @@ Rails.application.routes.draw do
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member
     end
+    resources :home_banners, path: "home-banners", only: %i[index new create edit update destroy] do
+      member do
+        get :image
+        post :toggle
+        post :move_up
+        post :move_down
+      end
+    end
   end
 
   # Last, so every unknown path gets a 404 in the API's envelope.

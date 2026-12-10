@@ -1,0 +1,57 @@
+<% now = Time.current %>
+<div class="page-head">
+  <div>
+    <h1>Home banners</h1>
+    <div class="sub"><%= pluralize(@banners.size, "banner") %> · <%= @live_count %> live · the photo carousel at the top of the client app's Home</div>
+  </div>
+  <%= link_to "New banner", new_admin_home_banner_path, class: "btn primary" %>
+</div>
+
+<% if @live_count > HomeBanner::MAX_LIVE %>
+  <div class="flash alert" role="alert">
+    <%= @live_count %> banners are live. Only the first 8 show in the app: switch some off or move the ones you want up.
+  </div>
+<% end %>
+
+<div class="card">
+  <% if @banners.empty? %>
+    <div class="card-body"><p class="empty">No banners yet. Home shows no carousel until you add one.</p></div>
+  <% else %>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Order</th><th>Photo</th><th>Headline</th><th>Opens</th><th>Dates (Cairo)</th><th>Status</th><th class="right">Actions</th></tr>
+      </thead>
+      <tbody>
+        <% @banners.each_with_index do |banner, i| %>
+          <% status = banner.status(now) %>
+          <tr>
+            <td>
+              <div class="hstack">
+                <%= button_to "↑", move_up_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i.zero?, "aria-label": "Move #{banner.title_en} up" %>
+                <%= button_to "↓", move_down_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i == @banners.size - 1, "aria-label": "Move #{banner.title_en} down" %>
+              </div>
+            </td>
+            <td><%= image_tag image_admin_home_banner_path(banner), alt: "", width: 120, height: 68, style: "object-fit:cover;border-radius:8px;display:block" %></td>
+            <td>
+              <span class="name"><%= banner.title_en %></span><br>
+              <small class="muted" dir="rtl"><%= banner.title_ar %></small>
+            </td>
+            <td><small><%= banner.target_label %></small></td>
+            <td><small><%= home_banner_dates(banner) %></small></td>
+            <td><%= home_banner_status_pill(status) %></td>
+            <td class="right">
+              <div class="hstack" style="justify-content:flex-end">
+                <%= link_to "Edit", edit_admin_home_banner_path(banner), class: "btn" %>
+                <%= button_to banner.active ? "Switch off" : "Switch on", toggle_admin_home_banner_path(banner), method: :post, class: "btn" %>
+                <%= button_to "Delete", admin_home_banner_path(banner), method: :delete, class: "btn danger",
+                              form: { onsubmit: "return confirm('Delete this banner and its photo?')" } %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  <% end %>
+</div>
