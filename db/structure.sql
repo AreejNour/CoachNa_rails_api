@@ -2187,7 +2187,10 @@ CREATE TABLE public.bookings (
     provider_id uuid NOT NULL,
     party_size integer DEFAULT 1 NOT NULL,
     status text DEFAULT 'booked'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    attendance text,
+    attendance_marked_at timestamp with time zone,
+    CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text]))))
 );
 
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
