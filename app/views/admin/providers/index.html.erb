@@ -3,15 +3,15 @@
     <h1>Providers</h1>
     <div class="sub"><%= pluralize(@providers.size, "provider") %><%= " · #{@status.humanize}" if @status %></div>
   </div>
-  <div style="display:flex;gap:8px">
+  <div class="hstack">
     <%= link_to "New private coach", admin_new_provider_path(kind: "trainer"), class: "btn primary" %>
     <%= link_to "New academy", admin_new_provider_path(kind: "academy"), class: "btn primary" %>
   </div>
 </div>
 
 <div class="card table-card">
-  <div class="card-head" style="flex-wrap:wrap;gap:10px">
-    <div class="filters">
+  <div class="card-head wrap">
+    <div class="filter-tabs">
       <%= link_to "All", admin_providers_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
       <% Admin::ProvidersController::STATUSES.each do |status| %>
         <%= link_to admin_providers_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
@@ -28,15 +28,16 @@
   </div>
 
   <% if @providers.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No providers match this view.</p></div>
+    <div class="card-body"><p class="empty">No providers match this view.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr><th>Name</th><th>Status</th><th>Phone</th><th>Commission</th><th>Submitted</th></tr>
       </thead>
       <tbody>
         <% @providers.each do |provider| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_provider_path(provider) %>">
             <td><span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span></td>
             <td><%= status_pill(provider.status) %></td>
             <td><%= provider.owner&.phone %></td>
@@ -46,5 +47,6 @@
         <% end %>
       </tbody>
     </table>
+    </div>
   <% end %>
 </div>

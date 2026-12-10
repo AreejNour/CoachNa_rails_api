@@ -7,8 +7,8 @@
 </div>
 
 <div class="card table-card">
-  <div class="card-head" style="flex-wrap:wrap;gap:10px">
-    <div class="filters">
+  <div class="card-head wrap">
+    <div class="filter-tabs">
       <%= link_to "All", admin_root_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
       <% Admin::CoachesController::STATUSES.each do |status| %>
         <%= link_to admin_root_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
@@ -25,15 +25,16 @@
   </div>
 
   <% if @coaches.empty? %>
-    <div class="card-body"><p class="muted" style="padding:14px 0">No coaches match this view.</p></div>
+    <div class="card-body"><p class="empty">No coaches match this view.</p></div>
   <% else %>
+    <div class="scroll-x">
     <table>
       <thead>
         <tr><th>Name</th><th>Status</th><th>Phone</th><th>Gender</th><th>Specialties</th><th>Submitted</th><th></th></tr>
       </thead>
       <tbody>
         <% @coaches.each do |coach| %>
-          <tr>
+          <tr class="clickable" data-href="<%= admin_coach_path(coach) %>">
             <td><span class="name"><%= link_to coach.full_name, admin_coach_path(coach) %></span></td>
             <td><%= status_pill(coach.status) %></td>
             <td><%= coach.phone %></td>
@@ -47,5 +48,6 @@
         <% end %>
       </tbody>
     </table>
+    </div>
   <% end %>
 </div>
