@@ -17,7 +17,7 @@ module ProviderApp
         current_provider, name: params[:name].to_s, phone: phone, sports: params.fetch(:sports, []),
                           branch_ids: (params[:branchIds] if params.key?(:branchIds))
       )
-      render_success({ coach: json(coach) }, status: :created)
+      render_success({ coach: json(coach), inviteSmsSent: coach.invite_sms_sent == true }, status: :created)
     end
 
     def update

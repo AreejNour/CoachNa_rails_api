@@ -65,6 +65,13 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     end
   end
 
+  test "deliver_text on the console driver logs the text" do
+    with_env("SMS_DRIVER" => nil) do
+      log = capture_log { CoachApp::OtpSender.deliver_text(PHONE, "hello Acad") }
+      assert_includes log, "[sms] text for #{PHONE}: hello Acad"
+    end
+  end
+
   test "twilio posts form body with basic auth, From, UTF-8 Arabic text and a 10 s timeout" do
     http = ok_http
     log = deliver_with(http)

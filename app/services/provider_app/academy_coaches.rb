@@ -21,6 +21,7 @@ module ProviderApp
           coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
+        send_invite(provider, coach)
         coach
       rescue ActiveRecord::RecordNotUnique
         raise ApiError.new(409, "phone already registered")
@@ -61,6 +62,21 @@ module ProviderApp
       end
 
       private
+
+      # After the commit (never for a rolled-back add). A failed send must not undo the add: the owner can
+      # add the coach again to resend. +invite_sms_sent+ tells the caller whether it went out.
+      def send_invite(provider, coach)
+        CoachApp::OtpSender.deliver_text(coach.phone, invite_text(provider))
+        coach.invite_sms_sent = true
+      rescue ApiError => error
+        Rails.logger.warn("[academy_coaches] invite SMS failed for coach #{coach.id}: #{error.message}")
+        coach.invite_sms_sent = false
+      end
+
+      def invite_text(provider)
+        "#{provider.name} دعاك للانضمام كمدرب على CoachNa. ثبّت تطبيق CoachNa للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
+          "#{provider.name} invited you to coach on CoachNa. Install the CoachNa coach app, then tap \"Activate my account\" and use this phone number."
+      end
 
       # A removed coach runs no more sessions: their weekly rules stop publishing and their future
       # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
