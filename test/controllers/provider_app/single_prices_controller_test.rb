@@ -55,6 +55,10 @@ class ProviderApp::SinglePricesControllerTest < ActionDispatch::IntegrationTest
       patch_prices({ groupPiastres: bad })
       assert_response :bad_request, "expected 400 for #{bad.inspect}"
     end
+    patch_prices({ groupPiastres: 100_000_001 })
+    assert_response :bad_request
+    patch_prices({ privatePiastres: 99_999_999_999 })
+    assert_response :bad_request
     patch_prices({})
     assert_response :bad_request
     assert_nil @provider.reload.single_group_price_piastres

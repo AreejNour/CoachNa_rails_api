@@ -4,6 +4,7 @@ module Admin
   # most two decimals, stored in piastres.
   module SinglePrices
     FIELDS = { group: "Single group session price", private: "Single private session price" }.freeze
+    # Largest price either side accepts (the column is a 32-bit integer).
     MAX_PIASTRES = 100_000_000
 
     # => piastres, or nil for blank. Raises ArgumentError for anything else.

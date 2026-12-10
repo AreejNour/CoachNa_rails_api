@@ -24,7 +24,7 @@ module ProviderApp
     def price(value)
       return nil if value.nil?
 
-      CoachApp::Input.invalid! unless value.is_a?(Integer) && value.positive?
+      CoachApp::Input.invalid! unless value.is_a?(Integer) && value.between?(1, Admin::SinglePrices::MAX_PIASTRES)
       value
     end
   end
