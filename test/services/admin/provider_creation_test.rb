@@ -296,6 +296,22 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal 20, Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(*ok))).branches.count
   end
 
+  test "a branch name over 100 characters is rejected with its position" do
+    long = "x" * 101
+    errors = refused(params(branches: branches_param(branch, branch(name: long)))).errors
+    assert_includes errors, "Branch 2: name is too long."
+
+    assert_includes refused(params(branches: branches_param(branch(name: long)))).errors, "Branch 1: name is too long."
+    assert_equal 1, Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(branch(name: "y" * 100)))).branches.count
+  end
+
+  test "invalid provider name with a blank branch 1 name reports only the provider name" do
+    errors = refused(params(name: "", branches: branches_param(branch))).errors
+
+    assert_includes errors, "Name is invalid."
+    assert_not_includes errors, "Branch 1: name is required."
+  end
+
   test "no branches is rejected" do
     assert_includes refused(params(branches: {})).errors, "Add at least one branch."
     assert_includes refused(params.except(:branches)).errors, "Add at least one branch."

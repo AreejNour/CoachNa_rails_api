@@ -323,6 +323,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Branch 2: choose a governorate and area."
     assert_includes response.body, 'name="provider[branches][0][name]" value="Main"'
     assert_includes response.body, 'name="provider[branches][1][name]" value="Maadi Studio"'
+    assert_includes response.body, '<option value="cairo" selected>'
   end
 
   test "index shows the two create buttons" do

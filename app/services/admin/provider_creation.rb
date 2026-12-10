@@ -25,6 +25,7 @@ module Admin
                     "commercial_registration" => "Commercial registration is only for an academy." }.freeze
     CERTIFICATION_TEXT_MAX = 120
     MAX_BRANCHES = 20
+    BRANCH_NAME_MAX = 100
 
     def self.call(admin:, params:)
       params = params.with_indifferent_access if params.is_a?(Hash)
@@ -147,7 +148,12 @@ module Admin
         number = position + 1
         branch = { name: entry[:name].to_s.strip, governorate: entry[:governorate], area: entry[:area] }
         branch[:name] = provider_name.to_s if branch[:name].blank? && position.zero? && provider_name
-        errors << "Branch #{number}: name is required." if branch[:name].blank?
+        if branch[:name].length > BRANCH_NAME_MAX
+          errors << "Branch #{number}: name is too long."
+        elsif branch[:name].blank? && !(position.zero? && provider_name.nil?)
+          # Branch 1 defaults to the provider name; if that is invalid it is already reported.
+          errors << "Branch #{number}: name is required."
+        end
         check(errors, "Branch #{number}: choose a governorate and area.") do
           CoachApp::Input.invalid! if branch[:governorate].blank? || branch[:area].blank?
           branch[:governorate], branch[:area] = ProviderApp::Areas.parse(branch[:governorate], branch[:area])
