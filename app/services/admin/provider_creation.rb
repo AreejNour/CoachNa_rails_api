@@ -1,5 +1,5 @@
 module Admin
-  # An admin creates an approved private coach ("trainer") or academy: provider, first branch, an
+  # An admin creates an approved private coach ("trainer") or academy: provider, its branches, an
   # invited owner (no password; they activate in the coach app), roles, optional documents and the
   # status history, all in one transaction. Applies the provider app's rules.
   module ProviderCreation
@@ -24,6 +24,8 @@ module Admin
     NOT_ALLOWED = { "certification" => "Certification is only for a private coach.",
                     "commercial_registration" => "Commercial registration is only for an academy." }.freeze
     CERTIFICATION_TEXT_MAX = 120
+    MAX_BRANCHES = 20
+    BRANCH_NAME_MAX = 100
 
     def self.call(admin:, params:)
       params = params.with_indifferent_access if params.is_a?(Hash)
@@ -49,8 +51,10 @@ module Admin
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
             audience: attrs[:audience], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now
           )
-          branch = Branch.create!(provider: provider, name: attrs[:branch_name], status: "active",
-                                  governorate: attrs[:governorate], area: attrs[:area])
+          branches = attrs[:branches].map do |branch|
+            Branch.create!(provider: provider, name: branch[:name], status: "active",
+                           governorate: branch[:governorate], area: branch[:area])
+          end
           owner = GymUser.create!(
             provider: provider, name: attrs[:name], phone: attrs[:phone], email: attrs[:email],
             password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
@@ -58,7 +62,9 @@ module Admin
           )
           # An academy rule/slot with no coach means the owner, which needs the owner at that branch.
           # A trainer's schedule is not checked against branches; a non-coaching owner gets none.
-          owner.coach_branches.create!(branch_id: branch.id) if attrs[:kind] == "academy" && attrs[:owner_coaches]
+          if attrs[:kind] == "academy" && attrs[:owner_coaches]
+            branches.each { |branch| owner.coach_branches.create!(branch_id: branch.id) }
+          end
           Role.seed_system!(provider)
           files.each do |document|
             stored = ProviderApp::DocumentStorage.save(provider, document[:file])
@@ -113,11 +119,7 @@ module Admin
       check(errors, "Phone is invalid.") { attrs[:phone] = CoachApp::Input.phone(params[:phone], params[:country].presence || "EG") }
       check(errors, "Email is invalid.") { attrs[:email] = params[:email].blank? ? nil : CoachApp::Input.email(params[:email]) }
       sports(errors, attrs, params) if attrs[:kind]
-      attrs[:branch_name] = params[:branch_name].to_s.strip.presence || attrs[:name]
-      check(errors, "Choose a governorate and area.") do
-        CoachApp::Input.invalid! if params[:governorate].blank? || params[:area].blank?
-        attrs[:governorate], attrs[:area] = ProviderApp::Areas.parse(params[:governorate], params[:area])
-      end
+      attrs[:branches] = branches(errors, attrs[:name], params[:branches])
       check(errors, "Choose who this is for") { attrs[:audience] = audience(params[:audience]) }
       attrs[:people_of_determination] = %w[1 true].include?(params[:people_of_determination].to_s)
       check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
@@ -126,6 +128,43 @@ module Admin
       [ attrs, files, errors ]
     end
     private_class_method :parse
+
+    # The form's branches, in index order (indexes sorted numerically). Branch 1 may leave its name
+    # blank (the provider name is used); the others need one. Errors name the branch by its position.
+    def self.branches(errors, provider_name, raw)
+      raw = raw.to_unsafe_h if raw.respond_to?(:to_unsafe_h)
+      entries = raw.is_a?(Hash) ? raw.sort_by { |index, _| index.to_s.to_i }.map { |_, value| value } : []
+      if entries.empty?
+        errors << "Add at least one branch."
+        return []
+      end
+      if entries.size > MAX_BRANCHES
+        errors << "At most #{MAX_BRANCHES} branches."
+        return []
+      end
+
+      branches = entries.each_with_index.map do |entry, position|
+        entry = {} unless entry.is_a?(Hash)
+        number = position + 1
+        branch = { name: entry[:name].to_s.strip, governorate: entry[:governorate], area: entry[:area] }
+        branch[:name] = provider_name.to_s if branch[:name].blank? && position.zero? && provider_name
+        if branch[:name].length > BRANCH_NAME_MAX
+          errors << "Branch #{number}: name is too long."
+        elsif branch[:name].blank? && !(position.zero? && provider_name.nil?)
+          # Branch 1 defaults to the provider name; if that is invalid it is already reported.
+          errors << "Branch #{number}: name is required."
+        end
+        check(errors, "Branch #{number}: choose a governorate and area.") do
+          CoachApp::Input.invalid! if branch[:governorate].blank? || branch[:area].blank?
+          branch[:governorate], branch[:area] = ProviderApp::Areas.parse(branch[:governorate], branch[:area])
+        end
+        branch
+      end
+      names = branches.map { |branch| branch[:name].downcase }.reject(&:blank?)
+      errors << "Branch names must be different." if names.uniq.size != names.size
+      branches
+    end
+    private_class_method :branches
 
     # A trainer's sport lives on the provider; its owner always coaches with no own sports. An
     # academy has one sport for everyone or none (sports per coach): then a coaching owner needs 1-5.

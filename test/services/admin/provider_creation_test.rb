@@ -25,16 +25,26 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     Dir.glob(File.join(ProviderApp::DocumentStorage.root, "**", "*")).select { |path| File.file?(path) }
   end
 
+  def branch(overrides = {})
+    { name: "", governorate: "giza", area: "sheikh_zayed" }.merge(overrides)
+  end
+
+  # +branches+ is a list of branch hashes, sent as the form's indexed hash.
+  def branches_param(*list)
+    list.each_with_index.to_h { |entry, index| [ index.to_s, entry ] }
+  end
+
   def params(overrides = {})
     {
       kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", email: "omar@example.com",
-      sports: [ "padel" ], branch_name: "Zayed Padel", governorate: "giza", area: "sheikh_zayed", commission: "15"
+      sports: [ "padel" ], branches: branches_param(branch(name: "Zayed Padel")), commission: "15"
     }.merge(overrides)
   end
 
   def academy_params(overrides = {})
     params(kind: "academy", name: "Nile Academy", sports: [], owner_coaches: "1",
-           owner_sports: %w[football swimming], branch_name: "").merge(overrides)
+           owner_sports: %w[football swimming],
+           branches: branches_param(branch)).merge(overrides)
   end
 
   def refused(overrides)
@@ -81,7 +91,7 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
   end
 
   test "blank branch name uses the provider name" do
-    provider = Admin::ProviderCreation.call(admin: @admin, params: params(branch_name: " "))
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(branch(name: " "))))
 
     assert_equal "Captain Omar", provider.branches.sole.name
   end
@@ -220,9 +230,91 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
 
   test "rejects a blank or mismatched area" do
     [ { area: "maadi" }, { area: "" }, { governorate: "", area: "" }, { governorate: "alex" } ].each do |bad|
-      assert_includes refused(params(bad)).errors, "Choose a governorate and area.", bad.inspect
+      errors = refused(params(branches: branches_param(branch(bad)))).errors
+      assert_includes errors, "Branch 1: choose a governorate and area.", bad.inspect
     end
     assert_equal 0, Provider.count
+  end
+
+  test "creates every branch in form order, first defaults to the provider name" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(
+      branch, branch(name: "Zayed", governorate: "giza", area: "sheikh_zayed"), branch(name: "Maadi", governorate: "cairo", area: "maadi")
+    )))
+    branches = provider.branches.order(:created_at)
+
+    assert_equal [ "Captain Omar", "Zayed", "Maadi" ], branches.pluck(:name)
+    assert_equal [ %w[giza sheikh_zayed], %w[giza sheikh_zayed], %w[cairo maadi] ], branches.pluck(:governorate, :area)
+    assert_equal [ "active" ], branches.pluck(:status).uniq
+  end
+
+  test "branch indexes are ordered numerically, not as text" do
+    list = { "10" => branch(name: "Third"), "2" => branch(name: "Second"), "1" => branch(name: "First") }
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params(branches: list))
+
+    assert_equal %w[First Second Third], provider.branches.order(:created_at).pluck(:name)
+  end
+
+  test "academy coaching owner is assigned to every branch" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(branches: branches_param(branch, branch(name: "Second"))))
+
+    assert_equal 2, provider.owner.coach_branches.count
+  end
+
+  test "trainer gets no coach_branches" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(branch, branch(name: "B"), branch(name: "C"))))
+
+    assert_equal 3, provider.branches.count
+    assert_equal 0, provider.owner.coach_branches.count
+  end
+
+  test "branch 2 without a name is rejected and nothing is created" do
+    error = refused(params(branches: branches_param(branch, branch)))
+
+    assert_includes error.errors, "Branch 2: name is required."
+    assert_equal 0, Provider.count
+    assert_equal 0, Branch.count
+  end
+
+  test "a blank extra branch is an error" do
+    errors = refused(params(branches: branches_param(branch, { name: "", governorate: "", area: "" }))).errors
+
+    assert_includes errors, "Branch 2: name is required."
+    assert_includes errors, "Branch 2: choose a governorate and area."
+  end
+
+  test "duplicate branch names are rejected" do
+    errors = refused(params(branches: branches_param(branch, branch(name: "captain omar ")))).errors
+
+    assert_includes errors, "Branch names must be different."
+  end
+
+  test "more than 20 branches is rejected" do
+    list = (1..21).map { |i| branch(name: "B#{i}") }
+    assert_includes refused(params(branches: branches_param(*list))).errors, "At most 20 branches."
+
+    ok = (1..20).map { |i| branch(name: "B#{i}") }
+    assert_equal 20, Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(*ok))).branches.count
+  end
+
+  test "a branch name over 100 characters is rejected with its position" do
+    long = "x" * 101
+    errors = refused(params(branches: branches_param(branch, branch(name: long)))).errors
+    assert_includes errors, "Branch 2: name is too long."
+
+    assert_includes refused(params(branches: branches_param(branch(name: long)))).errors, "Branch 1: name is too long."
+    assert_equal 1, Admin::ProviderCreation.call(admin: @admin, params: params(branches: branches_param(branch(name: "y" * 100)))).branches.count
+  end
+
+  test "invalid provider name with a blank branch 1 name reports only the provider name" do
+    errors = refused(params(name: "", branches: branches_param(branch))).errors
+
+    assert_includes errors, "Name is invalid."
+    assert_not_includes errors, "Branch 1: name is required."
+  end
+
+  test "no branches is rejected" do
+    assert_includes refused(params(branches: {})).errors, "Add at least one branch."
+    assert_includes refused(params.except(:branches)).errors, "Add at least one branch."
   end
 
   test "rejects commission outside 0-100 or blank" do

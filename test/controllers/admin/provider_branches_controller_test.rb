@@ -16,7 +16,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     @@seq += 1
     Admin::ProviderCreation.call(admin: @admin, params: {
       kind: kind, name: name, phone: format("10%08d", @@seq), country: "EG", sports: [ "padel" ],
-      governorate: "giza", area: "sheikh_zayed", commission: "15"
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15"
     })
   end
 

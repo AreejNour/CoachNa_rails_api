@@ -265,7 +265,8 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   def valid_params(overrides = {})
     {
       kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", email: "omar@example.com",
-      sports: [ "padel" ], branch_name: "Zayed Padel", governorate: "giza", area: "sheikh_zayed", commission: "15"
+      sports: [ "padel" ], commission: "15",
+      branches: { "0" => { name: "Zayed Padel", governorate: "giza", area: "sheikh_zayed" } }
     }.merge(overrides)
   end
 
@@ -311,6 +312,20 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, valid_params[:name]
   end
 
+  test "invalid create re-renders every branch box with its values" do
+    sign_in
+    branches = { "0" => { name: "Main", governorate: "giza", area: "sheikh_zayed" },
+                 "1" => { name: "Maadi Studio", governorate: "cairo", area: "" } }
+    assert_no_difference "Provider.count" do
+      post admin_providers_path, params: { provider: valid_params(branches: branches) }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Branch 2: choose a governorate and area."
+    assert_includes response.body, 'name="provider[branches][0][name]" value="Main"'
+    assert_includes response.body, 'name="provider[branches][1][name]" value="Maadi Studio"'
+    assert_includes response.body, '<option value="cairo" selected>'
+  end
+
   test "index shows the two create buttons" do
     sign_in
     get admin_providers_path
@@ -331,7 +346,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     admin = AdminUser.first || AdminUser.create!(name: "A", email: "a_#{SecureRandom.hex(3)}@example.com", password: "password123")
     Admin::ProviderCreation.call(admin: admin, params: {
       kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", sports: [ "padel" ],
-      governorate: "giza", area: "sheikh_zayed", commission: "15"
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15"
     })
   end
 

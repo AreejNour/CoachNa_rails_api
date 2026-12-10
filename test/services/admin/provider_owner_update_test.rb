@@ -5,7 +5,7 @@ class Admin::ProviderOwnerUpdateTest < ActiveSupport::TestCase
     @admin = AdminUser.create!(name: "Admin", email: "admin_#{SecureRandom.hex(4)}@example.com", password: "password123")
     @provider = Admin::ProviderCreation.call(admin: @admin, params: {
       kind: "trainer", name: "Captain Omar", phone: "1001234567", country: "EG", sports: [ "padel" ],
-      governorate: "giza", area: "sheikh_zayed", commission: "15"
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15"
     })
   end
 
@@ -38,7 +38,7 @@ class Admin::ProviderOwnerUpdateTest < ActiveSupport::TestCase
   test "refuses a phone used by another provider's member" do
     other = Admin::ProviderCreation.call(admin: @admin, params: {
       kind: "trainer", name: "Other", phone: "1002223333", country: "EG", sports: [ "padel" ],
-      governorate: "giza", area: "sheikh_zayed", commission: "10"
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "10"
     })
     refused "Phone already registered.", phone: other.owner.phone.sub("+20", "")
   end
