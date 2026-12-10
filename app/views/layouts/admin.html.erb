@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CoachNa Admin</title>
+  <title><%= admin_page_title %></title>
   <%= csrf_meta_tags %>
   <style>
     :root{
@@ -21,18 +21,22 @@
     h2{font-size:15px;margin:0}
 
     /* ---- shell ---- */
-    .shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+    svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+         stroke-linecap:round;stroke-linejoin:round;flex:none}
+    .shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
     aside{background:var(--brand-dark);color:#fff;display:flex;flex-direction:column;
-          padding:18px 14px;position:sticky;top:0;height:100vh}
+          padding:18px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
     .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;padding:6px 10px 18px}
-    .brand .dot{width:26px;height:26px;border-radius:8px;background:var(--brand);
-         display:grid;place-items:center;font-size:14px}
+    .brand .dot{width:28px;height:28px;border-radius:8px;background:var(--brand);
+         display:grid;place-items:center}
     .brand small{font-weight:500;color:#A9C3BB;font-size:12px}
     nav.side{display:flex;flex-direction:column;gap:2px;flex:1}
-    nav.side a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;
+    nav.side .grp{font-size:11px;color:#8FB3A8;margin:14px 12px 4px;font-weight:600}
+    nav.side a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:9px;
          color:#D8E6E1;font-weight:500}
-    nav.side a .ic{width:18px;text-align:center;opacity:.9}
+    nav.side a .i{opacity:.9}
     nav.side a:hover{background:rgba(255,255,255,.08);color:#fff}
+    nav.side a:focus-visible,.menu-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
     nav.side a .nav-count{margin-left:auto;background:#fff;color:var(--brand-dark);border-radius:10px;
          padding:0 7px;font-size:12px;font-weight:700;line-height:18px}
     nav.side a.active{background:var(--brand);color:#fff;box-shadow:var(--shadow)}
@@ -46,7 +50,9 @@
     .userbox button{background:transparent;border:0;color:#A9C3BB;font-size:13px;cursor:pointer;padding:4px}
     .userbox button:hover{color:#fff}
 
-    main{padding:30px 34px;max-width:1100px}
+    main{padding:30px 34px;max-width:1100px;min-width:0}
+    .topbar{display:none}
+
 
     /* ---- header / breadcrumb ---- */
     .page-head{display:flex;align-items:flex-end;justify-content:space-between;
@@ -187,40 +193,91 @@
     .payment-dialog{width:min(600px,94vw);max-height:85vh;overflow:auto}
     .payment-row:hover td{background:#FAFBFB}
     .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+
+    /* ---- overview ---- */
+    .ov-h{margin:0 0 12px}
+    .ov-att{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:26px}
+    .ov-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+         padding:16px 18px;display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
+    .ov-card:hover{border-color:var(--brand)}
+    .ov-card .h{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:600;font-size:13px}
+    .ov-card .num{font-size:30px;font-weight:700;line-height:1.1}
+    .ov-card .go{color:var(--brand);font-weight:600;font-size:13px}
+    .ov-card.hot .num{color:var(--warn)}
+    .ov-card.zero .num{color:#B8C0BE}
+    .ov-card.zero .go{color:var(--muted)}
+    .ov-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:26px}
+    .ov-stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;box-shadow:var(--shadow)}
+    .ov-stat .l{color:var(--muted);font-size:12.5px;font-weight:600}
+    .ov-stat .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .ov-stat .d{font-size:12px;color:var(--brand);font-weight:600}
+    .ov-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+    .ov-list .card-head a{color:var(--brand);font-weight:600;font-size:13px}
+    .ov-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line)}
+    .ov-row:last-child{border-bottom:0}
+    .ov-row:hover{background:#FAFBFB}
+    .ov-row .t{flex:1;min-width:0}
+    .ov-row .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ov-row small{color:var(--muted)}
+    .ov-empty{padding:14px 18px;margin:0}
+
+    /* Last, so these override the rules above. */
+    /* ---- narrow screens: off-canvas sidebar ---- */
+    @media (max-width:900px){
+      .shell{grid-template-columns:minmax(0,1fr)}
+      aside{position:fixed;inset:0 auto 0 0;width:250px;z-index:40;transform:translateX(-100%);
+            visibility:hidden;transition:transform .2s,visibility .2s}
+      body.nav-open aside{transform:none;visibility:visible;box-shadow:0 0 0 100vmax rgba(16,24,40,.45)}
+      .topbar{display:flex;align-items:center;gap:8px;background:var(--brand-dark);color:#fff;
+            padding:6px 12px;position:sticky;top:0;z-index:30}
+      .topbar small{color:#A9C3BB;font-size:12px}
+      .menu-btn{background:none;border:0;color:#fff;width:44px;height:44px;display:grid;
+            place-items:center;cursor:pointer;border-radius:9px;padding:0}
+      .menu-btn svg.i{width:22px;height:22px}
+      main{padding:20px 16px}
+      .detail{grid-template-columns:minmax(0,1fr)}
+      .search-form{flex-wrap:wrap}
+      .search-form input[type=search],.filters input[type=text]{min-width:0;width:100%}
+      /* wide tables scroll inside their card instead of widening the page */
+      .card,.table-card{overflow-x:auto}
+      .ov-two{grid-template-columns:minmax(0,1fr)}
+    }
+    @media (prefers-reduced-motion:reduce){ aside,.ov-card{transition:none} }
   </style>
 </head>
 <body>
   <% if current_admin %>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.4 3.6 5.2"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+      <symbol id="i-lifebuoy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></symbol>
+      <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7"/></symbol>
+    </svg>
+    <header class="topbar">
+      <button type="button" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar"><%= admin_icon("menu") %></button>
+      <b>CoachNa</b> <small>Admin</small>
+    </header>
     <div class="shell">
-      <aside>
-        <div class="brand"><span class="dot">🥗</span> CoachNa <small>Admin</small></div>
-        <nav class="side">
-          <%= link_to admin_root_path, class: ("active" if admin_nav_active?(:coaches)) do %>
-            <span class="ic">👥</span> Coaches
-          <% end %>
-          <%= link_to admin_clients_path, class: ("active" if admin_nav_active?(:clients)) do %>
-            <span class="ic">🧑</span> Clients
-          <% end %>
-          <%= link_to admin_reviews_path, class: ("active" if admin_nav_active?(:reviews)) do %>
-            <span class="ic">⭐</span> Reviews
-          <% end %>
-          <%= link_to admin_subscriptions_path, class: ("active" if admin_nav_active?(:subscriptions)) do %>
-            <span class="ic">📄</span> Subscriptions
-          <% end %>
-          <%= link_to admin_chats_path, class: ("active" if admin_nav_active?(:chats)) do %>
-            <span class="ic">💬</span> Chats
-          <% end %>
-          <%= link_to admin_support_tickets_path, class: ("active" if admin_nav_active?(:support)) do %>
-            <span class="ic">🛟</span> Support<% if support_open_count.positive? %> <span class="nav-count"><%= support_open_count %></span><% end %>
-          <% end %>
-          <%= link_to admin_providers_path, class: ("active" if admin_nav_active?(:providers)) do %>
-            <span class="ic">🏋️</span> Providers
-          <% end %>
-          <%= link_to admin_money_path, class: ("active" if admin_nav_active?(:money)) do %>
-            <span class="ic">💰</span> Money
-          <% end %>
-          <%= link_to admin_promo_codes_path, class: ("active" if admin_nav_active?(:promo_codes)) do %>
-            <span class="ic">🏷️</span> Promo codes
+      <aside id="admin-sidebar">
+        <div class="brand"><span class="dot"><%= admin_icon("leaf") %></span> CoachNa <small>Admin</small></div>
+        <nav class="side" aria-label="Admin">
+          <% counts = admin_attention_counts %>
+          <% AdminHelper::ADMIN_NAV.each do |group, links| %>
+            <% if group %><div class="grp"><%= group %></div><% end %>
+            <% links.each do |section, label, path, icon| %>
+              <% active = admin_nav_active?(section) %>
+              <%= link_to send(path), class: ("active" if active), "aria-current": ("page" if active) do %>
+                <%= admin_icon(icon) %> <%= label %><% if counts[section].to_i.positive? %> <span class="nav-count"><%= counts[section] %></span><% end %>
+              <% end %>
+            <% end %>
           <% end %>
         </nav>
         <div class="userbox">
@@ -263,6 +320,52 @@
       var m = document.querySelector("details.action-menu[open]");
       if (m) { m.open = false; var s = m.querySelector("summary"); if (s) s.focus(); }
     });
+    // Narrow screens: the sidebar is a drawer opened by the top bar's menu button and closed by
+    // Escape or a click outside it.
+    (function () {
+      var btn = document.querySelector(".menu-btn");
+      var side = document.getElementById("admin-sidebar");
+      if (!btn || !side) return;
+      function setOpen(open) {
+        document.body.classList.toggle("nav-open", open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+      btn.addEventListener("click", function () {
+        var open = !document.body.classList.contains("nav-open");
+        setOpen(open);
+        if (open) { var first = side.querySelector("nav a"); if (first) first.focus(); }
+      });
+      document.addEventListener("click", function (e) {
+        if (document.body.classList.contains("nav-open") && !side.contains(e.target) && !btn.contains(e.target)) setOpen(false);
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || !document.body.classList.contains("nav-open")) return;
+        setOpen(false);
+        btn.focus();
+      });
+      window.matchMedia("(min-width: 901px)").addEventListener("change", function (m) { if (m.matches) setOpen(false); });
+    })();
+    // Narrow screens: table cards scroll sideways, which would clip an open row menu, so the menu's
+    // panel is pinned to the viewport under its button instead (and closed when the page scrolls).
+    var narrow = window.matchMedia("(max-width: 900px)");
+    document.addEventListener("toggle", function (e) {
+      var m = e.target;
+      if (!m.matches || !m.matches("details.action-menu")) return;
+      var panel = m.querySelector(".action-panel");
+      if (!panel) return;
+      panel.style.position = panel.style.top = panel.style.left = panel.style.right = panel.style.bottom = "";
+      if (!m.open || !narrow.matches) return;
+      var r = m.querySelector("summary").getBoundingClientRect();
+      var w = panel.offsetWidth, h = panel.offsetHeight;
+      panel.style.position = "fixed";
+      panel.style.right = panel.style.bottom = "auto";
+      panel.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+      panel.style.top = (r.bottom + 4 + h > window.innerHeight ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + "px";
+    }, true);
+    window.addEventListener("scroll", function () {
+      if (!narrow.matches) return;
+      document.querySelectorAll("details.action-menu[open]").forEach(function (m) { m.open = false; });
+    }, true);
     // close events do not bubble; capture them to return focus to the menu trigger
     document.addEventListener("close", function (e) {
       var d = e.target;

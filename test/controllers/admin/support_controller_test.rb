@@ -113,7 +113,7 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     make_ticket(subject: "Resolved one", status: "resolved")
 
     get admin_support_tickets_path
-    assert_match(%r{<span class="ic">🛟</span> Support <span class="nav-count">3</span>}, @response.body)
+    assert_select "nav.side a[href=?] .nav-count", admin_support_tickets_path, text: "3"
   end
 
   # ── show ─────────────────────────────────────────────────────────────────────

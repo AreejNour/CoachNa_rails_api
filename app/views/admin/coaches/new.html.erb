@@ -1,5 +1,5 @@
 <% f = @form || {} %>
-<div class="crumbs"><%= link_to "Coaches", admin_root_path %> › New</div>
+<div class="crumbs"><%= link_to "Coaches", admin_coaches_path %> › New</div>
 
 <div class="page-head">
   <div>
@@ -111,6 +111,6 @@
 
   <div style="display:flex;gap:8px">
     <button type="submit" class="btn primary">Create coach</button>
-    <%= link_to "Cancel", admin_root_path, class: "btn" %>
+    <%= link_to "Cancel", admin_coaches_path, class: "btn" %>
   </div>
 <% end %>

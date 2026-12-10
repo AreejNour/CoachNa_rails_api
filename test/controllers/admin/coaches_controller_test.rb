@@ -34,7 +34,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     make_coach("Approved Amy", "approved", "+201000000002")
     make_coach("Incomplete Ian", "incomplete", "+201000000003")
 
-    get "/admin"
+    get "/admin/coaches"
     assert_response :ok
     assert_includes @response.body, "Pending Pat"
     assert_includes @response.body, "Approved Amy"
@@ -46,7 +46,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     make_coach("Pending Pat", "pending_review", "+201000000001")
     make_coach("Approved Amy", "approved", "+201000000002")
 
-    get "/admin", params: { status: "approved" }
+    get "/admin/coaches", params: { status: "approved" }
     assert_response :ok
     assert_includes @response.body, "Approved Amy"
     assert_not_includes @response.body, "Pending Pat"
@@ -57,7 +57,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     make_coach("Pending Pat", "pending_review", "+201000000001")
     make_coach("Approved Amy", "approved", "+201000000002")
 
-    get "/admin", params: { q: "Amy" }
+    get "/admin/coaches", params: { q: "Amy" }
     assert_response :ok
     assert_includes @response.body, "Approved Amy"
     assert_not_includes @response.body, "Pending Pat"
@@ -65,13 +65,13 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "index shows an empty state when there are no coaches" do
     sign_in
-    get "/admin"
+    get "/admin/coaches"
     assert_response :ok
     assert_includes @response.body, "No coaches"
   end
 
   test "index redirects to login when not signed in" do
-    get "/admin"
+    get "/admin/coaches"
     assert_redirected_to "/admin/login"
   end
 
@@ -294,7 +294,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     a = make_coach("Approved Amy", "approved", "+201000000044")
     b = make_coach("Approved Bob", "approved", "+201000000045")
     r = make_coach("Rejected Ray", "rejected", "+201000000046")
-    get admin_root_path(status: "approved", q: "Approved")
+    get admin_coaches_path(status: "approved", q: "Approved")
     assert_response :ok
     assert_select "tbody tr .action-menu", count: 2
     assert_select ".card.table-card"
@@ -308,7 +308,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes request.fullpath, "status=approved"
     assert_includes request.fullpath, "q=Approved"
 
-    get admin_root_path
+    get admin_coaches_path
     assert_select "tr", text: /Rejected Ray/ do
       assert_select ".action-panel .action-item", count: 1, text: /Edit gender & date of birth/
     end
@@ -433,7 +433,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "index has a New coach link" do
     sign_in
-    get "/admin"
+    get "/admin/coaches"
     assert_select "a[href='/admin/coaches/new']", text: /New coach/
   end
 
@@ -561,7 +561,7 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
   test "index has a Gender column" do
     sign_in
     make_coach("Gina", "approved", "+201000000072").update!(gender: "female")
-    get "/admin"
+    get "/admin/coaches"
     assert_includes @response.body, "<th>Gender</th>"
     assert_includes @response.body, "<td>Female</td>"
   end

@@ -9,15 +9,15 @@
 <div class="card table-card">
   <div class="card-head" style="flex-wrap:wrap;gap:10px">
     <div class="filters">
-      <%= link_to "All", admin_root_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
+      <%= link_to "All", admin_coaches_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
       <% Admin::CoachesController::STATUSES.each do |status| %>
-        <%= link_to admin_root_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
+        <%= link_to admin_coaches_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
           <%= status.humanize %><% if @counts[status].to_i > 0 %> <span class="count"><%= @counts[status] %></span><% end %>
         <% end %>
       <% end %>
     </div>
 
-    <%= form_with url: admin_root_path, method: :get, class: "search-form" do |f| %>
+    <%= form_with url: admin_coaches_path, method: :get, class: "search-form" do |f| %>
       <%= hidden_field_tag :status, @status if @status %>
       <%= f.search_field :q, value: @query, placeholder: "Search name, phone, email" %>
       <%= f.submit "Search" %>
