@@ -16,7 +16,14 @@
   <div class="card">
     <div class="card-head"><h2>Review</h2></div>
     <div class="card-body">
-    
+    <% if @review_gaps.present? %>
+      <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen", "working_hours" => "no working hours",
+                    "package" => "no active package", "documents" => "required documents missing", "area" => "no area set",
+                    "schedule" => "no published schedule" } %>
+      <div class="flash alert" data-review-warning>
+        Heads up, this provider is incomplete: <%= @review_gaps.map { |g| labels.fetch(g, g) }.join(", ") %>. You can still approve.
+      </div>
+    <% end %>
     <%= form_with url: admin_approve_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
       <%= f.number_field :commission, step: "0.01", min: 0, max: 100, placeholder: "Commission %", required: true %>

@@ -83,6 +83,26 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal expected, titles.select { |t| expected.include?(t) }
   end
 
+  test "show warns about a missing published schedule on a pending private coach" do
+    sign_in
+    provider = Provider.create!(name: "Coach Nada", kind: "trainer", status: "pending_review", profile_submitted_at: Time.current)
+    get admin_provider_path(provider)
+    assert_response :success
+    assert_includes response.body, "no published schedule"
+    branch = Branch.create!(provider: provider, name: "Main", area: "Maadi")
+    AvailabilityRule.create!(provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
+                             end_time: "19:00", capacity: 12, published: true)
+    get admin_provider_path(provider)
+    assert_not_includes response.body, "no published schedule"
+  end
+
+  test "show has no incomplete warning for an approved provider" do
+    sign_in
+    provider = Provider.create!(name: "Coach Dina", kind: "trainer", status: "approved", profile_submitted_at: Time.current)
+    get admin_provider_path(provider)
+    assert_not_includes response.body, "no published schedule"
+  end
+
   test "approve sets commission and redirects" do
     sign_in
     provider = make_provider("Golden Fitness", "pending_review")

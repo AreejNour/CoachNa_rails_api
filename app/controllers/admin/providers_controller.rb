@@ -35,6 +35,7 @@ module Admin
     def show
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
+      @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
     end
 
     # Fixes the owner's name/phone while they are still invited.
