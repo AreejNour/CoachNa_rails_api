@@ -1,0 +1,10 @@
+<div class="crumbs"><%= link_to "Home banners", admin_home_banners_path %> › New</div>
+
+<div class="page-head">
+  <div>
+    <h1>New banner</h1>
+    <div class="sub">It goes last in the carousel; move it up from the list.</div>
+  </div>
+</div>
+
+<%= render "form", url: admin_home_banners_path, method: :post %>

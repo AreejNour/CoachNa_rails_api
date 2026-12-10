@@ -1,0 +1,120 @@
+<% b = @banner %>
+<% local = ->(t) { t && t.in_time_zone(HomeBanner::TIME_ZONE).strftime("%Y-%m-%dT%H:%M") } %>
+<% if b.errors.any? %>
+  <div class="flash alert" role="alert">
+    <strong>Couldn't save:</strong>
+    <ul>
+      <% b.errors.full_messages.each do |msg| %><li><%= msg %></li><% end %>
+    </ul>
+  </div>
+<% end %>
+
+<%= form_with url: url, method: method, scope: :home_banner, multipart: true do %>
+  <div class="detail">
+    <div class="card">
+      <div class="card-head"><h2>Photo and words</h2></div>
+      <div class="card-body pad">
+        <div class="form-row">
+          <label for="home_banner_image">Photo<%= " (leave empty to keep the current one)" if b.persisted? %></label>
+          <% if b.persisted? && b.image_key %>
+            <%= image_tag image_admin_home_banner_path(b), alt: "Current photo", style: "width:100%;max-width:420px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;display:block;margin-bottom:8px" %>
+          <% end %>
+          <input type="file" id="home_banner_image" name="home_banner[image]" accept="image/jpeg,image/png,image/webp" <%= "required" unless b.persisted? %>>
+          <small class="muted">JPG, PNG or WebP, up to 5 MB, landscape and at least 1200 px wide (1600 × 900 looks best). Keep the subject in the middle: the bottom third sits under the text.</small>
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="home_banner_title_en">Headline (English)</label>
+              <input type="text" id="home_banner_title_en" name="home_banner[title_en]" value="<%= b.title_en %>" maxlength="60" required>
+            </div>
+            <div>
+              <label for="home_banner_title_ar">Headline (Arabic)</label>
+              <input type="text" id="home_banner_title_ar" name="home_banner[title_ar]" value="<%= b.title_ar %>" maxlength="60" required dir="rtl">
+            </div>
+          </div>
+          <small class="muted">Up to 60 characters. Short reads best: 5–7 words.</small>
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="home_banner_tag_en">Small tag (English, optional)</label>
+              <input type="text" id="home_banner_tag_en" name="home_banner[tag_en]" value="<%= b.tag_en %>" maxlength="24" placeholder="Tennis · Padel">
+            </div>
+            <div>
+              <label for="home_banner_tag_ar">Small tag (Arabic, optional)</label>
+              <input type="text" id="home_banner_tag_ar" name="home_banner[tag_ar]" value="<%= b.tag_ar %>" maxlength="24" dir="rtl">
+            </div>
+          </div>
+          <small class="muted">Shown above the headline. Fill both languages or neither.</small>
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="home_banner_cta_en">Button (English)</label>
+              <input type="text" id="home_banner_cta_en" name="home_banner[cta_en]" value="<%= b.cta_en %>" maxlength="20" required placeholder="Find a coach">
+            </div>
+            <div>
+              <label for="home_banner_cta_ar">Button (Arabic)</label>
+              <input type="text" id="home_banner_cta_ar" name="home_banner[cta_ar]" value="<%= b.cta_ar %>" maxlength="20" required dir="rtl">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Where it goes and when</h2></div>
+      <div class="card-body pad">
+        <div class="form-row">
+          <label for="home_banner_target">The button opens</label>
+          <select id="home_banner_target" name="home_banner[target]">
+            <% HomeBanner::TARGET_LABELS.each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if b.target == value %>><%= label %></option>
+            <% end %>
+          </select>
+          <small class="muted">Gyms aren't open in the app yet: until they are, the Gyms list shows "Coming soon".</small>
+        </div>
+        <div class="form-row">
+          <label for="home_banner_target_coach_id">Which nutrition coach (for "One nutrition coach")</label>
+          <select id="home_banner_target_coach_id" name="home_banner[target_coach_id]">
+            <option value="">—</option>
+            <% @coaches.each do |name, id| %>
+              <option value="<%= id %>" <%= "selected" if b.target == "coach" && b.target_id == id %>><%= name %></option>
+            <% end %>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="home_banner_target_provider_id">Which private coach, academy or gym (for "One private coach, academy or gym")</label>
+          <select id="home_banner_target_provider_id" name="home_banner[target_provider_id]">
+            <option value="">—</option>
+            <% @providers.each do |label, id| %>
+              <option value="<%= id %>" <%= "selected" if b.target == "provider" && b.target_id == id %>><%= label %></option>
+            <% end %>
+          </select>
+          <small class="muted">Only approved ones are listed. If one stops being approved, its banner stops showing.</small>
+        </div>
+        <div class="form-row">
+          <label class="check"><input type="checkbox" name="home_banner[active]" value="1" <%= "checked" if b.active %>> Live (shown in the app)</label>
+        </div>
+        <div class="form-row">
+          <div class="form-pair">
+            <div>
+              <label for="home_banner_starts_at">Starts (Cairo time, optional)</label>
+              <input type="datetime-local" id="home_banner_starts_at" name="home_banner[starts_at]" value="<%= local.(b.starts_at) %>">
+            </div>
+            <div>
+              <label for="home_banner_ends_at">Ends (Cairo time, optional)</label>
+              <input type="datetime-local" id="home_banner_ends_at" name="home_banner[ends_at]" value="<%= local.(b.ends_at) %>">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hstack mt">
+    <button type="submit" class="btn primary">Save</button>
+    <%= link_to "Cancel", admin_home_banners_path, class: "btn" %>
+  </div>
+<% end %>

@@ -17,13 +17,13 @@ class Admin::LayoutTest < ActionDispatch::IntegrationTest
                   specialties: [ "weight_loss" ], profile_submitted_at: Time.current)
   end
 
-  test "the sidebar groups links under People, Activity and Money with Overview first" do
+  test "the sidebar groups links under People, Activity, Money and App with Overview first" do
     get "/admin/clients"
-    assert_select "nav.side .grp", count: 3
-    assert_equal %w[People Activity Money], css_select("nav.side .grp").map { |g| g.text.strip }
+    assert_select "nav.side .grp", count: 4
+    assert_equal %w[People Activity Money App], css_select("nav.side .grp").map { |g| g.text.strip }
     assert_select "nav.side a:first-of-type[href=?]", "/admin", text: /Overview/
     %w[/admin/coaches /admin/providers /admin/clients /admin/subscriptions /admin/chats /admin/reviews
-       /admin/support /admin/money /admin/promo-codes].each do |href|
+       /admin/support /admin/money /admin/promo-codes /admin/home-banners].each do |href|
       assert_select "nav.side a[href=?] svg use", href
     end
   end
