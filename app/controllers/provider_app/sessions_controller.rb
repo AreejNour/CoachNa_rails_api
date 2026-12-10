@@ -1,5 +1,7 @@
 module ProviderApp
   class SessionsController < ApplicationController
+    include LoginRateLimit
+
     def login
       e164     = CoachApp::Input.phone(params[:phone], params[:country])
       password = CoachApp::Input.text(params[:password])

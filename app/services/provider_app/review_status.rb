@@ -21,6 +21,9 @@ module ProviderApp
         end
       end
       gaps << "area" if provider.kind != "gym" && !provider.branches.active.where.not(area: nil).exists?
+      if provider.kind != "gym" && !provider.availability_rules.where(published: true, branch_id: provider.branches.active.select(:id)).exists?
+        gaps << "schedule"
+      end
       gaps
     end
   end

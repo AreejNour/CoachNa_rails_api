@@ -278,4 +278,11 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     do_post(valid_params)
     assert_response :created
   end
+
+  test "create with a branch of another provider returns 404 branch not found" do
+    other = Provider.create!(name: "Other Rules", kind: "trainer", status: "incomplete")
+    ob = Branch.create!(provider: other, name: "OB", status: "active")
+    do_post(valid_params(branchId: ob.id))
+    assert_failure :not_found, "branch not found"
+  end
 end

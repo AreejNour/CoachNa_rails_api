@@ -175,4 +175,27 @@ class ProviderApp::SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal live.id, data["user"]["id"]
   end
+
+  test "the 11th login attempt from one IP is throttled with 429" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    swap_method(Rails, :cache, -> { store }) do
+      10.times { |i| login(phone: "0101234#{5000 + i}", password: "wrong") ; assert_response :unauthorized }
+      login(phone: "01012349999", password: "wrong")
+      assert_failure :too_many_requests, "too many attempts"
+    end
+  end
+
+  test "the 11th login attempt for one phone is throttled even from other IPs" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    swap_method(Rails, :cache, -> { store }) do
+      10.times do |i|
+        post "/provider/auth/login", params: { phone: "01012345690", country: "EG", password: "wrong" }, as: :json,
+             headers: { "REMOTE_ADDR" => "10.0.0.#{i + 1}" }
+        assert_response :unauthorized
+      end
+      post "/provider/auth/login", params: { phone: "+201012345690", country: "EG", password: PASSWORD }, as: :json,
+           headers: { "REMOTE_ADDR" => "10.0.1.1" }
+      assert_failure :too_many_requests, "too many attempts"
+    end
+  end
 end

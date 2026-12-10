@@ -25,6 +25,8 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     %w[id_front id_back certification].each do |kind|
       Document.create!(provider: @provider, kind: kind, file_path: "x")
     end
+    AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 1,
+                             start_time: "09:00", end_time: "10:00", published: true)
   end
 
   def assert_failure(status, message)
@@ -38,7 +40,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     get "/provider/profile/status", headers: auth_headers
 
     assert_response :ok
-    assert_equal %w[sports package documents area], data["missing"]
+    assert_equal %w[sports package documents area schedule], data["missing"]
     assert_equal "incomplete", data["status"]
     assert_nil data["rejectionReason"]
   end
@@ -89,7 +91,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
-    assert_equal %w[sports package documents area], body["missing"]
+    assert_equal %w[sports package documents area schedule], body["missing"]
     assert_equal "incomplete", @provider.reload.status
   end
 

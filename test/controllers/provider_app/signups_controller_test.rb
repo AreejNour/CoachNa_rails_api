@@ -15,7 +15,7 @@ class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
 
   def verify(**overrides)
     post "/provider/auth/signup/verify", as: :json, params: {
-      phone: LOCAL, country: "EG", code: "123456", password: PASSWORD, name: "Nour Gym", kind: "academy"
+      phone: LOCAL, country: "EG", code: "123456", password: PASSWORD, name: "Nour Gym", kind: "academy", ownerName: "Nour Hassan"
     }.merge(overrides)
   end
 
@@ -144,5 +144,31 @@ class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :created
     assert_no_match(/passwordHash|password_hash|\$2a\$/, response.body)
+  end
+
+  test "academy verify names the owner with ownerName, not the academy name" do
+    add_code
+    verify(ownerName: "Mona Ali")
+
+    assert_response :created
+    gym_user = GymUser.find_by!(phone: E164)
+    assert_equal "Mona Ali", gym_user.name
+    assert_equal "Nour Gym", gym_user.provider.name
+  end
+
+  test "academy verify without ownerName is refused" do
+    add_code
+    verify(ownerName: nil)
+
+    assert_failure :bad_request, "validation failed"
+    assert_nil GymUser.find_by(phone: E164)
+  end
+
+  test "trainer verify ignores ownerName and uses the provider name" do
+    add_code
+    verify(kind: "trainer", ownerName: "Someone Else")
+
+    assert_response :created
+    assert_equal "Nour Gym", GymUser.find_by!(phone: E164).name
   end
 end
