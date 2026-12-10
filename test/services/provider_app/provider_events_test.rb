@@ -18,10 +18,10 @@ class ProviderApp::ProviderEventsTest < ActiveSupport::TestCase
 
   test "each decision queues one push to the owner and one email" do
     cases = [
-      [ :approve!, { commission: "20" }, "provider_home", "coach_application_approved", "pending_review" ],
-      [ :suspend!, { reason: "r" }, "provider_account_inactive", "coach_suspended", nil ],
-      [ :reactivate!, { reason: "r" }, "provider_home", "coach_reactivated", nil ],
-      [ :deactivate!, { reason: "r" }, "provider_account_inactive", "coach_deactivated", nil ]
+      [ :approve!, { commission: "20" }, "provider_home", "provider_approved", "pending_review" ],
+      [ :suspend!, { reason: "r" }, "provider_account_inactive", "provider_suspended", nil ],
+      [ :reactivate!, { reason: "r" }, "provider_home", "provider_reactivated", nil ],
+      [ :deactivate!, { reason: "r" }, "provider_account_inactive", "provider_deactivated", nil ]
     ]
     cases.each do |action, args, screen, template, status|
       @provider.update!(status: status) if status
@@ -47,7 +47,7 @@ class ProviderApp::ProviderEventsTest < ActiveSupport::TestCase
     @provider.update!(status: "pending_review")
     decide(:reject!, reason: "no")
     assert_equal "provider_account_inactive", pushes.first.dig("data", "screen")
-    assert_equal "coach_application_rejected", emails.first["template"]
+    assert_equal "provider_rejected", emails.first["template"]
   end
 
   test "no provider notification row is created (push only goes to devices)" do

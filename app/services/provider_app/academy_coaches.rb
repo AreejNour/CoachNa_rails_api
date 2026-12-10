@@ -13,7 +13,10 @@ module ProviderApp
         sports = coach_sports(provider, sports)
         branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids.nil?
 
-        coach = provider.gym_users.find_by(phone: phone, status: "removed")
+        # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
+        # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
+        # nutrition coach) is a 409.
+        coach = provider.gym_users.find_by(phone: phone, status: %w[removed invited])
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
         coach ||= provider.gym_users.new(phone: phone)

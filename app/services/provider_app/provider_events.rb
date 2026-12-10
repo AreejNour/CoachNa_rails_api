@@ -14,12 +14,12 @@ module ProviderApp
     end.freeze
 
     EMAIL = {
-      approved: "coach_application_approved",
-      needs_changes: "coach_application_needs_changes",
-      rejected: "coach_application_rejected",
-      suspended: "coach_suspended",
-      reactivated: "coach_reactivated",
-      deactivated: "coach_deactivated"
+      approved: "provider_approved",
+      needs_changes: "provider_needs_changes",
+      rejected: "provider_rejected",
+      suspended: "provider_suspended",
+      reactivated: "provider_reactivated",
+      deactivated: "provider_deactivated"
     }.freeze
 
     def self.notify_owner!(provider, event, reason: nil)
@@ -30,6 +30,8 @@ module ProviderApp
       email_owner!(owner, event, reason: reason)
     end
 
+    # The notification type "coach_status" is reused: it is the Node/Rails NotificationType for account
+    # status pushes, and no notification row is written for a provider recipient (only the device push).
     def self.push_owner!(owner, event)
       spec = PUSH.fetch(event)
       CoachApp::Outbox.push!(

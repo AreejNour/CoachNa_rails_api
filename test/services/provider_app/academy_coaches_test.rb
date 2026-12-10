@@ -158,9 +158,30 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_equal 1, texts.size
   end
 
-  test "no SMS when the add is refused" do
-    add(phone: "+201011112222")
-    texts = capture_sms { assert_api_error(409) { add(phone: "+201011112222") } }
+  test "re-adding an invited coach of the same academy updates them and sends the SMS again" do
+    first = add
+    coach = nil
+    texts = capture_sms { coach = add(sports: %w[tennis]) }
+
+    assert_equal first.id, coach.id
+    assert_equal %w[tennis], coach.sports
+    assert_equal 1, texts.size
+    assert_equal true, coach.invite_sms_sent
+  end
+
+  test "re-adding an active coach is refused and sends nothing" do
+    coach = add
+    coach.update!(status: "active")
+    texts = capture_sms { assert_api_error(409, "phone already registered") { add } }
+
+    assert_empty texts
+  end
+
+  test "an invited coach of another provider still gives 409" do
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: [])
+    Branch.create!(provider: other, name: "B", status: "active")
+    Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming])
+    texts = capture_sms { assert_api_error(409) { add } }
 
     assert_empty texts
   end
