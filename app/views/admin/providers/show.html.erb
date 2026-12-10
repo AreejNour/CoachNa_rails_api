@@ -75,13 +75,22 @@
   </div>
 <% end %>
 
+<% if @go_live_gaps.present? %>
+  <% go_live_labels = { "branch" => "an active branch", "package" => "an active package",
+                        "schedule" => "a published weekly slot on an active branch" } %>
+  <div class="flash alert" role="status" data-go-live-warning>
+    🚦 Not visible to clients yet. Still needs <%= @go_live_gaps.map { |g| go_live_labels.fetch(g, g) }.to_sentence %>.
+    <% if editable %>Add them below, under 📍 Branches, 📦 Packages and 🗓 Weekly schedule.<% end %>
+  </div>
+<% end %>
+
 <div class="card">
   <div class="card-head"><h2>Profile</h2></div>
   <div class="card-body">
     <dl class="kv">
       <dt>Phone</dt><dd><%= @provider.owner&.phone || "—" %></dd>
       <dt>Email</dt><dd><%= @provider.owner&.email.presence || "—" %></dd>
-      <dt>Kind</dt><dd><%= @provider.kind.humanize %></dd>
+      <dt>Kind</dt><dd><%= provider_kind_label(@provider) %></dd>
       <dt>Commission</dt><dd><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></dd>
     </dl>
 
@@ -91,11 +100,13 @@
       <dl class="kv">
         <dt>Name</dt><dd><%= owner.name %></dd>
         <dt>Phone</dt><dd><%= owner.phone %></dd>
+        <dt>Email</dt><dd><%= owner.email.presence || "—" %></dd>
         <dt>Account</dt><dd><%= owner.status == "invited" ? "Invited — not activated yet" : owner.status.humanize %></dd>
       </dl>
-      <% if owner.status == "invited" %>
-        <p class="muted">Ask the owner to open the CoachNa coach app and tap “Activate my account”.</p>
-        <%= form_with url: admin_provider_owner_path(@provider), method: :patch do %>
+      <% if editable && owner.status == "invited" %>
+        <p class="muted">The owner activates in the CoachNa coach app with “Activate my account” and this phone.</p>
+        <%= button_to "📱 Resend invite SMS", admin_provider_owner_invite_path(@provider), method: :post, class: "btn" %>
+        <%= form_with url: admin_provider_owner_path(@provider), method: :patch, class: "mt" do %>
           <div class="form-pair">
             <div class="form-row">
               <label for="owner_name">Name</label>
@@ -114,7 +125,20 @@
               <input type="text" id="owner_phone" name="owner[phone]" value="<%= owner.phone %>" inputmode="tel" required>
             </div>
           </div>
-          <button type="submit" class="btn primary">Save owner</button>
+          <div class="form-row">
+            <label for="owner_email">Email (optional)</label>
+            <input type="email" id="owner_email" name="owner[email]" value="<%= owner.email %>" maxlength="254">
+          </div>
+          <button type="submit" class="btn primary">💾 Save owner</button>
+        <% end %>
+      <% elsif editable %>
+        <%= form_with url: admin_provider_owner_path(@provider), method: :patch, class: "mt" do %>
+          <div class="form-row">
+            <label for="owner_email">Email (optional)</label>
+            <input type="email" id="owner_email" name="owner[email]" value="<%= owner.email %>" maxlength="254">
+            <small class="muted">The owner has activated, so their name and phone are theirs to change.</small>
+          </div>
+          <button type="submit" class="btn primary">💾 Save email</button>
         <% end %>
       <% end %>
   </div>
@@ -302,7 +326,7 @@
   </div>
 <% end %>
 
-<% editable = Admin::ProviderEditing.editable?(@provider) %>
+<% reviewable = !Admin::ProviderEditing::BLOCKED_STATUSES.include?(@provider.status) %>
 <div class="card">
   <div class="card-head"><h2>📄 Documents</h2></div>
   <% if @documents.empty? %>
@@ -317,7 +341,7 @@
                     target: "_blank", rel: "noopener" %>
               <% if doc.content_type.present? %><small>(<%= doc.content_type %>)</small><% end %>
               <%= status_pill(doc.status) %>
-              <% unless doc.status == "approved" %>
+              <% if reviewable && doc.status != "approved" %>
                 <%= form_with url: admin_approve_provider_document_path(@provider, doc), method: :post do %>
                   <button type="submit" class="btn">✓ Approve</button>
                 <% end %>
@@ -326,6 +350,7 @@
             <% if doc.status == "rejected" && doc.rejection_reason.present? %>
               <div class="muted"><small>Reason shown to the coach: <%= doc.rejection_reason %></small></div>
             <% end %>
+            <% if reviewable %>
             <details>
               <summary class="muted"><small>✕ Reject…</small></summary>
               <%= form_with url: admin_reject_provider_document_path(@provider, doc), method: :post do %>
@@ -336,10 +361,49 @@
                 <button type="submit" class="btn danger">Reject document</button>
               <% end %>
             </details>
+            <% end %>
           </li>
         <% end %>
       </ul>
       <p class="muted"><small>Approving the <%= provider_kind_label(@provider).downcase %> approves all their documents.</small></p>
+    </div>
+  <% end %>
+  <% if editable %>
+    <% doc_kinds = Admin::ProviderCreation::DOCUMENT_KINDS.fetch(@provider.kind) %>
+    <div class="card-body pad">
+      <details>
+        <summary class="btn">📎 Add a document</summary>
+        <%= form_with url: admin_provider_documents_path(@provider), method: :post, multipart: true, class: "mt" do %>
+          <div class="form-row">
+            <label for="document_kind">Type</label>
+            <select id="document_kind" name="document[kind]" required>
+              <% doc_kinds.each do |kind| %>
+                <option value="<%= kind %>"><%= Admin::ProviderCreation::LABELS.fetch(kind) %></option>
+              <% end %>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="document_file">File (JPG, PNG or PDF, up to 10 MB)</label>
+            <input type="file" id="document_file" name="document[file]" accept=".jpg,.jpeg,.png,.pdf" required>
+          </div>
+          <% if doc_kinds.include?("certification") %>
+            <div class="form-row">
+              <div class="form-pair">
+                <div>
+                  <label for="document_certification_name">Certification name (certification only)</label>
+                  <input type="text" id="document_certification_name" name="document[certification_name]" maxlength="120">
+                </div>
+                <div>
+                  <label for="document_certification_issuer">Issuer (certification only)</label>
+                  <input type="text" id="document_certification_issuer" name="document[certification_issuer]" maxlength="120">
+                </div>
+              </div>
+            </div>
+          <% end %>
+          <small class="muted">Added as approved. A new ID or commercial registration replaces the current one.</small>
+          <div class="mt"><button type="submit" class="btn primary">📎 Add document</button></div>
+        <% end %>
+      </details>
     </div>
   <% end %>
 </div>

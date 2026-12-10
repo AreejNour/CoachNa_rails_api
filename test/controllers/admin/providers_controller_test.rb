@@ -412,7 +412,9 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     get admin_provider_path(provider)
     assert_includes response.body, "<dt>Account</dt><dd>Active</dd>"
     assert_not_includes response.body, "Invited — not activated yet"
-    assert_not_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
+    # Only the email form: the activated owner's name and phone are theirs.
+    assert_not_includes response.body, 'name="owner[phone]"'
+    assert_includes response.body, 'name="owner[email]"'
   end
 
   test "update_owner redirects with notice or alert" do
@@ -549,5 +551,112 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider.update!(people_of_determination: false)
     get admin_provider_path(provider)
     assert_includes response.body, "♿ Trains people of determination: No"
+  end
+
+  # ---- admin review fixes ----
+
+  def capture_texts
+    texts = []
+    original = CoachApp::OtpSender.method(:deliver_text)
+    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |phone, body| texts << [ phone, body ] }
+    yield
+    texts
+  ensure
+    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+  end
+
+  def png = Rack::Test::UploadedFile.new(StringIO.new("\x89PNG\r\n\x1A\n".b), "image/png", true, original_filename: "id.png")
+
+  test "creating an academy asks for the owner's name and texts the owner" do
+    sign_in
+    texts = capture_texts do
+      post admin_providers_path, params: { provider: {
+        kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", phone: "1001234567", country: "EG",
+        commission: "15", sports: [ "swimming" ], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
+      } }
+    end
+    provider = Provider.find_by!(name: "Nile Academy")
+    assert_redirected_to admin_provider_path(provider)
+    assert_includes flash[:notice], "We texted the owner"
+    assert_equal "Hany Fahmy", provider.owner.name
+    assert_equal [ "+201001234567" ], texts.map(&:first)
+  end
+
+  test "the new academy form has the owner name field; the private coach form doesn't" do
+    sign_in
+    get admin_new_provider_path(kind: "academy")
+    assert_includes response.body, 'name="provider[owner_name]"'
+    get admin_new_provider_path(kind: "trainer")
+    assert_not_includes response.body, 'name="provider[owner_name]"'
+  end
+
+  test "resend invite texts an invited owner and refuses an activated one" do
+    sign_in
+    provider = created_provider
+    texts = capture_texts { post admin_provider_owner_invite_path(provider) }
+    assert_equal 1, texts.size
+    assert_includes flash[:notice], "We texted the owner"
+
+    provider.owner.update!(status: "active")
+    texts = capture_texts { post admin_provider_owner_invite_path(provider) }
+    assert_empty texts
+    assert_equal "The owner has already activated.", flash[:alert]
+  end
+
+  test "an activated owner's email can be changed from the page" do
+    sign_in
+    provider = created_provider
+    provider.owner.update!(status: "active")
+    get admin_provider_path(provider)
+    assert_includes response.body, "Save email"
+    patch admin_provider_owner_path(provider), params: { owner: { email: "owner@example.com" } }
+    assert_equal "Owner updated.", flash[:notice]
+    assert_equal "owner@example.com", provider.owner.reload.email
+  end
+
+  test "an approved provider clients can't see yet shows what is missing" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_includes response.body, "data-go-live-warning"
+    assert_includes response.body, "an active package and a published weekly slot on an active branch"
+    assert_includes response.body, "<dt>Kind</dt><dd>Private coach</dd>"
+  end
+
+  test "the admin can add a document after creation" do
+    sign_in
+    provider = created_provider
+    before = Dir.glob(File.join(ProviderApp::DocumentStorage.root, "**", "*"))
+    post admin_provider_documents_path(provider), params: { document: { kind: "id_front", file: png } }
+    assert_equal "ID front added.", flash[:notice]
+    doc = provider.documents.sole
+    assert_equal "approved", doc.status
+  ensure
+    (Dir.glob(File.join(ProviderApp::DocumentStorage.root, "**", "*")) - before.to_a).select { File.file?(_1) }.each { File.delete(_1) }
+  end
+
+  test "documents of a deactivated provider can't be reviewed" do
+    sign_in
+    provider = created_provider
+    doc = provider.documents.create!(kind: "id_front", file_path: "x", original_filename: "x.png", content_type: "image/png",
+                                     byte_size: 1, status: "pending")
+    provider.update!(status: "deactivated")
+    get admin_provider_path(provider)
+    assert_not_includes response.body, "documents/#{doc.id}/approve"
+    post admin_approve_provider_document_path(provider, doc)
+    assert_includes flash[:alert], "can't be reviewed"
+    assert_equal "pending", doc.reload.status
+  end
+
+  test "the list shows each provider's kind and filters by it" do
+    sign_in
+    Provider.create!(name: "Solo Coach", kind: "trainer", status: "approved")
+    Provider.create!(name: "Big Academy", kind: "academy", status: "approved")
+    get admin_providers_path
+    assert_includes response.body, "<th>Kind</th>"
+    assert_includes response.body, "Private coach"
+    get admin_providers_path(kind: "academy")
+    assert_includes response.body, "Big Academy"
+    assert_not_includes response.body, "Solo Coach"
   end
 end

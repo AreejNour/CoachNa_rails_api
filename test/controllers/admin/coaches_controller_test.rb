@@ -736,4 +736,58 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/admin/login"
     assert_equal "in_review", doc.reload.review_status
   end
+
+  test "edit profile saves the coach's profile" do
+    sign_in
+    coach = make_coach("Mona Coach", "approved", "+201001234567")
+    coach.update!(email: "mona@example.com", bio: "Bio", years_experience: 2)
+    get admin_edit_coach_path(coach)
+    assert_response :success
+    assert_includes response.body, 'value="1001234567"'
+
+    patch admin_coach_path(coach), params: { coach: {
+      full_name: "Mona Ali", phone: "1001234567", country: "EG", email: "mona@example.com", bio: "New bio",
+      years_experience: "4", specialties: [ "weight_loss" ]
+    } }
+    assert_redirected_to admin_coach_path(coach)
+    assert_equal "Mona Ali", coach.reload.full_name
+  end
+
+  test "edit profile shows errors and refuses a provider's phone" do
+    sign_in
+    coach = make_coach("Mona Coach", "approved", "+201001234567")
+    provider = Provider.create!(name: "Captain", kind: "trainer", status: "approved")
+    GymUser.create!(provider: provider, name: "Captain", phone: "+201006660000", password_hash: "h", is_owner: true)
+    patch admin_coach_path(coach), params: { coach: {
+      full_name: "Mona", phone: "1006660000", country: "EG", email: "m@example.com", bio: "B",
+      years_experience: "4", specialties: [ "weight_loss" ]
+    } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Phone already registered."
+    assert_equal "+201001234567", coach.reload.phone
+  end
+
+  test "an incomplete coach has no edit profile" do
+    sign_in
+    coach = make_coach("New", "incomplete", "+201001234568")
+    get admin_coach_path(coach)
+    assert_not_includes response.body, "Edit profile"
+    get admin_edit_coach_path(coach)
+    assert_redirected_to admin_coach_path(coach)
+  end
+
+  test "creating a coach with a private coach's phone is refused" do
+    sign_in
+    provider = Provider.create!(name: "Captain", kind: "trainer", status: "approved")
+    GymUser.create!(provider: provider, name: "Captain", phone: "+201001112222", password_hash: "h", is_owner: true)
+    png = Rack::Test::UploadedFile.new(StringIO.new("\x89PNG\r\n\x1A\n".b), "image/png", true, original_filename: "p.png")
+    post admin_coaches_path, params: { coach: {
+      full_name: "Mona Coach", phone: "1001112222", country: "EG", email: "dup@example.com", bio: "Bio.", years_experience: "5",
+      specialties: [ "weight_loss" ], gender: "female", date_of_birth: "1990-03-12", commission: "20",
+      profile_photo: png, national_id_front: png, national_id_back: png
+    } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Phone already registered."
+    assert_nil Coach.find_by(phone: "+201001112222")
+  end
 end

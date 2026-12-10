@@ -7,8 +7,13 @@
       <% if @coach.profile_submitted_at %>Submitted <%= @coach.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
     </div>
   </div>
-  <%= render "admin/shared/action_menu", actions: coach_actions(@coach), record_id: @coach.id,
-        return_to: request.fullpath, trigger: :button %>
+  <div class="hstack">
+    <% if Admin::CoachProfileUpdate.editable?(@coach) %>
+      <%= link_to "✏️ Edit profile", admin_edit_coach_path(@coach), class: "btn" %>
+    <% end %>
+    <%= render "admin/shared/action_menu", actions: coach_actions(@coach), record_id: @coach.id,
+          return_to: request.fullpath, trigger: :button %>
+  </div>
 </div>
 
 <div class="filter-tabs mt">

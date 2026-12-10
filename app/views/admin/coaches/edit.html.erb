@@ -1,0 +1,70 @@
+<% f = @form || {} %>
+<div class="crumbs"><%= link_to "Coaches", admin_coaches_path %> › <%= link_to @coach.full_name, admin_coach_path(@coach) %> › Edit profile</div>
+
+<div class="page-head">
+  <div>
+    <h1>✏️ Edit profile</h1>
+    <div class="sub">Changes show in the coach app and to clients right away. A new phone becomes the coach's login.</div>
+  </div>
+</div>
+
+<% if @errors.present? %>
+  <div class="flash alert" role="alert">
+    <strong>Couldn't save the profile:</strong>
+    <ul>
+      <% @errors.each do |msg| %><li><%= msg %></li><% end %>
+    </ul>
+  </div>
+<% end %>
+
+<%= form_with url: admin_coach_path(@coach), method: :patch, scope: :coach do %>
+  <div class="card">
+    <div class="card-head"><h2>👤 Profile</h2></div>
+    <div class="card-body pad">
+      <div class="form-row">
+        <label for="coach_full_name">Full name</label>
+        <input type="text" id="coach_full_name" name="coach[full_name]" value="<%= f[:full_name] %>" maxlength="100" required>
+      </div>
+      <div class="form-row">
+        <div class="form-pair">
+          <div>
+            <label for="coach_country">Country</label>
+            <select id="coach_country" name="coach[country]">
+              <% selected = f[:country].presence || "EG" %>
+              <% CoachApp::PhoneNumber.countries.each do |c| %>
+                <option value="<%= c[:country] %>" <%= "selected" if c[:country] == selected %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
+              <% end %>
+            </select>
+          </div>
+          <div>
+            <label for="coach_phone">📱 Phone</label>
+            <input type="text" id="coach_phone" name="coach[phone]" value="<%= f[:phone] %>" inputmode="tel" required>
+          </div>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="coach_email">✉️ Email</label>
+        <input type="email" id="coach_email" name="coach[email]" value="<%= f[:email] %>" maxlength="254" required>
+      </div>
+      <div class="form-row">
+        <label for="coach_bio">Bio</label>
+        <textarea id="coach_bio" name="coach[bio]" rows="4" maxlength="<%= CoachApp::ProfileParams::BIO_MAX %>" required><%= f[:bio] %></textarea>
+      </div>
+      <div class="form-row">
+        <label for="coach_years_experience">Years of experience</label>
+        <input type="number" id="coach_years_experience" name="coach[years_experience]" value="<%= f[:years_experience] %>" min="0" max="<%= CoachApp::ProfileParams::YEARS_MAX %>" step="1" required>
+      </div>
+      <div class="form-row">
+        <label>Specialties</label>
+        <% Coach::SPECIALTIES.each do |s| %>
+          <label class="check"><input type="checkbox" name="coach[specialties][]" value="<%= s %>" <%= "checked" if Array(f[:specialties]).include?(s) %>> <%= s.humanize %></label>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <div class="hstack mt">
+    <button type="submit" class="btn primary">💾 Save profile</button>
+    <%= link_to "Cancel", admin_coach_path(@coach), class: "btn" %>
+  </div>
+<% end %>

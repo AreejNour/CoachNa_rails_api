@@ -103,6 +103,23 @@ class Admin::CoachCreationTest < ActiveSupport::TestCase
     assert_equal 1, Coach.count
   end
 
+  test "a phone a private coach or academy member already uses is taken (one phone = one type)" do
+    provider = Provider.create!(name: "Captain Omar", kind: "trainer", status: "approved")
+    GymUser.create!(provider: provider, name: "Captain Omar", phone: "+201001234567", password_hash: "h", is_owner: true)
+
+    error = assert_raises(Admin::CoachCreation::Invalid) { Admin::CoachCreation.call(admin: @admin, params: params) }
+
+    assert_includes error.errors, "Phone already registered."
+    assert_equal 0, Coach.count
+  end
+
+  test "a removed academy member's phone is free again" do
+    provider = Provider.create!(name: "Academy", kind: "academy", status: "approved")
+    GymUser.create!(provider: provider, name: "Gone", phone: "+201001234567", password_hash: "h", status: "removed")
+
+    assert Admin::CoachCreation.call(admin: @admin, params: params)
+  end
+
   test "collects every field problem" do
     error = assert_raises(Admin::CoachCreation::Invalid) do
       Admin::CoachCreation.call(admin: @admin, params: params(full_name: "", phone: "abc", email: "nope", bio: "",

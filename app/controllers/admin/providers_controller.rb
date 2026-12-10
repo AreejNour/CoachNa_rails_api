@@ -7,11 +7,13 @@ module Admin
     # those waiting for review first, newest submission first.
     def index
       @status = params[:status].presence_in(STATUSES)
+      @kind   = params[:kind].presence_in(Provider::KINDS)
       @query  = params[:q].to_s.strip
 
       @counts    = Provider.group(:status).count
       @providers = Provider.includes(:gym_users, :branches).for_status(@status).search(@query.presence)
-        .order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC"))
+      @providers = @providers.where(kind: @kind) if @kind
+      @providers = @providers.order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC"))
     end
 
     def new
@@ -22,11 +24,11 @@ module Admin
     def create
       attrs = params[:provider].is_a?(ActionController::Parameters) ? params[:provider] : ActionController::Parameters.new
       provider = Admin::ProviderCreation.call(admin: current_admin, params: attrs)
-      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_kind_label(provider)} created and approved."
+      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_kind_label(provider)} created and approved. #{invite_note(provider.owner.invite_sms_sent)}"
     rescue Admin::ProviderCreation::Invalid => e
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
-      @form = attrs.permit(:name, :phone, :country, :email, :owner_coaches,
+      @form = attrs.permit(:name, :owner_name, :phone, :country, :email, :owner_coaches,
                            :commission, :audience, :people_of_determination, :certification_name, :certification_issuer, sports: [], owner_sports: [],
                            branches: [ :name, :governorate, :area ]).to_h
       render :new, status: :unprocessable_entity
@@ -36,15 +38,41 @@ module Admin
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
       @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
+      @go_live_gaps = @provider.status == "approved" && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
     end
 
     # Fixes the owner's name/phone while they are still invited.
     def update_owner
       provider = Provider.find(params[:id])
       owner = params[:owner].is_a?(ActionController::Parameters) ? params[:owner] : ActionController::Parameters.new
-      Admin::ProviderOwnerUpdate.call(provider: provider, name: owner[:name], phone: owner[:phone], country: owner[:country])
+      Admin::ProviderEditing.check!(provider)
+      Admin::ProviderOwnerUpdate.call(provider: provider, name: owner[:name], phone: owner[:phone],
+                                      country: owner[:country], email: owner[:email])
       redirect_to admin_provider_path(provider), notice: "Owner updated."
-    rescue Admin::ProviderOwnerUpdate::Invalid => e
+    rescue Admin::ProviderOwnerUpdate::Invalid, Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    end
+
+    # Texts a still-invited owner again how to activate (e.g. the first SMS was lost or the phone was fixed).
+    def resend_owner_invite
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      unless provider.owner&.status == "invited"
+        return redirect_to(admin_provider_path(provider), alert: "The owner has already activated.")
+      end
+
+      redirect_to admin_provider_path(provider), notice: invite_note(ProviderApp::OwnerInvite.deliver(provider))
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    end
+
+    # Attaches a verification document for the record (approved at once, as at creation). An ID or
+    # commercial registration replaces the one already there.
+    def add_document
+      provider = Provider.find(params[:id])
+      document = Admin::ProviderDocumentUpload.call(provider: provider, params: params[:document] || {})
+      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} added."
+    rescue Admin::ProviderDocumentUpload::Invalid, Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(provider), alert: e.message
     end
 
@@ -117,21 +145,40 @@ module Admin
 
     def approve_document
       provider = Provider.find(params[:id])
+      check_documents_reviewable!(provider)
       document = Admin::ProviderDocumentReview.approve!(document: provider.documents.find(params[:document_id]))
       redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} approved."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
     end
 
     # Rejects one document with a reason the coach sees in the app.
     def reject_document
       provider = Provider.find(params[:id])
+      check_documents_reviewable!(provider)
       document = provider.documents.find(params[:document_id])
       Admin::ProviderDocumentReview.reject!(document: document, reason: params[:reason])
       redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} rejected."
-    rescue Admin::ProviderDocumentReview::Error => e
+    rescue Admin::ProviderDocumentReview::Error, Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(provider), alert: e.message
     end
 
     private
+
+    # A rejected or deactivated provider's documents are closed: their review no longer means anything.
+    def check_documents_reviewable!(provider)
+      return unless Admin::ProviderEditing::BLOCKED_STATUSES.include?(provider.status)
+
+      raise Admin::ProviderEditing::Error, "This #{helpers.provider_kind_label(provider).downcase} is #{provider.status}; its documents can't be reviewed."
+    end
+
+    def invite_note(sent)
+      if sent
+        "We texted the owner to activate in the coach app with “Activate my account”."
+      else
+        "The invite SMS could not be sent; use “Resend invite SMS” or tell the owner to tap “Activate my account” in the coach app."
+      end
+    end
 
     def decision(provider, notice)
       yield
