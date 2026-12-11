@@ -34,6 +34,10 @@ module ProviderApp
         slot.update!(starts_at: new_start, ends_at: new_end, rescheduled_at: now, rescheduled_from: old_start,
                      rescheduled_by: moved_by.id, reschedule_note: note)
 
+        # The answers were for the old time: clear them so clients are asked again for the new one.
+        slot.bookings.where(status: %w[booked pending_payment])
+            .update_all(coming: nil, coming_answered_at: nil, confirm_reminded_at: nil)
+
         client_ids = slot.bookings.where(status: %w[booked pending_payment]).select(:client_id)
         clients = Client.where(id: client_ids).order(:id).to_a
         clients.each { notify!(_1, slot, provider, old_start, note) }
