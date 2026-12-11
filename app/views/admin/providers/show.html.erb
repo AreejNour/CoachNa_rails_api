@@ -337,8 +337,10 @@
   <div class="card">
     <div class="card-head">
       <h2>🗓 Weekly schedule</h2>
-      <%= link_to "Open schedule", admin_provider_schedule_path(@provider), class: "btn primary" %>
-      <%= link_to "Sessions", admin_provider_sessions_path(@provider), class: "btn" %>
+      <div style="display:flex;gap:8px;align-items:center">
+        <%= link_to "Open schedule", admin_provider_schedule_path(@provider), class: "btn primary" %>
+        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "calendar" %> Sessions<% end %>
+      </div>
     </div>
     <div class="card-body">
       <p class="empty"><%= pluralize(rule_scope.count, "weekly slot") %>, <%= rule_scope.where(published: true).count %> published</p>
