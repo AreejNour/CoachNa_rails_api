@@ -1,0 +1,109 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › Add session</div>
+<div class="page-head"><h1>Add a session</h1></div>
+
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't add the session:</strong> <%= @error %></div>
+<% end %>
+
+<% times = Admin::ProviderSessionsController::START_TIMES %>
+<% start_options = (times + [ @form[:start].to_s[0, 5] ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
+<% end_options = (times + [ @form[:end].to_s[0, 5] ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
+<%= form_with url: admin_provider_sessions_path(@provider), method: :post, scope: :session do %>
+  <div class="hstack" style="align-items:flex-start;gap:24px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:320px">
+      <div class="card-body pad">
+        <div class="form-pair">
+          <div class="form-row">
+            <label for="session_branch_id"><%= render "admin/provider_sessions/icon", name: "pin" %> Branch</label>
+            <select id="session_branch_id" name="session[branch_id]">
+              <% @branches.each do |b| %>
+                <option value="<%= b.id %>" <%= "selected" if @form[:branch_id] == b.id %>><%= b.name.presence || @provider.name %></option>
+              <% end %>
+            </select>
+          </div>
+          <% if @provider.kind == "academy" %>
+            <div class="form-row">
+              <label for="session_coach_id"><%= render "admin/provider_sessions/icon", name: "user" %> Coach</label>
+              <select id="session_coach_id" name="session[coach_id]">
+                <% @coaches.each do |c| %>
+                  <option value="<%= c.id %>" <%= "selected" if @form[:coach_id] == c.id || (@form[:coach_id].blank? && c.is_owner) %>><%= c.name %><%= " (owner)" if c.is_owner %></option>
+                <% end %>
+              </select>
+            </div>
+          <% end %>
+          <div class="form-row">
+            <label for="session_kind"><%= render "admin/provider_sessions/icon", name: "tag" %> Type</label>
+            <select id="session_kind" name="session[kind]">
+              <option value="group" <%= "selected" if @kind == "group" %>>Group</option>
+              <option value="private" <%= "selected" if @kind == "private" %>>Private</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="session_audience"><%= render "admin/provider_sessions/icon", name: "people" %> Who is it for</label>
+            <% if @audience_locked %>
+              <select id="session_audience" name="session[audience]" disabled><option><%= @audience.capitalize %> only (set on the provider)</option></select>
+            <% else %>
+              <select id="session_audience" name="session[audience]">
+                <% { "mixed" => "Everyone", "women" => "Women", "men" => "Men", "kids" => "Kids" }.each do |value, label| %>
+                  <option value="<%= value %>" <%= "selected" if @audience == value %>><%= label %></option>
+                <% end %>
+              </select>
+            <% end %>
+          </div>
+          <div class="form-row">
+            <label for="session_date"><%= render "admin/provider_sessions/icon", name: "calendar" %> Date (Cairo)</label>
+            <input type="date" id="session_date" name="session[date]" value="<%= @form[:date] %>" required>
+          </div>
+          <div class="form-row">
+            <label for="session_start"><%= render "admin/provider_sessions/icon", name: "clock" %> Starts</label>
+            <select id="session_start" name="session[start]">
+              <% start_options.each do |t| %><option value="<%= t %>" <%= "selected" if @form[:start].to_s[0, 5] == t %>><%= t %></option><% end %>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="session_end"><%= render "admin/provider_sessions/icon", name: "clock" %> Ends</label>
+            <select id="session_end" name="session[end]">
+              <% end_options.each do |t| %><option value="<%= t %>" <%= "selected" if @form[:end].to_s[0, 5] == t %>><%= t %></option><% end %>
+            </select>
+          </div>
+          <% if @kind == "group" %>
+            <div class="form-row">
+              <label for="session_capacity"><%= render "admin/provider_sessions/icon", name: "people" %> Places</label>
+              <input type="number" min="1" id="session_capacity" name="session[capacity]" value="<%= @form[:capacity] %>">
+            </div>
+          <% end %>
+        </div>
+        <div class="form-row">
+          <label for="session_client_id"><%= render "admin/provider_sessions/icon", name: "user" %> Private only: book for a client (optional)</label>
+          <select id="session_client_id" name="session[client_id]" <%= "disabled" unless @kind == "private" %>>
+            <option value="">Open to clients with a private package</option>
+            <% @private_clients.each do |c| %>
+              <option value="<%= c[:id] %>" <%= "selected" if @form[:client_id] == c[:id] %>><%= c[:name] %> (<%= c[:sessions_left] %> left)</option>
+            <% end %>
+          </select>
+          <% unless @kind == "private" %><p class="muted">Choose type Private and press "Update who will be told" to pick a client.</p><% end %>
+        </div>
+        <p class="muted">Times are Cairo time. Choose the type, who it is for and the branch, then press "Update who will be told" to see how many clients hear about it.</p>
+        <div class="hstack">
+          <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "plus" %> Add and tell clients</button>
+          <button type="submit" class="btn" formmethod="get" formaction="<%= admin_provider_new_session_path(@provider) %>"><%= render "admin/provider_sessions/icon", name: "bell" %> Update who will be told</button>
+          <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="width:320px">
+      <div class="card-head"><h2><%= render "admin/provider_sessions/icon", name: "bell" %> Who will be told</h2></div>
+      <div class="card-body pad">
+        <% if @form[:client_id].present? && @kind == "private" %>
+          <p class="preview-total"><strong>1 client</strong></p>
+          <p class="muted">Only the chosen client is told: the session is booked for them.</p>
+        <% else %>
+          <p class="preview-total" style="font-size:28px;font-weight:700"><%= @preview[:total] %> <%= "client".pluralize(@preview[:total]) %></p>
+          <p class="muted"><%= @preview[:package] %> with a <%= @kind %> package here and sessions left<br>
+          <%= @preview[:single] %> who bought a single <%= @kind %> session here before</p>
+          <% unless @audience == "mixed" %><p class="muted">Only <%= @audience %>, because the session is for <%= @audience %>.</p><% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

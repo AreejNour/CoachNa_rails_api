@@ -355,4 +355,112 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     get admin_provider_session_path(@private, slot.id)
     assert_redirected_to admin_provider_path(@private)
   end
+
+  # ---- add a session ----
+
+  def sub_for(provider, kind, name: "Mona Ali", used: 0)
+    @m = (@m || 0) + 1
+    client = Client.create!(phone: format("+2010999%05d", @m), password_hash: "x", full_name: name)
+    pkg = ProviderPackage.create!(provider: provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
+                                  session_count: 8, booking_type: kind)
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
+                         starts_at: 10.days.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used)
+    client
+  end
+
+  def add_params(provider, branch, day, **o)
+    { session: { branch_id: branch.id, coach_id: "", kind: "group", date: day.in_time_zone(ZONE).strftime("%Y-%m-%d"),
+                 start: "18:00", end: "19:00", capacity: "10", audience: "mixed", client_id: "" }.merge(o) }
+  end
+
+  test "admin adds a group session and sees the clients-told notice" do
+    sign_in
+    sub_for(@academy, "group")
+    sub_for(@academy, "group", name: "Nour")
+    OutboxMessage.delete_all
+    assert_difference -> { @academy.session_slots.count }, 1 do
+      post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(4), coach_id: @sara.id)
+    end
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    assert_equal "Session added. 2 clients told.", flash[:notice]
+    slot = @academy.session_slots.order(:created_at).last
+    assert_equal [ "group", 10, @sara.id ], [ slot.kind, slot.capacity, slot.coach_id ]
+    assert_equal 18, slot.starts_at.in_time_zone(ZONE).hour
+    assert_equal 2, client_pushes.size
+  end
+
+  test "admin books a private session for a client" do
+    sign_in
+    client = sub_for(@private, "private", name: "Mona Ali")
+    OutboxMessage.delete_all
+    post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), kind: "private", capacity: "", client_id: client.id)
+    assert_redirected_to admin_provider_sessions_path(@private)
+    assert_equal "Session added and booked for Mona Ali.", flash[:notice]
+    slot = @private.session_slots.order(:created_at).last
+    assert_equal [ "private", 1, 1 ], [ slot.kind, slot.capacity, slot.booked_count ]
+    assert_nil slot.coach_id
+    assert_equal 1, client_pushes.size
+  end
+
+  test "coach busy re-renders with the clash message" do
+    sign_in
+    day = future(4)
+    make_slot(@academy, @a_branch, day.in_time_zone(ZONE).change(hour: 18).utc, coach: @sara)
+    assert_no_difference -> { @academy.session_slots.count } do
+      post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, day, coach_id: @sara.id)
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Sara is busy then"
+    assert_includes response.body, "Couldn't add the session"
+  end
+
+  test "invalid input re-renders with a message and keeps the form" do
+    sign_in
+    post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(4), end: "17:00", capacity: "7")
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Check the date, times and places"
+    assert_includes response.body, 'value="7"'
+  end
+
+  test "deactivated provider cannot add" do
+    sign_in
+    @academy.update!(status: "deactivated")
+    get admin_provider_new_session_path(@academy)
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    assert_no_difference -> { SessionSlot.count } do
+      post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(4))
+    end
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    assert_equal "This provider is deactivated: sessions can only be cancelled.", flash[:alert]
+  end
+
+  test "new shows the preview count and recomputes for the chosen type" do
+    sign_in
+    sub_for(@academy, "group")
+    sub_for(@academy, "private")
+    get admin_provider_new_session_path(@academy)
+    assert_response :success
+    assert_select ".preview-total", text: /1 client/
+    get admin_provider_new_session_path(@academy), params: { session: { kind: "private", audience: "women" } }
+    assert_select ".preview-total", text: /0 clients/
+  end
+
+  test "new lists private clients and hides the coach picker for private coaches" do
+    sign_in
+    sub_for(@private, "private", name: "Mona Ali")
+    get admin_provider_new_session_path(@private), params: { session: { kind: "private" } }
+    assert_includes response.body, "Mona Ali"
+    assert_select "select[name='session[coach_id]']", false
+    get admin_provider_new_session_path(@academy)
+    assert_select "select[name='session[coach_id]']"
+  end
+
+  test "add session requires login and the index links to it" do
+    get admin_provider_new_session_path(@private)
+    assert_redirected_to admin_login_path
+    sign_in
+    get admin_provider_sessions_path(@private)
+    assert_select "a[href=?]", admin_provider_new_session_path(@private), text: /Add session/
+  end
 end
