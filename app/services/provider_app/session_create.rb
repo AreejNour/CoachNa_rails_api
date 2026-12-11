@@ -12,7 +12,9 @@ module ProviderApp
       raise ApiError.new(422, "client only for private sessions") if client_id.present? && attrs[:kind] != "private"
 
       now = Time.current
-      raise ApiError.new(400, "session must start in the future") if attrs[:starts_at] <= now
+      # Same window as moving a session (SessionReschedule): at least an hour away, at most 30 days ahead.
+      raise ApiError.new(400, "session too soon") if attrs[:starts_at] < now + ProviderApp::SessionReschedule::MIN_LEAD
+      raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
 
       slot = nil
@@ -31,6 +33,7 @@ module ProviderApp
 
         candidate.save!
         slot = candidate
+        push_coach!(provider, slot, created_by)
         if client_id.present?
           left = book!(provider, slot, client_id, now)
           push_booked!(provider, slot, client_id, left)
@@ -43,6 +46,14 @@ module ProviderApp
         end
       end
       { slot: slot, notified: notified, booked_client_id: booked_client_id }
+    end
+
+    # Tells the slot's coach when someone else added the session for them (never the coach adding their own).
+    def self.push_coach!(provider, slot, created_by)
+      ProviderApp::SessionCoachPush.for_slot!(
+        slot, provider, actor: created_by, type: "session_added",
+        title: { ar: "تمت إضافة حصة جديدة لك", en: "New session added for you" }
+      )
     end
 
     # Serialises creates for one coach (a NULL coach and the owner are the same person, as in
@@ -124,6 +135,6 @@ module ProviderApp
       )
     end
 
-    private_class_method :lock_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
+    private_class_method :lock_coach!, :push_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
   end
 end

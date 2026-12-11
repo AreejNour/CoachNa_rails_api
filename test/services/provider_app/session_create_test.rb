@@ -129,9 +129,55 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     create(starts_at: @start + 1.hour, ends_at: @start + 2.hours) # touching ends are fine
   end
 
-  test "start in the past gives 400" do
-    e = assert_raises(ApiError) { create(starts_at: 1.hour.ago, ends_at: 1.minute.ago) }
-    assert_equal [ 400, "session must start in the future" ], [ e.status, e.message ]
+  test "start in the past or under an hour away gives 400 session too soon" do
+    [ 1.hour.ago, 30.minutes.from_now ].each do |t|
+      e = assert_raises(ApiError) { create(starts_at: t, ends_at: t + 1.hour) }
+      assert_equal [ 400, "session too soon" ], [ e.status, e.message ]
+    end
+    assert_equal 0, SessionSlot.where(provider_id: @provider.id).count
+  end
+
+  test "start more than 30 days ahead gives 400 session too far" do
+    t = 31.days.from_now
+    e = assert_raises(ApiError) { create(starts_at: t, ends_at: t + 1.hour) }
+    assert_equal [ 400, "session too far" ], [ e.status, e.message ]
+    t = 29.days.from_now
+    create(starts_at: t, ends_at: t + 1.hour)
+  end
+
+  def coach_user
+    u = GymUser.create!(provider: @provider, name: "Sara Coach", phone: "+201012370088", password_hash: HASH,
+                        is_owner: false, coaches: true, status: "active")
+    u.coach_branches.create!(branch_id: @branch.id)
+    u
+  end
+
+  def coach_pushes(user) = pushes.select { _1.dig("recipient", "id") == user.id }
+
+  test "owner adding a session for an academy coach pushes session_added to that coach" do
+    sara = coach_user
+    OutboxMessage.delete_all
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id), created_by: @owner)
+    msgs = coach_pushes(sara)
+    assert_equal 1, msgs.size
+    assert_equal({ "ar" => "تمت إضافة حصة جديدة لك", "en" => "New session added for you" }, msgs.first["title"])
+    assert_includes msgs.first["body"]["en"], "Zayed"
+  end
+
+  test "admin adding a session for the owner (no coach) pushes the owner" do
+    admin = AdminUser.first || AdminUser.create!(email: "a@example.com", password: "secret12345", name: "Admin")
+    OutboxMessage.delete_all
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: nil), created_by: admin)
+    assert_equal 1, coach_pushes(@owner).size
+  end
+
+  test "no coach push when the coach created it or the owner created their own" do
+    sara = coach_user
+    OutboxMessage.delete_all
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id), created_by: sara)
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: nil, starts_at: @start + 5.hours, ends_at: @start + 6.hours), created_by: @owner)
+    assert_empty coach_pushes(sara)
+    assert_empty coach_pushes(@owner)
   end
 
   test "push copy matches the plan's EN and AR lines" do

@@ -403,6 +403,44 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, client_pushes.size
   end
 
+  test "client select is always enabled and a private submit with a client books even when rendered as group" do
+    sign_in
+    client = sub_for(@private, "private", name: "Mona Ali")
+    get admin_provider_new_session_path(@private)
+    assert_select "select#session_client_id"
+    assert_select "select#session_client_id[disabled]", false
+    assert_select "select#session_client_id option", text: /Mona Ali/
+    assert_includes response.body, "Private only — book for a client (optional)"
+    assert_no_match(/press "Update who will be told" to pick a client/, response.body)
+    OutboxMessage.delete_all
+    post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), kind: "private", capacity: "10", client_id: client.id)
+    assert_redirected_to admin_provider_sessions_path(@private)
+    assert_equal "Session added and booked for Mona Ali.", flash[:notice]
+    assert_equal 1, @private.session_slots.order(:created_at).last.booked_count
+  end
+
+  test "group with a client gives the clear message, private with a blank client stays open" do
+    sign_in
+    client = sub_for(@private, "private")
+    assert_no_difference -> { SessionSlot.count } do
+      post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), client_id: client.id)
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Only a private session can be booked for a client."
+    post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), kind: "private", capacity: "")
+    assert_equal 0, @private.session_slots.order(:created_at).last.booked_count
+  end
+
+  test "too soon and too far show the exact messages" do
+    sign_in
+    post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, Time.current, start: "00:00", end: "01:00")
+    assert_response :unprocessable_entity
+    assert_includes response.body, "A session must start at least 1 hour from now."
+    post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(40))
+    assert_response :unprocessable_entity
+    assert_includes response.body, "You can add sessions up to 30 days ahead."
+  end
+
   test "coach busy re-renders with the clash message" do
     sign_in
     day = future(4)

@@ -201,7 +201,7 @@ module Admin
       @audience = ProviderApp::ProviderAudience.for_session(@provider, audience)
       @kind = kind
       @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience)
-      @private_clients = kind == "private" ? ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience) : []
+      @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience)
     end
 
     def require_changeable
@@ -256,7 +256,8 @@ module Admin
       when "reason too long" then "The reason is too long (#{ProviderApp::SessionCancellation::MAX_REASON} characters at most)."
       when "invalid time" then "Pick a different time, from 1 hour to 30 days from now."
       when "validation failed" then "Check the date, times and places: it must end after it starts and places must be a whole number."
-      when "session must start in the future" then "The session must start in the future."
+      when "session too soon" then "A session must start at least 1 hour from now."
+      when "session too far" then "You can add sessions up to 30 days ahead."
       when "branch not found" then "Choose one of the listed branches."
       when "coach not at this branch" then "That coach is not assigned to this branch."
       when "coach not found" then "Choose one of the listed coaches."

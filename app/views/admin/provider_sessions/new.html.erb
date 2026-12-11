@@ -74,14 +74,13 @@
           <% end %>
         </div>
         <div class="form-row">
-          <label for="session_client_id"><%= render "admin/provider_sessions/icon", name: "user" %> Private only: book for a client (optional)</label>
-          <select id="session_client_id" name="session[client_id]" <%= "disabled" unless @kind == "private" %>>
+          <label for="session_client_id"><%= render "admin/provider_sessions/icon", name: "user" %> Private only — book for a client (optional)</label>
+          <select id="session_client_id" name="session[client_id]">
             <option value="">Open to clients with a private package</option>
             <% @private_clients.each do |c| %>
               <option value="<%= c[:id] %>" <%= "selected" if @form[:client_id] == c[:id] %>><%= c[:name] %> (<%= c[:sessions_left] %> left)</option>
             <% end %>
           </select>
-          <% unless @kind == "private" %><p class="muted">Choose type Private and press "Update who will be told" to pick a client.</p><% end %>
         </div>
         <p class="muted">Times are Cairo time. Choose the type, who it is for and the branch, then press "Update who will be told" to see how many clients hear about it.</p>
         <div class="hstack">
