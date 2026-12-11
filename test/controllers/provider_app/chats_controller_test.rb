@@ -175,6 +175,10 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     post "/provider/chats/#{@nour.id}/messages", params: { body: "x" }, headers: auth(gu), as: :json
     assert_response :not_found
+    post "/provider/chats/#{@nour.id}/read", headers: auth(gu)
+    assert_response :not_found
+    get "/provider/chats/#{@nour.id}/messages/#{SecureRandom.uuid}/photo", headers: auth(gu)
+    assert_response :not_found
   end
 
   test "an unrelated client is 404" do
@@ -216,6 +220,66 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     rows.update_all(read_at: Time.current)
     post "/provider/chats/#{@nour.id}/messages", params: { body: "third" }, headers: auth(@owner), as: :json
     assert_equal 2, Notification.where(recipient_id: @nour.id, type: "new_message").count
+  end
+
+  test "collapse reset: once the client's new_message row is read, the next staff send pushes again" do
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "first" }, headers: auth(@sara), as: :json
+    assert_equal 1, OutboxMessage.where(kind: "push").count
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "second, collapsed" }, headers: auth(@sara), as: :json
+    assert_equal 1, OutboxMessage.where(kind: "push").count
+
+    Notification.where(recipient_type: "client", recipient_id: @nour.id, type: "new_message").update_all(read_at: Time.current)
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "third" }, headers: auth(@sara), as: :json
+    assert_equal 2, OutboxMessage.where(kind: "push").count
+    assert_equal 2, Notification.where(recipient_type: "client", recipient_id: @nour.id, type: "new_message").count
+    assert_equal 1, Notification.where(recipient_type: "client", recipient_id: @nour.id, read_at: nil).count
+  end
+
+  test "a failure after the photo is stored leaves no file, no message and no push" do
+    put_keys = []
+    real_put = Storage.current.method(:put)
+    swap_method(Storage.current, :put, ->(key, *args, **kw) { put_keys << key; real_put.call(key, *args, **kw) }) do
+      swap_method(CoachApp::Outbox, :push!, ->(**) { raise "queue down" }) do
+        file = Rack::Test::UploadedFile.new(StringIO.new(JPEG), "image/jpeg", true, original_filename: "a.jpg")
+        post "/provider/chats/#{@nour.id}/messages", params: { photo: file }, headers: auth(@sara)
+      end
+    end
+    assert_response :internal_server_error
+    assert_equal 1, put_keys.size
+    assert_raises(Storage::NotFound) { Storage.current.read(put_keys.first) }
+    assert_equal 0, Message.count
+    assert_equal 0, OutboxMessage.count
+  end
+
+  test "a photo retried with the same clientRef stores one file and one message" do
+    ref = SecureRandom.uuid
+    2.times do
+      file = Rack::Test::UploadedFile.new(StringIO.new(JPEG), "image/jpeg", true, original_filename: "a.jpg")
+      post "/provider/chats/#{@nour.id}/messages", params: { photo: file, clientRef: ref }, headers: auth(@sara)
+    end
+    assert_response :ok
+    assert_equal 1, Message.count
+    assert_equal 1, OutboxMessage.where(kind: "push").count
+  end
+
+  test "an academy coach sees the next session with them; the owner sees the academy's" do
+    sooner = 1.day.from_now.change(usec: 0)
+    book(@nour, @hany, at: sooner)
+    sara_next = Booking.joins(:slot).where(client_id: @nour.id, session_slots: { coach_id: @sara.id }).first.slot.starts_at
+
+    get "/provider/chats", headers: auth(@sara)
+    assert_equal sara_next.iso8601, chats.first["link"]["nextSessionAt"]
+    get "/provider/chats", headers: auth(@owner)
+    assert_equal sooner.iso8601, chats.find { _1["clientId"] == @nour.id }["link"]["nextSessionAt"]
+  end
+
+  test "a missing staff user gives an empty sender name, and names are trimmed" do
+    conv = conv_for(@nour)
+    Message.create!(conversation_id: conv.id, sender_type: "staff", sender_id: SecureRandom.uuid, body: "gone", sent_at: 2.minutes.ago)
+    @sara.update!(name: "  Sara  Coach ")
+    Message.create!(conversation_id: conv.id, sender_type: "staff", sender_id: @sara.id, body: "hi", sent_at: 1.minute.ago)
+    get "/provider/chats/#{@nour.id}/messages", headers: auth(@owner)
+    assert_equal [ "", "Sara" ], data["messages"].map { _1["sender"]["name"] }
   end
 
   test "an inactive client still gets the in-app row but no push" do

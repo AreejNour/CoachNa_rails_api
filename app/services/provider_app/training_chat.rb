@@ -88,7 +88,7 @@ module ProviderApp
       clients = clients.select { |c| opens[c.id] || convs[c.id] }
 
       reads = ConversationStaffRead.where(gym_user_id: user.id, conversation_id: convs.values.map(&:id)).index_by(&:conversation_id)
-      links = TrainingChatLink.build(provider, clients.map(&:id), now)
+      links = TrainingChatLink.build(provider, clients.map(&:id), now, coach_id: coach_viewer_id(user, provider))
       chats = clients.map do |c|
         conv = convs[c.id]
         {
@@ -101,6 +101,12 @@ module ProviderApp
       end
       { chats: chats.sort_by { |c| [ c[:lastMessageAt] ? 0 : 1, c[:lastMessageAt] ? -Time.iso8601(c[:lastMessageAt]).to_f : 0, c[:clientName].to_s ] } }
     end
+
+    # An academy coach (not the owner) sees the next session with them; owners and trainers see the provider's.
+    def self.coach_viewer_id(user, provider)
+      provider.kind == "academy" && !user.is_owner ? user.id : nil
+    end
+    private_class_method :coach_viewer_id
 
     def self.candidate_client_ids(user, provider)
       if user.is_owner
@@ -188,28 +194,49 @@ module ProviderApp
       end
     end
 
+    # The file goes to storage before the locked transaction (like Node). It is deleted again on any
+    # error after the put and when the transaction finds the clientRef already stored.
     def self.send_photo!(user, provider, client_id, file, client_ref: nil, now: Time.current)
       authorize!(user, provider, client_id)
       mime = CoachApp::Chat.check_photo!(file)
       raise ApiError.new(400, "validation failed") if client_ref.present? && !client_ref.to_s.match?(UUID)
+      raise ApiError.new(409, "chat closed") unless open?(provider, client_id, now)
 
-      deliver!(user, provider, client_id, client_ref, now, preview: "صورة", photo: true) do |conv|
-        id = SecureRandom.uuid
-        key = "chat/#{conv.id}/#{id}.#{PHOTO_EXT.fetch(mime)}"
-        Storage.current.put(key, file.read, mime_type: mime)
-        begin
-          conv.messages.create!(id: id, sender_type: "staff", sender_id: user.id, attachment_key: key,
-                                attachment_mime: mime, client_ref: client_ref.presence, sent_at: now)
-        rescue StandardError
-          begin
-            Storage.current.delete(key)
-          rescue StandardError
-            nil
+      json = TrainingChatJson.new(provider, client_id, user, nil)
+      conv = ensure_conversation(provider, client_id)
+      if client_ref.present? && (existing = conv.messages.find_by(client_ref: client_ref))
+        return [ json.call(existing), false ]
+      end
+
+      id = SecureRandom.uuid
+      key = "chat/#{conv.id}/#{id}.#{PHOTO_EXT.fetch(mime)}"
+      Storage.current.put(key, file.read, mime_type: mime)
+      begin
+        Conversation.transaction do
+          locked = Conversation.training.lock.find(conv.id)
+          if client_ref.present? && (existing = locked.messages.find_by(client_ref: client_ref))
+            delete_quietly(key) # a concurrent retry stored it first
+            return [ json.call(existing), false ]
           end
-          raise
+
+          message = locked.messages.create!(id: id, sender_type: "staff", sender_id: user.id, attachment_key: key,
+                                            attachment_mime: mime, client_ref: client_ref.presence, sent_at: now)
+          locked.update!(last_message_at: now)
+          notify_client!(locked, provider, client_id, "صورة", true)
+          [ json.call(message), true ]
         end
+      rescue StandardError
+        delete_quietly(key)
+        raise
       end
     end
+
+    def self.delete_quietly(key)
+      Storage.current.delete(key) if key
+    rescue StandardError
+      nil
+    end
+    private_class_method :delete_quietly
 
     def self.deliver!(user, provider, client_id, client_ref, now, preview:, photo:)
       raise ApiError.new(409, "chat closed") unless open?(provider, client_id, now)

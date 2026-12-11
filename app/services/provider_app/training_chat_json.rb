@@ -34,12 +34,12 @@ module ProviderApp
       @staff[id] ||= begin
         gu = GymUser.find_by(id: id)
         role = @provider.kind == "academy" ? (gu&.is_owner ? "owner" : "coach") : nil
-        { name: gu&.name.to_s.split.first, role: role }
+        { name: gu&.name.to_s.strip.split.first.to_s, role: role }
       end
     end
 
     def client_first_name
-      @client ||= Client.find_by(id: @client_id)&.full_name.to_s.split.first
+      @client ||= Client.find_by(id: @client_id)&.full_name.to_s.strip.split.first.to_s
     end
   end
 end

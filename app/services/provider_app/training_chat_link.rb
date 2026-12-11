@@ -5,7 +5,7 @@ module ProviderApp
   #  - single:  no package, their next/last booked session was paid as a single session.
   #  - session: booked sessions left over from a package that is no longer active (or none at all).
   module TrainingChatLink
-    def self.build(provider, client_ids, now)
+    def self.build(provider, client_ids, now, coach_id: nil)
       subs = Subscription.where(partner_type: "training", provider_id: provider.id, client_id: client_ids, status: %w[active ended])
                          .where.not(provider_package_id: nil).order(:ends_at).to_a.group_by(&:client_id)
       packages = ProviderPackage.where(id: subs.values.flatten.map(&:provider_package_id)).index_by(&:id)
@@ -16,6 +16,8 @@ module ProviderApp
       client_ids.to_h do |id|
         mine = bookings[id] || []
         upcoming = mine.select { |b| b.slot.starts_at > now }.min_by { |b| b.slot.starts_at }
+        # An academy coach sees their own next session with the client, not the academy's.
+        upcoming = mine.select { |b| b.slot.starts_at > now && b.slot.coach_id == coach_id }.min_by { |b| b.slot.starts_at } if coach_id
         pkgs = subs[id] || []
         active = pkgs.select { |s| s.status == "active" && s.ends_at > now }.last
         [ id, link_for(active, pkgs.last, upcoming, mine, packages, single_sub_ids) ]
