@@ -33,7 +33,8 @@ module ProviderApp
         rule.update!(audience: provider.audience)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
-      provider.session_slots.where(rule_id: nil, booked_count: 0).where("starts_at > ?", Time.current)
+      provider.session_slots.where(booked_count: 0).where("rule_id IS NULL OR rescheduled_at IS NOT NULL")
+              .where("starts_at > ?", Time.current)
               .update_all(audience: provider.audience, updated_at: Time.current)
     end
     private_class_method :apply_locked!
