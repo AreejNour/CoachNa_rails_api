@@ -20,6 +20,8 @@ module ProviderApp
         starts_at = build_instant(date, rule.start_time)
         ends_at   = starts_at + session_seconds(rule)
         next if starts_at < Time.current
+        # A moved slot keeps its rule; its original occurrence (rule_starts_at) must not be recreated.
+        next if rule.session_slots.where("starts_at = :t OR rule_starts_at = :t", t: starts_at).exists?
 
         SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at) do |slot|
           slot.provider_id  = rule.provider_id

@@ -37,6 +37,8 @@ module ProviderApp
         coach: coach && { id: coach.id, name: coach.name, removed: coach.status == "removed" },
         cancelledAt: slot.cancelled_at&.iso8601,
         cancelReason: slot.cancel_reason,
+        rescheduledFrom: slot.rescheduled_from&.iso8601,
+        rescheduleNote: slot.reschedule_note,
         bookings: slot.bookings.select { _1.status == "booked" }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
           { id: booking.id, clientFirstName: booking.client.full_name.to_s.split.first || "", partySize: booking.party_size,
             attendance: booking.attendance }

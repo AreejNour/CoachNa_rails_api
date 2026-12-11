@@ -1,0 +1,271 @@
+require "test_helper"
+
+# GET /provider/sessions/:slot_id/busy and POST /provider/sessions/:slot_id/reschedule
+class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::IntegrationTest
+  HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+
+  setup do
+    travel_to Time.utc(2030, 12, 1, 10, 0)
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
+    @other_branch = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
+    @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
+                             is_owner: true, status: "active")
+    @sara = GymUser.create!(provider: @academy, name: "Sara", phone: "+201012370001", password_hash: HASH, status: "active")
+    @headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
+    @seq = 0
+    @slot = slot_at(Time.utc(2030, 12, 15, 15, 0))
+    @new_start = Time.utc(2030, 12, 16, 16, 0)
+  end
+
+  teardown { travel_back }
+
+  def data = response.parsed_body["data"]
+
+  def slot_at(at, provider: @academy, branch: @branch, kind: "private", coach: nil, rule: nil, minutes: 60)
+    SessionSlot.create!(provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + minutes.minutes,
+                        capacity: 3, coach_id: coach&.id, rule: rule)
+  end
+
+  def book(slot, name: "Nour Ali", email: nil, status: "booked")
+    @seq += 1
+    client = Client.create!(phone: format("+2010888%05d", @seq), password_hash: HASH, full_name: name, email: email)
+    Booking.create!(client: client, slot: slot, provider: slot.provider, subscription_id: SecureRandom.uuid, party_size: 1, status: status)
+    client
+  end
+
+  def reschedule(slot = @slot, at: @new_start, headers: @headers, **body)
+    post "/provider/sessions/#{slot.id}/reschedule", params: { startsAt: at.respond_to?(:iso8601) ? at.iso8601 : at }.merge(body),
+                                                     headers: headers, as: :json
+  end
+
+  def busy(slot = @slot, headers: @headers)
+    get "/provider/sessions/#{slot.id}/busy", headers: headers, as: :json
+  end
+
+  def make_rule
+    AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "private", weekday: 0, start_time: "17:00",
+                             end_time: "18:00", published: true)
+  end
+
+  test "owner moves: times shifted, columns set, push per booked and pending client, email only with an address" do
+    with_mail = book(@slot, email: "nour@example.com")
+    pending = book(@slot, name: "Layla Hassan", status: "pending_payment")
+    lapsed = book(@slot, name: "Omar Said", email: "omar@example.com", status: "cancelled")
+
+    assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
+      assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
+        reschedule note: "  Pool is closed  "
+      end
+    end
+
+    assert_response :ok
+    assert_equal 2, data["notified"]
+    assert_equal @new_start.iso8601, data["session"]["startsAt"]
+    assert_equal (@new_start + 1.hour).iso8601, data["session"]["endsAt"]
+    assert_equal Time.utc(2030, 12, 15, 15, 0).iso8601, data["session"]["rescheduledFrom"]
+    assert_equal "Pool is closed", data["session"]["rescheduleNote"]
+    @slot.reload
+    assert_equal @new_start, @slot.starts_at
+    assert_equal @new_start + 1.hour, @slot.ends_at
+    assert_equal Time.utc(2030, 12, 15, 15, 0), @slot.rescheduled_from
+    assert_equal Time.current, @slot.rescheduled_at
+    assert_equal @owner.id, @slot.rescheduled_by
+    assert_equal "Pool is closed", @slot.reschedule_note
+    assert_nil @slot.rule_starts_at
+    assert_equal "open", @slot.status
+
+    notes = Notification.where(type: "session_rescheduled")
+    assert_equal [ pending.id, with_mail.id ].sort, notes.map(&:recipient_id).sort
+    assert_not_includes notes.map(&:recipient_id), lapsed.id
+    note = notes.find_by(recipient_id: with_mail.id)
+    assert_equal "تم تغيير موعد الحصة", note.title
+    assert_equal "Session time changed", note.title_en
+    assert_equal "training_bookings", note.data["screen"]
+    assert_equal "Your private session at Main with Swim Academy moved from Sun 15 Dec, 5:00 PM to Mon 16 Dec, 6:00 PM. " \
+                 "Note: Pool is closed", note.body_en
+    assert_includes note.body, "من الأحد ١٥ ديسمبر، ٥:٠٠ م إلى الاثنين ١٦ ديسمبر، ٦:٠٠ م"
+    assert_includes note.body, "ملاحظة: Pool is closed"
+
+    email = OutboxMessage.where(kind: "email").last.payload
+    assert_equal "nour@example.com", email["to"]
+    assert_equal "session_rescheduled", email["template"]
+    assert_equal "Nour", email["firstName"]
+    assert_equal({ "kind" => "private", "branchName" => "Main", "providerName" => "Swim Academy",
+                   "oldWhenAr" => "الأحد ١٥ ديسمبر، ٥:٠٠ م", "oldWhenEn" => "Sun 15 Dec, 5:00 PM",
+                   "newWhenAr" => "الاثنين ١٦ ديسمبر، ٦:٠٠ م", "newWhenEn" => "Mon 16 Dec, 6:00 PM",
+                   "note" => "Pool is closed" }, email["data"])
+  end
+
+  test "a rule slot records rule_starts_at once; a second move keeps it and rescheduled_from is the first move's time" do
+    rule = make_rule
+    rule_slot = slot_at(Time.utc(2030, 12, 15, 15, 0), rule: rule)
+    reschedule rule_slot
+    assert_response :ok
+    rule_slot.reload
+    assert_equal Time.utc(2030, 12, 15, 15, 0), rule_slot.rule_starts_at
+
+    second = Time.utc(2030, 12, 17, 12, 0)
+    reschedule rule_slot, at: second
+    assert_response :ok
+    rule_slot.reload
+    assert_equal Time.utc(2030, 12, 15, 15, 0), rule_slot.rule_starts_at
+    assert_equal @new_start, rule_slot.rescheduled_from
+    assert_equal second, rule_slot.starts_at
+  end
+
+  test "the weekly generator does not recreate a moved slot's old time, also after a second move" do
+    zone = ProviderApp::ScheduleTime::ZONE
+    rule = make_rule
+    old_start = zone.local(2030, 12, 8, 17, 0, 0) # a Sunday, rule time in Cairo
+    rule_slot = slot_at(old_start, rule: rule)
+    reschedule rule_slot, at: old_start + 2.days
+    assert_response :ok
+    ProviderApp::SlotGenerator.materialize_rule(rule.reload, weeks_ahead: 2)
+    assert_not rule.session_slots.where(starts_at: old_start).where.not(id: rule_slot.id).exists?
+    assert_equal 0, rule.session_slots.where(starts_at: old_start).count
+
+    reschedule rule_slot, at: old_start + 4.days
+    assert_response :ok
+    ProviderApp::SlotGenerator.materialize_rule(rule.reload, weeks_ahead: 2)
+    assert_equal 0, rule.session_slots.where(starts_at: old_start).count
+    assert_equal 0, rule.session_slots.where(starts_at: old_start + 2.days).count
+  end
+
+  test "coach busy: overlap at another branch is 409 with the conflict" do
+    slot_at(@new_start + 30.minutes, branch: @other_branch)
+    assert_no_difference -> { Notification.count } do
+      reschedule
+    end
+    assert_response :conflict
+    body = response.parsed_body
+    assert_equal "coach busy", body["error"]
+    assert_equal({ "startsAt" => (@new_start + 30.minutes).iso8601, "branchName" => "Zamalek" }, body["conflict"])
+    assert_equal Time.utc(2030, 12, 15, 15, 0), @slot.reload.starts_at
+  end
+
+  test "touching ends are fine and the slot's own time is never busy" do
+    slot_at(@new_start + 1.hour, branch: @other_branch)
+    slot_at(@new_start - 1.hour, branch: @other_branch)
+    reschedule
+    assert_response :ok
+  end
+
+  test "moving to a time that overlaps its own current time is fine" do
+    @slot.reload
+    reschedule at: @slot.starts_at + 30.minutes # overlaps only its own current time
+    assert_response :ok
+  end
+
+  test "the owner's NULL-coach slots count as the owner's; another coach's do not" do
+    slot_at(@new_start, coach: @sara, branch: @other_branch)
+    reschedule
+    assert_response :ok # Sara is busy, the owner is not
+
+    owner_slot = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner)
+    theirs = slot_at(Time.utc(2030, 12, 21, 9, 0), branch: @other_branch)
+    reschedule theirs, at: Time.utc(2030, 12, 20, 9, 30)
+    assert_response :conflict, "a NULL-coach slot and an owner-id slot are the same person"
+    reschedule owner_slot, at: Time.utc(2030, 12, 21, 9, 30)
+    assert_response :conflict
+  end
+
+  test "a cancelled slot does not make the coach busy" do
+    gone = slot_at(@new_start)
+    gone.update!(status: "cancelled")
+    reschedule
+    assert_response :ok
+  end
+
+  test "moving onto another slot of the same rule at the same instant is 409, not 500" do
+    rule = make_rule
+    a = slot_at(Time.utc(2030, 12, 15, 15, 0), rule: rule)
+    b = slot_at(Time.utc(2030, 12, 22, 15, 0), rule: rule, coach: @sara)
+    reschedule a, at: b.starts_at
+    assert_response :conflict
+    assert_equal "coach busy", response.parsed_body["error"]
+    assert_equal Time.utc(2030, 12, 15, 15, 0), a.reload.starts_at
+  end
+
+  test "invalid times are 400" do
+    reschedule at: 30.minutes.from_now
+    assert_response :bad_request
+    assert_equal "invalid time", response.parsed_body["error"]
+    reschedule at: 31.days.from_now
+    assert_response :bad_request
+    reschedule at: @slot.starts_at
+    assert_response :bad_request
+    reschedule at: "not a time"
+    assert_response :bad_request
+    reschedule at: nil
+    assert_response :bad_request
+    assert_equal Time.utc(2030, 12, 15, 15, 0), @slot.reload.starts_at
+
+    reschedule at: 61.minutes.from_now
+    assert_response :ok
+  end
+
+  test "note over 300 characters is 400; exactly 300 is fine" do
+    reschedule note: "x" * 301
+    assert_response :bad_request
+    assert_equal "note too long", response.parsed_body["error"]
+    reschedule note: "x" * 300
+    assert_response :ok
+  end
+
+  test "academy coach gets 403; another provider's slot is 404" do
+    @slot.update!(coach_id: @sara.id)
+    sara = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@sara.id)}" }
+    reschedule headers: sara
+    assert_response :forbidden
+    busy headers: sara
+    assert_response :forbidden
+
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: %w[swimming])
+    theirs = slot_at(Time.utc(2030, 12, 15, 15, 0), provider: other, branch: Branch.create!(provider: other, name: "O", status: "active"))
+    reschedule theirs
+    assert_response :not_found
+    busy theirs
+    assert_response :not_found
+  end
+
+  test "a started or cancelled session is 409 with no notifications" do
+    started = slot_at(1.hour.ago)
+    book(started)
+    cancelled = slot_at(Time.utc(2030, 12, 18, 9, 0))
+    book(cancelled)
+    cancelled.update!(status: "cancelled")
+    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+      reschedule started
+      assert_response :conflict
+      assert_equal "session already started", response.parsed_body["error"]
+      reschedule cancelled
+      assert_response :conflict
+      assert_equal "session not open", response.parsed_body["error"]
+    end
+  end
+
+  test "busy lists the coach's other open slots in the next 30 days" do
+    inside = slot_at(Time.utc(2030, 12, 10, 9, 0), branch: @other_branch)
+    later = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner)
+    slot_at(Time.utc(2030, 12, 12, 9, 0)).update!(status: "cancelled")
+    slot_at(Time.utc(2030, 12, 13, 9, 0), coach: @sara)
+    slot_at(Time.utc(2031, 2, 1, 9, 0))
+    slot_at(Time.utc(2030, 11, 30, 9, 0))
+    busy
+    assert_response :ok
+    assert_equal [ { "startsAt" => inside.starts_at.iso8601, "endsAt" => inside.ends_at.iso8601, "branchName" => "Zamalek" },
+                   { "startsAt" => later.starts_at.iso8601, "endsAt" => later.ends_at.iso8601, "branchName" => "Main" } ], data["busy"]
+  end
+
+  test "ScheduleRebuild leaves a moved slot's capacity alone" do
+    rule = make_rule
+    moved = slot_at(Time.utc(2030, 12, 15, 15, 0), rule: rule)
+    book(moved)
+    moved.update!(booked_count: 1)
+    reschedule moved, at: Time.utc(2030, 12, 16, 16, 0)
+    assert_response :ok
+    ProviderApp::ScheduleRebuild.call(io: StringIO.new)
+    assert_equal 3, moved.reload.capacity
+  end
+end

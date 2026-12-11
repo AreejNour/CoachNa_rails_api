@@ -1902,7 +1902,12 @@ CREATE TABLE public.session_slots (
     updated_at timestamp(6) without time zone NOT NULL,
     cancelled_at timestamp with time zone,
     cancel_reason text,
-    cancelled_by uuid
+    cancelled_by uuid,
+    rescheduled_at timestamp with time zone,
+    rescheduled_from timestamp with time zone,
+    reschedule_note text,
+    rescheduled_by uuid,
+    rule_starts_at timestamp with time zone
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
