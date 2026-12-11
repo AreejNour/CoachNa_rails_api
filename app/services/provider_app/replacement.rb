@@ -33,17 +33,17 @@ module ProviderApp
       live, rest = rows.partition { live?(_1, now) }
       live = live.sort_by { [ _1.starts_at, _1.id ] }
       rest = rest.sort_by { [ -(_1.decided_at || _1.starts_at).to_f, _1.id ] }
-      { requests: (live + rest).map { json(_1, subs[_1.booking.subscription_id], now) } }
+      { requests: (live + rest).map { json(_1, subs[_1.booking.subscription_id], now, gym_user) } }
     end
 
-    def self.json(req, sub, now)
+    def self.json(req, sub, now, gym_user)
       live = live?(req, now)
       lapsed = req.status == "pending" && !live
       {
         id: req.id, status: lapsed ? "expired" : req.status, clientName: req.client.full_name, clientId: req.client_id,
         oldStartsAt: req.booking.slot.starts_at.iso8601, startsAt: req.starts_at.iso8601, endsAt: req.ends_at.iso8601,
         note: req.note, requestedBy: req.requested_by_type,
-        canAnswer: live && req.requested_by_type == "client", canWithdraw: live && req.requested_by_type == "staff",
+        canAnswer: live && req.requested_by_type == "client", canWithdraw: live && req.requested_by_type == "staff" && (gym_user.is_owner || req.requested_by_id == gym_user.id),
         link: link(sub)
       }
     end

@@ -278,6 +278,18 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "list: canWithdraw is true only for the requester or the owner" do
+    req = make_request(client: @client, sub: @package, by: "staff", coach: @sara)
+    req.update!(requested_by_id: @owner.id) # the owner proposed on Sara's session
+    get "/provider/replacements", headers: auth(@sara)
+    assert_equal [ false ], data["requests"].map { _1["canWithdraw"] }
+    get "/provider/replacements", headers: auth(@owner)
+    assert_equal [ true ], data["requests"].map { _1["canWithdraw"] }
+    req.update!(requested_by_id: @sara.id)
+    get "/provider/replacements", headers: auth(@sara)
+    assert_equal [ true ], data["requests"].map { _1["canWithdraw"] }
+  end
+
   test "withdrawing a client's request is 403" do
     req = make_request(client: @client, sub: @package)
     answer req, "withdraw"
