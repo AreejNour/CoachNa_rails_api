@@ -79,6 +79,8 @@ module ProviderApp
 
         asking_client = req.requested_by_type == "client"
         raise ApiError.new(403, "not allowed") if outcome == "withdrawn" ? asking_client : !asking_client
+        # Only whoever proposed (or the provider owner) takes a staff proposal back.
+        raise ApiError.new(403, "not allowed") if outcome == "withdrawn" && !gym_user.is_owner && req.requested_by_id != gym_user.id
 
         result = resolve!(req, outcome, actor: { type: "staff", id: gym_user.id }, now: now)
       end

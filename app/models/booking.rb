@@ -5,6 +5,7 @@ class Booking < ApplicationRecord
   belongs_to :client
   belongs_to :provider
   belongs_to :slot, class_name: "SessionSlot"
+  has_many :replacement_requests, -> { order(:created_at) }, class_name: "SessionReplacementRequest", inverse_of: :booking
 
   scope :active, -> { where(status: "booked") }
 end

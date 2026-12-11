@@ -8,7 +8,8 @@ class ProviderApp::SessionCancellationsProposalTest < ActionDispatch::Integratio
   setup do
     build_academy
     @client = make_client
-    @package = make_sub(@client, used: 3, ends_at: 3.days.from_now.change(usec: 0))
+    @package_ends = 3.days.from_now.change(usec: 0)
+    @package = make_sub(@client, used: 3, ends_at: @package_ends)
     @payment = pay(@package)
     @start = 2.5.days.from_now.change(usec: 0)
     @slot = SessionSlot.create!(provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", starts_at: 2.days.from_now.change(usec: 0),
@@ -44,7 +45,7 @@ class ProviderApp::SessionCancellationsProposalTest < ActionDispatch::Integratio
     assert_equal @owner.id, @slot.cancelled_by
 
     assert_equal 3, @package.reload.sessions_used # nothing returned yet
-    assert_equal 3.days.from_now.change(usec: 0).to_i, @package.ends_at.to_i
+    assert_equal @package_ends.to_i, @package.ends_at.to_i
     assert_nil @payment.reload.refund_needed_at
 
     req = SessionReplacementRequest.sole

@@ -87,7 +87,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "decline settles a client early package: a session returns, no extension, ended comes back to active" do
-    @package.update!(status: "ended", sessions_used: 8, ends_at: 2.days.from_now.change(usec: 0))
+    ends = 2.days.from_now.change(usec: 0)
+    @package.update!(status: "ended", sessions_used: 8, ends_at: ends)
     req = make_request(client: @client, sub: @package, early: true)
 
     answer req, "decline"
@@ -95,7 +96,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "declined", data["status"]
     @package.reload
     assert_equal 7, @package.sessions_used
-    assert_equal 2.days.from_now.change(usec: 0).to_i, @package.ends_at.to_i
+    assert_equal ends.to_i, @package.ends_at.to_i
     assert_equal "active", @package.status
     assert_equal "declined", req.reload.status
     note = client_notes(@client, "session_replacement_declined").sole
@@ -263,6 +264,18 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :ok
     assert_equal 2, pkg.reload.sessions_used
+  end
+
+  test "only the staff member who proposed, or the owner, can withdraw a staff request" do
+    req = make_request(client: @client, sub: @package, by: "staff", coach: @sara)
+    req.update!(requested_by_id: @owner.id) # the owner cancelled Sara's session and proposed the time
+    answer req, "withdraw", @sara
+    assert_response :forbidden
+    assert_equal "pending", req.reload.status
+    answer req, "withdraw", @lina
+    assert_response :not_found
+    answer req, "withdraw", @owner
+    assert_response :ok
   end
 
   test "withdrawing a client's request is 403" do
