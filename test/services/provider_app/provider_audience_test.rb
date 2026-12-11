@@ -33,6 +33,18 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     assert_equal 0, unpublished.session_slots.where("starts_at > ?", Time.current).count
   end
 
+  test "set! reaches an empty rule slot handed to another coach and keeps its coach" do
+    rule = make_rule
+    coach = GymUser.create!(provider: @provider, name: "Omar", phone: "+201012370333", status: "active")
+    handed = make_slot(rule_id: rule.id, coach_id: coach.id, coach_changed_at: Time.current)
+
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+
+    handed.reload
+    assert_equal "women", handed.audience
+    assert_equal coach.id, handed.coach_id
+  end
+
   test "set! reaches empty moved rule slots at their new time" do
     rule = make_rule
     moved_at = 4.days.from_now.change(hour: 15, min: 0)
