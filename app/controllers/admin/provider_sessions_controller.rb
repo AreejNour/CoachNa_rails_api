@@ -10,12 +10,13 @@ module Admin
     LIST_DAYS = 90
 
     before_action :load_provider
-    before_action :load_slot, except: :index
-    before_action :require_not_deactivated, only: %i[time update_time coach update_coach]
+    before_action :load_slot, except: %i[index new create]
+    before_action :require_not_deactivated, only: %i[new create time update_time coach update_coach]
+    before_action :require_schedulable, only: %i[new create]
     before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
     before_action :require_academy, only: %i[coach update_coach]
 
-    helper_method :cairo, :slot_when, :return_to_param
+    helper_method :cairo, :slot_when, :return_to_param, :can_add?
 
     def index
       @recent = params[:range] == "recent"
@@ -25,6 +26,30 @@ module Admin
                                              coach_id: @coach&.id)
       @sessions = result[:sessions].select { |s| s[:past] == @recent }
       @sessions = @sessions.reverse if @recent
+    end
+
+    # Add a one-off session: the form on GET (the side box recomputes from the chosen type/audience, no JS),
+    # and a private session can be booked straight in for one client.
+    def new
+      @form = new_form(params[:session])
+      load_new
+    end
+
+    def create
+      @form = new_form(params[:session])
+      result = ProviderApp::SessionCreate.call(provider: @provider, attrs: new_attrs(@form), created_by: current_admin,
+                                               client_id: @form[:client_id].presence)
+      notice = if result[:booked_client_id]
+        "Session added and booked for #{Client.find_by(id: result[:booked_client_id])&.full_name}."
+      else
+        "Session added. #{result[:notified]} #{'client'.pluralize(result[:notified])} told."
+      end
+      redirect_to admin_provider_sessions_path(@provider), notice: notice
+    rescue ApiError => e
+      load_new
+      picked = @coaches.find { |c| c.id == @form[:coach_id] } || @owner
+      @error = message_for(e, coach_name: picked&.name)
+      render :new, status: :unprocessable_entity
     end
 
     # One session: its clients, what they said and the attendance marks (the admin can mark once it started).
@@ -119,6 +144,16 @@ module Admin
       redirect_to admin_provider_sessions_path(@provider), alert: "This provider is deactivated: sessions can only be cancelled."
     end
 
+    # Same gate as the coach app's schedule edits: only incomplete or approved providers get new sessions.
+    def can_add? = Provider::SCHEDULABLE_STATUSES.include?(@provider.status)
+
+    def require_schedulable
+      return if can_add?
+
+      redirect_to admin_provider_sessions_path(@provider),
+                  alert: "This provider is #{@provider.status.humanize.downcase}, so you can't add sessions."
+    end
+
     # Where to go after an action (and the hidden field the forms carry): the page it came from, if in /admin.
     def return_to_param = safe_admin_return_to(params[:return_to])
 
@@ -131,6 +166,42 @@ module Admin
       when "booking not booked" then "That booking is no longer booked."
       else "Couldn't save the attendance."
       end
+    end
+
+    NEW_KEYS = %i[branch_id coach_id kind date start end capacity audience client_id].freeze
+
+    def new_form(raw)
+      defaults = { branch_id: @provider.branches.order(:created_at).first&.id.to_s, coach_id: "", kind: "group",
+                   date: (Time.current + 1.day).in_time_zone(ZONE).strftime("%Y-%m-%d"), start: "18:00", end: "19:00",
+                   capacity: "10", audience: "mixed", client_id: "" }
+      return defaults unless raw.is_a?(ActionController::Parameters)
+
+      permitted = raw.permit(*NEW_KEYS)
+      defaults.to_h { |k, v| [ k, permitted.key?(k) ? permitted[k].to_s.strip : v ] }
+    end
+
+    # The SlotParams input (so branch/coach/kind/time validation is the coach app's): private ignores places.
+    def new_attrs(form)
+      group = form[:kind] == "group"
+      capacity = group ? Integer(form[:capacity], 10, exception: false) : 1
+      attrs = ProviderApp::SlotParams.parse(
+        { branchId: form[:branch_id], coachId: (@provider.kind == "academy" ? form[:coach_id] : nil), kind: form[:kind],
+          startsAt: starts_at_from(date: form[:date], time: form[:start]), endsAt: starts_at_from(date: form[:date], time: form[:end]),
+          capacity: capacity, audience: form[:audience] }, provider: @provider)
+      attrs.merge(audience: ProviderApp::ProviderAudience.for_session(@provider, attrs[:audience]))
+    end
+
+    def load_new
+      @branches = @provider.branches.order(:created_at).to_a
+      @owner = @provider.gym_users.find_by(is_owner: true)
+      @coaches = @provider.kind == "academy" ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : []
+      kind = ProviderApp::SlotParams::KINDS.include?(@form[:kind]) ? @form[:kind] : "group"
+      audience = SessionSlot::AUDIENCES.include?(@form[:audience]) ? @form[:audience] : "mixed"
+      @audience_locked = ProviderApp::ProviderAudience.locked?(@provider)
+      @audience = ProviderApp::ProviderAudience.for_session(@provider, audience)
+      @kind = kind
+      @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience)
+      @private_clients = kind == "private" ? ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience) : []
     end
 
     def require_changeable
@@ -165,8 +236,8 @@ module Admin
 
     # The form's Cairo date + "HH:MM" as an ISO 8601 string with the zone offset; garbage becomes "" (invalid time).
     def starts_at_from(form)
-      time = form[:time][0, 5]
-      return "" unless form[:date].match?(/\A\d{4}-\d\d-\d\d\z/) && time.match?(/\A\d\d:\d\d\z/)
+      time = form[:time].to_s[0, 5]
+      return "" unless form[:date].to_s.match?(/\A\d{4}-\d\d-\d\d\z/) && time.match?(/\A\d\d:\d\d\z/)
 
       ZONE.parse("#{form[:date]} #{time}")&.iso8601.to_s
     rescue ArgumentError
@@ -184,6 +255,13 @@ module Admin
       when "note too long" then "The note is too long (#{ProviderApp::SessionReschedule::MAX_NOTE} characters at most)."
       when "reason too long" then "The reason is too long (#{ProviderApp::SessionCancellation::MAX_REASON} characters at most)."
       when "invalid time" then "Pick a different time, from 1 hour to 30 days from now."
+      when "validation failed" then "Check the date, times and places: it must end after it starts and places must be a whole number."
+      when "session must start in the future" then "The session must start in the future."
+      when "branch not found" then "Choose one of the listed branches."
+      when "coach not at this branch" then "That coach is not assigned to this branch."
+      when "coach not found" then "Choose one of the listed coaches."
+      when "client only for private sessions" then "Only a private session can be booked for a client."
+      when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left, and the session must suit them."
       when "invalid coach" then "Choose one of the listed coaches."
       when "coach busy"
         conflict = error.extra[:conflict]

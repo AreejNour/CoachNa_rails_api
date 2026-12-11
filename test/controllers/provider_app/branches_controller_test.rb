@@ -335,4 +335,49 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Primary Branch", @branch.name
     assert_nil @branch.area
   end
+
+  # --- academy coaches list only the branches they are assigned to ---
+  def academy_with_coach
+    acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @main = Branch.create!(provider: acad, name: "Main", status: "active")
+    @zayed = Branch.create!(provider: acad, name: "Zayed", status: "active")
+    hash = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S"
+    @acad_owner = GymUser.create!(provider: acad, name: "Owner", phone: "+201012370099", password_hash: hash,
+                                  is_owner: true, coaches: true, status: "active")
+    @sara = GymUser.create!(provider: acad, name: "Sara", phone: "+201012370001", password_hash: hash,
+                            coaches: true, status: "active")
+  end
+
+  def get_branches_as(user)
+    get "/provider/branches", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(user.id)}" }, as: :json
+  end
+
+  test "an academy coach sees only their assigned branches" do
+    academy_with_coach
+    @sara.coach_branches.create!(branch_id: @main.id)
+    get_branches_as(@sara)
+    assert_response :ok
+    assert_equal [ @main.id ], data["branches"].map { _1["id"] }
+  end
+
+  test "an academy coach with no assignment gets an empty list" do
+    academy_with_coach
+    get_branches_as(@sara)
+    assert_response :ok
+    assert_equal [], data["branches"]
+  end
+
+  test "an academy owner still sees every branch" do
+    academy_with_coach
+    get_branches_as(@acad_owner)
+    assert_response :ok
+    assert_equal [ @main.id, @zayed.id ].sort, data["branches"].map { _1["id"] }.sort
+  end
+
+  test "an academy coach still cannot create a branch" do
+    academy_with_coach
+    post "/provider/branches", params: { name: "X" },
+         headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@sara.id)}" }, as: :json
+    assert_response :forbidden
+  end
 end

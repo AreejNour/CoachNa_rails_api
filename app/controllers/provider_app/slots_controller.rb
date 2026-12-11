@@ -16,10 +16,35 @@ module ProviderApp
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
       attrs[:audience] = ProviderApp::ProviderAudience.for_session(current_provider, attrs[:audience]) if attrs.key?(:audience)
       branch = current_provider.branches.find_by(id: attrs[:branch_id]) || raise(ApiError.new(404, "branch not found"))
-      authorize!("schedule.manage", branch: branch)
-      require_assigned!(attrs[:coach_id], attrs[:branch_id])
-      slot = current_provider.session_slots.create!(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
-      render_success({ slot: ProviderApp::SlotJson.call(slot) }, status: :created)
+      if academy_coach?
+        # A coach adds sessions for themself only, at a branch they are assigned to.
+        attrs[:coach_id] = current_gym_user.id
+        unless ProviderApp::CoachBranches.assigned?(current_gym_user, branch.id, provider: current_provider)
+          raise ApiError.new(403, "forbidden")
+        end
+      else
+        authorize!("schedule.manage", branch: branch)
+        # Branch assignment (a blank coach is the owner) is checked by SessionCreate for every caller.
+      end
+      client_id = params[:clientId].presence
+      CoachApp::Input.invalid! if client_id && !client_id.is_a?(String)
+      result = ProviderApp::SessionCreate.call(provider: current_provider, attrs: attrs, created_by: current_gym_user,
+                                               client_id: client_id)
+      render_success({ slot: ProviderApp::SlotJson.call(result[:slot]), notified: result[:notified],
+                       bookedClientId: result[:booked_client_id] }, status: :created)
+    end
+
+    # How many clients a new session of this kind and audience would tell.
+    def preview
+      kind, audience = kind_and_audience
+      render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience))
+    end
+
+    # Clients a private session can be booked for (an active private package with sessions left).
+    def private_clients
+      _, audience = kind_and_audience(kind: "private")
+      list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience)
+      render_success({ clients: list.map { { id: _1[:id], name: _1[:name], sessionsLeft: _1[:sessions_left] } } })
     end
 
     def destroy
@@ -36,6 +61,13 @@ module ProviderApp
     end
 
     private
+
+    def kind_and_audience(kind: params[:kind])
+      CoachApp::Input.invalid! unless ProviderApp::SlotParams::KINDS.include?(kind)
+      audience = params[:audience].presence || "mixed"
+      CoachApp::Input.invalid! unless SessionSlot::AUDIENCES.include?(audience)
+      [ kind, ProviderApp::ProviderAudience.for_session(current_provider, audience) ]
+    end
 
     def require_schedulable!
       return if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)

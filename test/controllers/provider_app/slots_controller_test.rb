@@ -235,4 +235,106 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     do_post(valid_params(branchId: ob.id))
     assert_failure :not_found, "branch not found"
   end
+
+  # --- academy coach adds their own sessions; tell clients ---
+  def coach_setup
+    academy_setup
+    @sara_token = ProviderApp::AccessToken.sign(@sara.id)
+  end
+
+  def sara_post(**overrides)
+    post "/provider/slots", params: valid_params(**overrides), headers: { "Authorization" => "Bearer #{@sara_token}" }, as: :json
+  end
+
+  test "academy coach creates a session for themself at an assigned branch" do
+    coach_setup
+    sara_post(branchId: @main.id)
+    assert_response :created
+    assert_equal @sara.id, SessionSlot.find(data["slot"]["id"]).coach_id
+    assert_equal 0, data["notified"]
+    assert_nil data["bookedClientId"]
+  end
+
+  test "academy coach's coachId for another coach is ignored and forced to self" do
+    coach_setup
+    owner = @acad.gym_users.find_by(is_owner: true)
+    sara_post(branchId: @main.id, coachId: owner.id)
+    assert_response :created
+    assert_equal @sara.id, SessionSlot.find(data["slot"]["id"]).coach_id
+  end
+
+  test "academy coach at an unassigned branch gets 403" do
+    coach_setup
+    sara_post(branchId: @zayed.id)
+    assert_failure :forbidden, "forbidden"
+  end
+
+  test "academy coach still cannot destroy" do
+    coach_setup
+    sara_post(branchId: @main.id)
+    delete "/provider/slots/#{data['slot']['id']}", headers: { "Authorization" => "Bearer #{@sara_token}" }, as: :json
+    assert_failure :forbidden, "forbidden"
+  end
+
+  def private_package_sub(provider, client, used: 0)
+    pkg = ProviderPackage.create!(provider: provider, name: "p", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private")
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
+                         starts_at: 10.days.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used)
+  end
+
+  def make_client(name)
+    Client.create!(phone: "+2010666#{rand(10_000..99_999)}", password_hash: "x", full_name: name)
+  end
+
+  test "owner gets preview counts" do
+    a = make_client("A")
+    private_package_sub(@provider, a)
+    get "/provider/slots/preview", params: { kind: "private", audience: "mixed" }, headers: auth_headers
+    assert_response :ok
+    assert_equal({ "total" => 1, "package" => 1, "single" => 0 }, data)
+  end
+
+  test "preview with a bad kind returns 400" do
+    get "/provider/slots/preview", params: { kind: "x" }, headers: auth_headers
+    assert_response :bad_request
+  end
+
+  test "private_clients lists eligible clients" do
+    a = make_client("Alia")
+    private_package_sub(@provider, a, used: 3)
+    make_client("Nobody")
+    get "/provider/slots/private_clients", params: { audience: "mixed" }, headers: auth_headers
+    assert_response :ok
+    assert_equal [ { "id" => a.id, "name" => "Alia", "sessionsLeft" => 5 } ], data["clients"]
+  end
+
+  test "create with clientId books the client and reports it" do
+    a = make_client("Alia")
+    private_package_sub(@provider, a)
+    do_post(valid_params(clientId: a.id))
+    assert_response :created
+    assert_equal a.id, data["bookedClientId"]
+    assert_equal 1, data["notified"]
+    assert_equal 1, data["slot"]["bookedCount"]
+  end
+
+  test "create with clientId for an ineligible client returns 409" do
+    a = make_client("Alia")
+    do_post(valid_params(clientId: a.id))
+    assert_failure :conflict, "client cannot be booked"
+  end
+
+  test "overlapping coach-less gym classes are both created" do
+    gym = Provider.create!(name: "Iron Gym", kind: "gym", status: "approved")
+    gb = Branch.create!(provider: gym, name: "Main", status: "active")
+    owner = GymUser.create!(provider: gym, name: "Gym Owner", phone: "+201012370056", is_owner: true, status: "active",
+                            password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S")
+    headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }
+    2.times do
+      post "/provider/slots", params: valid_params(branchId: gb.id, kind: "group", capacity: 20), headers: headers, as: :json
+      assert_response :created
+    end
+    assert_equal 2, gym.session_slots.count
+  end
 end
