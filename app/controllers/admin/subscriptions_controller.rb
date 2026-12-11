@@ -18,7 +18,7 @@ module Admin
     end
 
     def show
-      @subscription = Subscription.includes(:client, :coach, :coach_package, :promo_code, payments: { refunds: :admin_user })
+      @subscription = Subscription.coaches_only.includes(:client, :coach, :coach_package, :promo_code, payments: { refunds: :admin_user })
                                   .find(params[:id])
     end
   end

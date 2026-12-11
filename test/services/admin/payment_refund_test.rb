@@ -38,6 +38,13 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
 
   def emails = OutboxMessage.where(kind: "email").order(:created_at).to_a
 
+  test "a successful refund clears the refund-needed flag" do
+    @payment.update!(refund_needed_at: Time.current)
+    with_gateway { refund!(25_000) }
+    assert_nil @payment.reload.refund_needed_at
+    assert_equal "refunded", @payment.status
+  end
+
   test "a partial refund records a row, keeps the payment paid and calls the gateway once" do
     with_gateway do
       refund = refund!(10_000, reason: "  Client asked  ")

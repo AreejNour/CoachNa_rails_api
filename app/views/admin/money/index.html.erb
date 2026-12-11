@@ -42,3 +42,29 @@
     </div>
   <% end %>
 </div>
+
+<% if @refund_needed.any? %>
+  <div class="card">
+    <div class="card-head"><h2>Refund needed</h2></div>
+    <div class="card-body"><p class="muted">These single-session payments went through after the seat was taken. Send the money back by hand. They are not counted in the totals above.</p></div>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Flagged</th><th>Client</th><th>Provider</th><th class="right">Amount</th><th>Transaction ID</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% @refund_needed.each do |p| %>
+          <tr>
+            <td><%= cairo_time(p.refund_needed_at) %></td>
+            <td class="name"><%= @refund_clients[p.client_id]&.then { |c| link_to c.full_name, admin_client_path(c) } || "—" %></td>
+            <td><%= @refund_providers[p.subscription&.provider_id]&.name || "—" %></td>
+            <td class="right amount"><%= egp(p.amount_piastres) %></td>
+            <td><%= p.provider_ref.presence || "—" %></td>
+            <td><%= refund_needed_pill %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+<% end %>

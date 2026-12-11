@@ -22,6 +22,12 @@ class Payment < ApplicationRecord
       refundable_piastres.positive?
   end
 
+  # A single-session payment that succeeded after its seat was gone: paid, but its subscription is
+  # cancelled and the money must be sent back by hand. Never counts as revenue.
+  def refund_needed?
+    refund_needed_at.present?
+  end
+
   # The status the admin sees: a paid payment with refunds reads "partly refunded".
   def display_status
     status == "paid" && refunded_piastres.positive? ? "partly_refunded" : status

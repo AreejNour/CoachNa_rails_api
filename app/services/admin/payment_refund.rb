@@ -53,6 +53,8 @@ module Admin
                                            reason: reason, provider_ref: result[:provider_ref],
                                            provider_details: ::PaymentRefund.redact(result[:details]))
           payment.update!(status: "refunded") if amount_piastres == remaining
+          # The money went back: a "refund needed" flag is settled.
+          payment.update!(refund_needed_at: nil) if payment.refund_needed?
           ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
           enqueue_email(payment, amount_piastres, ended)
           refund

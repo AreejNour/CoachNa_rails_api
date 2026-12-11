@@ -30,7 +30,7 @@
             <td class="amount"><%= egp(p.amount_piastres) %></td>
             <td class="amount"><%= p.refunded_piastres.positive? ? egp(p.refunded_piastres) : "—" %></td>
             <td class="amount"><%= counted.(p) ? egp(p.refundable_piastres) : "—" %></td>
-            <td><%= status_pill(p.display_status) %></td>
+            <td><%= status_pill(p.display_status) %><%= refund_needed_pill if p.refund_needed? %></td>
             <td><%= p.card_label || p[:method].presence || "—" %></td>
           </tr>
         <% end %>
@@ -42,7 +42,7 @@
       <% details = p.provider_details.is_a?(Hash) ? p.provider_details.except("hmac") : {} %>
       <% did = "payment-details-#{p.id}" %>
       <dialog id="<%= did %>" class="action-dialog payment-dialog" aria-labelledby="<%= did %>-title">
-        <h3 id="<%= did %>-title">Payment · <%= egp(p.amount_piastres) %> <%= status_pill(p.display_status) %></h3>
+        <h3 id="<%= did %>-title">Payment · <%= egp(p.amount_piastres) %> <%= status_pill(p.display_status) %><%= refund_needed_pill if p.refund_needed? %></h3>
         <div class="field"><span class="k">For</span><span class="v"><%= payment_purpose(p) %></span></div>
         <div class="field"><span class="k">Method</span><span class="v"><%= p.card_label || p[:method].presence || "—" %></span></div>
         <div class="field"><span class="k">Created</span><span class="v"><%= cairo_time(p.created_at) %></span></div>

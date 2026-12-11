@@ -88,6 +88,21 @@
     </div>
 
     <div class="card">
+      <div class="card-head"><h2>🎟️ Single sessions</h2></div>
+      <div class="card-body pad">
+        <div class="form-row">
+          <label for="provider_single_group_egp">Single group session price (EGP)</label>
+          <input type="text" inputmode="decimal" id="provider_single_group_egp" name="provider[single_group_egp]" value="<%= f[:single_group_egp] %>" placeholder="Not offered">
+        </div>
+        <div class="form-row">
+          <label for="provider_single_private_egp">Single private session price (EGP)</label>
+          <input type="text" inputmode="decimal" id="provider_single_private_egp" name="provider[single_private_egp]" value="<%= f[:single_private_egp] %>" placeholder="Not offered">
+        </div>
+        <small class="muted">Both prices are optional: what a client pays for one session without a package. Leave one blank to not offer it.</small>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h2>Sport</h2></div>
       <div class="card-body pad">
         <div class="form-row">

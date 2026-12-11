@@ -50,7 +50,7 @@ module Admin
     # [gross, commission] of this month's paid subscription payments, each net of its refunds.
     def self.revenue(range)
       refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
-      rows = Payment.where(purpose: "subscription", status: "paid", paid_at: range)
+      rows = Payment.where(purpose: "subscription", status: "paid", paid_at: range, refund_needed_at: nil)
                     .left_joins(:subscription)
                     .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
                     .pluck(Arel.sql("payments.amount_piastres"),

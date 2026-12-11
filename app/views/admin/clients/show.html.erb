@@ -91,6 +91,8 @@
       <% end %>
     </div>
 
+    <p class="muted">Training sessions and packages (including single sessions) are not listed under Subscriptions. Their payments are in the table below; payments to send back are on <%= link_to "Money", admin_money_path %>.</p>
+
     <%= render "admin/shared/payments", payments: @payments, show_total: true %>
 
     <%= render "admin/clients/reviews_written", reviews: @reviews_written %>
