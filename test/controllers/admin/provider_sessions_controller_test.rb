@@ -104,6 +104,34 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Cancelled by admin"
   end
 
+  def client_cancelled(slot, by: "client")
+    book(slot).update!(status: "cancelled", cancelled_by: by, cancelled_at: Time.current)
+    slot.update!(booked_count: 0)
+  end
+
+  test "index labels a slot closed after a client cancel as Cancelled by client, not as a staff cancel" do
+    closed = make_slot(@academy, @a_branch, future(3), status: "cancelled", cancelled_at: Time.current)
+    client_cancelled(closed)
+    open_empty = make_slot(@academy, @a_branch, future(4))
+    client_cancelled(open_empty)
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    assert_response :success
+    assert_includes response.body, "Cancelled by client"
+    assert_not_includes response.body, "Cancelled by coach"
+    assert_not_includes response.body, "Cancelled by admin"
+    assert_not_includes response.body, admin_provider_session_path(@academy, open_empty.id) # still open and empty: nothing to list
+  end
+
+  test "a staff cancel with a proposal still reads Cancelled by coach" do
+    slot = make_slot(@academy, @a_branch, future(3), status: "cancelled", cancelled_at: Time.current)
+    client_cancelled(slot, by: "staff")
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    assert_includes response.body, "Cancelled by coach"
+    assert_not_includes response.body, "Cancelled by client"
+  end
+
   test "forms render for an upcoming open slot and 404 for another provider's slot" do
     mine = make_slot(@academy, @a_branch, future(3), coach: @sara)
     theirs = make_slot(@private, @p_branch, future(3))

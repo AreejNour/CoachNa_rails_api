@@ -63,7 +63,8 @@ module ProviderApp
     end
 
     # Serialises creates for one coach (a NULL coach and the owner are the same person, as in
-    # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice.
+    # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice. Also taken by
+    # ProviderApp::Replacement and SessionCancellation (a cancel with a proposal), so it is public.
     def self.lock_coach!(provider, coach_id)
       owner_id = provider.gym_users.find_by(is_owner: true)&.id
       key = "#{provider.id}:#{coach_id || owner_id}"
@@ -141,6 +142,6 @@ module ProviderApp
       )
     end
 
-    private_class_method :lock_coach!, :push_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
+    private_class_method :push_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
   end
 end

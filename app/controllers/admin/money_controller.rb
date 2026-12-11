@@ -10,9 +10,13 @@ module Admin
       @refund_providers = providers
       # Why a payment needs a refund: the cancelled session it was booked for (none = paid after the seat was gone).
       @cancelled_slots = SessionSlot.where(status: "cancelled")
-                                    .joins(:bookings).where(bookings: { status: "booked", subscription_id: @refund_needed.filter_map(&:subscription_id) })
+                                    .joins(:bookings).where(bookings: { subscription_id: @refund_needed.filter_map(&:subscription_id) })
+                                    .where("bookings.status = 'booked' OR bookings.cancelled_by = 'staff'")
                                     .select("session_slots.*, bookings.subscription_id AS booked_subscription_id")
                                     .index_by(&:booked_subscription_id)
+      # A client who cancelled their own private session (the slot may stay open): found through the booking.
+      @client_cancelled = Booking.where(cancelled_by: "client", subscription_id: @refund_needed.filter_map(&:subscription_id))
+                                 .distinct.pluck(:subscription_id).to_set
     end
   end
 end

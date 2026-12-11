@@ -2280,7 +2280,10 @@ CREATE TABLE public.bookings (
     coming_answered_at timestamp with time zone,
     confirm_reminded_at timestamp with time zone,
     attendance_marked_by_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text]))))
+    cancelled_by text,
+    cancelled_at timestamp with time zone,
+    CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
+    CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );
 
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
@@ -2321,3 +2324,36 @@ CREATE TABLE public.home_banners (
 ALTER TABLE ONLY public.home_banners ADD CONSTRAINT home_banners_pkey PRIMARY KEY (id);
 CREATE INDEX home_banners_active_position_idx ON public.home_banners USING btree (active, "position");
 ALTER TABLE ONLY public.home_banners ADD CONSTRAINT home_banners_created_by_admin_id_admins_id_fk FOREIGN KEY (created_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
+
+-- Node-owned (CoachNa_api drizzle/0070_private_cancel_move.sql): one side's proposal of a new time after a
+-- private session is cancelled; the other side accepts (a new one-off session on the same subscription) or declines.
+CREATE TABLE public.session_replacement_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    booking_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    requested_by_type text NOT NULL,
+    requested_by_id uuid NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    note text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    early boolean NOT NULL,
+    cancel_kind text NOT NULL,
+    new_booking_id uuid,
+    decided_at timestamp with time zone,
+    decided_by_type text,
+    decided_by_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT session_replacement_requests_requested_by_type_valid CHECK ((requested_by_type = ANY (ARRAY['client'::text, 'staff'::text]))),
+    CONSTRAINT session_replacement_requests_note_length CHECK (((note IS NULL) OR (char_length(note) <= 300))),
+    CONSTRAINT session_replacement_requests_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'accepted'::text, 'declined'::text, 'expired'::text, 'withdrawn'::text]))),
+    CONSTRAINT session_replacement_requests_cancel_kind_valid CHECK ((cancel_kind = ANY (ARRAY['client'::text, 'staff'::text])))
+);
+
+ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_booking_id_bookings_id_fk FOREIGN KEY (booking_id) REFERENCES public.bookings(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX session_replacement_requests_one_pending ON public.session_replacement_requests USING btree (booking_id) WHERE (status = 'pending'::text);
+CREATE INDEX session_replacement_requests_pending_start ON public.session_replacement_requests USING btree (starts_at) WHERE (status = 'pending'::text);

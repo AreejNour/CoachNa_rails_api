@@ -60,7 +60,7 @@
             </td>
             <td>
               <% if s[:status] == "cancelled" %>
-                <span class="pill danger">Cancelled by <%= who.(s[:cancelledByAdmin]) %></span>
+                <span class="pill danger">Cancelled by <%= s[:bookings].any? { |b| b[:cancelledBy] == "client" } ? "client" : who.(s[:cancelledByAdmin]) %></span>
               <% else %>
                 <span class="pill ok">Open</span>
               <% end %>

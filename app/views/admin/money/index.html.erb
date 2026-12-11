@@ -60,10 +60,13 @@
             <td><%= @refund_providers[p.subscription&.provider_id]&.name || "—" %></td>
             <td class="right amount"><%= egp(p.amount_piastres) %></td>
             <% slot = @cancelled_slots[p.subscription_id] %>
+            <% client_cancelled = !slot && @client_cancelled.include?(p.subscription_id) %>
             <td>
               <% if slot %>
                 Session cancelled by <%= slot.cancelled_by_admin ? "admin" : "coach" %>
                 <% if slot.cancel_reason.present? %><br><span class="muted"><%= slot.cancel_reason %></span><% end %>
+              <% elsif client_cancelled %>
+                Session cancelled by client
               <% else %>
                 Paid after the seat was gone
               <% end %>
@@ -71,7 +74,7 @@
             <td><%= p.provider_ref.presence || "—" %></td>
             <td>
               <%= refund_needed_pill %>
-              <% if slot && p.refundable? %>
+              <% if (slot || client_cancelled) && p.refundable? %>
                 <details class="refund-form mt">
                   <summary class="btn danger">Refund</summary>
                   <%= form_with url: admin_payment_refunds_path(p), method: :post,

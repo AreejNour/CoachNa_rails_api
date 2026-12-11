@@ -1,0 +1,317 @@
+require "test_helper"
+require_relative "../../support/replacement_fixtures"
+
+# GET /provider/replacements and POST /provider/replacements/:id/{accept,decline,withdraw}
+class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
+  include ReplacementFixtures
+
+  setup do
+    build_academy
+    @client = make_client
+    @package = make_sub(@client)
+    @payment = pay(@package)
+  end
+
+  def data = response.parsed_body["data"]
+  def error = response.parsed_body["error"]
+
+  def answer(req, action, user = @owner)
+    post "/provider/replacements/#{req.id}/#{action}", headers: auth(user), as: :json
+  end
+
+  test "coach accepts a client request: new slot and booking on the same subscription, held payment used" do
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    original = req.booking.slot
+
+    assert_difference -> { SessionSlot.count } => 1, -> { Booking.count } => 1 do
+      answer req, "accept", @sara
+    end
+
+    assert_response :ok
+    assert_equal "accepted", data["status"]
+    req.reload
+    assert_equal "accepted", req.status
+    assert_equal "staff", req.decided_by_type
+    assert_equal @sara.id, req.decided_by_id
+    booking = Booking.find(req.new_booking_id)
+    assert_equal "booked", booking.status
+    assert_equal @package.id, booking.subscription_id
+    assert_equal @client.id, booking.client_id
+    slot = booking.slot
+    assert_equal data["slot"]["slotId"], slot.id
+    assert_equal [ "private", 1, 1, "open", nil, @sara.id, "women", @branch.id ],
+                 [ slot.kind, slot.capacity, slot.booked_count, slot.status, slot.rule_id, slot.coach_id, slot.audience, slot.branch_id ]
+    assert_equal [ req.starts_at, req.ends_at ], [ slot.starts_at, slot.ends_at ]
+    assert_equal 3, @package.reload.sessions_used
+    assert_nil @payment.reload.refund_needed_at
+    assert_equal "open", original.reload.status # not overlapping the new time: left alone
+
+    note = client_notes(@client, "session_replacement_accepted").sole
+    assert_equal "training_bookings", note.data["screen"]
+    assert_equal "New time accepted", note.title_en
+    assert_empty staff_pushes
+  end
+
+  test "an academy coach cannot answer another coach's request (404)" do
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    assert_no_difference -> { SessionSlot.count } do
+      answer req, "accept", @lina
+    end
+    assert_response :not_found
+    answer req, "decline", @lina
+    assert_response :not_found
+    assert_equal "pending", req.reload.status
+  end
+
+  test "a coach-less (owner) request is answered by the owner, not by a coach" do
+    req = make_request(client: @client, sub: @package)
+    answer req, "accept", @sara
+    assert_response :not_found
+    answer req, "accept", @owner
+    assert_response :ok
+  end
+
+  test "the owner can answer any coach's request" do
+    req = make_request(client: @client, sub: @package, coach: @lina)
+    answer req, "decline", @owner
+    assert_response :ok
+    assert_equal "declined", data["status"]
+  end
+
+  test "another provider's request is 404" do
+    req = make_request(client: @client, sub: @package)
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: %w[swimming])
+    boss = GymUser.create!(provider: other, name: "Boss", phone: "+201012370777", password_hash: HASH, is_owner: true, status: "active")
+    answer req, "accept", boss
+    assert_response :not_found
+  end
+
+  test "decline settles a client early package: a session returns, no extension, ended comes back to active" do
+    @package.update!(status: "ended", sessions_used: 8, ends_at: 2.days.from_now.change(usec: 0))
+    req = make_request(client: @client, sub: @package, early: true)
+
+    answer req, "decline"
+    assert_response :ok
+    assert_equal "declined", data["status"]
+    @package.reload
+    assert_equal 7, @package.sessions_used
+    assert_equal 2.days.from_now.change(usec: 0).to_i, @package.ends_at.to_i
+    assert_equal "active", @package.status
+    assert_equal "declined", req.reload.status
+    note = client_notes(@client, "session_replacement_declined").sole
+    assert_equal "training_bookings", note.data["screen"]
+
+    # a second tap answers 200 again and settles nothing more
+    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+      answer req, "decline"
+    end
+    assert_response :ok
+    assert_equal 7, @package.reload.sessions_used
+  end
+
+  test "decline floors a package at zero" do
+    pkg = make_sub(@client, used: 0)
+    req = make_request(client: @client, sub: pkg)
+    answer req, "decline"
+    assert_equal 0, pkg.reload.sessions_used
+  end
+
+  test "decline of an early single session flags the payment once; late cancel flags nothing" do
+    single = make_sub(@client, package: false)
+    paid = pay(single)
+    req = make_request(client: @client, sub: single, early: true)
+    answer req, "decline"
+    assert_not_nil paid.reload.refund_needed_at
+    flagged = paid.refund_needed_at
+    answer req, "decline"
+    assert_equal flagged, paid.reload.refund_needed_at
+
+    late_sub = make_sub(@client, package: false)
+    late_paid = pay(late_sub)
+    late = make_request(client: @client, sub: late_sub, early: false)
+    answer late, "decline"
+    assert_response :ok
+    assert_nil late_paid.reload.refund_needed_at
+    late_pkg = make_sub(@client, used: 4)
+    late2 = make_request(client: @client, sub: late_pkg, early: false)
+    answer late2, "decline"
+    assert_equal 4, late_pkg.reload.sessions_used
+  end
+
+  test "decline when the admin already refunded the single payment does not flag again" do
+    single = make_sub(@client, package: false)
+    paid = pay(single, provider_ref: "tx-1")
+    admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
+    PaymentRefund.create!(payment: paid, amount_piastres: 25_000, reason: "Session cancelled", admin_user: admin)
+    req = make_request(client: @client, sub: single)
+    answer req, "decline"
+    assert_nil paid.reload.refund_needed_at
+  end
+
+  test "accept at or past the proposed start (or under an hour before) becomes expired: 409, settled once, both sides told" do
+    req = make_request(client: @client, sub: @package, coach: @sara, new_start: 30.minutes.from_now.change(usec: 0))
+
+    assert_no_difference -> { SessionSlot.count } do
+      answer req, "accept", @sara
+    end
+    assert_response :conflict
+    assert_equal "expired", error
+    assert_equal "expired", req.reload.status
+    assert_equal 2, @package.reload.sessions_used # early package: one session returned
+    assert_equal 1, client_notes(@client, "session_replacement_expired").count
+    assert_equal 1, staff_pushes.size
+    assert_equal "provider_sessions", staff_pushes.first.payload.dig("data", "screen")
+
+    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+      answer req, "accept", @sara
+    end
+    assert_response :conflict
+    assert_equal "expired", error
+    assert_equal 2, @package.reload.sessions_used
+  end
+
+  test "accept after the package ends is 409 and the request stays pending" do
+    pkg = make_sub(@client, ends_at: 4.days.from_now)
+    req = make_request(client: @client, sub: pkg, new_start: 6.days.from_now.change(usec: 0))
+    assert_no_difference -> { SessionSlot.count } do
+      answer req, "accept"
+    end
+    assert_response :conflict
+    assert_equal "after package ends", error
+    assert_equal "pending", req.reload.status
+    assert_equal 3, pkg.reload.sessions_used
+  end
+
+  test "a clash with the coach's other session is 409 coach busy and the request stays pending" do
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    SessionSlot.create!(provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at + 30.minutes,
+                        ends_at: req.starts_at + 90.minutes, capacity: 1)
+    assert_no_difference -> { Booking.count } do
+      answer req, "accept", @sara
+    end
+    assert_response :conflict
+    assert_equal "coach busy", error
+    assert_equal "pending", req.reload.status
+  end
+
+  test "the owner's NULL-coach slots clash with the owner's id" do
+    req = make_request(client: @client, sub: @package)
+    SessionSlot.create!(provider: @academy, branch: @branch, coach_id: @owner.id, kind: "group", starts_at: req.starts_at,
+                        ends_at: req.starts_at + 1.hour, capacity: 5)
+    answer req, "accept"
+    assert_response :conflict
+    assert_equal "coach busy", error
+  end
+
+  test "the cancelled session's own slot clashes only when someone else booked it, otherwise it is closed" do
+    start = 3.days.from_now.change(usec: 0)
+    req = make_request(client: @client, sub: @package, orig_start: start, new_start: start + 30.minutes)
+    original = req.booking.slot
+    original.update!(booked_count: 1)
+    answer req, "accept"
+    assert_response :conflict
+    assert_equal "coach busy", error
+
+    original.update!(booked_count: 0)
+    answer req, "accept"
+    assert_response :ok
+    assert_equal "cancelled", original.reload.status
+    assert_not_nil original.cancelled_at
+    assert_equal "accepted", req.reload.status
+  end
+
+  test "double accept makes one session and one notification" do
+    req = make_request(client: @client, sub: @package)
+    answer req, "accept"
+    assert_response :ok
+    first = data["slot"]["slotId"]
+    assert_no_difference [ -> { SessionSlot.count }, -> { Notification.count } ] do
+      answer req, "accept"
+    end
+    assert_response :ok
+    assert_equal first, data["slot"]["slotId"]
+  end
+
+  test "a different answer after the request is final is 409 not pending" do
+    req = make_request(client: @client, sub: @package)
+    answer req, "decline"
+    answer req, "accept"
+    assert_response :conflict
+    assert_equal "not pending", error
+  end
+
+  test "owner withdraws their own staff proposal: staff settlement (+7 days), client told; accept or decline of it is 403" do
+    pkg = make_sub(@client, used: 3, ends_at: 2.days.from_now.change(usec: 0))
+    req = make_request(client: @client, sub: pkg, by: "staff", coach: @sara)
+    answer req, "accept", @sara
+    assert_response :forbidden
+    answer req, "decline", @sara
+    assert_response :forbidden
+
+    answer req, "withdraw", @sara
+    assert_response :ok
+    assert_equal "withdrawn", data["status"]
+    pkg.reload
+    assert_equal 2, pkg.sessions_used
+    assert_operator pkg.ends_at, :>=, 6.days.from_now
+    assert_equal "withdrawn", req.reload.status
+    note = client_notes(@client, "session_replacement_withdrawn").sole
+    assert_equal "training_bookings", note.data["screen"]
+
+    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+      answer req, "withdraw", @sara
+    end
+    assert_response :ok
+    assert_equal 2, pkg.reload.sessions_used
+  end
+
+  test "withdrawing a client's request is 403" do
+    req = make_request(client: @client, sub: @package)
+    answer req, "withdraw"
+    assert_response :forbidden
+    assert_equal "pending", req.reload.status
+  end
+
+  test "list: shape, pending first, last 7 days of resolved only, coach sees only their own" do
+    mine = make_request(client: @client, sub: @package, coach: @sara, orig_start: 3.days.from_now.change(usec: 0))
+    other_client = make_client("Mona Hassan")
+    theirs = make_request(client: other_client, sub: make_sub(other_client), coach: @lina)
+    old = make_request(client: other_client, sub: make_sub(other_client), status: "declined")
+    old.update!(decided_at: 9.days.ago)
+    recent = make_request(client: other_client, sub: make_sub(other_client), status: "accepted", coach: @sara)
+    recent.update!(decided_at: 1.day.ago)
+
+    get "/provider/replacements", headers: auth(@sara)
+    assert_response :ok
+    rows = data["requests"]
+    assert_equal [ mine.id, recent.id ], rows.map { _1["id"] }
+    first = rows.first
+    assert_equal({ "id" => mine.id, "status" => "pending", "clientName" => "Nour Ali", "clientId" => @client.id,
+                   "oldStartsAt" => mine.booking.slot.starts_at.iso8601, "startsAt" => mine.starts_at.iso8601,
+                   "endsAt" => mine.ends_at.iso8601, "note" => nil, "requestedBy" => "client", "canAnswer" => true,
+                   "canWithdraw" => false, "link" => { "kind" => "package", "left" => 5, "total" => 8 } }, first)
+
+    get "/provider/replacements", headers: auth(@owner)
+    ids = data["requests"].map { _1["id"] }
+    assert_equal [ mine.id, theirs.id, recent.id ].sort, ids.sort
+    assert_equal "pending", data["requests"].first["status"]
+    assert_not_includes ids, old.id
+  end
+
+  test "list: a staff request can be withdrawn not answered; a lapsed pending one reads expired; single link" do
+    single = make_sub(@client, package: false)
+    staff = make_request(client: @client, sub: single, by: "staff", note: "Pool is free")
+    lapsed = make_request(client: @client, sub: @package, new_start: 20.minutes.from_now.change(usec: 0))
+    get "/provider/replacements", headers: auth(@owner)
+    rows = data["requests"].index_by { _1["id"] }
+    assert_equal [ false, true, "staff", "Pool is free", { "kind" => "single", "left" => nil, "total" => nil } ],
+                 rows[staff.id].values_at("canAnswer", "canWithdraw", "requestedBy", "note", "link")
+    assert_equal [ "expired", false, false ], rows[lapsed.id].values_at("status", "canAnswer", "canWithdraw")
+    assert_equal staff.id, data["requests"].first["id"] # live pending before the lapsed one
+  end
+
+  test "signed-out is 401" do
+    get "/provider/replacements"
+    assert_response :unauthorized
+  end
+end
