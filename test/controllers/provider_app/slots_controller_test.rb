@@ -68,13 +68,15 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "one-off slot without an offset is Cairo time; with Z it is unchanged" do
-    do_post(valid_params(startsAt: "2027-07-11T18:00", endsAt: "2027-07-11T19:00"))
+    day = (Time.current + 10.days).in_time_zone("Africa/Cairo").to_date
+    zone = ActiveSupport::TimeZone["Africa/Cairo"]
+    do_post(valid_params(startsAt: "#{day}T18:00", endsAt: "#{day}T19:00"))
     assert_response :created
-    assert_equal Time.utc(2027, 7, 11, 15, 0), SessionSlot.find(data["slot"]["id"]).starts_at
+    assert_equal zone.local(day.year, day.month, day.day, 18).utc, SessionSlot.find(data["slot"]["id"]).starts_at
 
-    do_post(valid_params(startsAt: "2027-07-11T18:00:00Z", endsAt: "2027-07-11T19:00:00Z"))
+    do_post(valid_params(startsAt: "#{day}T18:00:00Z", endsAt: "#{day}T19:00:00Z"))
     assert_response :created
-    assert_equal Time.utc(2027, 7, 11, 18, 0), SessionSlot.find(data["slot"]["id"]).starts_at
+    assert_equal Time.utc(day.year, day.month, day.day, 18, 0), SessionSlot.find(data["slot"]["id"]).starts_at
   end
 
   test "index from/to bare dates are read as Cairo days" do
