@@ -1,8 +1,10 @@
 module ProviderApp
   class BranchesController < BaseController
     def index
-      branches = current_provider.branches.order(:created_at).map { ProviderApp::BranchJson.call(_1) }
-      render_success({ branches: branches })
+      scope = current_provider.branches.order(:created_at)
+      # An academy coach lists only the branches they are assigned to (the rule slots#create enforces).
+      scope = scope.where(id: current_gym_user.coach_branches.select(:branch_id)) if academy_coach?
+      render_success({ branches: scope.map { ProviderApp::BranchJson.call(_1) } })
     end
 
     def create
