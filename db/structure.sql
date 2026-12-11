@@ -2208,6 +2208,9 @@ CREATE TABLE public.bookings (
     attendance text,
     attendance_marked_at timestamp with time zone,
     hold_expires_at timestamp with time zone,
+    coming text,
+    coming_answered_at timestamp with time zone,
+    confirm_reminded_at timestamp with time zone,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text]))))
 );
 
