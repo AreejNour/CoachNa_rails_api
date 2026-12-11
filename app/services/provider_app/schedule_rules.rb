@@ -30,7 +30,7 @@ module ProviderApp
         require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       end
       AvailabilityRule.transaction do
-        ProviderApp::SlotGenerator.purge_future_open(rule)
+        ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
         rule.update!(attrs)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
@@ -59,7 +59,7 @@ module ProviderApp
 
       AvailabilityRule.transaction do
         rule.update!(published: value)
-        ProviderApp::SlotGenerator.purge_future_open(rule)
+        ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: value == true)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
       rule

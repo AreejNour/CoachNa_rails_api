@@ -29,7 +29,7 @@ module ProviderApp
 
     def apply_locked!(provider)
       provider.availability_rules.find_each do |rule|
-        ProviderApp::SlotGenerator.purge_future_open(rule)
+        ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
         rule.update!(audience: provider.audience)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end

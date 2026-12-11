@@ -45,8 +45,11 @@ module ProviderApp
     end
 
     # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
-    def self.purge_future_open(rule)
-      rule.session_slots.upcoming.open.where(booked_count: 0).delete_all
+    # `keep_moved: true` spares slots the owner moved to another time (so a schedule edit does not undo the move).
+    def self.purge_future_open(rule, keep_moved: false)
+      scope = rule.session_slots.upcoming.open.where(booked_count: 0)
+      scope = scope.where(rescheduled_at: nil) if keep_moved
+      scope.delete_all
     end
 
     def self.build_instant(date, time_value)

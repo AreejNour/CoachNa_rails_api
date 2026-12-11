@@ -66,6 +66,8 @@ module ProviderApp
     end
 
     def self.parse_time(value)
+      raise ArgumentError unless value.to_s.match?(/(Z|[+-]\d\d:\d\d)\z/i) # a zone is required
+
       Time.iso8601(value.to_s)
     rescue ArgumentError
       raise ApiError.new(400, "invalid time")

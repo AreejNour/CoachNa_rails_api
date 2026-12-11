@@ -129,7 +129,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_response :ok
     ProviderApp::SlotGenerator.materialize_rule(rule.reload, weeks_ahead: 2)
     assert_equal 0, rule.session_slots.where(starts_at: old_start).count
-    assert_equal 0, rule.session_slots.where(starts_at: old_start + 2.days).count
+    assert_equal 1, rule.session_slots.where(id: rule_slot.id).count
   end
 
   test "coach busy: overlap at another branch is 409 with the conflict" do
@@ -197,6 +197,9 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_response :bad_request
     reschedule at: "not a time"
     assert_response :bad_request
+    reschedule at: "2030-12-16T18:00:00"
+    assert_response :bad_request
+    assert_equal "invalid time", response.parsed_body["error"]
     reschedule at: nil
     assert_response :bad_request
     assert_equal Time.utc(2030, 12, 15, 15, 0), @slot.reload.starts_at
@@ -256,6 +259,36 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_response :ok
     assert_equal [ { "startsAt" => inside.starts_at.iso8601, "endsAt" => inside.ends_at.iso8601, "branchName" => "Zamalek" },
                    { "startsAt" => later.starts_at.iso8601, "endsAt" => later.ends_at.iso8601, "branchName" => "Main" } ], data["busy"]
+  end
+
+  def moved_empty_rule_slot
+    rule = make_rule
+    old_start = ProviderApp::ScheduleTime::ZONE.local(2030, 12, 8, 17, 0, 0)
+    moved = slot_at(old_start, rule: rule)
+    reschedule moved, at: old_start + 2.days
+    assert_response :ok
+    [ rule.reload, moved, old_start ]
+  end
+
+  test "editing the rule keeps an empty moved slot and does not bring the old time back" do
+    rule, moved, old_start = moved_empty_rule_slot
+    ProviderApp::ScheduleRules.update!(@academy, rule, rule.attributes.symbolize_keys.slice(:branch_id, :coach_id, :kind, :weekday,
+                                       :start_time, :end_time, :audience).merge(capacity: 5, published: true))
+    assert_equal old_start + 2.days, moved.reload.starts_at
+    assert_equal 0, rule.session_slots.where(starts_at: old_start).count
+  end
+
+  test "ScheduleRebuild keeps an empty moved slot" do
+    rule, moved, old_start = moved_empty_rule_slot
+    ProviderApp::ScheduleRebuild.call(io: StringIO.new)
+    assert_equal old_start + 2.days, moved.reload.starts_at
+    assert_equal 0, rule.session_slots.where(starts_at: old_start).count
+  end
+
+  test "unpublishing the rule purges an empty moved slot" do
+    rule, moved, = moved_empty_rule_slot
+    ProviderApp::ScheduleRules.set_published!(@academy, rule, false)
+    assert_not SessionSlot.exists?(moved.id)
   end
 
   test "ScheduleRebuild leaves a moved slot's capacity alone" do

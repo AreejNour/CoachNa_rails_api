@@ -17,7 +17,7 @@ module ProviderApp
 
       rules.find_each do |rule|
         ActiveRecord::Base.transaction do
-          ProviderApp::SlotGenerator.purge_future_open(rule)
+          ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
           ProviderApp::SlotGenerator.materialize_rule(rule)
         end
         want = rule.start_time.strftime("%H:%M")
