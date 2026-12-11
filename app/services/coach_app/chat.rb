@@ -107,7 +107,6 @@ module CoachApp
 
       mime
     end
-    private_class_method :check_photo!
 
     # At most one unread `new_message` toward the client per conversation (serialised by the row
     # lock the caller holds). Mirrors Node recordClientNotification + the collapse check.

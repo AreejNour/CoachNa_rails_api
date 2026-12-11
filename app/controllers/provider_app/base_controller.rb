@@ -8,7 +8,8 @@ module ProviderApp
     # schedule. Everything else is the owner's. Gyms keep their role-based staff permissions.
     COACH_ALLOWED = { "me" => %w[show], "availability_rules" => %w[index], "slots" => %w[index create preview private_clients],
                       "branches" => %w[index],
-                      "booked_sessions" => %w[index], "devices" => %w[create destroy] }.freeze
+                      "booked_sessions" => %w[index],
+                      "chats" => %w[index messages send_message photo read], "devices" => %w[create destroy] }.freeze
 
     private
 
