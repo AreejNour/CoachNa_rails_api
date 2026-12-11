@@ -1,7 +1,7 @@
 module CoachApp
   class SignupsController < ApplicationController
     def request_otp
-      render_success(Signup.request_otp(phone: params[:phone], country: params[:country]))
+      render_success(Signup.request_otp(phone: params[:phone], country: params[:country], lang: params[:lang]))
     end
 
     def check_otp

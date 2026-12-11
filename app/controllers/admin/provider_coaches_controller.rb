@@ -25,9 +25,9 @@ module Admin
       coach = Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.phone(form_params[:phone], form_params[:country]),
                                       sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add)
       notice = if coach.invite_sms_sent
-        "Coach added. We sent them an SMS; they activate in the coach app with “Activate my account”."
+        "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”."
       else
-        "Coach added, but the invite SMS could not be sent. They can still activate in the coach app with “Activate my account”; add them again to resend."
+        "Coach added, but the invite WhatsApp message could not be sent. They can still activate in the coach app with “Activate my account”; add them again to resend."
       end
       redirect_to admin_provider_path(@provider), notice: notice
     rescue ApiError => e

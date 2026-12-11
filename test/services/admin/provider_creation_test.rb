@@ -55,33 +55,32 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
 
   def capture_texts
     texts = []
-    original = CoachApp::OtpSender.method(:deliver_text)
-    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |phone, body| texts << [ phone, body ] }
+    original = CoachApp::OtpSender.method(:deliver_invite)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |phone, kind:, provider_name:| texts << [ phone, kind, provider_name ] }
     yield
     texts
   ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
   end
 
   test "texts the owner to activate after creating the account" do
     provider = nil
     texts = capture_texts { provider = Admin::ProviderCreation.call(admin: @admin, params: params) }
 
-    assert_equal [ "+201001234567" ], texts.map(&:first)
-    assert_includes texts.first.last, "Captain Omar"
-    assert_includes texts.first.last, "Activate my account"
+    assert_equal [ [ "+201001234567", :owner_ready, provider.name ] ], texts
+    assert_includes provider.name, "Captain Omar"
     assert_equal true, provider.owner.invite_sms_sent
   end
 
   test "a failed invite text still creates the account" do
-    original = CoachApp::OtpSender.method(:deliver_text)
-    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |*| raise ApiError.new(502, "could not send code") }
+    original = CoachApp::OtpSender.method(:deliver_invite)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |*, **| raise ApiError.new(502, "could not send code") }
     provider = Admin::ProviderCreation.call(admin: @admin, params: params)
 
     assert_equal "approved", provider.status
     assert_equal false, provider.owner.invite_sms_sent
   ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
   end
 
   test "an academy owner has their own name; a private coach owner takes the account name" do

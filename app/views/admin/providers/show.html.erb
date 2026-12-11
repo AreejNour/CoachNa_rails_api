@@ -105,7 +105,7 @@
       </dl>
       <% if editable && owner.status == "invited" %>
         <p class="muted">The owner activates in the CoachNa coach app with “Activate my account” and this phone.</p>
-        <%= button_to "📱 Resend invite SMS", admin_provider_owner_invite_path(@provider), method: :post, class: "btn" %>
+        <%= button_to "📱 Resend invite", admin_provider_owner_invite_path(@provider), method: :post, class: "btn" %>
         <%= form_with url: admin_provider_owner_path(@provider), method: :patch, class: "mt" do %>
           <div class="form-pair">
             <div class="form-row">

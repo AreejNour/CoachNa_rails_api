@@ -1,6 +1,6 @@
 class GymUser < ApplicationRecord
   belongs_to :provider
-  # Set by AcademyCoaches.add! (not stored): whether the invite SMS went out.
+  # Set by AcademyCoaches.add! (not stored): whether the invite (WhatsApp or SMS) went out.
   attr_accessor :invite_sms_sent
   has_many :user_branch_roles
   has_many :coach_branches, dependent: :destroy

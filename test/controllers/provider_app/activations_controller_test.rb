@@ -89,4 +89,30 @@ class ProviderApp::ActivationsControllerTest < ActionDispatch::IntegrationTest
     post "/provider/auth/login", params: { phone: "01012340099", country: "EG", password: PASSWORD }, as: :json
     assert_response :ok
   end
+
+  def record_code_language
+    sent = []
+    original = CoachApp::OtpSender.method(:deliver)
+    CoachApp::OtpSender.define_singleton_method(:deliver) { |phone, code, lang = nil| sent << [ phone, code, lang ] }
+    yield
+    sent
+  ensure
+    CoachApp::OtpSender.define_singleton_method(:deliver, original)
+  end
+
+  test "request-otp passes lang to the sender" do
+    sent = record_code_language { post "/provider/auth/activate/request-otp", params: { phone: LOCAL, country: "EG", lang: "en" }, as: :json }
+
+    assert_response :ok
+    assert_equal [ [ E164, sent.first[1], "en" ] ], sent
+  end
+
+  test "request-otp without lang still sends the code" do
+    sent = record_code_language { post "/provider/auth/activate/request-otp", params: { phone: LOCAL, country: "EG" }, as: :json }
+
+    assert_response :ok
+    assert_equal 1, sent.size
+    assert_includes [ nil, "ar" ], sent.first[2]
+  end
+
 end

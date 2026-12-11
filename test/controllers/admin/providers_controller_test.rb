@@ -557,12 +557,12 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
   def capture_texts
     texts = []
-    original = CoachApp::OtpSender.method(:deliver_text)
-    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |phone, body| texts << [ phone, body ] }
+    original = CoachApp::OtpSender.method(:deliver_invite)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |phone, kind:, provider_name:| texts << [ phone, kind, provider_name ] }
     yield
     texts
   ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
   end
 
   def png = Rack::Test::UploadedFile.new(StringIO.new("\x89PNG\r\n\x1A\n".b), "image/png", true, original_filename: "id.png")
@@ -577,7 +577,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     end
     provider = Provider.find_by!(name: "Nile Academy")
     assert_redirected_to admin_provider_path(provider)
-    assert_includes flash[:notice], "We texted the owner"
+    assert_includes flash[:notice], "We sent the owner a WhatsApp message"
     assert_equal "Hany Fahmy", provider.owner.name
     assert_equal [ "+201001234567" ], texts.map(&:first)
   end
@@ -595,7 +595,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     texts = capture_texts { post admin_provider_owner_invite_path(provider) }
     assert_equal 1, texts.size
-    assert_includes flash[:notice], "We texted the owner"
+    assert_includes flash[:notice], "We sent the owner a WhatsApp message"
 
     provider.owner.update!(status: "active")
     texts = capture_texts { post admin_provider_owner_invite_path(provider) }

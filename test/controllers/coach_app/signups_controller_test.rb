@@ -369,6 +369,32 @@ class CoachApp::SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_nil coach.commission_percent
     assert_nil coach.average_rating
   end
+
+  def record_code_language
+    sent = []
+    original = CoachApp::OtpSender.method(:deliver)
+    CoachApp::OtpSender.define_singleton_method(:deliver) { |phone, code, lang = nil| sent << [ phone, code, lang ] }
+    yield
+    sent
+  ensure
+    CoachApp::OtpSender.define_singleton_method(:deliver, original)
+  end
+
+  test "request-otp passes lang to the sender" do
+    sent = record_code_language { post "/coach/auth/signup/request-otp", params: { phone: LOCAL, country: "EG", lang: "en" }, as: :json }
+
+    assert_response :ok
+    assert_equal [ [ E164, sent.first[1], "en" ] ], sent
+  end
+
+  test "request-otp without lang still sends the code" do
+    sent = record_code_language { post "/coach/auth/signup/request-otp", params: { phone: LOCAL, country: "EG" }, as: :json }
+
+    assert_response :ok
+    assert_equal 1, sent.size
+    assert_includes [ nil, "ar" ], sent.first[2]
+  end
+
 end
 
 class CoachApp::SignupConcurrencyTest < ActiveSupport::TestCase
@@ -404,4 +430,5 @@ class CoachApp::SignupConcurrencyTest < ActiveSupport::TestCase
     assert_includes [ 400, 409 ], (results - [ :created ]).first
     assert_equal 1, Coach.where(phone: E164).count
   end
+
 end
