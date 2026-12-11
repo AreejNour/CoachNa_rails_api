@@ -1899,7 +1899,10 @@ CREATE TABLE public.session_slots (
     status character varying DEFAULT 'open'::character varying NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancel_reason text,
+    cancelled_by uuid
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);

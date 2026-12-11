@@ -42,7 +42,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt past kind status audience capacity bookedCount branch coach bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status audience capacity bookedCount branch coach cancelledAt cancelReason bookings], sessions.first.keys
   end
 
   test "session items carry the slot's audience" do
