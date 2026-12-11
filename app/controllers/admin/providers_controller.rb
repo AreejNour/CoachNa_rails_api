@@ -53,7 +53,7 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     end
 
-    # Texts a still-invited owner again how to activate (e.g. the first SMS was lost or the phone was fixed).
+    # Sends a still-invited owner the invite again (e.g. the first message was lost or the phone was fixed).
     def resend_owner_invite
       provider = Provider.find(params[:id])
       Admin::ProviderEditing.check!(provider)
@@ -187,9 +187,9 @@ module Admin
 
     def invite_note(sent)
       if sent
-        "We texted the owner to activate in the coach app with “Activate my account”."
+        "We sent the owner a WhatsApp message to activate in the coach app with “Activate my account”."
       else
-        "The invite SMS could not be sent; use “Resend invite SMS” or tell the owner to tap “Activate my account” in the coach app."
+        "The invite WhatsApp message could not be sent; use “Resend invite” or tell the owner to tap “Activate my account” in the coach app."
       end
     end
 

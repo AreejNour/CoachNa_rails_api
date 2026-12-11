@@ -3,12 +3,12 @@ module ProviderApp
   # to their phone, then the code + a new password makes them active and signs them in. Separate
   # from Signup, which refuses phones that already exist. Ported from CoachNa_training_api.
   module Activation
-    def self.request_otp(phone:, country:)
+    def self.request_otp(phone:, country:, lang: nil)
       e164 = CoachApp::Input.phone(phone, country)
       find_invited!(e164)
 
       otp = Otp.create(e164)
-      CoachApp::OtpSender.deliver(e164, otp[:code])
+      CoachApp::OtpSender.deliver(e164, otp[:code], lang)
       { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
     end
 

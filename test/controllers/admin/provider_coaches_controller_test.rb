@@ -52,22 +52,22 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
     post admin_provider_coaches_path(@academy), params: { coach: coach_params }
     assert_redirected_to admin_provider_path(@academy)
-    assert_equal "Coach added. We sent them an SMS; they activate in the coach app with “Activate my account”.", flash[:notice]
+    assert_equal "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”.", flash[:notice]
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
     assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sports, coach.coach_branches.pluck(:branch_id) ]
   end
 
-  test "add tells the admin when the invite SMS could not be sent" do
+  test "add tells the admin when the invite WhatsApp message could not be sent" do
     sign_in
-    original = CoachApp::OtpSender.method(:deliver_text)
-    CoachApp::OtpSender.define_singleton_method(:deliver_text) { |*| raise ApiError.new(502, "could not send code") }
+    original = CoachApp::OtpSender.method(:deliver_invite)
+    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |*, **| raise ApiError.new(502, "could not send code") }
     begin
       post admin_provider_coaches_path(@academy), params: { coach: coach_params }
     ensure
-      CoachApp::OtpSender.define_singleton_method(:deliver_text, original)
+      CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
     end
     assert_redirected_to admin_provider_path(@academy)
-    assert_match(/invite SMS could not be sent/, flash[:notice])
+    assert_match(/invite WhatsApp message could not be sent/, flash[:notice])
     assert @academy.gym_users.exists?(phone: "+201011112222")
   end
 

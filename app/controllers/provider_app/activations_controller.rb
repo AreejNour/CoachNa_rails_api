@@ -2,7 +2,7 @@ module ProviderApp
   # Not signed in yet: an invited academy coach claims their account with a code + new password.
   class ActivationsController < ApplicationController
     def request_otp
-      render_success(Activation.request_otp(phone: params[:phone], country: params[:country]))
+      render_success(Activation.request_otp(phone: params[:phone], country: params[:country], lang: params[:lang]))
     end
 
     def activate

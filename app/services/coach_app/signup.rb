@@ -1,12 +1,13 @@
 module CoachApp
   # A new coach signs up in two calls: ask for a code, then send it back with their details.
   module Signup
-    def self.request_otp(phone:, country:)
+    # `lang` picks the WhatsApp template language; the sender treats nil or unknown values as Arabic.
+    def self.request_otp(phone:, country:, lang: nil)
       e164 = Input.phone(phone, country)
       refuse_registered(e164)
 
       otp = Otp.create(e164)
-      OtpSender.deliver(e164, otp[:code])
+      OtpSender.deliver(e164, otp[:code], lang)
       { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
     end
 

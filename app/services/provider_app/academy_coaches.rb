@@ -69,16 +69,11 @@ module ProviderApp
       # After the commit (never for a rolled-back add). A failed send must not undo the add: the owner can
       # add the coach again to resend. +invite_sms_sent+ tells the caller whether it went out.
       def send_invite(provider, coach)
-        CoachApp::OtpSender.deliver_text(coach.phone, invite_text(provider))
+        CoachApp::OtpSender.deliver_invite(coach.phone, kind: :coach_invite, provider_name: provider.name)
         coach.invite_sms_sent = true
       rescue ApiError => error
-        Rails.logger.warn("[academy_coaches] invite SMS failed for coach #{coach.id}: #{error.message}")
+        Rails.logger.warn("[academy_coaches] invite failed for coach #{coach.id}: #{error.message}")
         coach.invite_sms_sent = false
-      end
-
-      def invite_text(provider)
-        "#{provider.name} دعاك للانضمام كمدرب على CoachNa. ثبّت تطبيق CoachNa للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
-          "#{provider.name} invited you to coach on CoachNa. Install the CoachNa coach app, then tap \"Activate my account\" and use this phone number."
       end
 
       # A removed coach runs no more sessions: their weekly rules stop publishing and their future

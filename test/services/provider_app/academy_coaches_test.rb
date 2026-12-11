@@ -133,20 +133,15 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
 
   def capture_sms
     texts = []
-    with_stub(CoachApp::OtpSender, :deliver_text, ->(phone, body) { texts << [ phone, body ] }) { yield }
+    with_stub(CoachApp::OtpSender, :deliver_invite, ->(phone, kind:, provider_name:) { texts << [ phone, kind, provider_name ] }) { yield }
     texts
   end
 
-  test "add sends the invite SMS naming the academy, in Arabic and English" do
+  test "add sends the coach invite naming the academy" do
     coach = nil
     texts = capture_sms { coach = add }
 
-    assert_equal 1, texts.size
-    phone, body = texts.first
-    assert_equal "+201011112222", phone
-    assert_includes body, "Acad"
-    assert_match(/Activate my account/, body)
-    assert_match(/تفعيل حسابي/, body)
+    assert_equal [ [ "+201011112222", :coach_invite, @academy.name ] ], texts
     assert_equal true, coach.invite_sms_sent
   end
 
@@ -195,7 +190,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   test "a failed SMS does not undo the add" do
-    with_stub(CoachApp::OtpSender, :deliver_text, ->(*) { raise ApiError.new(502, "could not send code") }) do
+    with_stub(CoachApp::OtpSender, :deliver_invite, ->(*, **) { raise ApiError.new(502, "could not send code") }) do
       coach = add
       assert_equal false, coach.invite_sms_sent
       assert coach.persisted?
