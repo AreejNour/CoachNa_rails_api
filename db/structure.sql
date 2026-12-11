@@ -1911,7 +1911,10 @@ CREATE TABLE public.session_slots (
     coach_changed_at timestamp with time zone,
     coach_changed_from_name text,
     coach_change_note text,
-    coach_changed_by uuid
+    coach_changed_by uuid,
+    cancelled_by_admin boolean DEFAULT false NOT NULL,
+    rescheduled_by_admin boolean DEFAULT false NOT NULL,
+    coach_changed_by_admin boolean DEFAULT false NOT NULL
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);

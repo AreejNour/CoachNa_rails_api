@@ -1,6 +1,6 @@
 module ProviderApp
   # Push (only, no in-app row) to the gym user who coaches a session. A NULL coach_id is the owner.
-  # Never sent to the acting user.
+  # Never sent to the acting gym user (an admin actor is nobody to skip).
   module SessionCoachPush
     def self.coach_of(slot, provider)
       slot.coach_id ? provider.gym_users.find_by(id: slot.coach_id) : provider.gym_users.find_by(is_owner: true)
@@ -14,7 +14,7 @@ module ProviderApp
 
     # `suffix` is { ar:, en: } appended to the body, or nil.
     def self.call!(gym_user, slot, actor:, title:, type:, suffix: nil)
-      return if gym_user.nil? || gym_user.status == "removed" || gym_user.id == actor&.id
+      return if gym_user.nil? || gym_user.status == "removed" || (actor.is_a?(GymUser) && gym_user.id == actor.id)
 
       body = { ar: line(slot, :ar), en: line(slot, :en) }
       body = { ar: "#{body[:ar]} · #{suffix[:ar]}", en: "#{body[:en]} · #{suffix[:en]}" } if suffix
