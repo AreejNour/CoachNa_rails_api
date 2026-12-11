@@ -171,8 +171,8 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     end
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_redirected_to admin_provider_path(@academy)
-    assert_equal "This coach still has 2 booked upcoming sessions. The academy owner must reassign or cancel them in the coach app first.", flash[:alert]
+    assert_redirected_to admin_provider_coach_reassign_path(@academy, coach.id)
+    assert_equal "This coach still has 2 booked upcoming sessions. Reassign or cancel them first.", flash[:alert]
     assert_not_equal "removed", coach.reload.status
   end
 
@@ -182,7 +182,8 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
                                   starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 1))
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_equal "This coach still has 1 booked upcoming session. The academy owner must reassign or cancel them in the coach app first.", flash[:alert]
+    assert_redirected_to admin_provider_coach_reassign_path(@academy, coach.id)
+    assert_equal "This coach still has 1 booked upcoming session. Reassign or cancel them first.", flash[:alert]
   end
 
   test "non-coaching owner who is ticked as also coaching gets the only branch" do

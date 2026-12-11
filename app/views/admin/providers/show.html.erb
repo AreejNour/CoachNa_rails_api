@@ -348,6 +348,14 @@
   </div>
 <% end %>
 
+<% if !editable && @provider.status == "deactivated" && Admin::ProviderEditing::KINDS.include?(@provider.kind) %>
+  <div class="card">
+    <div class="card-head"><h2>🗓 Sessions</h2>
+      <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "calendar" %> Sessions<% end %>
+    </div>
+  </div>
+<% end %>
+
 <% reviewable = !Admin::ProviderEditing::BLOCKED_STATUSES.include?(@provider.status) %>
 <div class="card">
   <div class="card-head"><h2>📄 Documents</h2></div>

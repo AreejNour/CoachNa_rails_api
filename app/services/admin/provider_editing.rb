@@ -11,12 +11,14 @@ module Admin
       KINDS.include?(provider.kind) && !BLOCKED_STATUSES.include?(provider.status)
     end
 
-    def self.check!(provider)
+    # +sessions+: the Sessions pages also work for a deactivated provider (sessions can still be cancelled).
+    def self.check!(provider, sessions: false)
       unless KINDS.include?(provider.kind)
         raise Error, "Only private coaches and academies can be edited here."
       end
 
-      if BLOCKED_STATUSES.include?(provider.status)
+      blocked = sessions ? provider.status == "rejected" : BLOCKED_STATUSES.include?(provider.status)
+      if blocked
         label = provider.kind == "trainer" ? "private coach" : "academy"
         raise Error, "This #{label} is #{provider.status} and can't be edited."
       end

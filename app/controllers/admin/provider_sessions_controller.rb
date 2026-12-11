@@ -11,10 +11,11 @@ module Admin
 
     before_action :load_provider
     before_action :load_slot, except: :index
-    before_action :require_changeable, except: :index
+    before_action :require_not_deactivated, only: %i[time update_time coach update_coach]
+    before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
     before_action :require_academy, only: %i[coach update_coach]
 
-    helper_method :cairo, :slot_when
+    helper_method :cairo, :slot_when, :return_to_param
 
     def index
       @recent = params[:range] == "recent"
@@ -26,6 +27,24 @@ module Admin
       @sessions = @sessions.reverse if @recent
     end
 
+    # One session: its clients, what they said and the attendance marks (the admin can mark once it started).
+    def show
+      owner = @provider.gym_users.find_by(is_owner: true)
+      slot = @provider.session_slots.includes(:branch, :coach, bookings: :client).find(@slot.id)
+      @session = ProviderApp::SessionList.json(slot, owner)
+      @can_mark = @slot.starts_at <= Time.current && @slot.status != "cancelled"
+    end
+
+    def mark
+      booking = @slot.bookings.find_by(id: params[:booking_id])
+      return head(:not_found) unless booking
+
+      Admin::AttendanceMark.call(slot: @slot, booking: booking, attendance: params[:attendance].to_s)
+      redirect_to admin_provider_session_path(@provider, @slot.id), notice: "Attendance saved."
+    rescue ApiError => e
+      redirect_to admin_provider_session_path(@provider, @slot.id), alert: mark_error(e)
+    end
+
     def time
       @form = { date: cairo(@slot.starts_at).strftime("%Y-%m-%d"), time: cairo(@slot.starts_at).strftime("%H:%M"), note: "" }
       load_busy
@@ -35,7 +54,7 @@ module Admin
       @form = form_params(:date, :time, :note)
       result = ProviderApp::SessionReschedule.call(provider: @provider, slot: @slot, moved_by: current_admin,
                                                    starts_at: starts_at_from(@form), note: @form[:note])
-      redirect_to admin_provider_sessions_path(@provider), notice: "Session moved. #{clients_told(result[:notified])}"
+      redirect_to return_path, notice: "Session moved. #{clients_told(result[:notified])}"
     rescue ApiError => e
       @error = message_for(e, coach_name: current_coach&.name)
       load_busy
@@ -51,7 +70,7 @@ module Admin
       @form = form_params(:coach_id, :note)
       result = ProviderApp::SessionCoachChange.call(provider: @provider, slot: @slot, changed_by: current_admin,
                                                     coach_id: @form[:coach_id], note: @form[:note])
-      redirect_to admin_provider_sessions_path(@provider), notice: "Coach changed. #{clients_told(result[:notified])}"
+      redirect_to return_path, notice: "Coach changed. #{clients_told(result[:notified])}"
     rescue ApiError => e
       load_candidates
       picked = @candidates.find { |c| c[:id] == @form[:coach_id] }
@@ -67,7 +86,7 @@ module Admin
       @form = form_params(:reason)
       result = ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: current_admin,
                                                      reason: @form[:reason])
-      redirect_to admin_provider_sessions_path(@provider), notice: "Session cancelled. #{clients_told(result[:notified])}"
+      redirect_to return_path, notice: "Session cancelled. #{clients_told(result[:notified])}"
     rescue ApiError => e
       @error = message_for(e)
       render :cancel, status: :unprocessable_entity
@@ -82,7 +101,7 @@ module Admin
 
     def load_provider
       @provider = Provider.find(params[:provider_id])
-      Admin::ProviderEditing.check!(@provider)
+      Admin::ProviderEditing.check!(@provider, sessions: true)
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(@provider), alert: e.message
     end
@@ -91,6 +110,27 @@ module Admin
     def load_slot
       @slot = @provider.session_slots.includes(:branch).find_by(id: params[:slot_id])
       head :not_found unless @slot
+    end
+
+    # A deactivated provider's sessions can only be cancelled.
+    def require_not_deactivated
+      return unless @provider.status == "deactivated"
+
+      redirect_to admin_provider_sessions_path(@provider), alert: "This provider is deactivated: sessions can only be cancelled."
+    end
+
+    # Where to go after an action (and the hidden field the forms carry): the page it came from, if in /admin.
+    def return_to_param = safe_admin_return_to(params[:return_to])
+
+    def return_path = return_to_param || admin_provider_sessions_path(@provider)
+
+    def mark_error(error)
+      case error.message
+      when "session not started" then "This session hasn't started yet, so attendance can't be marked."
+      when "session cancelled" then "This session was cancelled."
+      when "booking not booked" then "That booking is no longer booked."
+      else "Couldn't save the attendance."
+      end
     end
 
     def require_changeable

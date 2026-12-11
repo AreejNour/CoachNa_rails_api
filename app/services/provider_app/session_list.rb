@@ -46,7 +46,8 @@ module ProviderApp
         coachChangedByAdmin: slot.coach_changed_by_admin,
         bookings: slot.bookings.select { _1.status == "booked" }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
           { id: booking.id, clientFirstName: booking.client.full_name.to_s.split.first || "", partySize: booking.party_size,
-            attendance: booking.attendance, coming: booking.coming }
+            attendance: booking.attendance, coming: booking.coming,
+            attendanceByAdmin: booking.attendance_marked_by_admin, attendanceMarkedAt: booking.attendance_marked_at&.iso8601 }
         end
       }
     end

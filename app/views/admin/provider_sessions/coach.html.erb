@@ -8,6 +8,7 @@
 <%= render "admin/provider_sessions/summary" %>
 
 <%= form_with url: admin_provider_session_coach_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
   <div class="card">
     <div class="card-body pad">
       <% if @candidates.empty? %>
@@ -34,7 +35,7 @@
       </div>
       <div class="hstack">
         <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Change coach</button>
-        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+        <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
       </div>
     </div>
   </div>

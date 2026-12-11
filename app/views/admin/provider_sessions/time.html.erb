@@ -10,6 +10,7 @@
 <% current = cairo(@slot.starts_at).strftime("%H:%M") %>
 <% options = (Admin::ProviderSessionsController::START_TIMES + [ @form[:time].to_s[0, 5], current ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
 <%= form_with url: admin_provider_session_time_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
   <div class="card">
     <div class="card-body pad">
       <div class="form-pair">
@@ -33,7 +34,7 @@
       </div>
       <div class="hstack">
         <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Move session</button>
-        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+        <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
       </div>
     </div>
   </div>

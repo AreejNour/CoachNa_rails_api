@@ -227,4 +227,122 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     post admin_provider_session_coach_path(@private, slot.id), params: { session: { coach_id: "x" } }
     assert_response :not_found
   end
+
+  def pending_outbox = OutboxMessage.count
+
+  test "session page lists clients with their answers and marks attendance after the start" do
+    slot = make_slot(@private, @p_branch, future(-1))
+    a = book(slot, "Mona Ali")
+    b = book(slot, "Omar Hassan")
+    b.update!(coming: "no")
+    sign_in
+    get admin_provider_session_path(@private, slot.id)
+    assert_response :success
+    assert_includes response.body, "Mona"
+    assert_includes response.body, "Can't make it"
+    assert_includes response.body, admin_provider_session_attendance_path(@private, slot.id, a.id)
+
+    before = pending_outbox
+    post admin_provider_session_attendance_path(@private, slot.id, a.id), params: { attendance: "attended" }
+    assert_redirected_to admin_provider_session_path(@private, slot.id)
+    a.reload
+    assert_equal "attended", a.attendance
+    assert a.attendance_marked_by_admin
+    assert a.attendance_marked_at
+    assert_equal before, pending_outbox
+
+    post admin_provider_session_attendance_path(@private, slot.id, a.id), params: { attendance: "missed" }
+    assert_equal "missed", a.reload.attendance
+    get admin_provider_session_path(@private, slot.id)
+    assert_includes response.body, "Marked by admin"
+  end
+
+  test "attendance can't be marked before the start, on a cancelled slot or for a non-booked booking" do
+    upcoming = make_slot(@private, @p_branch, future(3))
+    u = book(upcoming)
+    cancelled = make_slot(@private, @p_branch, future(-1), status: "cancelled")
+    c = book(cancelled)
+    past = make_slot(@private, @p_branch, future(-1, 12))
+    p_booking = book(past)
+    p_booking.update!(status: "cancelled")
+    sign_in
+    get admin_provider_session_path(@private, upcoming.id)
+    assert_response :success
+    assert_not_includes response.body, admin_provider_session_attendance_path(@private, upcoming.id, u.id)
+    [ [ upcoming, u ], [ cancelled, c ], [ past, p_booking ] ].each do |slot, booking|
+      post admin_provider_session_attendance_path(@private, slot.id, booking.id), params: { attendance: "attended" }
+      assert_redirected_to admin_provider_session_path(@private, slot.id)
+      assert flash[:alert].present?
+      assert_nil booking.reload.attendance
+      assert_not booking.attendance_marked_by_admin
+    end
+  end
+
+  test "attendance of another provider's booking is a 404 and a bad value is refused" do
+    slot = make_slot(@private, @p_branch, future(-1))
+    other = make_slot(@academy, @a_branch, future(-1))
+    foreign = book(other)
+    mine = book(slot)
+    sign_in
+    post admin_provider_session_attendance_path(@private, slot.id, foreign.id), params: { attendance: "attended" }
+    assert_response :not_found
+    post admin_provider_session_attendance_path(@private, slot.id, mine.id), params: { attendance: "late" }
+    assert_nil mine.reload.attendance
+  end
+
+  test "return_to is followed only inside /admin" do
+    slot = make_slot(@academy, @a_branch, future(3), coach: @sara)
+    book(slot)
+    sign_in
+    get admin_provider_session_coach_path(@academy, slot.id, return_to: "/admin/somewhere")
+    assert_includes response.body, 'name="return_to" value="/admin/somewhere"'
+    post admin_provider_session_coach_path(@academy, slot.id), params: { return_to: "https://evil.example/x", session: { coach_id: @owner.id } }
+    assert_redirected_to admin_provider_sessions_path(@academy)
+
+    slot2 = make_slot(@academy, @a_branch, future(4), coach: @sara)
+    book(slot2)
+    post admin_provider_session_cancel_path(@academy, slot2.id), params: { return_to: "/admin/providers/x/coaches/y/reassign" }
+    assert_redirected_to "/admin/providers/x/coaches/y/reassign"
+
+    slot3 = make_slot(@academy, @a_branch, future(5), coach: @sara)
+    book(slot3)
+    post admin_provider_session_cancel_path(@academy, slot3.id), params: { return_to: "//evil.example" }
+    assert_redirected_to admin_provider_sessions_path(@academy)
+  end
+
+  test "deactivated provider: index, session page and cancel work; time and coach are blocked" do
+    slot = make_slot(@academy, @a_branch, future(3), coach: @sara)
+    book(slot)
+    @academy.update!(status: "deactivated")
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    assert_response :success
+    assert_not_includes response.body, admin_provider_session_time_path(@academy, slot.id)
+    assert_includes response.body, admin_provider_session_cancel_path(@academy, slot.id)
+    get admin_provider_session_path(@academy, slot.id)
+    assert_response :success
+
+    [ -> { get admin_provider_session_time_path(@academy, slot.id) },
+      -> { post admin_provider_session_time_path(@academy, slot.id), params: { session: { date: "2030-01-01", time: "10:00" } } },
+      -> { get admin_provider_session_coach_path(@academy, slot.id) },
+      -> { post admin_provider_session_coach_path(@academy, slot.id), params: { session: { coach_id: @owner.id } } } ].each do |req|
+      req.call
+      assert_redirected_to admin_provider_sessions_path(@academy)
+      assert_equal "This provider is deactivated: sessions can only be cancelled.", flash[:alert]
+    end
+    assert_equal @sara.id, slot.reload.coach_id
+
+    post admin_provider_session_cancel_path(@academy, slot.id), params: { session: { reason: "closing" } }
+    assert_equal "cancelled", slot.reload.status
+  end
+
+  test "rejected provider stays blocked" do
+    slot = make_slot(@private, @p_branch, future(3))
+    @private.update!(status: "rejected")
+    sign_in
+    get admin_provider_sessions_path(@private)
+    assert_redirected_to admin_provider_path(@private)
+    get admin_provider_session_path(@private, slot.id)
+    assert_redirected_to admin_provider_path(@private)
+  end
 end

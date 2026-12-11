@@ -60,6 +60,13 @@ module ProviderApp
         nil
       end
 
+      # Upcoming open slots the coach holds that still have a booked or pending-payment client. The removal
+      # guard and the admin reassign page both use this, so they agree.
+      def booked_upcoming_slots(provider, coach)
+        provider.session_slots.where(status: "open", coach_id: coach.id).where("starts_at > ?", Time.current)
+                .where(id: Booking.where(status: %w[booked pending_payment]).select(:slot_id))
+      end
+
       # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
       # nutrition coach, already has it. A removed member's phone is free again (the unique index ignores
       # removed rows).
@@ -90,11 +97,7 @@ module ProviderApp
         provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
       end
 
-      # Upcoming open slots the coach holds that still have a booked or pending-payment client.
-      def booked_upcoming_count(provider, coach)
-        provider.session_slots.where(status: "open", coach_id: coach.id).where("starts_at > ?", Time.current)
-                .where(id: Booking.where(status: %w[booked pending_payment]).select(:slot_id)).count
-      end
+      def booked_upcoming_count(provider, coach) = booked_upcoming_slots(provider, coach).count
 
       # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).
       def default_branch_ids(provider)
