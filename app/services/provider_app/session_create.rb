@@ -18,6 +18,7 @@ module ProviderApp
       notified = 0
       booked_client_id = nil
       SessionSlot.transaction do
+        lock_coach!(provider, attrs[:coach_id])
         candidate = provider.session_slots.new(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
         clash = ProviderApp::SessionReschedule.coach_slots(candidate)
                                                .where("starts_at < ? AND ends_at > ?", candidate.ends_at, candidate.starts_at)
@@ -38,6 +39,14 @@ module ProviderApp
         end
       end
       { slot: slot, notified: notified, booked_client_id: booked_client_id }
+    end
+
+    # Serialises creates for one coach (a NULL coach and the owner are the same person, as in
+    # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice.
+    def self.lock_coach!(provider, coach_id)
+      owner_id = provider.gym_users.find_by(is_owner: true)&.id
+      key = "#{provider.id}:#{coach_id || owner_id}"
+      SessionSlot.connection.execute("SELECT pg_advisory_xact_lock(hashtext(#{SessionSlot.connection.quote(key)}))")
     end
 
     # Mirrors Node createBooking. Returns the client's private sessions left across eligible packages.
@@ -71,8 +80,10 @@ module ProviderApp
       kind = { ar: group ? "حصة جماعية" : "حصة خاصة", en: group ? "Group session" : "Private session" }
       body = %i[ar en].to_h do |l|
         text = "#{kind[l]} · #{ProviderApp::SessionTimeText.format(slot.starts_at, l)} · #{slot.branch.name}"
-        text += " · #{slot.capacity} #{l == :ar ? 'أماكن' : 'places'}" if group
-        text = text.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] } if l == :ar
+        if group
+          count = l == :ar ? slot.capacity.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] } : slot.capacity
+          text += l == :ar ? " · #{count} أماكن" : " · #{count} #{slot.capacity == 1 ? 'place' : 'places'}"
+        end
         [ l, text ]
       end
       CoachApp::Outbox.push!(
@@ -99,6 +110,6 @@ module ProviderApp
       )
     end
 
-    private_class_method :book!, :eligible, :push_open!, :push_booked!
+    private_class_method :lock_coach!, :book!, :eligible, :push_open!, :push_booked!
   end
 end

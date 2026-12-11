@@ -108,6 +108,8 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     sub(c, package("private"))
     e = assert_raises(ApiError) { create(client_id: c.id, kind: "private", capacity: 1, audience: "women") }
     assert_equal 409, e.status
+    assert_equal 0, SessionSlot.where(provider_id: @provider.id).count
+    assert_equal 0, OutboxMessage.count
   end
 
   test "client_id on a group session gives 422" do
@@ -153,5 +155,40 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal "Omar حجز لك حصة خاصة", b.dig("title", "ar")
     assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :en)} · Zayed. 1 session used from your package — 4 left.", b.dig("body", "en")
     assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :ar)} · Zayed. تم استخدام حصة من باقتك — متبقٍ ٤.", b.dig("body", "ar")
+  end
+
+  def advisory_locks = SessionSlot.connection.select_values("SELECT objid FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+
+  test "create takes a per-coach lock, the same one for a NULL coach and the owner" do
+    assert_empty advisory_locks
+    create
+    assert_equal 1, advisory_locks.uniq.size
+    create(starts_at: @start + 2.hours, ends_at: @start + 3.hours, coach_id: @owner.id)
+    assert_equal 1, advisory_locks.uniq.size
+    sara = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active")
+    create(starts_at: @start + 4.hours, ends_at: @start + 5.hours, coach_id: sara.id)
+    assert_equal 2, advisory_locks.uniq.size
+  end
+
+  test "a second create at the same time sees the first and is refused without booking the client" do
+    c = client
+    s = sub(c, package("private"))
+    create(kind: "private", capacity: 1)
+    OutboxMessage.delete_all
+    e = assert_raises(ApiError) { create(client_id: c.id, kind: "private", capacity: 1) }
+    assert_equal 409, e.status
+    assert_equal 0, s.reload.sessions_used
+    assert_equal 0, OutboxMessage.count
+  end
+
+  test "group copy says 1 place and leaves digits in names alone" do
+    @branch.update!(name: "Mall 2")
+    a = client
+    sub(a, package("group"))
+    OutboxMessage.delete_all
+    create(capacity: 1)
+    t = pushes.first
+    assert_match(/ · Mall 2 · 1 place\z/, t.dig("body", "en"))
+    assert_match(/ · Mall 2 · ١ أماكن\z/, t.dig("body", "ar"))
   end
 end
