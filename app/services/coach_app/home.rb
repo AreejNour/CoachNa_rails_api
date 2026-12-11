@@ -38,7 +38,7 @@ module CoachApp
 
     # Conversations with client messages the coach hasn't read (Chat's unread rule), newest first.
     def self.unread_chats(coach)
-      unread = Conversation.joins(:subscription).where(subscriptions: { coach_id: coach.id })
+      unread = Conversation.nutrition.joins(:subscription).where(subscriptions: { coach_id: coach.id })
                            .includes(subscription: :client)
                            .order(Arel.sql("conversations.last_message_at DESC NULLS LAST"))
                            .select { |conversation| Chat.unread_count(conversation).positive? }

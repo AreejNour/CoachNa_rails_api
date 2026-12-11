@@ -33,6 +33,28 @@ class CoachApp::ConversationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  def training_conversation
+    provider = Provider.create!(name: "Acme Academy", kind: "academy", status: "approved")
+    conv = Conversation.create!(kind: "training", client_id: @client.id, provider_id: provider.id,
+                                last_message_at: Time.current)
+    Message.create!(conversation_id: conv.id, sender_type: "client", sender_id: @client.id, body: "train?",
+                    sent_at: 1.minute.ago)
+    conv
+  end
+
+  test "nutrition list ignores training conversations" do
+    training = training_conversation
+
+    get "/coach/conversations", headers: auth
+    assert_response :ok
+    assert_equal [ @conv.id ], data["conversations"].map { |c| c["id"] }
+
+    get "/coach/conversations/#{training.id}/messages", headers: auth
+    assert_response :not_found
+    post "/coach/conversations/#{training.id}/read", headers: auth
+    assert_response :not_found
+  end
+
   test "list returns own conversations with preview, unread count and open state, not another coach's" do
     msg("client", @client.id, "hi coach", 2.minutes.ago)
     msg("client", @client.id, "you there?", 1.minute.ago)

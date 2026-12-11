@@ -37,7 +37,7 @@ module Admin
                            .to_a
 
       latest = latest_subscriptions_for(page_clients.map(&:id))
-      conversations = Conversation.where(subscription_id: latest.values.map(&:id)).pluck(:subscription_id, :id).to_h
+      conversations = Conversation.nutrition.where(subscription_id: latest.values.map(&:id)).pluck(:subscription_id, :id).to_h
       rows = page_clients.map do |client|
         sub = latest[client.id]
         Row.new(client: client, latest_status: sub&.status, latest_started_at: sub&.starts_at,

@@ -11,7 +11,7 @@ module Admin
     def index
       @q = params[:q]
       @status = params[:status].presence_in(Admin::SubscriptionsController::STATUSES)
-      scope = Conversation.joins(subscription: %i[client coach])
+      scope = Conversation.nutrition.joins(subscription: %i[client coach])
                           .where("EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id)")
       scope = scope.where(subscriptions: { status: @status }) if @status
       scope = scope.merge(search_scope(@q)) if @q.present?
@@ -26,7 +26,7 @@ module Admin
     end
 
     def show
-      @conversation = Conversation.includes(subscription: %i[client coach coach_package]).find(params[:id])
+      @conversation = Conversation.nutrition.includes(subscription: %i[client coach coach_package]).find(params[:id])
       @subscription = @conversation.subscription
       @messages = @conversation.messages.order(:sent_at, :id).to_a
       # One view per page load; "Viewed by" below then includes this open.
@@ -37,7 +37,7 @@ module Admin
 
     # Streams one photo message. The message must belong to the conversation in the URL.
     def photo
-      message = Conversation.find(params[:id]).messages.find(params[:message_id])
+      message = Conversation.nutrition.find(params[:id]).messages.find(params[:message_id])
       return head :not_found unless message.photo?
 
       response.headers["Cache-Control"] = "no-store"
@@ -63,7 +63,7 @@ module Admin
     # Free-text lookup across the patient's and the coach's name or phone (ILIKE, wildcards escaped).
     def search_scope(q)
       like = "%#{ActiveRecord::Base.sanitize_sql_like(q)}%"
-      Conversation.where(
+      Conversation.nutrition.where(
         "clients.full_name ILIKE :like OR clients.phone ILIKE :like OR " \
         "coaches.full_name ILIKE :like OR coaches.phone ILIKE :like", like: like
       )

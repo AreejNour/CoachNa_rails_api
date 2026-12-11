@@ -63,6 +63,29 @@ class Admin::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/<td class="right amount">2<\/td>/, @response.body)
   end
 
+  test "admin chats ignore training conversations" do
+    sign_in
+    nutrition = make_conversation(client_name: "Nutrition Nora")
+    say(nutrition, "client", body: "nutrition hello")
+    client = Client.create!(phone: "+201000999001", password_hash: "h", full_name: "Training Tina")
+    provider = Provider.create!(name: "Acme Academy", kind: "academy", status: "approved")
+    training = Conversation.create!(kind: "training", client_id: client.id, provider_id: provider.id,
+                                    last_message_at: Time.current)
+    msg = Message.create!(conversation: training, sender_type: "client", sender_id: client.id,
+                          attachment_key: "chat/a.jpg", attachment_mime: "image/jpeg", sent_at: Time.current)
+
+    get admin_chats_path
+    assert_response :ok
+    assert_includes response.body, "Nutrition Nora"
+    assert_not_includes response.body, "Training Tina"
+
+    get admin_chat_path(training)
+    assert_response :not_found
+    get admin_chat_message_photo_path(training, msg)
+    assert_response :not_found
+    assert_equal 0, AdminChatView.where(conversation_id: training.id).count
+  end
+
   test "index shows Photo for a photo-only last message" do
     sign_in
     conv = make_conversation

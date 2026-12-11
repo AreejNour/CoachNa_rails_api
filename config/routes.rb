@@ -130,6 +130,11 @@ Rails.application.routes.draw do
     delete "documents/:id",         to: "documents#destroy"
     get    "documents/:id/file",    to: "documents#file"
     get    "reviews",               to: "reviews#index"
+    get    "chats",                 to: "chats#index"
+    get    "chats/:client_id/messages", to: "chats#messages"
+    post   "chats/:client_id/messages", to: "chats#send_message"
+    get    "chats/:client_id/messages/:message_id/photo", to: "chats#photo"
+    post   "chats/:client_id/read", to: "chats#read"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
