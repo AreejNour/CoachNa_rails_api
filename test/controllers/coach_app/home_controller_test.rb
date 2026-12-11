@@ -79,6 +79,17 @@ class CoachApp::HomeControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "count" => 2, "names" => [ "Nour Hassan", "Laila Samir" ] }, home["unreadChats"])
   end
 
+  test "unread chats ignore training conversations" do
+    provider = Provider.create!(name: "Acme Academy", kind: "academy", status: "approved")
+    training = Conversation.create!(kind: "training", client_id: client("Tara Training").id, provider_id: provider.id,
+                                    last_message_at: 1.minute.ago)
+    Message.create!(conversation_id: training.id, sender_type: "client", sender_id: training.client_id,
+                    body: "hi", sent_at: 1.minute.ago)
+    client_message(sub("Nour Hassan", status: "active"))
+
+    assert_equal({ "count" => 1, "names" => [ "Nour Hassan" ] }, home["unreadChats"])
+  end
+
   test "active clients is the Clients screen's count and due to you is the Earnings net" do
     a = sub("Nour Hassan", status: "active")
     b = sub("Omar Ali", status: "awaiting_plan", answered: 1.day.ago)

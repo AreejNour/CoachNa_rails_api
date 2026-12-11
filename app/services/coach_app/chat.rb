@@ -18,7 +18,7 @@ module CoachApp
 
       Conversation.transaction do
         # FOR UPDATE on the conversation row: serialises the notification collapse below.
-        conversation = Conversation.lock.find_by(id: conversation_id)
+        conversation = Conversation.nutrition.lock.find_by(id: conversation_id)
         subscription = conversation&.subscription
         raise ApiError.new(404, "conversation not found") unless subscription&.coach_id == coach.id
         raise ApiError.new(409, "chat closed") unless open?(subscription, now)
@@ -49,7 +49,7 @@ module CoachApp
       raise ApiError.new(400, "validation failed") if client_ref.present? && !client_ref.match?(UUID)
 
       Conversation.transaction do
-        conversation = Conversation.lock.find_by(id: conversation_id)
+        conversation = Conversation.nutrition.lock.find_by(id: conversation_id)
         subscription = conversation&.subscription
         raise ApiError.new(404, "conversation not found") unless subscription&.coach_id == coach.id
         raise ApiError.new(409, "chat closed") unless open?(subscription, now)
@@ -151,6 +151,7 @@ module CoachApp
     def self.list(coach)
       conversations =
         Conversation
+          .nutrition
           .joins(:subscription)
           .where(subscriptions: { coach_id: coach.id })
           .includes(subscription: :client)
@@ -194,6 +195,7 @@ module CoachApp
 
     def self.find_owned!(coach, conversation_id)
       Conversation
+        .nutrition
         .joins(:subscription)
         .where(subscriptions: { coach_id: coach.id })
         .find_by(id: conversation_id) || raise(ApiError.new(404, "conversation not found"))

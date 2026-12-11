@@ -315,10 +315,26 @@ CREATE TABLE public.coaches (
 
 CREATE TABLE public.conversations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    subscription_id uuid NOT NULL,
+    subscription_id uuid,
     last_message_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    coach_last_read_at timestamp with time zone
+    coach_last_read_at timestamp with time zone,
+    kind text DEFAULT 'nutrition'::text NOT NULL,
+    client_id uuid,
+    provider_id uuid,
+    CONSTRAINT conversations_kind_shape CHECK ((((kind = 'nutrition'::text) AND (subscription_id IS NOT NULL)) OR ((kind = 'training'::text) AND (client_id IS NOT NULL) AND (provider_id IS NOT NULL) AND (subscription_id IS NULL)))),
+    CONSTRAINT conversations_kind_valid CHECK ((kind = ANY (ARRAY['nutrition'::text, 'training'::text])))
+);
+
+
+--
+-- Name: conversation_staff_reads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.conversation_staff_reads (
+    conversation_id uuid NOT NULL,
+    gym_user_id uuid NOT NULL,
+    last_read_at timestamp with time zone NOT NULL
 );
 
 
@@ -385,7 +401,7 @@ CREATE TABLE public.messages (
     read_at timestamp with time zone,
     CONSTRAINT messages_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 2000)))),
     CONSTRAINT messages_body_or_attachment CHECK (((body IS NOT NULL) OR (attachment_key IS NOT NULL))),
-    CONSTRAINT messages_sender_type_valid CHECK ((sender_type = ANY (ARRAY['client'::text, 'coach'::text])))
+    CONSTRAINT messages_sender_type_valid CHECK ((sender_type = ANY (ARRAY['client'::text, 'coach'::text, 'staff'::text])))
 );
 
 
@@ -915,6 +931,14 @@ ALTER TABLE ONLY public.coaches
 
 
 --
+-- Name: conversation_staff_reads conversation_staff_reads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.conversation_staff_reads
+    ADD CONSTRAINT conversation_staff_reads_pkey PRIMARY KEY (conversation_id, gym_user_id);
+
+
+--
 -- Name: conversations conversations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1206,6 +1230,13 @@ CREATE INDEX foods_group_active_idx ON public.foods USING btree ("group", is_act
 --
 
 CREATE INDEX foods_owner_coach_idx ON public.foods USING btree (owner_coach_id);
+
+
+--
+-- Name: conversations_training_client_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX conversations_training_client_provider ON public.conversations USING btree (client_id, provider_id) WHERE (kind = 'training'::text);
 
 
 --
@@ -1536,6 +1567,38 @@ ALTER TABLE ONLY public.coach_status_changes
 
 ALTER TABLE ONLY public.coach_status_changes
     ADD CONSTRAINT coach_status_changes_coach_id_fk FOREIGN KEY (coach_id) REFERENCES public.coaches(id) ON DELETE CASCADE;
+
+
+--
+-- Name: conversation_staff_reads conversation_staff_reads_conversation_id_conversations_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.conversation_staff_reads
+    ADD CONSTRAINT conversation_staff_reads_conversation_id_conversations_id_fk FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: conversation_staff_reads conversation_staff_reads_gym_user_id_gym_users_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.conversation_staff_reads
+    ADD CONSTRAINT conversation_staff_reads_gym_user_id_gym_users_id_fk FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: conversations conversations_client_id_clients_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.conversations
+    ADD CONSTRAINT conversations_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: conversations conversations_provider_id_providers_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.conversations
+    ADD CONSTRAINT conversations_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
 
 
 --
