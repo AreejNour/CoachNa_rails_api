@@ -156,6 +156,24 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes data["slots"].map { _1["id"] }, s.id
   end
 
+  test "destroy a slot with booked clients returns 409 and leaves it open" do
+    s = slot
+    client = Client.create!(phone: "+201088899001", password_hash: "x", full_name: "Booked Client")
+    Booking.create!(client: client, slot: s, provider: @provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_failure :conflict, "slot has booked clients; use cancel session to notify clients"
+    assert_equal "open", s.reload.status
+  end
+
+  test "destroy a slot whose only booking was cancelled still cancels it" do
+    s = slot
+    client = Client.create!(phone: "+201088899002", password_hash: "x", full_name: "Gone Client")
+    Booking.create!(client: client, slot: s, provider: @provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "cancelled")
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_response :ok
+    assert_equal "cancelled", s.reload.status
+  end
+
   test "destroy when provider status suspended returns 409" do
     s = slot
     @provider.update!(status: "suspended")

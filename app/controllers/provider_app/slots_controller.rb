@@ -26,7 +26,12 @@ module ProviderApp
       slot = owned!(params[:id])
       authorize!("schedule.manage", branch: slot.branch)
       require_schedulable!
-      slot.update!(status: "cancelled")
+      slot.with_lock do
+        # Booked clients must be told: that is POST /provider/sessions/:slot_id/cancel.
+        raise ApiError.new(409, "slot has booked clients; use cancel session to notify clients") if slot.bookings.active.exists?
+
+        slot.update!(status: "cancelled")
+      end
       render_success({})
     end
 

@@ -115,6 +115,7 @@ Rails.application.routes.draw do
     delete "availability/:id",      to: "availability_rules#destroy"
     get    "slots",                 to: "slots#index"
     get    "sessions",              to: "booked_sessions#index"
+    post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
     post   "slots",                 to: "slots#create"
     delete "slots/:id",             to: "slots#destroy"
     get    "staff",                 to: "staff#index"
