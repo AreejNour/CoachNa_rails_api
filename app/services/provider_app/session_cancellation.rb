@@ -19,8 +19,10 @@ module ProviderApp
 
         slot.update!(status: "cancelled", cancelled_at: Time.current, cancel_reason: reason, cancelled_by: cancelled_by.id,
                            cancelled_by_admin: cancelled_by.is_a?(AdminUser))
+        now = Time.current
+        outcomes = ProviderApp::CancelSettlement.call(slot: slot, now: now)
         clients = Client.where(id: slot.bookings.active.select(:client_id)).order(:id).to_a
-        clients.each { notify!(_1, slot, provider, reason) }
+        clients.each { notify!(_1, slot, provider, reason, outcomes[_1.id]) }
         notified = clients.size
         if cancelled_by.is_a?(AdminUser)
           ProviderApp::AdminActionPush.call(provider: provider, slot: slot, action: :cancelled, already_pushed: [])
@@ -35,7 +37,7 @@ module ProviderApp
       { session: ProviderApp::SessionList.json(slot, owner), notified: notified }
     end
 
-    def self.notify!(client, slot, provider, reason)
+    def self.notify!(client, slot, provider, reason, outcome = nil)
       when_ar = ProviderApp::SessionTimeText.format(slot.starts_at, :ar)
       when_en = ProviderApp::SessionTimeText.format(slot.starts_at, :en)
       kind_ar = slot.kind == "group" ? "الحصة الجماعية" : "الحصة الخاصة"
@@ -45,6 +47,11 @@ module ProviderApp
       if reason
         body_ar += " السبب: #{reason}"
         body_en += " Reason: #{reason}"
+      end
+      if outcome
+        sentence = outcome_sentences(outcome)
+        body_ar += " #{sentence[:ar]}"
+        body_en += " #{sentence[:en]}"
       end
 
       CoachApp::Outbox.push!(
@@ -57,10 +64,40 @@ module ProviderApp
       data = { kind: slot.kind == "group" ? "group" : "private", whenAr: when_ar, whenEn: when_en,
                branchName: slot.branch.name, providerName: provider.name }
       data[:reason] = reason if reason
+      data[:outcome] = email_outcome(outcome) if outcome
       payload = { to: client.email, template: "session_cancelled", data: data }
       first = client.full_name.to_s.split.first
       payload[:firstName] = first if first
       CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email", payload: payload)
+    end
+
+    def self.outcome_sentences(outcome)
+      if outcome[:type] == "package"
+        { ar: arabic_digits("عادت الحصة إلى باقتك: متبقٍ #{outcome[:left]} من #{outcome[:total]}."),
+          en: "The session is back in your package: #{outcome[:left]} of #{outcome[:total]} left." }
+      else
+        egp = egp_text(outcome[:amount_piastres])
+        { ar: arabic_digits("سنرد #{egp} جنيه إلى بطاقتك ونرسل لك رسالة عند الانتهاء."),
+          en: "We'll refund EGP #{egp} to your card and email you when it's done." }
+      end
+    end
+
+    def self.email_outcome(outcome)
+      if outcome[:type] == "package"
+        { type: "package", left: outcome[:left], total: outcome[:total] }
+      else
+        { type: "refund", amountPiastres: outcome[:amount_piastres] }
+      end
+    end
+
+    # 25000 -> "250", 12550 -> "125.50".
+    def self.egp_text(piastres)
+      (piastres % 100).zero? ? (piastres / 100).to_s : Kernel.format("%.2f", piastres / 100.0)
+    end
+
+    # Western digits to Arabic-Indic; a decimal point between digits becomes the Arabic separator "٫".
+    def self.arabic_digits(text)
+      text.gsub(/(?<=\d)\.(?=\d)/, "٫").gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
     end
   end
 end

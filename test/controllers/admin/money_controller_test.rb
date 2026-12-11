@@ -85,6 +85,42 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "EGP 500.00", "EGP 50.00", "EGP 450.00" ], totals
   end
 
+  def cancelled_slot_for(payment, by_admin:, reason:)
+    provider = Provider.find(payment.subscription.provider_id)
+    branch = Branch.create!(provider: provider, name: "Main", status: "active")
+    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
+                               ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "cancelled",
+                               cancelled_at: Time.current, cancel_reason: reason, cancelled_by_admin: by_admin)
+    Booking.create!(client_id: payment.client_id, slot: slot, provider: provider, subscription_id: payment.subscription_id,
+                    party_size: 1, status: "booked")
+  end
+
+  test "why column names who cancelled the session and the reason, and the refund form is pre-filled" do
+    sign_in
+    by_coach = training_payment(refund_needed_at: Time.current)
+    by_coach.update!(provider_ref: "tx-1")
+    cancelled_slot_for(by_coach, by_admin: false, reason: "Coach <b>sick</b>")
+    by_admin = training_payment(refund_needed_at: Time.current)
+    cancelled_slot_for(by_admin, by_admin: true, reason: nil)
+    late = training_payment(refund_needed_at: Time.current)
+
+    get admin_money_path
+    assert_response :ok
+    doc = Nokogiri::HTML(@response.body)
+    assert_includes @response.body, "<th>Why</th>"
+    cells = doc.css("td").map { _1.text.squish }
+    assert_includes cells, "Session cancelled by coach Coach <b>sick</b>"
+    assert_includes cells, "Session cancelled by admin"
+    assert_includes cells, "Paid after the seat was gone"
+    assert_not_includes @response.body, "Coach <b>sick</b>"
+    form = doc.at_css("form[action='#{admin_payment_refunds_path(by_coach)}']")
+    assert form, "refund form for the cancelled-session payment"
+    assert_equal "200.00", form.at_css("input[name=amount_egp]")["value"]
+    assert_equal "Session cancelled", form.at_css("textarea[name=reason]").text.strip
+    assert_equal admin_money_path, form.at_css("input[name=return_to]")["value"]
+    assert_nil doc.at_css("form[action='#{admin_payment_refunds_path(late)}']")
+  end
+
   test "a client page labels a single-session subscription and badges its refund-needed payment" do
     sign_in
     payment = training_payment(refund_needed_at: Time.current)

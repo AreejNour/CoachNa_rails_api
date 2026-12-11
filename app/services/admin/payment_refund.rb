@@ -69,12 +69,18 @@ module Admin
       end
     end
 
-    # The patient's email; skipped when we have no address for them, or no coach to name (a gym
-    # subscription: the email is written for coach subscriptions only).
+    # The patient's email; skipped when we have no address for them, or no one to name. A coach
+    # subscription names its coach; a training session payment (no coach) names the provider (the
+    # private coach or academy) and says "your session" (data.kind = "session").
     def self.enqueue_email(payment, amount_piastres, ended)
       sub = payment.subscription
       client = sub&.client
-      return if client&.email.blank? || sub.coach&.full_name.blank?
+      return if client.nil? || client.email.blank?
+
+      coach_name = sub.coach&.full_name.presence
+      single_session = sub.partner_type == "training" && sub.provider_package_id.nil?
+      session_name = coach_name || !single_session ? nil : ::Provider.find_by(id: sub.provider_id)&.name.presence
+      return unless coach_name || session_name
 
       CoachApp::Outbox.enqueue_and_publish_after_commit!(
         kind: "email",
@@ -82,8 +88,8 @@ module Admin
           to: client.email,
           template: "payment_refunded",
           firstName: client.full_name.to_s.split.first,
-          data: { amountEgp: amount_egp(amount_piastres), coachName: sub.coach.full_name,
-                  subscriptionEnded: ended.to_s }
+          data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || session_name,
+                  kind: (session_name ? "session" : nil), subscriptionEnded: ended.to_s }.compact
         }.compact,
       )
     end

@@ -46,11 +46,11 @@
 <% if @refund_needed.any? %>
   <div class="card">
     <div class="card-head"><h2>Refund needed</h2></div>
-    <div class="card-body"><p class="muted">These single-session payments went through after the seat was taken. Send the money back by hand. They are not counted in the totals above.</p></div>
+    <div class="card-body"><p class="muted">These single-session payments need their money sent back: they went through after the seat was taken, or the coach or admin cancelled the session. Send the money back by hand. They are not counted in the totals above.</p></div>
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Flagged</th><th>Client</th><th>Provider</th><th class="right">Amount</th><th>Transaction ID</th><th></th></tr>
+        <tr><th>Flagged</th><th>Client</th><th>Provider</th><th class="right">Amount</th><th>Why</th><th>Transaction ID</th><th></th></tr>
       </thead>
       <tbody>
         <% @refund_needed.each do |p| %>
@@ -59,8 +59,36 @@
             <td class="name"><%= @refund_clients[p.client_id]&.then { |c| link_to c.full_name, admin_client_path(c) } || "—" %></td>
             <td><%= @refund_providers[p.subscription&.provider_id]&.name || "—" %></td>
             <td class="right amount"><%= egp(p.amount_piastres) %></td>
+            <% slot = @cancelled_slots[p.subscription_id] %>
+            <td>
+              <% if slot %>
+                Session cancelled by <%= slot.cancelled_by_admin ? "admin" : "coach" %>
+                <% if slot.cancel_reason.present? %><br><span class="muted"><%= slot.cancel_reason %></span><% end %>
+              <% else %>
+                Paid after the seat was gone
+              <% end %>
+            </td>
             <td><%= p.provider_ref.presence || "—" %></td>
-            <td><%= refund_needed_pill %></td>
+            <td>
+              <%= refund_needed_pill %>
+              <% if slot && p.refundable? %>
+                <details class="refund-form mt">
+                  <summary class="btn danger">Refund</summary>
+                  <%= form_with url: admin_payment_refunds_path(p), method: :post,
+                        html: { onsubmit: "return confirm('Refund EGP '+this.amount_egp.value+' to the client through Paymob?')" } do %>
+                    <div class="form-row">
+                      <%= label_tag "money-refund-amount-#{p.id}", "Amount (EGP, up to #{egp(p.refundable_piastres)})" %>
+                      <%= number_field_tag :amount_egp, egp_input(p.refundable_piastres), id: "money-refund-amount-#{p.id}", step: "0.01",
+                            min: "0.01", max: egp_input(p.refundable_piastres), required: true %>
+                      <%= label_tag "money-refund-reason-#{p.id}", "Reason" %>
+                      <%= text_area_tag :reason, "Session cancelled", id: "money-refund-reason-#{p.id}", required: true, maxlength: 500, rows: 2 %>
+                    </div>
+                    <%= hidden_field_tag :return_to, admin_money_path, id: nil %>
+                    <div class="dialog-actions"><button type="submit" class="btn danger">Refund</button></div>
+                  <% end %>
+                </details>
+              <% end %>
+            </td>
           </tr>
         <% end %>
       </tbody>

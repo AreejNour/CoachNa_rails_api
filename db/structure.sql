@@ -723,7 +723,9 @@ CREATE TABLE public.subscriptions (
     discount_piastres integer DEFAULT 0 NOT NULL,
     partner_type text DEFAULT 'coach'::text NOT NULL,
     provider_id uuid,
-    provider_package_id uuid
+    provider_package_id uuid,
+    sessions_total integer,
+    sessions_used integer DEFAULT 0 NOT NULL
 );
 
 
@@ -1392,7 +1394,7 @@ CREATE INDEX subscriptions_coach_idx ON public.subscriptions USING btree (coach_
 -- Name: subscriptions_one_current; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX subscriptions_one_current ON public.subscriptions USING btree (client_id) WHERE (status <> ALL (ARRAY['ended'::text, 'cancelled'::text, 'payment_failed'::text]));
+CREATE UNIQUE INDEX subscriptions_one_current ON public.subscriptions USING btree (client_id, partner_type) WHERE ((status <> ALL (ARRAY['ended'::text, 'cancelled'::text, 'payment_failed'::text])) AND (partner_type <> 'training'::text));
 
 
 --
