@@ -12,10 +12,11 @@ module Admin
     before_action :load_provider
     before_action :load_slot, except: %i[index new create]
     before_action :require_not_deactivated, only: %i[new create time update_time coach update_coach]
+    before_action :require_schedulable, only: %i[new create]
     before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
     before_action :require_academy, only: %i[coach update_coach]
 
-    helper_method :cairo, :slot_when, :return_to_param
+    helper_method :cairo, :slot_when, :return_to_param, :can_add?
 
     def index
       @recent = params[:range] == "recent"
@@ -143,6 +144,16 @@ module Admin
       redirect_to admin_provider_sessions_path(@provider), alert: "This provider is deactivated: sessions can only be cancelled."
     end
 
+    # Same gate as the coach app's schedule edits: only incomplete or approved providers get new sessions.
+    def can_add? = Provider::SCHEDULABLE_STATUSES.include?(@provider.status)
+
+    def require_schedulable
+      return if can_add?
+
+      redirect_to admin_provider_sessions_path(@provider),
+                  alert: "This provider is #{@provider.status.humanize.downcase}, so you can't add sessions."
+    end
+
     # Where to go after an action (and the hidden field the forms carry): the page it came from, if in /admin.
     def return_to_param = safe_admin_return_to(params[:return_to])
 
@@ -247,6 +258,7 @@ module Admin
       when "validation failed" then "Check the date, times and places: it must end after it starts and places must be a whole number."
       when "session must start in the future" then "The session must start in the future."
       when "branch not found" then "Choose one of the listed branches."
+      when "coach not at this branch" then "That coach is not assigned to this branch."
       when "coach not found" then "Choose one of the listed coaches."
       when "client only for private sessions" then "Only a private session can be booked for a client."
       when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left, and the session must suit them."

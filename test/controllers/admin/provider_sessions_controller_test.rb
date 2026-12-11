@@ -463,4 +463,31 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     get admin_provider_sessions_path(@private)
     assert_select "a[href=?]", admin_provider_new_session_path(@private), text: /Add session/
   end
+
+  test "admin cannot add a session for a coach not assigned to the branch" do
+    sign_in
+    other = Branch.create!(provider: @academy, name: "Other", status: "active")
+    lone = ProviderApp::AcademyCoaches.add!(@academy, name: "Lina", phone: "+201011113333", sports: %w[yoga], branch_ids: [ @a_branch.id ])
+    assert_no_difference -> { SessionSlot.count } do
+      post admin_provider_sessions_path(@academy), params: add_params(@academy, other, future(4), coach_id: lone.id)
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "That coach is not assigned to this branch."
+  end
+
+  test "suspended and pending providers cannot add sessions and the button is hidden" do
+    sign_in
+    %w[suspended pending_review].each do |status|
+      @academy.update!(status: status)
+      get admin_provider_sessions_path(@academy)
+      assert_select "a[href=?]", admin_provider_new_session_path(@academy), false
+      get admin_provider_new_session_path(@academy)
+      assert_redirected_to admin_provider_sessions_path(@academy)
+      assert_match(/can't add sessions/, flash[:alert])
+      assert_no_difference -> { SessionSlot.count } do
+        post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(4))
+      end
+      assert_redirected_to admin_provider_sessions_path(@academy)
+    end
+  end
 end

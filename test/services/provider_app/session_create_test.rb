@@ -161,11 +161,13 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
 
   test "create takes a per-coach lock, the same one for a NULL coach and the owner" do
     assert_empty advisory_locks
+    @owner.coach_branches.create!(branch_id: @branch.id)
     create
     assert_equal 1, advisory_locks.uniq.size
     create(starts_at: @start + 2.hours, ends_at: @start + 3.hours, coach_id: @owner.id)
     assert_equal 1, advisory_locks.uniq.size
     sara = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active")
+    sara.coach_branches.create!(branch_id: @branch.id)
     create(starts_at: @start + 4.hours, ends_at: @start + 5.hours, coach_id: sara.id)
     assert_equal 2, advisory_locks.uniq.size
   end
@@ -189,6 +191,53 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     create(capacity: 1)
     t = pushes.first
     assert_match(/ · Mall 2 · 1 place\z/, t.dig("body", "en"))
-    assert_match(/ · Mall 2 · ١ أماكن\z/, t.dig("body", "ar"))
+    assert_match(/ · Mall 2 · مكان واحد\z/, t.dig("body", "ar"))
+  end
+
+  test "arabic places grammar: 1, 2, 3-10 and 11+" do
+    sub(client, package("group"))
+    { 1 => "مكان واحد", 2 => "مكانان", 5 => "٥ أماكن", 12 => "١٢ مكانًا" }.each_with_index do |(cap, phrase), i|
+      OutboxMessage.delete_all
+      create(capacity: cap, starts_at: @start + i.days, ends_at: @start + i.days + 1.hour)
+      assert pushes.first.dig("body", "ar").end_with?(" · #{phrase}"), "capacity #{cap}: #{pushes.first.dig('body', 'ar')}"
+    end
+  end
+
+  test "an unassigned coach is refused and no slot is made" do
+    sara = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active")
+    e = assert_raises(ApiError) { create(coach_id: sara.id) }
+    assert_equal [ 409, "coach not at this branch" ], [ e.status, e.message ]
+    assert_equal 0, SessionSlot.where(provider_id: @provider.id).count
+    sara.coach_branches.create!(branch_id: @branch.id)
+    assert create(coach_id: sara.id)[:slot].persisted?
+  end
+
+  test "open-session pushes go out only for an approved provider" do
+    sub(client, package("group"))
+    @provider.update!(status: "incomplete")
+    OutboxMessage.delete_all
+    result = create
+    assert result[:slot].persisted?
+    assert_equal 0, result[:notified]
+    assert_equal 0, OutboxMessage.count
+  end
+
+  test "an incomplete provider can still book a client in" do
+    c = client
+    sub(c, package("private"))
+    @provider.update!(status: "incomplete")
+    result = create(kind: "private", capacity: 1, client_id: c.id)
+    assert_equal c.id, result[:booked_client_id]
+  end
+
+  test "overlap check does not apply to gyms" do
+    gym = Provider.create!(name: "Iron Gym", kind: "gym", status: "approved")
+    gb = Branch.create!(provider: gym, name: "Main", status: "active")
+    GymUser.create!(provider: gym, name: "Gym Owner", phone: "+201012370055", password_hash: HASH, is_owner: true, status: "active")
+    2.times do
+      ProviderApp::SessionCreate.call(provider: gym, created_by: @owner,
+        attrs: { branch_id: gb.id, coach_id: nil, kind: "group", starts_at: @start, ends_at: @start + 1.hour, capacity: 6, audience: "mixed" })
+    end
+    assert_equal 2, SessionSlot.where(provider_id: gym.id).count
   end
 end

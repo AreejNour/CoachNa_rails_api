@@ -1,7 +1,7 @@
 <div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Sessions</div>
 <div class="page-head">
   <h1>Sessions</h1>
-  <% unless @provider.status == "deactivated" %>
+  <% if can_add? %>
     <%= link_to admin_provider_new_session_path(@provider), class: "btn primary" do %><%= render "admin/provider_sessions/icon", name: "plus" %> Add session<% end %>
   <% end %>
 </div>

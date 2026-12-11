@@ -324,4 +324,17 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     do_post(valid_params(clientId: a.id))
     assert_failure :conflict, "client cannot be booked"
   end
+
+  test "overlapping coach-less gym classes are both created" do
+    gym = Provider.create!(name: "Iron Gym", kind: "gym", status: "approved")
+    gb = Branch.create!(provider: gym, name: "Main", status: "active")
+    owner = GymUser.create!(provider: gym, name: "Gym Owner", phone: "+201012370056", is_owner: true, status: "active",
+                            password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S")
+    headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }
+    2.times do
+      post "/provider/slots", params: valid_params(branchId: gb.id, kind: "group", capacity: 20), headers: headers, as: :json
+      assert_response :created
+    end
+    assert_equal 2, gym.session_slots.count
+  end
 end

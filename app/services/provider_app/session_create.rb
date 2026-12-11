@@ -13,17 +13,21 @@ module ProviderApp
 
       now = Time.current
       raise ApiError.new(400, "session must start in the future") if attrs[:starts_at] <= now
+      ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id]) if attrs[:coach_id].present?
 
       slot = nil
       notified = 0
       booked_client_id = nil
       SessionSlot.transaction do
-        lock_coach!(provider, attrs[:coach_id])
         candidate = provider.session_slots.new(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
-        clash = ProviderApp::SessionReschedule.coach_slots(candidate)
-                                               .where("starts_at < ? AND ends_at > ?", candidate.ends_at, candidate.starts_at)
-                                               .includes(:branch).order(:starts_at).first
-        raise ProviderApp::SessionReschedule.busy_error(clash) if clash
+        # Gym classes run in parallel (a coach-less slot is a class, not a person's time), so no lock or overlap check.
+        unless provider.kind == "gym"
+          lock_coach!(provider, attrs[:coach_id])
+          clash = ProviderApp::SessionReschedule.coach_slots(candidate)
+                                                 .where("starts_at < ? AND ends_at > ?", candidate.ends_at, candidate.starts_at)
+                                                 .includes(:branch).order(:starts_at).first
+          raise ProviderApp::SessionReschedule.busy_error(clash) if clash
+        end
 
         candidate.save!
         slot = candidate
@@ -32,7 +36,7 @@ module ProviderApp
           push_booked!(provider, slot, client_id, left)
           booked_client_id = client_id
           notified = 1
-        else
+        elsif provider.status == "approved" # clients only see approved providers, so only they are told
           told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: now)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size
@@ -81,8 +85,7 @@ module ProviderApp
       body = %i[ar en].to_h do |l|
         text = "#{kind[l]} · #{ProviderApp::SessionTimeText.format(slot.starts_at, l)} · #{slot.branch.name}"
         if group
-          count = l == :ar ? slot.capacity.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] } : slot.capacity
-          text += l == :ar ? " · #{count} أماكن" : " · #{count} #{slot.capacity == 1 ? 'place' : 'places'}"
+          text += l == :ar ? " · #{places_ar(slot.capacity)}" : " · #{slot.capacity} #{slot.capacity == 1 ? 'place' : 'places'}"
         end
         [ l, text ]
       end
@@ -92,6 +95,17 @@ module ProviderApp
                    data: { screen: "training_slot", providerId: provider.id, branchId: slot.branch_id, slotId: slot.id } },
         type: "training_session_new"
       )
+    end
+
+    # Arabic count grammar: مكان واحد, مكانان, ٣-١٠ أماكن, ١١+ مكانًا.
+    def self.places_ar(n)
+      digits = n.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
+      case n
+      when 1 then "مكان واحد"
+      when 2 then "مكانان"
+      when 3..10 then "#{digits} أماكن"
+      else "#{digits} مكانًا"
+      end
     end
 
     def self.push_booked!(provider, slot, client_id, left)
@@ -110,6 +124,6 @@ module ProviderApp
       )
     end
 
-    private_class_method :lock_coach!, :book!, :eligible, :push_open!, :push_booked!
+    private_class_method :lock_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
   end
 end
