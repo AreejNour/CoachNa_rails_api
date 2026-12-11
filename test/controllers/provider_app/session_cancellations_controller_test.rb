@@ -147,4 +147,30 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     assert_equal "Sick coach", item["cancelReason"]
     assert_not_nil item["cancelledAt"]
   end
+
+  test "the slot's coach is pushed (provider push only), unless they are the acting user or the owner's NULL slot" do
+    coached = slot_at(Time.utc(2030, 12, 16, 15, 0))
+    coached.update!(coach_id: @sara.id)
+    assert_no_difference -> { Notification.count } do
+      assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
+        cancel coached
+      end
+    end
+    push = OutboxMessage.where(kind: "push").last.payload
+    assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
+    assert_equal({ "ar" => "تم إلغاء الحصة", "en" => "Session cancelled" }, push["title"])
+    assert_equal "provider_sessions", push["data"]["screen"]
+
+
+    assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
+      cancel @slot # NULL coach = the acting owner
+    end
+  end
+
+  test "an owner-coached (NULL) slot cancelled by the owner pushes nobody" do
+    assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
+      cancel
+    end
+  end
+
 end

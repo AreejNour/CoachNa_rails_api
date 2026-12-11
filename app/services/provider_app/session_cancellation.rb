@@ -20,6 +20,8 @@ module ProviderApp
         clients = Client.where(id: slot.bookings.active.select(:client_id)).order(:id).to_a
         clients.each { notify!(_1, slot, provider, reason) }
         notified = clients.size
+        ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: cancelled_by, type: "session_cancelled",
+                                                                title: { ar: "تم إلغاء الحصة", en: "Session cancelled" })
       end
 
       owner = provider.gym_users.find_by(is_owner: true)

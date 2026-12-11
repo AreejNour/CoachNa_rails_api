@@ -118,6 +118,8 @@ Rails.application.routes.draw do
     post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
     get    "sessions/:slot_id/busy", to: "session_reschedules#busy"
     post   "sessions/:slot_id/reschedule", to: "session_reschedules#create"
+    get    "sessions/:slot_id/coaches", to: "session_coaches#index"
+    post   "sessions/:slot_id/coach", to: "session_coaches#create"
     post   "slots",                 to: "slots#create"
     delete "slots/:id",             to: "slots#destroy"
     get    "staff",                 to: "staff#index"
