@@ -20,6 +20,8 @@ module ProviderApp
         starts_at = build_instant(date, rule.start_time)
         ends_at   = starts_at + session_seconds(rule)
         next if starts_at < Time.current
+        # A moved slot keeps its rule; its original occurrence (rule_starts_at) must not be recreated.
+        next if rule.session_slots.where("starts_at = :t OR rule_starts_at = :t", t: starts_at).exists?
 
         SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at) do |slot|
           slot.provider_id  = rule.provider_id
@@ -43,8 +45,11 @@ module ProviderApp
     end
 
     # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
-    def self.purge_future_open(rule)
-      rule.session_slots.upcoming.open.where(booked_count: 0).delete_all
+    # `keep_moved: true` spares slots the owner moved to another time (so a schedule edit does not undo the move).
+    def self.purge_future_open(rule, keep_moved: false)
+      scope = rule.session_slots.upcoming.open.where(booked_count: 0)
+      scope = scope.where(rescheduled_at: nil) if keep_moved
+      scope.delete_all
     end
 
     def self.build_instant(date, time_value)

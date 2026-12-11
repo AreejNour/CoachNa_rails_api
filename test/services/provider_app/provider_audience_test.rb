@@ -33,6 +33,19 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     assert_equal 0, unpublished.session_slots.where("starts_at > ?", Time.current).count
   end
 
+  test "set! reaches empty moved rule slots at their new time" do
+    rule = make_rule
+    moved_at = 4.days.from_now.change(hour: 15, min: 0)
+    moved = make_slot(rule_id: rule.id, starts_at: moved_at, ends_at: moved_at + 1.hour, rescheduled_at: Time.current)
+
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+
+    assert SessionSlot.exists?(moved.id)
+    moved.reload
+    assert_equal moved_at.to_i, moved.starts_at.to_i
+    assert_equal "women", moved.audience
+  end
+
   test "set! keeps booked slots as they were" do
     rule = make_rule
     booked = make_slot(rule_id: rule.id, booked_count: 1)

@@ -17,11 +17,12 @@ module ProviderApp
 
       rules.find_each do |rule|
         ActiveRecord::Base.transaction do
-          ProviderApp::SlotGenerator.purge_future_open(rule)
+          ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
           ProviderApp::SlotGenerator.materialize_rule(rule)
         end
         want = rule.start_time.strftime("%H:%M")
         rule.session_slots.upcoming.where("booked_count > 0").includes(:provider).each do |s|
+          next if s.rescheduled_at # moved on purpose, not off the rule by mistake
           next if s.starts_at.in_time_zone(zone).strftime("%H:%M") == want
           original = s.capacity
           s.update_columns(capacity: s.booked_count) if s.capacity != s.booked_count

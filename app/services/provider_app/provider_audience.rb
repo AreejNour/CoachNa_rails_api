@@ -29,11 +29,12 @@ module ProviderApp
 
     def apply_locked!(provider)
       provider.availability_rules.find_each do |rule|
-        ProviderApp::SlotGenerator.purge_future_open(rule)
+        ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
         rule.update!(audience: provider.audience)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
-      provider.session_slots.where(rule_id: nil, booked_count: 0).where("starts_at > ?", Time.current)
+      provider.session_slots.where(booked_count: 0).where("rule_id IS NULL OR rescheduled_at IS NOT NULL")
+              .where("starts_at > ?", Time.current)
               .update_all(audience: provider.audience, updated_at: Time.current)
     end
     private_class_method :apply_locked!

@@ -4,9 +4,6 @@ module ProviderApp
   # they have one. Everything runs in one transaction: the notifications exist only if the cancel did.
   module SessionCancellation
     MAX_REASON = 300
-    AR_DAYS = %w[الأحد الاثنين الثلاثاء الأربعاء الخميس الجمعة السبت].freeze
-    AR_MONTHS = %w[يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر].freeze
-    AR_DIGITS = "٠١٢٣٤٥٦٧٨٩".chars.freeze
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
     def self.call(provider:, slot:, cancelled_by:, reason: nil)
@@ -31,8 +28,8 @@ module ProviderApp
     end
 
     def self.notify!(client, slot, provider, reason)
-      when_ar = format_when(slot.starts_at, :ar)
-      when_en = format_when(slot.starts_at, :en)
+      when_ar = ProviderApp::SessionTimeText.format(slot.starts_at, :ar)
+      when_en = ProviderApp::SessionTimeText.format(slot.starts_at, :en)
       kind_ar = slot.kind == "group" ? "الحصة الجماعية" : "الحصة الخاصة"
       kind_en = slot.kind == "group" ? "group session" : "private session"
       body_ar = "تم إلغاء #{kind_ar} يوم #{when_ar} في #{slot.branch.name} مع #{provider.name}."
@@ -56,19 +53,6 @@ module ProviderApp
       first = client.full_name.to_s.split.first
       payload[:firstName] = first if first
       CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email", payload: payload)
-    end
-
-    # Cairo wall-clock: «الأحد ١٣ ديسمبر، ٥:٠٠ م» / "Sun 13 Dec, 5:00 PM".
-    def self.format_when(time, language)
-      t = time.in_time_zone(ProviderApp::ScheduleTime::ZONE)
-      hour12 = t.hour % 12 == 0 ? 12 : t.hour % 12
-      clock = format("%d:%02d", hour12, t.min)
-      if language == :ar
-        text = "#{AR_DAYS[t.wday]} #{t.day} #{AR_MONTHS[t.month - 1]}، #{clock} #{t.hour < 12 ? 'ص' : 'م'}"
-        text.gsub(/\d/) { AR_DIGITS[_1.to_i] }
-      else
-        "#{t.strftime('%a')} #{t.day} #{t.strftime('%b')}, #{clock} #{t.hour < 12 ? 'AM' : 'PM'}"
-      end
     end
   end
 end
