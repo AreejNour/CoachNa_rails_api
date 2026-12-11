@@ -1,0 +1,157 @@
+require "test_helper"
+
+# One-off sessions: tells the right clients, or books a private session straight in for one client.
+class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
+  HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+
+  setup do
+    @provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @branch = Branch.create!(provider: @provider, name: "Zayed", status: "active")
+    @owner = GymUser.create!(provider: @provider, name: "Omar Hassan", phone: "+201012370099", password_hash: HASH,
+                             is_owner: true, coaches: true, status: "active")
+    @seq = 0
+    @start = 3.days.from_now.change(hour: 14, min: 0)
+  end
+
+  def client(gender: nil)
+    @seq += 1
+    c = Client.create!(phone: format("+2010777%05d", @seq), password_hash: HASH, full_name: "Client #{@seq}", email: "c#{@seq}@example.com")
+    ClientHealthProfile.create!(client_id: c.id, gender: gender) if gender
+    c
+  end
+
+  def package(kind)
+    ProviderPackage.create!(provider: @provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
+                            session_count: 8, booking_type: kind)
+  end
+
+  def sub(client, pkg, used: 0, total: 8, ends_at: 30.days.from_now)
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @provider.id, provider_package_id: pkg.id,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
+                         starts_at: 10.days.ago, ends_at: ends_at, sessions_total: total, sessions_used: used)
+  end
+
+  def attrs(**o)
+    { branch_id: @branch.id, coach_id: nil, kind: "group", starts_at: @start, ends_at: @start + 1.hour, capacity: 6, audience: "mixed" }.merge(o)
+  end
+
+  def create(client_id: nil, **o) = ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(**o), created_by: @owner, client_id: client_id)
+  def pushes = OutboxMessage.where(kind: "push").order(:created_at).map(&:payload)
+
+  test "open group session creates the slot and pushes one notification per told client with screen training_slot" do
+    a = client
+    b = client
+    client # no package: not told
+    sub(a, package("group"))
+    sub(b, package("group"))
+    OutboxMessage.delete_all
+    result = create
+    assert_equal 2, result[:notified]
+    assert_nil result[:booked_client_id]
+    assert_equal "open", result[:slot].status
+    assert_equal 2, pushes.size
+    assert_equal [ a.id, b.id ].sort, pushes.map { _1.dig("recipient", "id") }.sort
+    data = pushes.first["data"]
+    assert_equal({ "screen" => "training_slot", "providerId" => @provider.id, "branchId" => @branch.id, "slotId" => result[:slot].id }, data)
+    assert_equal 2, Notification.where(type: "training_session_new").count
+  end
+
+  test "booked for a client inserts a booked booking, increments counts, and pushes only that client with the left count" do
+    c = client
+    other = client
+    pkg = package("private")
+    s = sub(c, pkg, used: 2)
+    sub(other, pkg)
+    OutboxMessage.delete_all
+    result = create(client_id: c.id, kind: "private", capacity: 1)
+    assert_equal 1, result[:notified]
+    assert_equal c.id, result[:booked_client_id]
+    slot = result[:slot].reload
+    assert_equal 1, slot.booked_count
+    b = Booking.find_by!(slot_id: slot.id)
+    assert_equal [ c.id, "booked", 1, s.id ], [ b.client_id, b.status, b.party_size, b.subscription_id ]
+    assert_equal 3, s.reload.sessions_used
+    assert_equal 1, pushes.size
+    p = pushes.first
+    assert_equal c.id, p.dig("recipient", "id")
+    assert_equal({ "screen" => "training_bookings", "slotId" => slot.id }, p["data"])
+    assert_equal "training_session_booked", Notification.last.type
+    assert_match "5 left", p.dig("body", "en")
+  end
+
+  test "booking uses the earliest-ending eligible private package" do
+    c = client
+    pkg = package("private")
+    late = sub(c, pkg, ends_at: 40.days.from_now)
+    early = sub(c, pkg, ends_at: 10.days.from_now)
+    result = create(client_id: c.id, kind: "private", capacity: 1)
+    assert_equal early.id, Booking.find_by!(slot_id: result[:slot].id).subscription_id
+    assert_equal 1, early.reload.sessions_used
+    assert_equal 0, late.reload.sessions_used
+    assert_match "15 left", pushes.last.dig("body", "en")
+  end
+
+  test "client with no sessions left gives 409 and leaves no slot and no outbox rows" do
+    c = client
+    sub(c, package("private"), used: 8)
+    OutboxMessage.delete_all
+    before = SessionSlot.count
+    e = assert_raises(ApiError) { create(client_id: c.id, kind: "private", capacity: 1) }
+    assert_equal [ 409, "client cannot be booked" ], [ e.status, e.message ]
+    assert_equal before, SessionSlot.count
+    assert_equal 0, OutboxMessage.count
+    assert_equal 0, Booking.count
+  end
+
+  test "client failing the audience check gives 409" do
+    c = client(gender: "male")
+    sub(c, package("private"))
+    e = assert_raises(ApiError) { create(client_id: c.id, kind: "private", capacity: 1, audience: "women") }
+    assert_equal 409, e.status
+  end
+
+  test "client_id on a group session gives 422" do
+    c = client
+    e = assert_raises(ApiError) { create(client_id: c.id) }
+    assert_equal [ 422, "client only for private sessions" ], [ e.status, e.message ]
+  end
+
+  test "overlapping open slot of the same coach gives 409 coach busy with the conflict" do
+    create
+    e = assert_raises(ApiError) { create(starts_at: @start + 30.minutes, ends_at: @start + 90.minutes) }
+    assert_equal [ 409, "coach busy" ], [ e.status, e.message ]
+    assert_equal "Zayed", e.extra[:conflict][:branchName]
+    assert_equal @start.iso8601, e.extra[:conflict][:startsAt]
+    assert_equal 1, SessionSlot.where(provider_id: @provider.id).count
+    create(starts_at: @start + 1.hour, ends_at: @start + 2.hours) # touching ends are fine
+  end
+
+  test "start in the past gives 400" do
+    e = assert_raises(ApiError) { create(starts_at: 1.hour.ago, ends_at: 1.minute.ago) }
+    assert_equal [ 400, "session must start in the future" ], [ e.status, e.message ]
+  end
+
+  test "push copy matches the plan's EN and AR lines" do
+    a = client
+    sub(a, package("group"))
+    OutboxMessage.delete_all
+    create(starts_at: @start.in_time_zone(ProviderApp::ScheduleTime::ZONE).change(hour: 17), ends_at: @start.in_time_zone(ProviderApp::ScheduleTime::ZONE).change(hour: 18))
+    t = pushes.first
+    assert_equal "New session at Swim Academy", t.dig("title", "en")
+    assert_equal "حصة جديدة في Swim Academy", t.dig("title", "ar")
+    time = ->(l) { ProviderApp::SessionTimeText.format(SessionSlot.last.starts_at, l) }
+    assert_equal "Group session · #{time.(:en)} · Zayed · 6 places", t.dig("body", "en")
+    assert_equal "حصة جماعية · #{time.(:ar)} · Zayed · ٦ أماكن", t.dig("body", "ar")
+
+    c = client
+    sub(c, package("private"), used: 3)
+    OutboxMessage.delete_all
+    create(client_id: c.id, kind: "private", capacity: 1, starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)
+    b = pushes.first
+    slot = SessionSlot.order(:created_at).last
+    assert_equal "Omar booked you a private session", b.dig("title", "en")
+    assert_equal "Omar حجز لك حصة خاصة", b.dig("title", "ar")
+    assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :en)} · Zayed. 1 session used from your package — 4 left.", b.dig("body", "en")
+    assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :ar)} · Zayed. تم استخدام حصة من باقتك — متبقٍ ٤.", b.dig("body", "ar")
+  end
+end

@@ -6,7 +6,7 @@ module ProviderApp
 
     # What an academy coach (a member who isn't the owner) may call: read their own profile and
     # schedule. Everything else is the owner's. Gyms keep their role-based staff permissions.
-    COACH_ALLOWED = { "me" => %w[show], "availability_rules" => %w[index], "slots" => %w[index],
+    COACH_ALLOWED = { "me" => %w[show], "availability_rules" => %w[index], "slots" => %w[index create preview private_clients],
                       "booked_sessions" => %w[index], "devices" => %w[create destroy] }.freeze
 
     private

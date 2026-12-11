@@ -114,6 +114,8 @@ Rails.application.routes.draw do
     patch  "availability/:id/publish", to: "availability_rules#publish"
     delete "availability/:id",      to: "availability_rules#destroy"
     get    "slots",                 to: "slots#index"
+    get    "slots/preview",         to: "slots#preview"
+    get    "slots/private_clients", to: "slots#private_clients"
     get    "sessions",              to: "booked_sessions#index"
     post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
     get    "sessions/:slot_id/busy", to: "session_reschedules#busy"

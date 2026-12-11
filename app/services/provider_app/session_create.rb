@@ -1,0 +1,104 @@
+module ProviderApp
+  # Adds one one-off session and tells the right clients (in-app notification + push). A private
+  # session can also be booked straight in for one client, drawing from their earliest-ending private
+  # package exactly as the client booking in the Node API does (slot lock, then subscription lock).
+  # Everything runs in one transaction, so a failure leaves no slot, booking or notification.
+  # `created_by` is the provider's GymUser or a CoachNa AdminUser.
+  # Returns { slot:, notified:, booked_client_id: }.
+  module SessionCreate
+    # `attrs` is the SlotParams.parse hash (plus audience already normalised by the caller).
+    def self.call(provider:, attrs:, created_by:, client_id: nil)
+      attrs = attrs.to_h.symbolize_keys
+      raise ApiError.new(422, "client only for private sessions") if client_id.present? && attrs[:kind] != "private"
+
+      now = Time.current
+      raise ApiError.new(400, "session must start in the future") if attrs[:starts_at] <= now
+
+      slot = nil
+      notified = 0
+      booked_client_id = nil
+      SessionSlot.transaction do
+        candidate = provider.session_slots.new(attrs.merge(rule_id: nil, booked_count: 0, status: "open"))
+        clash = ProviderApp::SessionReschedule.coach_slots(candidate)
+                                               .where("starts_at < ? AND ends_at > ?", candidate.ends_at, candidate.starts_at)
+                                               .includes(:branch).order(:starts_at).first
+        raise ProviderApp::SessionReschedule.busy_error(clash) if clash
+
+        candidate.save!
+        slot = candidate
+        if client_id.present?
+          left = book!(provider, slot, client_id, now)
+          push_booked!(provider, slot, client_id, left)
+          booked_client_id = client_id
+          notified = 1
+        else
+          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: now)
+          told.each { push_open!(provider, slot, _1[:client_id]) }
+          notified = told.size
+        end
+      end
+      { slot: slot, notified: notified, booked_client_id: booked_client_id }
+    end
+
+    # Mirrors Node createBooking. Returns the client's private sessions left across eligible packages.
+    def self.book!(provider, slot, client_id, now)
+      client = Client.find_by(id: client_id) || raise(ApiError.new(409, "client cannot be booked"))
+      gender = ClientHealthProfile.where(client_id: client.id).pick(:gender)
+      raise ApiError.new(409, "client cannot be booked") unless ProviderApp::SessionAudienceClients.audience_ok?(slot.audience, gender)
+
+      slot.lock!
+      subs = eligible(provider, client.id, now).order(:ends_at, :id).to_a
+      sub = subs.first || raise(ApiError.new(409, "client cannot be booked"))
+      sub.lock!
+      raise ApiError.new(409, "client cannot be booked") if sub.sessions_used >= sub.sessions_total
+
+      Booking.create!(client_id: client.id, slot_id: slot.id, subscription_id: sub.id, provider_id: provider.id,
+                      party_size: 1, status: "booked")
+      slot.update!(booked_count: slot.booked_count + 1)
+      sub.update!(sessions_used: sub.sessions_used + 1)
+      eligible(provider, client.id, now).sum("subscriptions.sessions_total - subscriptions.sessions_used")
+    end
+
+    def self.eligible(provider, client_id, now)
+      Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
+                  .where(client_id: client_id, partner_type: "training", provider_id: provider.id, status: "active")
+                  .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", now)
+                  .where("pp.booking_type = 'private'")
+    end
+
+    def self.push_open!(provider, slot, client_id)
+      group = slot.kind == "group"
+      kind = { ar: group ? "حصة جماعية" : "حصة خاصة", en: group ? "Group session" : "Private session" }
+      body = %i[ar en].to_h do |l|
+        text = "#{kind[l]} · #{ProviderApp::SessionTimeText.format(slot.starts_at, l)} · #{slot.branch.name}"
+        text += " · #{slot.capacity} #{l == :ar ? 'أماكن' : 'places'}" if group
+        text = text.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] } if l == :ar
+        [ l, text ]
+      end
+      CoachApp::Outbox.push!(
+        payload: { recipient: { type: "client", id: client_id },
+                   title: { ar: "حصة جديدة في #{provider.name}", en: "New session at #{provider.name}" }, body: body,
+                   data: { screen: "training_slot", providerId: provider.id, branchId: slot.branch_id, slotId: slot.id } },
+        type: "training_session_new"
+      )
+    end
+
+    def self.push_booked!(provider, slot, client_id, left)
+      coach = ProviderApp::SessionCoachPush.coach_of(slot, provider)
+      who = coach&.name.to_s.split.first.presence || provider.name
+      left_ar = left.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
+      time_ar = ProviderApp::SessionTimeText.format(slot.starts_at, :ar)
+      time_en = ProviderApp::SessionTimeText.format(slot.starts_at, :en)
+      CoachApp::Outbox.push!(
+        payload: { recipient: { type: "client", id: client_id },
+                   title: { ar: "#{who} حجز لك حصة خاصة", en: "#{who} booked you a private session" },
+                   body: { ar: "#{time_ar} · #{slot.branch.name}. تم استخدام حصة من باقتك — متبقٍ #{left_ar}.",
+                           en: "#{time_en} · #{slot.branch.name}. 1 session used from your package — #{left} left." },
+                   data: { screen: "training_bookings", slotId: slot.id } },
+        type: "training_session_booked"
+      )
+    end
+
+    private_class_method :book!, :eligible, :push_open!, :push_booked!
+  end
+end
