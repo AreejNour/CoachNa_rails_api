@@ -367,14 +367,67 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_not open.key?("Unpaid")
   end
 
-  test "an owner with no conversation yet: messages lazily create it, closed with none is 404" do
-    get "/provider/chats/#{@nour.id}/messages", headers: auth(@owner)
+  test "an owner with no conversation yet: viewing and reading create none, closed with none is 404" do
+    2.times do
+      get "/provider/chats/#{@nour.id}/messages", headers: auth(@owner)
+      assert_response :ok
+      assert_nil data["conversationId"]
+      assert_equal [], data["messages"]
+      assert data["open"]
+    end
+    post "/provider/chats/#{@nour.id}/read", headers: auth(@owner)
     assert_response :ok
-    assert_equal 1, Conversation.training.where(client_id: @nour.id).count
+    assert_nil data["readAt"]
+    assert_equal 0, Conversation.training.where(client_id: @nour.id).count
     old = client("Old Timer")
     package_sub(old, status: "ended", ends_at: 20.days.ago)
     get "/provider/chats/#{old.id}/messages", headers: auth(@owner)
     assert_response :not_found
+  end
+
+  test "the first staff message creates the conversation, and reading then works" do
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "hello" }, headers: auth(@owner), as: :json
+    assert_response :created
+    assert_equal 1, Conversation.training.where(client_id: @nour.id).count
+    get "/provider/chats/#{@nour.id}/messages", headers: auth(@owner)
+    assert_not_nil data["conversationId"]
+    assert_equal 1, data["messages"].size
+  end
+
+  test "the list leaves out a closed conversation that has no messages" do
+    old = client("Old Timer")
+    package_sub(old, status: "ended", ends_at: 20.days.ago)
+    conv_for(old)
+    get "/provider/chats", headers: auth(@owner)
+    assert_not_includes chats.map { _1["clientId"] }, old.id
+    client_says(Conversation.training.find_by!(client_id: old.id), old, "hi", at: 1.hour.ago)
+    get "/provider/chats", headers: auth(@owner)
+    assert_includes chats.map { _1["clientId"] }, old.id
+  end
+
+  def count_queries
+    n = 0
+    counter = ->(*, payload) { n += 1 unless %w[SCHEMA TRANSACTION].include?(payload[:name]) || payload[:sql].match?(/\A\s*(BEGIN|COMMIT|SAVEPOINT|RELEASE)/i) }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { yield }
+    n
+  end
+
+  test "the list runs a bounded number of queries however many clients there are" do
+    [ @nour, @layla ].each { |c| client_says(conv_for(c), c, "hi #{c.full_name}", at: 5.minutes.ago) }
+    get "/provider/chats", headers: auth(@owner) # warm up
+    few = count_queries { get "/provider/chats", headers: auth(@owner) }
+    assert_equal 2, chats.size
+
+    4.times do |i|
+      c = client("Extra #{i}")
+      book(c, @sara, at: 3.days.from_now)
+      conv = conv_for(c)
+      client_says(conv, c, "one", at: 10.minutes.ago)
+      client_says(conv, c, "two", at: 9.minutes.ago)
+    end
+    many = count_queries { get "/provider/chats", headers: auth(@owner) }
+    assert_equal 6, chats.size
+    assert_equal few, many
   end
 
   test "same clientRef twice stores one message and sends one push" do

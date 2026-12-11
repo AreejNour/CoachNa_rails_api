@@ -85,17 +85,18 @@ module ProviderApp
       ids = clients.map(&:id)
       convs = Conversation.training.where(provider_id: provider.id, client_id: ids).index_by(&:client_id)
       opens = open_map(provider, ids, now)
-      clients = clients.select { |c| opens[c.id] || convs[c.id] }
-
-      reads = ConversationStaffRead.where(gym_user_id: user.id, conversation_id: convs.values.map(&:id)).index_by(&:conversation_id)
+      # One query each for every row's last message and unread count (not one per client).
+      lasts = last_messages(convs.values.map(&:id))
+      clients = clients.select { |c| opens[c.id] || (convs[c.id] && lasts[convs[c.id].id]) }
+      unreads = unread_counts(user, convs.values_at(*clients.map(&:id)).compact.map(&:id))
       links = TrainingChatLink.build(provider, clients.map(&:id), now, coach_id: coach_viewer_id(user, provider))
       chats = clients.map do |c|
         conv = convs[c.id]
         {
           conversationId: conv&.id, clientId: c.id, clientName: c.full_name,
-          lastMessage: conv && last_message(conv, user),
+          lastMessage: conv && last_message(lasts[conv.id], user),
           lastMessageAt: conv&.last_message_at&.iso8601,
-          unread: conv ? unread_count(conv, reads[conv.id]&.last_read_at) : 0,
+          unread: conv ? unreads.fetch(conv.id, 0) : 0,
           open: opens[c.id], link: links[c.id]
         }
       end
@@ -122,8 +123,31 @@ module ProviderApp
     end
     private_class_method :candidate_client_ids
 
-    def self.last_message(conv, user)
-      m = conv.messages.order(sent_at: :desc, id: :desc).first
+    # The newest message of each conversation, keyed by conversation id.
+    def self.last_messages(conversation_ids)
+      return {} if conversation_ids.empty?
+
+      Message.where(conversation_id: conversation_ids)
+             .select("DISTINCT ON (messages.conversation_id) messages.*")
+             .order(Arel.sql("messages.conversation_id, messages.sent_at DESC, messages.id DESC"))
+             .index_by(&:conversation_id)
+    end
+    private_class_method :last_messages
+
+    # Client messages after this staff member's read cursor, per conversation id.
+    def self.unread_counts(user, conversation_ids)
+      return {} if conversation_ids.empty?
+
+      join = Message.sanitize_sql_array([
+        "LEFT JOIN conversation_staff_reads r ON r.conversation_id = messages.conversation_id AND r.gym_user_id = ?", user.id
+      ])
+      Message.where(conversation_id: conversation_ids, sender_type: "client").joins(join)
+             .where("r.last_read_at IS NULL OR messages.sent_at > r.last_read_at")
+             .group("messages.conversation_id").count
+    end
+    private_class_method :unread_counts
+
+    def self.last_message(m, user)
       m && { body: m.body, photo: m.photo?, fromMe: m.sender_type == "staff" && m.sender_id == user.id }
     end
     private_class_method :last_message
@@ -144,7 +168,8 @@ module ProviderApp
       if conv.nil?
         raise ApiError.new(404, "no conversation") unless open
 
-        conv = ensure_conversation(provider, client_id)
+        # Reading never creates the conversation: the first message does.
+        return { conversationId: nil, open: true, hasMore: false, unread: 0, messages: [] }
       end
       scope = conv.messages.order(sent_at: :desc, id: :desc)
       if before.present?
@@ -165,7 +190,6 @@ module ProviderApp
     def self.mark_read!(user, provider, client_id, now: Time.current)
       authorize!(user, provider, client_id)
       conv = find_conversation(provider, client_id)
-      conv ||= ensure_conversation(provider, client_id) if open?(provider, client_id, now)
       return { readAt: nil } unless conv
 
       upsert_read!(conv.id, user.id, now)
