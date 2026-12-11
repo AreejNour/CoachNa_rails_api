@@ -95,6 +95,9 @@ module ProviderApp
       (piastres % 100).zero? ? (piastres / 100).to_s : Kernel.format("%.2f", piastres / 100.0)
     end
 
-    def self.arabic_digits(text) = text.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
+    # Western digits to Arabic-Indic; a decimal point between digits becomes the Arabic separator "٫".
+    def self.arabic_digits(text)
+      text.gsub(/(?<=\d)\.(?=\d)/, "٫").gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
+    end
   end
 end

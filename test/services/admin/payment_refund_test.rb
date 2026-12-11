@@ -167,6 +167,23 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     assert_empty emails
   end
 
+  test "a training single-session payment's refund emails the client, naming the provider" do
+    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    sub = Subscription.create!(client: @client, coach: nil, partner_type: "training", provider_id: provider.id,
+                               provider_package_id: nil, status: "active", price_piastres: 15_000, commission_percent: 10,
+                               commission_piastres: 1_500, starts_at: Time.current, ends_at: 3.days.from_now)
+    pay = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000,
+                          provider: "paymob", status: "paid", provider_ref: "774411", paid_at: Time.current,
+                          refund_needed_at: Time.current)
+    with_gateway { refund!(15_000, payment: pay) }
+    assert_equal 1, emails.size
+    payload = emails.first.payload
+    assert_equal "nour@example.com", payload["to"]
+    assert_equal "payment_refunded", payload["template"]
+    assert_equal({ "amountEgp" => "150", "coachName" => "Swim Academy", "kind" => "session", "subscriptionEnded" => "false" },
+                 payload["data"])
+  end
+
   test "a stale in-memory payment is re-read under the lock before checking" do
     stale = Payment.find(@payment.id)
     with_gateway do

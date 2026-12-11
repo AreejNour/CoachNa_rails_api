@@ -107,6 +107,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     book(c, sub)
     cancel
     assert_includes push_body_en(c), "EGP 125.50 to your card"
+    assert_includes push_body_ar(c), "سنرد ١٢٥٫٥٠ جنيه إلى بطاقتك"
   end
 
   test "already refunded, not paid, or already flagged payments are not flagged and carry no outcome" do
