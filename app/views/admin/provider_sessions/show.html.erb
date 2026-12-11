@@ -1,0 +1,64 @@
+<% s = @session %>
+<% starts = Time.iso8601(s[:startsAt]) %>
+<% ends = Time.iso8601(s[:endsAt]) %>
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › <%= slot_when(starts) %></div>
+<div class="page-head"><h1>Session attendance</h1></div>
+
+<div class="card">
+  <div class="card-body pad">
+    <p><strong><%= slot_when(starts) %></strong> to <%= cairo(ends).strftime("%H:%M") %> (Cairo time) ·
+      <%= s[:kind] == "group" ? "Group" : "Private" %> · <%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></p>
+    <% if s[:status] == "cancelled" %>
+      <p><span class="pill danger">Cancelled</span></p>
+    <% elsif !@can_mark %>
+      <p class="muted">This session hasn't started yet. You can mark attendance once it has.</p>
+    <% end %>
+  </div>
+</div>
+
+<div class="card table-card">
+  <% if s[:bookings].empty? %>
+    <p class="empty">No booked clients.</p>
+  <% else %>
+    <table>
+      <thead><tr><th>Client</th><th>Said before</th><th>Client marked</th><th>Admin mark</th></tr></thead>
+      <tbody>
+        <% s[:bookings].each do |b| %>
+          <% label = { "attended" => "Attended", "missed" => "Missed" } %>
+          <tr>
+            <td><%= b[:clientFirstName] %></td>
+            <td>
+              <% if b[:coming] == "yes" %><span class="pill ok">Coming</span>
+              <% elsif b[:coming] == "no" %><span class="pill warn">Can't make it</span>
+              <% else %><span class="pill muted">No answer</span><% end %>
+            </td>
+            <td>
+              <% if b[:attendanceByAdmin] %>
+                <span class="pill muted">Replaced by admin</span>
+              <% elsif b[:attendance] %>
+                <span class="pill <%= b[:attendance] == 'attended' ? 'ok' : 'warn' %>"><%= label[b[:attendance]] %></span>
+              <% else %>
+                <span class="pill muted">Not marked</span>
+              <% end %>
+            </td>
+            <td>
+              <% if b[:attendanceByAdmin] %>
+                <span class="pill <%= b[:attendance] == 'attended' ? 'ok' : 'warn' %>"><%= label[b[:attendance]] %></span>
+                <br><small>Marked by admin<%= " · #{cairo(Time.iso8601(b[:attendanceMarkedAt])).strftime('%-d %b')}" if b[:attendanceMarkedAt] %></small>
+              <% end %>
+              <% if @can_mark %>
+                <div class="hstack">
+                  <% %w[attended missed].each do |value| %>
+                    <% next if b[:attendanceByAdmin] && b[:attendance] == value %>
+                    <%= button_to admin_provider_session_attendance_path(@provider, s[:slotId], b[:id]), params: { attendance: value }, method: :post, class: "btn #{'danger' if value == 'missed'}" do %><%= render "admin/provider_sessions/icon", name: value == "attended" ? "check" : "x" %> <%= b[:attendanceByAdmin] ? "Change to #{label[value].downcase}" : label[value] %><% end %>
+                  <% end %>
+                </div>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>
+<%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>

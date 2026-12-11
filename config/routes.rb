@@ -216,6 +216,10 @@ Rails.application.routes.draw do
       end
       get "schedule", to: "provider_schedule#index", as: :schedule
       get "sessions", to: "provider_sessions#index", as: :sessions
+      get "sessions/:slot_id", to: "provider_sessions#show", as: :session, constraints: { slot_id: /[0-9a-f-]{36}/ }
+      post "sessions/:slot_id/attendance/:booking_id", to: "provider_sessions#mark", as: :session_attendance
+      get "coaches/:coach_id/reassign", to: "coach_reassign#show", as: :coach_reassign
+      post "coaches/:coach_id/reassign/give_all", to: "coach_reassign#give_all", as: :coach_reassign_give_all
       get "sessions/:slot_id/time", to: "provider_sessions#time", as: :session_time
       post "sessions/:slot_id/time", to: "provider_sessions#update_time"
       get "sessions/:slot_id/coach", to: "provider_sessions#coach", as: :session_coach

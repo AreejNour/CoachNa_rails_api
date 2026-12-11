@@ -1,0 +1,79 @@
+<% left = @rows.size %>
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Reassign <%= @coach.name %>'s sessions</div>
+<div class="page-head">
+  <h1>Reassign <%= @coach.name %>'s sessions before removing them</h1>
+  <span class="pill <%= left.zero? ? 'ok' : 'warn' %>"><%= @total - left %> of <%= @total %> done, <%= left %> left</span>
+</div>
+
+<div class="flash alert" role="alert">
+  <%= @coach.name %> still has <%= pluralize(left, "booked upcoming session") %>. Give each one to another coach or cancel it; the clients are told. Then you can remove <%= @coach.name %>.
+</div>
+
+<% if left.positive? %>
+  <div class="card">
+    <div class="card-body pad">
+      <% if @targets.empty? %>
+        <p class="empty">There is no other coach to give them to. Cancel them one by one instead.</p>
+      <% else %>
+        <%= form_with url: admin_provider_coach_reassign_give_all_path(@provider, @coach.id), method: :post do %>
+          <div class="form-row hstack">
+            <label for="to_coach_id">Give all to</label>
+            <select id="to_coach_id" name="to_coach_id" required>
+              <option value="">Choose a coach</option>
+              <% @targets.each do |member| %>
+                <option value="<%= member.id %>"><%= member.name %><%= " (owner)" if member.is_owner %></option>
+              <% end %>
+            </select>
+            <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Apply</button>
+          </div>
+          <p class="muted">Sessions where that coach is busy or doesn't work at the branch stay here for you to handle one by one.</p>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
+<div class="card table-card">
+  <% if @rows.empty? && @done.empty? %>
+    <p class="empty">No booked upcoming sessions.</p>
+  <% else %>
+    <table>
+      <thead><tr><th>Session</th><th>Clients</th><th>Result</th><th></th></tr></thead>
+      <tbody>
+        <% @rows.each do |slot| %>
+          <tr>
+            <td><strong><%= slot_when(slot.starts_at) %></strong><br><small><%= slot.branch.name %></small></td>
+            <td><%= slot.bookings.select { %w[booked pending_payment].include?(_1.status) }.map { _1.client.full_name.to_s.split.first }.to_sentence %></td>
+            <td><span class="pill warn">Needs a coach</span></td>
+            <td>
+              <div class="hstack">
+                <%= link_to admin_provider_session_coach_path(@provider, slot.id, return_to: reassign_path), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Pick coach<% end %>
+                <%= link_to admin_provider_session_cancel_path(@provider, slot.id, return_to: reassign_path), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+        <% @done.each do |slot| %>
+          <tr>
+            <td><strong><%= slot_when(slot.starts_at) %></strong><br><small><%= slot.branch.name %></small></td>
+            <td><%= slot.bookings.map { _1.client.full_name.to_s.split.first }.uniq.to_sentence %></td>
+            <td>
+              <span class="pill ok"><%= render "admin/provider_sessions/icon", name: "check" %>
+                <% if slot.status == "cancelled" %>Cancelled<% else %>Now with <%= slot.coach&.name || @owner_name %><% end %> · clients notified</span>
+            </td>
+            <td></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>
+
+<div class="hstack">
+  <% if left.zero? %>
+    <%= button_to remove_admin_provider_coach_path(@provider, @coach), method: :post, class: "btn danger", form: { onsubmit: "return confirm(#{"Remove #{@coach.name}? Their weekly slots are unpublished.".to_json})" } do %><%= render "admin/provider_sessions/icon", name: "x" %> Remove <%= @coach.name %><% end %>
+  <% else %>
+    <button type="button" class="btn danger" disabled><%= render "admin/provider_sessions/icon", name: "x" %> Remove <%= @coach.name %> · <%= pluralize(left, "session") %> left</button>
+  <% end %>
+  <%= link_to admin_provider_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to the academy<% end %>
+</div>

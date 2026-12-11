@@ -51,7 +51,11 @@ module Admin
       Service.remove!(@provider, @coach)
       redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished."
     rescue ApiError => e
-      redirect_to admin_provider_path(@provider), alert: remove_alert(e)
+      if e.message == "coach has booked sessions"
+        redirect_to admin_provider_coach_reassign_path(@provider, @coach.id), alert: remove_alert(e)
+      else
+        redirect_to admin_provider_path(@provider), alert: remove_alert(e)
+      end
     end
 
     private
@@ -62,7 +66,7 @@ module Admin
       when "coach has booked sessions"
         count = error.extra[:count].to_i
         "This coach still has #{count} booked upcoming #{count == 1 ? 'session' : 'sessions'}. " \
-          "The academy owner must reassign or cancel them in the coach app first."
+          "Reassign or cancel them first."
       else "Couldn't remove the coach."
       end
     end

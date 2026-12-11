@@ -8,6 +8,7 @@
 <%= render "admin/provider_sessions/summary" %>
 
 <%= form_with url: admin_provider_session_cancel_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
   <div class="card">
     <div class="card-body pad">
       <p class="muted">Booked clients are told. Payments and credits are not changed.</p>
@@ -17,7 +18,7 @@
       </div>
       <div class="hstack">
         <button type="submit" class="btn danger"><%= render "admin/provider_sessions/icon", name: "x" %> Cancel session</button>
-        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Keep it<% end %>
+        <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Keep it<% end %>
       </div>
     </div>
   </div>

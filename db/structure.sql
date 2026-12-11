@@ -2214,6 +2214,7 @@ CREATE TABLE public.bookings (
     coming text,
     coming_answered_at timestamp with time zone,
     confirm_reminded_at timestamp with time zone,
+    attendance_marked_by_admin boolean DEFAULT false NOT NULL,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text]))))
 );
 
