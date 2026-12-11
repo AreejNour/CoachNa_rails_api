@@ -33,7 +33,7 @@ module ProviderApp
         rule.update!(audience: provider.audience)
         ProviderApp::SlotGenerator.materialize_rule(rule)
       end
-      provider.session_slots.where(booked_count: 0).where("rule_id IS NULL OR rescheduled_at IS NOT NULL")
+      provider.session_slots.where(booked_count: 0).where("rule_id IS NULL OR rescheduled_at IS NOT NULL OR coach_changed_at IS NOT NULL")
               .where("starts_at > ?", Time.current)
               .update_all(audience: provider.audience, updated_at: Time.current)
     end

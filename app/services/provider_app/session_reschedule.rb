@@ -38,6 +38,8 @@ module ProviderApp
         clients = Client.where(id: client_ids).order(:id).to_a
         clients.each { notify!(_1, slot, provider, old_start, note) }
         notified = clients.size
+        ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: moved_by, type: "session_rescheduled",
+                                                                title: { ar: "تم تغيير موعد الحصة", en: "Session time changed" })
       end
 
       owner = provider.gym_users.find_by(is_owner: true)

@@ -301,4 +301,22 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     ProviderApp::ScheduleRebuild.call(io: StringIO.new)
     assert_equal 3, moved.reload.capacity
   end
+
+  test "the slot's coach is pushed on a move, not when they are the actor" do
+    coached = slot_at(Time.utc(2030, 12, 17, 15, 0), coach: @sara)
+    assert_no_difference -> { Notification.count } do
+      assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
+        reschedule coached, at: Time.utc(2030, 12, 18, 15, 0)
+      end
+    end
+    push = OutboxMessage.where(kind: "push").last.payload
+    assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
+    assert_equal({ "ar" => "تم تغيير موعد الحصة", "en" => "Session time changed" }, push["title"])
+    assert_equal "provider_sessions", push["data"]["screen"]
+
+    assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
+      reschedule @slot # NULL coach = the acting owner
+    end
+  end
+
 end

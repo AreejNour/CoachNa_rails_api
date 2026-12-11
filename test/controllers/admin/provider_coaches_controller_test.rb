@@ -148,38 +148,41 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
                                     weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
     open_slot = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
-    booked = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
-                                 starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
     assert_redirected_to admin_provider_path(@academy)
-    assert_equal "Coach removed. Their weekly slots were unpublished. 1 booked session remains — sort it out with the client.", flash[:notice]
+    assert_equal "Coach removed. Their weekly slots were unpublished.", flash[:notice]
     assert_equal "removed", coach.reload.status
     assert_equal false, rule.reload.published
     assert_not SessionSlot.exists?(open_slot.id)
-    assert SessionSlot.exists?(booked.id)
   end
 
-  test "remove notice counts booked future sessions that remain" do
+  def book_slot(slot)
+    @book_seq = (@book_seq || 0) + 1
+    client = Client.create!(phone: format("+2010999%05d", @book_seq), password_hash: "x", full_name: "Client #{@book_seq}")
+    Booking.create!(client: client, slot: slot, provider: slot.provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+  end
+
+  test "remove is refused with a clear message when the coach has booked upcoming sessions" do
     coach = add_coach
     [ 3, 4 ].each do |days|
-      SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
-                          starts_at: days.days.from_now, ends_at: days.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+      book_slot(SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                                    starts_at: days.days.from_now, ends_at: days.days.from_now + 1.hour, capacity: 1, booked_count: 1))
     end
-    SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private", status: "cancelled",
-                        starts_at: 5.days.from_now, ends_at: 5.days.from_now + 1.hour, capacity: 1, booked_count: 1)
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_equal "Coach removed. Their weekly slots were unpublished. 2 booked sessions remain — sort them out with the clients.", flash[:notice]
+    assert_redirected_to admin_provider_path(@academy)
+    assert_equal "This coach still has 2 booked upcoming sessions. The academy owner must reassign or cancel them in the coach app first.", flash[:alert]
+    assert_not_equal "removed", coach.reload.status
   end
 
-  test "remove notice for a single booked session" do
+  test "remove refusal for a single booked session uses the singular" do
     coach = add_coach
-    SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
-                        starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    book_slot(SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+                                  starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 1))
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_equal "Coach removed. Their weekly slots were unpublished. 1 booked session remains — sort it out with the client.", flash[:notice]
+    assert_equal "This coach still has 1 booked upcoming session. The academy owner must reassign or cancel them in the coach app first.", flash[:alert]
   end
 
   test "non-coaching owner who is ticked as also coaching gets the only branch" do

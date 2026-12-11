@@ -48,24 +48,23 @@ module Admin
     end
 
     def remove
-      booked = booked_future_sessions
       Service.remove!(@provider, @coach)
-      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished.#{booked_note(booked)}"
+      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished."
     rescue ApiError => e
-      alert = e.message == "cannot remove the owner" ? "The owner can't be removed." : "Couldn't remove the coach."
-      redirect_to admin_provider_path(@provider), alert: alert
+      redirect_to admin_provider_path(@provider), alert: remove_alert(e)
     end
 
     private
 
-    def booked_future_sessions
-      @provider.session_slots.upcoming.where(coach_id: @coach.id).where.not(status: "cancelled").where("booked_count > 0").count
-    end
-
-    def booked_note(count)
-      return "" if count.zero?
-
-      count == 1 ? " 1 booked session remains — sort it out with the client." : " #{count} booked sessions remain — sort them out with the clients."
+    def remove_alert(error)
+      case error.message
+      when "cannot remove the owner" then "The owner can't be removed."
+      when "coach has booked sessions"
+        count = error.extra[:count].to_i
+        "This coach still has #{count} booked upcoming #{count == 1 ? 'session' : 'sessions'}. " \
+          "The academy owner must reassign or cancel them in the coach app first."
+      else "Couldn't remove the coach."
+      end
     end
 
     def load_provider

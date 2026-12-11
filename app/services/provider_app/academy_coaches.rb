@@ -49,6 +49,9 @@ module ProviderApp
       def remove!(provider, coach)
         raise ApiError.new(409, "cannot remove the owner") if coach.is_owner
 
+        booked = booked_upcoming_count(provider, coach)
+        raise ApiError.new(409, "coach has booked sessions", count: booked) if booked.positive?
+
         GymUser.transaction do
           coach.update!(status: "removed", sports: [])
           RefreshTokens.revoke_all(coach.id)
@@ -80,9 +83,17 @@ module ProviderApp
       # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
       def stop_future_sessions(provider, coach)
         rules = provider.availability_rules.where(coach_id: coach.id)
-        rules.find_each { |rule| SlotGenerator.purge_future_open(rule) }
+        # Slots moved or handed to another coach stay (they are not this coach's any more); the removed
+        # coach's own moved/changed empty slots go with the delete below.
+        rules.find_each { |rule| SlotGenerator.purge_future_open(rule, keep_moved: true) }
         rules.update_all(published: false, updated_at: Time.current)
         provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
+      end
+
+      # Upcoming open slots the coach holds that still have a booked or pending-payment client.
+      def booked_upcoming_count(provider, coach)
+        provider.session_slots.where(status: "open", coach_id: coach.id).where("starts_at > ?", Time.current)
+                .where(id: Booking.where(status: %w[booked pending_payment]).select(:slot_id)).count
       end
 
       # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).
