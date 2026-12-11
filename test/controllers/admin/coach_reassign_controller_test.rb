@@ -68,6 +68,16 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, remove_admin_provider_coach_path(@academy, @sara)
   end
 
+  test "a same-named coach's admin-moved session is pending here, not done" do
+    other = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011114444", sports: %w[yoga], branch_ids: nil)
+    slot = booked_slot(@sara, future(3), "Mona Ali")
+    slot.update!(coach_changed_by_admin: true, coach_changed_from_name: other.name, coach_changed_at: Time.current)
+    sign_in
+    get admin_provider_coach_reassign_path(@academy, @sara.id)
+    assert_includes response.body, "0 of 1 done, 1 left"
+    assert_not_includes response.body, "Now with"
+  end
+
   test "give all moves the free ones and reports the busy one" do
     free = booked_slot(@sara, future(3), "Mona Ali")
     busy = booked_slot(@sara, future(4), "Omar Hassan")

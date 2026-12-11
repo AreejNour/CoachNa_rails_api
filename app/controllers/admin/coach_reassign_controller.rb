@@ -63,6 +63,7 @@ module Admin
     def done_slots
       since = DONE_WINDOW.ago
       changed = @provider.session_slots.where(coach_changed_by_admin: true, coach_changed_from_name: @coach.name)
+                         .where.not(coach_id: @coach.id)
                          .where("coach_changed_at > ?", since).where("starts_at > ?", Time.current)
       cancelled = @provider.session_slots.where(coach_id: @coach.id, status: "cancelled", cancelled_by_admin: true)
                            .where("cancelled_at > ?", since).where("starts_at > ?", Time.current)

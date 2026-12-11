@@ -1,5 +1,6 @@
-# The `bookings` table is owned by the Node API (clients book session slots). Rails only reads it,
-# for GET /provider/sessions. Left writable so tests can create rows, same as `TrainingReview`.
+# The `bookings` table is owned by the Node API (clients book session slots). Rails reads it for
+# GET /provider/sessions, and writes the client's `coming` answer (reset on reschedule) and the attendance
+# marks admins make. Left writable so tests can create rows, same as `TrainingReview`.
 class Booking < ApplicationRecord
   belongs_to :client
   belongs_to :provider

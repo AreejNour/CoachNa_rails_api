@@ -33,7 +33,9 @@
               <% else %><span class="pill muted">No answer</span><% end %>
             </td>
             <td>
-              <% if b[:attendance] && !b[:attendanceByAdmin] %>
+              <% if b[:attendanceByAdmin] %>
+                <span class="pill muted">Replaced by admin</span>
+              <% elsif b[:attendance] %>
                 <span class="pill <%= b[:attendance] == 'attended' ? 'ok' : 'warn' %>"><%= label[b[:attendance]] %></span>
               <% else %>
                 <span class="pill muted">Not marked</span>

@@ -69,6 +69,15 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, admin_provider_session_cancel_path(@private, old.id)
   end
 
+  test "index shows coming and can't counts" do
+    slot = make_slot(@private, @p_branch, future(3))
+    book(slot, "Mona Ali").update!(coming: "yes")
+    book(slot, "Omar Hassan").update!(coming: "no")
+    sign_in
+    get admin_provider_sessions_path(@private)
+    assert_includes response.body, "1 coming · 1 can't"
+  end
+
   test "index filters by coach and offers change coach only for academies" do
     a = make_slot(@academy, @a_branch, future(3), coach: @sara); book(a, "Mona Ali")
     b = make_slot(@academy, @a_branch, future(4)); book(b, "Layla Said")
@@ -255,6 +264,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "missed", a.reload.attendance
     get admin_provider_session_path(@private, slot.id)
     assert_includes response.body, "Marked by admin"
+    assert_includes response.body, "Replaced by admin"
   end
 
   test "attendance can't be marked before the start, on a cancelled slot or for a non-booked booking" do
