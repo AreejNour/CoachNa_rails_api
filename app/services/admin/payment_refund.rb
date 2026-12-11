@@ -78,7 +78,8 @@ module Admin
       return if client.nil? || client.email.blank?
 
       coach_name = sub.coach&.full_name.presence
-      session_name = coach_name ? nil : ::Provider.find_by(id: sub.provider_id)&.name.presence
+      single_session = sub.partner_type == "training" && sub.provider_package_id.nil?
+      session_name = coach_name || !single_session ? nil : ::Provider.find_by(id: sub.provider_id)&.name.presence
       return unless coach_name || session_name
 
       CoachApp::Outbox.enqueue_and_publish_after_commit!(

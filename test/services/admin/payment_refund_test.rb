@@ -184,6 +184,19 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
                  payload["data"])
   end
 
+  test "no provider-named email for a gym subscription with a provider_id, or a package-backed training one" do
+    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    [ [ "gym", nil ], [ "training", SecureRandom.uuid ] ].each_with_index do |(type, pkg), i|
+      sub = Subscription.create!(client: @client, coach: nil, partner_type: type, provider_id: provider.id,
+                                 provider_package_id: pkg, status: "active", price_piastres: 15_000, commission_percent: 10,
+                                 commission_piastres: 1_500, starts_at: Time.current, ends_at: 3.days.from_now)
+      pay = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000,
+                            provider: "paymob", status: "paid", provider_ref: "88#{i}", paid_at: Time.current)
+      with_gateway { refund!(15_000, payment: pay) }
+    end
+    assert_empty emails
+  end
+
   test "a stale in-memory payment is re-read under the lock before checking" do
     stale = Payment.find(@payment.id)
     with_gateway do
