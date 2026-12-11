@@ -1,0 +1,41 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › Change coach</div>
+<div class="page-head"><h1>Change coach</h1></div>
+
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't change the coach:</strong> <%= @error %></div>
+<% end %>
+<% @coach_name = (@slot.coach || @provider.gym_users.find_by(is_owner: true))&.name %>
+<%= render "admin/provider_sessions/summary" %>
+
+<%= form_with url: admin_provider_session_coach_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <div class="card">
+    <div class="card-body pad">
+      <% if @candidates.empty? %>
+        <p class="empty">No other coach works at <%= @slot.branch.name %>. Add the coach to this branch first.</p>
+      <% end %>
+      <% @candidates.each do |c| %>
+        <div class="form-row">
+          <label for="session_coach_<%= c[:id] %>">
+            <input type="radio" id="session_coach_<%= c[:id] %>" name="session[coach_id]" value="<%= c[:id] %>"
+                   <%= "disabled" unless c[:free] %> <%= "checked" if @form[:coach_id] == c[:id] %>>
+            <%= c[:name] %>
+            <% if c[:free] %>
+              <span class="pill ok">Free</span>
+            <% else %>
+              <span class="pill warn">Busy</span>
+              <small>session at <%= c[:busy][:branchName] %>, <%= slot_when(Time.iso8601(c[:busy][:startsAt])) %></small>
+            <% end %>
+          </label>
+        </div>
+      <% end %>
+      <div class="form-row">
+        <label for="session_note">Note to clients (optional)</label>
+        <textarea id="session_note" name="session[note]" maxlength="<%= ProviderApp::SessionCoachChange::MAX_NOTE %>"><%= @form[:note] %></textarea>
+      </div>
+      <div class="hstack">
+        <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Change coach</button>
+        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

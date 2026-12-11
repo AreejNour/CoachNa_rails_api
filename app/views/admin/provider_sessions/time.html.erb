@@ -1,0 +1,53 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › Change time</div>
+<div class="page-head"><h1>Change time</h1></div>
+
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't move the session:</strong> <%= @error %></div>
+<% end %>
+<%= render "admin/provider_sessions/summary" %>
+
+<% length = ((@slot.ends_at - @slot.starts_at) / 60).round %>
+<% current = cairo(@slot.starts_at).strftime("%H:%M") %>
+<% options = (Admin::ProviderSessionsController::START_TIMES + [ @form[:time].to_s[0, 5], current ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
+<%= form_with url: admin_provider_session_time_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <div class="card">
+    <div class="card-body pad">
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="session_date">New date (Cairo)</label>
+          <input type="date" id="session_date" name="session[date]" value="<%= @form[:date] %>" required>
+        </div>
+        <div class="form-row">
+          <label for="session_time">Starts</label>
+          <select id="session_time" name="session[time]">
+            <% options.each do |t| %>
+              <option value="<%= t %>" <%= "selected" if @form[:time].to_s[0, 5] == t %>><%= t %></option>
+            <% end %>
+          </select>
+        </div>
+      </div>
+      <p class="muted">Same length: <%= length %> minutes, so it ends <%= length %> minutes after the start. Cairo time.</p>
+      <div class="form-row">
+        <label for="session_note">Note to clients (optional)</label>
+        <textarea id="session_note" name="session[note]" maxlength="<%= ProviderApp::SessionReschedule::MAX_NOTE %>"><%= @form[:note] %></textarea>
+      </div>
+      <div class="hstack">
+        <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Move session</button>
+        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+      </div>
+    </div>
+  </div>
+<% end %>
+
+<div class="card">
+  <div class="card-head"><h2><%= @coach_name.presence || "The coach" %>'s other open sessions, next 30 days</h2></div>
+  <div class="card-body">
+    <% if @busy.empty? %>
+      <p class="empty">None.</p>
+    <% else %>
+      <% @busy.each do |b| %>
+        <p><%= render "admin/provider_sessions/icon", name: "calendar" %> <%= slot_when(Time.iso8601(b[:startsAt])) %> to <%= cairo(Time.iso8601(b[:endsAt])).strftime("%H:%M") %> · <%= b[:branchName] %></p>
+      <% end %>
+    <% end %>
+  </div>
+</div>

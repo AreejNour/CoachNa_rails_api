@@ -215,6 +215,13 @@ Rails.application.routes.draw do
         post :remove, on: :member
       end
       get "schedule", to: "provider_schedule#index", as: :schedule
+      get "sessions", to: "provider_sessions#index", as: :sessions
+      get "sessions/:slot_id/time", to: "provider_sessions#time", as: :session_time
+      post "sessions/:slot_id/time", to: "provider_sessions#update_time"
+      get "sessions/:slot_id/coach", to: "provider_sessions#coach", as: :session_coach
+      post "sessions/:slot_id/coach", to: "provider_sessions#update_coach"
+      get "sessions/:slot_id/cancel", to: "provider_sessions#cancel", as: :session_cancel
+      post "sessions/:slot_id/cancel", to: "provider_sessions#confirm_cancel"
       resources :rules, controller: "provider_schedule", only: %i[new create edit update destroy] do
         post :publish, on: :member
         post :unpublish, on: :member
