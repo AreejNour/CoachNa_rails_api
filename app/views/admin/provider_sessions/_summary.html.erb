@@ -1,0 +1,9 @@
+<%# The session being changed, shown at the top of each action form. %>
+<div class="card">
+  <div class="card-body pad">
+    <p><strong><%= slot_when(@slot.starts_at) %></strong>
+      to <%= cairo(@slot.ends_at).strftime("%H:%M") %> (Cairo time) ·
+      <%= @slot.kind == "group" ? "Group" : "Private" %> · <%= @slot.branch.name %><%= " · #{@coach_name}" if @coach_name.present? %></p>
+    <p class="muted"><%= @slot.booked_count %> <%= "client".pluralize(@slot.booked_count) %> booked. They are told by push, in the app and by email.</p>
+  </div>
+</div>

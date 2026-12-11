@@ -3,6 +3,8 @@ module ProviderApp
   # capacity and bookings). Booked and pending-payment clients get a push + in-app notification, and an
   # email when they have one; the new and the old coach get a push. Everything runs in one transaction.
   # The slot keeps its rule; `coach_changed_at` makes weekly-schedule edits leave it alone.
+  # `changed_by` is the provider's GymUser or a CoachNa AdminUser (then `coach_changed_by_admin` is set and
+  # the owner also gets an admin push unless they are the new or old coach, who get their usual push).
   # The owner is a candidate too: their gym user id is posted, and stored as coach_id NULL.
   module SessionCoachChange
     MAX_NOTE = 300
@@ -26,12 +28,17 @@ module ProviderApp
         raise ApiError.new(409, "coach busy", conflict: { startsAt: clash.starts_at.iso8601, branchName: clash.branch.name }) if clash
 
         slot.update!(coach_id: new_coach.is_owner ? nil : new_coach.id, coach_changed_at: Time.current,
-                     coach_changed_from_name: old&.name, coach_change_note: note, coach_changed_by: changed_by.id)
+                     coach_changed_from_name: old&.name, coach_change_note: note, coach_changed_by: changed_by.id,
+                     coach_changed_by_admin: changed_by.is_a?(AdminUser))
 
         clients = Client.where(id: slot.bookings.where(status: %w[booked pending_payment]).select(:client_id)).order(:id).to_a
         clients.each { notify!(_1, slot, provider, new_coach, old, note) }
         notified = clients.size
         push_coaches!(slot, new_coach, old, changed_by)
+        if changed_by.is_a?(AdminUser)
+          ProviderApp::AdminActionPush.call(provider: provider, slot: slot, action: :coach_changed,
+                                            already_pushed: [ new_coach.id, old&.id ].compact)
+        end
       end
 
       slot = SessionSlot.includes(:branch, :coach, bookings: :client).find(slot.id)

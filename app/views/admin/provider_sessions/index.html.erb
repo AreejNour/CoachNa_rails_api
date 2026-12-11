@@ -1,0 +1,87 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Sessions</div>
+<div class="page-head">
+  <h1>Sessions</h1>
+</div>
+
+<div class="filters hstack">
+  <%= link_to "Upcoming", admin_provider_sessions_path(@provider, coach: @coach&.id), class: "pill #{'active' unless @recent}" %>
+  <%= link_to "Last 7 days", admin_provider_sessions_path(@provider, range: "recent", coach: @coach&.id), class: "pill #{'active' if @recent}" %>
+</div>
+
+<% if @coaches.size > 1 %>
+  <%= form_with url: admin_provider_sessions_path(@provider), method: :get do %>
+    <% if @recent %><input type="hidden" name="range" value="recent"><% end %>
+    <div class="form-row hstack">
+      <label for="coach">Coach</label>
+      <select id="coach" name="coach" onchange="this.form.submit()">
+        <option value="">All coaches</option>
+        <% @coaches.each do |member| %>
+          <option value="<%= member.id %>" <%= "selected" if @coach&.id == member.id %>><%= member.name %><%= " (owner)" if member.is_owner %></option>
+        <% end %>
+      </select>
+      <noscript><button type="submit" class="btn">Filter</button></noscript>
+    </div>
+  <% end %>
+<% end %>
+
+<div class="card table-card">
+  <% if @sessions.empty? %>
+    <p class="empty"><%= @recent ? "No sessions with clients in the last 7 days." : "No upcoming sessions with clients." %></p>
+  <% else %>
+    <table>
+      <thead>
+        <tr><th>When</th><th>Branch · coach</th><th>Clients</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% @sessions.each do |s| %>
+          <% starts = Time.iso8601(s[:startsAt]) %>
+          <% ends = Time.iso8601(s[:endsAt]) %>
+          <% open_upcoming = s[:status] == "open" && !s[:past] %>
+          <% who = ->(admin) { admin ? "admin" : "coach" } %>
+          <tr>
+            <td>
+              <strong><%= cairo(starts).strftime("%a %-d %b") %></strong><br>
+              <%= cairo(starts).strftime("%H:%M") %>–<%= cairo(ends).strftime("%H:%M") %>
+              <small>· <%= s[:kind] == "group" ? "Group" : "Private" %></small>
+            </td>
+            <td><%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></td>
+            <td>
+              <%= s[:bookings].map { |b| b[:clientFirstName] }.to_sentence %>
+              <small>(<%= s[:bookedCount] %>/<%= s[:capacity] %>)</small>
+              <% if !s[:past] && s[:status] == "open" %>
+                <% coming = s[:bookings].count { |b| b[:coming] == true } %>
+                <% cant = s[:bookings].count { |b| b[:coming] == false } %>
+                <% none = s[:bookings].count { |b| b[:coming].nil? } %>
+                <br><small><%= coming %> coming · <%= cant %> can't · <%= none %> no answer</small>
+              <% end %>
+            </td>
+            <td>
+              <% if s[:status] == "cancelled" %>
+                <span class="pill danger">Cancelled by <%= who.(s[:cancelledByAdmin]) %></span>
+              <% else %>
+                <span class="pill ok">Open</span>
+              <% end %>
+              <% if s[:rescheduledFrom] %>
+                <br><small>Moved from <%= cairo(Time.iso8601(s[:rescheduledFrom])).strftime("%a %-d %b, %H:%M") %> by <%= who.(s[:rescheduledByAdmin]) %></small>
+              <% end %>
+              <% if s[:coachChangedFrom] %>
+                <br><small>Coach changed from <%= s[:coachChangedFrom] %> by <%= who.(s[:coachChangedByAdmin]) %></small>
+              <% end %>
+            </td>
+            <td>
+              <% if open_upcoming %>
+                <div class="hstack">
+                  <%= link_to admin_provider_session_time_path(@provider, s[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Change time<% end %>
+                  <% if @provider.kind == "academy" %>
+                    <%= link_to admin_provider_session_coach_path(@provider, s[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Change coach<% end %>
+                  <% end %>
+                  <%= link_to admin_provider_session_cancel_path(@provider, s[:slotId]), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
+                </div>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>

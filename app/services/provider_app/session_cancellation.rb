@@ -1,7 +1,8 @@
 module ProviderApp
   # The owner cancels one open, not-yet-started session. Its bookings keep their status (payments and
   # credits are untouched); each booked client gets a push + in-app notification, and an email when
-  # they have one. Everything runs in one transaction: the notifications exist only if the cancel did.
+  # they have one. `cancelled_by` is the provider's GymUser or a CoachNa AdminUser (then the admin id is
+  # stored, `cancelled_by_admin` is set and the owner + coach get the admin push). Everything runs in one transaction: the notifications exist only if the cancel did.
   module SessionCancellation
     MAX_REASON = 300
 
@@ -16,12 +17,17 @@ module ProviderApp
         raise ApiError.new(409, "session already started") if slot.starts_at <= Time.current
         raise ApiError.new(409, "session not open") unless slot.status == "open"
 
-        slot.update!(status: "cancelled", cancelled_at: Time.current, cancel_reason: reason, cancelled_by: cancelled_by.id)
+        slot.update!(status: "cancelled", cancelled_at: Time.current, cancel_reason: reason, cancelled_by: cancelled_by.id,
+                           cancelled_by_admin: cancelled_by.is_a?(AdminUser))
         clients = Client.where(id: slot.bookings.active.select(:client_id)).order(:id).to_a
         clients.each { notify!(_1, slot, provider, reason) }
         notified = clients.size
-        ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: cancelled_by, type: "session_cancelled",
-                                                                title: { ar: "تم إلغاء الحصة", en: "Session cancelled" })
+        if cancelled_by.is_a?(AdminUser)
+          ProviderApp::AdminActionPush.call(provider: provider, slot: slot, action: :cancelled, already_pushed: [])
+        else
+          ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: cancelled_by, type: "session_cancelled",
+                                                                  title: { ar: "تم إلغاء الحصة", en: "Session cancelled" })
+        end
       end
 
       owner = provider.gym_users.find_by(is_owner: true)

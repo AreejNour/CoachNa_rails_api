@@ -1,0 +1,24 @@
+<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › Cancel</div>
+<div class="page-head"><h1>Cancel session</h1></div>
+
+<% if @error %>
+  <div class="flash alert" role="alert"><strong>Couldn't cancel the session:</strong> <%= @error %></div>
+<% end %>
+<% @coach_name = (@slot.coach || @provider.gym_users.find_by(is_owner: true))&.name %>
+<%= render "admin/provider_sessions/summary" %>
+
+<%= form_with url: admin_provider_session_cancel_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <div class="card">
+    <div class="card-body pad">
+      <p class="muted">Booked clients are told. Payments and credits are not changed.</p>
+      <div class="form-row">
+        <label for="session_reason">Reason for clients (optional)</label>
+        <textarea id="session_reason" name="session[reason]" maxlength="<%= ProviderApp::SessionCancellation::MAX_REASON %>"><%= @form[:reason] %></textarea>
+      </div>
+      <div class="hstack">
+        <button type="submit" class="btn danger"><%= render "admin/provider_sessions/icon", name: "x" %> Cancel session</button>
+        <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Keep it<% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

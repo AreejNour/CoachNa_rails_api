@@ -2,6 +2,8 @@ module ProviderApp
   # The owner moves one open, not-yet-started session to a new time (same length, branch, coach, capacity
   # and bookings). Booked and pending-payment clients get a push + in-app notification, and an email when
   # they have one. Everything runs in one transaction: the notifications exist only if the move did.
+  # `moved_by` is the provider's GymUser or a CoachNa AdminUser (then `rescheduled_by_admin` is set and the
+  # owner + coach get the admin push instead of the plain coach push).
   # The slot keeps its rule; `rule_starts_at` remembers the rule occurrence it came from so the weekly
   # generator does not bring the old time back.
   module SessionReschedule
@@ -32,7 +34,7 @@ module ProviderApp
         old_start = slot.starts_at
         slot.rule_starts_at = old_start if slot.rule_id && slot.rule_starts_at.nil?
         slot.update!(starts_at: new_start, ends_at: new_end, rescheduled_at: now, rescheduled_from: old_start,
-                     rescheduled_by: moved_by.id, reschedule_note: note)
+                     rescheduled_by: moved_by.id, rescheduled_by_admin: moved_by.is_a?(AdminUser), reschedule_note: note)
 
         # The answers were for the old time: clear them so clients are asked again for the new one.
         slot.bookings.where(status: %w[booked pending_payment])
@@ -42,8 +44,12 @@ module ProviderApp
         clients = Client.where(id: client_ids).order(:id).to_a
         clients.each { notify!(_1, slot, provider, old_start, note) }
         notified = clients.size
-        ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: moved_by, type: "session_rescheduled",
-                                                                title: { ar: "تم تغيير موعد الحصة", en: "Session time changed" })
+        if moved_by.is_a?(AdminUser)
+          ProviderApp::AdminActionPush.call(provider: provider, slot: slot, action: :rescheduled, already_pushed: [])
+        else
+          ProviderApp::SessionCoachPush.for_slot!(slot, provider, actor: moved_by, type: "session_rescheduled",
+                                                                  title: { ar: "تم تغيير موعد الحصة", en: "Session time changed" })
+        end
       end
 
       owner = provider.gym_users.find_by(is_owner: true)
