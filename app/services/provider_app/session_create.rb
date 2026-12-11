@@ -12,9 +12,13 @@ module ProviderApp
       raise ApiError.new(422, "client only for private sessions") if client_id.present? && attrs[:kind] != "private"
 
       now = Time.current
-      # Same window as moving a session (SessionReschedule): at least an hour away, at most 30 days ahead.
-      raise ApiError.new(400, "session too soon") if attrs[:starts_at] < now + ProviderApp::SessionReschedule::MIN_LEAD
-      raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
+      if provider.kind == "gym" # gyms keep their original rule
+        raise ApiError.new(400, "session must start in the future") if attrs[:starts_at] <= now
+      else
+        # Same window as moving a session (SessionReschedule): at least an hour away, at most 30 days ahead.
+        raise ApiError.new(400, "session too soon") if attrs[:starts_at] < now + ProviderApp::SessionReschedule::MIN_LEAD
+        raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
+      end
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
 
       slot = nil
@@ -50,6 +54,8 @@ module ProviderApp
 
     # Tells the slot's coach when someone else added the session for them (never the coach adding their own).
     def self.push_coach!(provider, slot, created_by)
+      return if provider.kind == "gym"
+
       ProviderApp::SessionCoachPush.for_slot!(
         slot, provider, actor: created_by, type: "session_added",
         title: { ar: "تمت إضافة حصة جديدة لك", en: "New session added for you" }

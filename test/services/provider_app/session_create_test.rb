@@ -171,6 +171,42 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal 1, coach_pushes(@owner).size
   end
 
+  def gym_setup
+    gym = Provider.create!(name: "Iron Gym", kind: "gym", status: "approved")
+    branch = Branch.create!(provider: gym, name: "Maadi", status: "active")
+    owner = GymUser.create!(provider: gym, name: "Gym Owner", phone: "+201012370077", password_hash: HASH,
+                            is_owner: true, coaches: false, status: "active")
+    [ gym, branch, owner ]
+  end
+
+  test "gym keeps main's rule: 10 minutes or 40 days ahead is fine, the past is not, and no coach push" do
+    gym, branch, owner = gym_setup
+    admin = AdminUser.first || AdminUser.create!(email: "g@example.com", password: "Secret12345", name: "Admin")
+    OutboxMessage.delete_all
+    [ 10.minutes.from_now, 40.days.from_now ].each do |t|
+      a = { branch_id: branch.id, coach_id: nil, kind: "group", starts_at: t, ends_at: t + 1.hour, capacity: 6, audience: "mixed" }
+      ProviderApp::SessionCreate.call(provider: gym, attrs: a, created_by: admin)
+    end
+    assert_empty pushes.select { _1.dig("recipient", "id") == owner.id }
+    e = assert_raises(ApiError) do
+      ProviderApp::SessionCreate.call(provider: gym, created_by: admin,
+        attrs: { branch_id: branch.id, coach_id: nil, kind: "group", starts_at: 1.minute.ago, ends_at: 1.hour.from_now, capacity: 6, audience: "mixed" })
+    end
+    assert_equal [ 400, "session must start in the future" ], [ e.status, e.message ]
+  end
+
+  test "a failed client booking leaves no coach push" do
+    sara = coach_user
+    OutboxMessage.delete_all
+    e = assert_raises(ApiError) do
+      ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id, kind: "private", capacity: 1),
+                                      created_by: @owner, client_id: client.id)
+    end
+    assert_equal 409, e.status
+    assert_empty coach_pushes(sara)
+    assert_equal 0, SessionSlot.where(provider_id: @provider.id).count
+  end
+
   test "no coach push when the coach created it or the owner created their own" do
     sara = coach_user
     OutboxMessage.delete_all
