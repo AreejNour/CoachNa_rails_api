@@ -14,7 +14,7 @@ module ProviderApp
 
     # `suffix` is { ar:, en: } appended to the body, or nil.
     def self.call!(gym_user, slot, actor:, title:, type:, suffix: nil)
-      return if gym_user.nil? || gym_user.id == actor&.id
+      return if gym_user.nil? || gym_user.status == "removed" || gym_user.id == actor&.id
 
       body = { ar: line(slot, :ar), en: line(slot, :en) }
       body = { ar: "#{body[:ar]} · #{suffix[:ar]}", en: "#{body[:en]} · #{suffix[:en]}" } if suffix
