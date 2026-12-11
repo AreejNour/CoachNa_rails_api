@@ -9,6 +9,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     @branch = Branch.create!(provider: @provider, name: "Zayed", status: "active")
     @owner = GymUser.create!(provider: @provider, name: "Omar Hassan", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, coaches: true, status: "active")
+    @owner.coach_branches.create!(branch_id: @branch.id)
     @seq = 0
     @start = 3.days.from_now.change(hour: 14, min: 0)
   end
@@ -161,7 +162,6 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
 
   test "create takes a per-coach lock, the same one for a NULL coach and the owner" do
     assert_empty advisory_locks
-    @owner.coach_branches.create!(branch_id: @branch.id)
     create
     assert_equal 1, advisory_locks.uniq.size
     create(starts_at: @start + 2.hours, ends_at: @start + 3.hours, coach_id: @owner.id)

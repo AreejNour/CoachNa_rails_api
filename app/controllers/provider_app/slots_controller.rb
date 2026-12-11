@@ -24,8 +24,7 @@ module ProviderApp
         end
       else
         authorize!("schedule.manage", branch: branch)
-        # An explicit coach is checked by SessionCreate for every caller; only the owner (no coachId) is checked here.
-        require_assigned!(attrs[:coach_id], attrs[:branch_id]) if attrs[:coach_id].blank?
+        # Branch assignment (a blank coach is the owner) is checked by SessionCreate for every caller.
       end
       client_id = params[:clientId].presence
       CoachApp::Input.invalid! if client_id && !client_id.is_a?(String)

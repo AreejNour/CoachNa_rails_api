@@ -490,4 +490,15 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to admin_provider_sessions_path(@academy)
     end
   end
+
+  test "admin cannot add an owner session (no coach picked) at a branch the owner is not assigned to" do
+    sign_in
+    other = Branch.create!(provider: @academy, name: "Other", status: "active")
+    @owner.coach_branches.where(branch_id: other.id).delete_all
+    assert_no_difference -> { SessionSlot.count } do
+      post admin_provider_sessions_path(@academy), params: add_params(@academy, other, future(4), coach_id: "")
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "That coach is not assigned to this branch."
+  end
 end

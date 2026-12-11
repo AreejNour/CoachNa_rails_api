@@ -13,7 +13,7 @@ module ProviderApp
 
       now = Time.current
       raise ApiError.new(400, "session must start in the future") if attrs[:starts_at] <= now
-      ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id]) if attrs[:coach_id].present?
+      ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
 
       slot = nil
       notified = 0
