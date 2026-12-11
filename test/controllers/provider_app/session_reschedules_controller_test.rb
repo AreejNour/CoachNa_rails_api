@@ -48,6 +48,17 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
                              end_time: "18:00", published: true)
   end
 
+  test "a move clears clients' coming answers and reminder marks" do
+    book(@slot)
+    Booking.where(slot_id: @slot.id).update_all(coming: "yes", coming_answered_at: Time.current, confirm_reminded_at: Time.current)
+    reschedule
+    assert_response :success
+    b = Booking.find_by!(slot_id: @slot.id)
+    assert_nil b.coming
+    assert_nil b.coming_answered_at
+    assert_nil b.confirm_reminded_at
+  end
+
   test "owner moves: times shifted, columns set, push per booked and pending client, email only with an address" do
     with_mail = book(@slot, email: "nour@example.com")
     pending = book(@slot, name: "Layla Hassan", status: "pending_payment")

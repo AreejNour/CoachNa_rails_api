@@ -45,6 +45,16 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_equal %w[slotId startsAt endsAt past kind status audience capacity bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote bookings], sessions.first.keys
   end
 
+  test "booking items carry the client's coming answer or null" do
+    s = slot_for(nil, at: 1.day.from_now)
+    book(s, name: "Nour Ali").update!(coming: "no", coming_answered_at: Time.current)
+    book(s, name: "Layla Hassan")
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal [ "no", nil ], sessions.first["bookings"].map { _1["coming"] }
+  end
+
   test "session items carry the slot's audience" do
     s = slot_for(nil, at: 1.day.from_now)
     s.update!(audience: "kids")
