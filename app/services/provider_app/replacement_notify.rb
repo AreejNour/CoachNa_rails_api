@@ -14,7 +14,10 @@ module ProviderApp
       "expired" => "session_replacement_expired"
     }.freeze
 
-    def self.call(event, request)
+    # `settlement`: for a staff cancel whose proposal ended unaccepted, what CancelSettlement gave back
+    # ({type: "package", left:, total:} or {type: "refund", amount_piastres:}, or nil); the client's text then
+    # carries the same outcome sentence as a normal staff cancel, and the cancelled email goes out.
+    def self.call(event, request, settlement: nil)
       booking = request.booking
       slot = booking.slot
       provider = slot.provider
@@ -37,10 +40,30 @@ module ProviderApp
                                  type: TYPES.fetch(event))
         end
       end
-      return unless tell_client && (text = to_client(event, facts))
+      deferred_cancel = request.cancel_kind == "staff" && %w[declined expired withdrawn].include?(event)
+      client_text = tell_client ? to_client(event, facts) : nil
+      if client_text
+        if deferred_cancel && settlement
+          sentence = ProviderApp::SessionCancellation.outcome_sentences(settlement)
+          client_text = { title: client_text[:title], body: { ar: "#{client_text[:body][:ar]} #{sentence[:ar]}", en: "#{client_text[:body][:en]} #{sentence[:en]}" } }
+        end
+        CoachApp::Outbox.push!(payload: { recipient: { type: "client", id: client.id }, **client_text, data: { screen: "training_bookings" } },
+                               type: TYPES.fetch(event))
+      end
+      send_cancelled_email(client, slot, provider, facts, settlement) if deferred_cancel
+    end
 
-      CoachApp::Outbox.push!(payload: { recipient: { type: "client", id: client.id }, **text, data: { screen: "training_bookings" } },
-                             type: TYPES.fetch(event))
+    # The deferred staff cancel's "session cancelled" email, the same payload SessionCancellation.notify! sends.
+    def self.send_cancelled_email(client, slot, provider, facts, settlement)
+      return if client.email.blank? || slot.branch.nil?
+
+      data = { kind: "private", whenAr: facts[:old][:ar], whenEn: facts[:old][:en], branchName: slot.branch.name, providerName: provider.name }
+      data[:reason] = slot.cancel_reason if slot.cancel_reason.present?
+      data[:outcome] = ProviderApp::SessionCancellation.email_outcome(settlement) if settlement
+      payload = { to: client.email, template: "session_cancelled", data: data }
+      first = client.full_name.to_s.split.first
+      payload[:firstName] = first if first
+      CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email", payload: payload)
     end
 
     def self.times(time)

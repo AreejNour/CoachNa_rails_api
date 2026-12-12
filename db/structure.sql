@@ -2357,3 +2357,6 @@ ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_repl
 ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 CREATE UNIQUE INDEX session_replacement_requests_one_pending ON public.session_replacement_requests USING btree (booking_id) WHERE (status = 'pending'::text);
 CREATE INDEX session_replacement_requests_pending_start ON public.session_replacement_requests USING btree (starts_at) WHERE (status = 'pending'::text);
+CREATE INDEX session_replacement_requests_booking_idx ON public.session_replacement_requests USING btree (booking_id);
+CREATE INDEX session_replacement_requests_provider_idx ON public.session_replacement_requests USING btree (provider_id);
+CREATE INDEX bookings_cancelled_slot_idx ON public.bookings USING btree (slot_id) WHERE (cancelled_by IS NOT NULL);

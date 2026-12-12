@@ -314,7 +314,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "id" => mine.id, "status" => "pending", "clientName" => "Nour Ali", "clientId" => @client.id,
                    "oldStartsAt" => mine.booking.slot.starts_at.iso8601, "startsAt" => mine.starts_at.iso8601,
                    "endsAt" => mine.ends_at.iso8601, "note" => nil, "requestedBy" => "client", "canAnswer" => true,
-                   "canWithdraw" => false, "link" => { "kind" => "package", "left" => 5, "total" => 8 } }, first)
+                   "canWithdraw" => false, "mine" => false, "link" => { "kind" => "package", "left" => 5, "total" => 8 } }, first)
 
     get "/provider/replacements", headers: auth(@owner)
     ids = data["requests"].map { _1["id"] }
@@ -333,6 +333,102 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
                  rows[staff.id].values_at("canAnswer", "canWithdraw", "requestedBy", "note", "link")
     assert_equal [ "expired", false, false ], rows[lapsed.id].values_at("status", "canAnswer", "canWithdraw")
     assert_equal staff.id, data["requests"].first["id"] # live pending before the lapsed one
+  end
+
+  test "a weekly-schedule edit keeps a slot a client cancelled from, so its request still lists and resolves" do
+    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "private", weekday: 1, start_time: "09:00",
+                                    end_time: "10:00", published: true)
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    slot = req.booking.slot
+    slot.update!(rule_id: rule.id)
+    empty = SessionSlot.create!(provider: @academy, branch: @branch, rule_id: rule.id, kind: "private", starts_at: 4.days.from_now,
+                                ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open", audience: "women")
+
+    ProviderApp::SlotGenerator.purge_future_open(rule)
+    ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
+
+    assert SessionSlot.exists?(slot.id)
+    assert_not SessionSlot.exists?(empty.id)
+    get "/provider/replacements", headers: auth(@owner)
+    assert_response :ok
+    assert_includes data["requests"].map { _1["id"] }, req.id
+    answer req, "decline"
+    assert_response :ok
+  end
+
+  test "removing a coach keeps the slot a client cancelled from" do
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    ProviderApp::AcademyCoaches.remove!(@academy, @sara)
+    assert SessionSlot.exists?(req.booking.slot_id)
+    get "/provider/replacements", headers: auth(@owner)
+    assert_response :ok
+  end
+
+  test "accept is 409 subscription not active when the subscription is cancelled, payment_failed or pending; request stays pending" do
+    %w[cancelled payment_failed checkout_open pending_payment].each do |status|
+      sub = make_sub(make_client("C #{status}"), status: status)
+      req = make_request(client: sub.client, sub: sub, coach: @sara)
+      assert_no_difference -> { SessionSlot.count } do
+        answer req, "accept", @sara
+      end
+      assert_response :conflict, status
+      assert_equal "subscription not active", error, status
+      assert_equal "pending", req.reload.status, status
+    end
+  end
+
+  test "list: mine is true only for the viewing gym user's own staff request" do
+    staff = make_request(client: @client, sub: @package, by: "staff", coach: @sara)
+    staff.update!(requested_by_id: @sara.id)
+    client_req = make_request(client: make_client("Other"), sub: make_sub(@client), coach: @sara)
+    get "/provider/replacements", headers: auth(@sara)
+    rows = data["requests"].index_by { _1["id"] }
+    assert_equal true, rows[staff.id]["mine"]
+    assert_equal false, rows[client_req.id]["mine"]
+    get "/provider/replacements", headers: auth(@owner)
+    assert_equal false, data["requests"].find { _1["id"] == staff.id }["mine"]
+  end
+
+  test "a withdrawn staff proposal tells the client the settlement outcome and sends the cancelled email (package)" do
+    pkg = make_sub(@client, used: 3, total: 8)
+    req = make_request(client: @client, sub: pkg, by: "staff", coach: @sara)
+    req.booking.slot.update!(cancel_reason: "Coach is sick")
+    answer req, "withdraw", @sara
+    assert_response :ok
+    note = client_notes(@client, "session_replacement_withdrawn").sole
+    assert_includes note.body_en, "The session stays cancelled. The session is back in your package: 6 of 8 left."
+    assert_includes note.body, "عادت الحصة إلى باقتك: متبقٍ ٦ من ٨."
+    mail = OutboxMessage.where(kind: "email").sole.payload
+    assert_equal [ @client.email, "session_cancelled", "private", { "type" => "package", "left" => 6, "total" => 8 } ],
+                 [ mail["to"], mail["template"], mail.dig("data", "kind"), mail.dig("data", "outcome") ]
+    assert_equal [ "Swim Academy", "Coach is sick" ], [ mail.dig("data", "providerName"), mail.dig("data", "reason") ]
+    assert mail.dig("data", "whenEn").present? && mail.dig("data", "whenAr").present?
+  end
+
+  test "a lapsed staff proposal on a single session tells the client about the refund" do
+    single = make_sub(@client, package: false)
+    pay(single, amount_piastres: 25_000)
+    req = make_request(client: @client, sub: single, by: "staff", coach: @sara)
+    ProviderApp::Replacement.resolve!(req, "expired", actor: nil)
+    note = client_notes(@client, "session_replacement_expired").sole
+    assert_includes note.body_en, "We'll refund EGP 250 to your card and email you when it's done."
+    assert_includes note.body, "سنرد ٢٥٠ جنيه إلى بطاقتك ونرسل لك رسالة عند الانتهاء."
+    mail = OutboxMessage.where(kind: "email").sole.payload
+    assert_equal({ "type" => "refund", "amountPiastres" => 25_000 }, mail.dig("data", "outcome"))
+  end
+
+  test "a client request that lapses sends no outcome sentence and no email" do
+    req = make_request(client: @client, sub: @package, coach: @sara)
+    ProviderApp::Replacement.resolve!(req, "expired", actor: nil)
+    assert_not_includes client_notes(@client, "session_replacement_expired").sole.body_en, "package"
+    assert_equal 0, OutboxMessage.where(kind: "email").count
+  end
+
+  test "parse_proposal trims the note before the 300-character check and needs an explicit zone offset" do
+    at = (5.days.from_now.utc.change(usec: 0)).iso8601
+    assert_equal "x" * 300, ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "  #{'x' * 300}  " })[:note]
+    assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "x" * 301 }) }
+    assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at.sub("Z", "+0200") }) }
   end
 
   test "signed-out is 401" do

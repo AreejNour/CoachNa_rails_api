@@ -43,6 +43,7 @@ module ProviderApp
         id: req.id, status: lapsed ? "expired" : req.status, clientName: req.client.full_name, clientId: req.client_id,
         oldStartsAt: req.booking.slot.starts_at.iso8601, startsAt: req.starts_at.iso8601, endsAt: req.ends_at.iso8601,
         note: req.note, requestedBy: req.requested_by_type,
+        mine: req.requested_by_type == "staff" && req.requested_by_id == gym_user.id,
         canAnswer: live && req.requested_by_type == "client", canWithdraw: live && req.requested_by_type == "staff" && (gym_user.is_owner || req.requested_by_id == gym_user.id),
         link: link(sub)
       }
@@ -118,17 +119,18 @@ module ProviderApp
         # Too late to accept (started, or under an hour away): it lapses (and settles) instead.
         final = outcome == "accepted" && req.starts_at - now < MIN_LEAD ? "expired" : outcome
         new_booking_id = nil
+        outcome_info = nil # what a staff cancel's settlement gave back, told to the client
         if final == "accepted"
           new_booking_id = create_session!(req, now).id
         elsif req.cancel_kind == "client"
           settle_client_cancel!(req.booking, req.early, now)
         else
-          ProviderApp::CancelSettlement.settle(req.booking, now)
+          outcome_info = ProviderApp::CancelSettlement.settle(req.booking, now)
         end
 
         req.update!(status: final, new_booking_id: new_booking_id, decided_at: now, decided_by_type: actor&.dig(:type),
                     decided_by_id: actor&.dig(:id))
-        ProviderApp::ReplacementNotify.call(final, req)
+        ProviderApp::ReplacementNotify.call(final, req, settlement: outcome_info)
         result = { status: final, new_booking_id: new_booking_id, changed: true }
       end
       result
@@ -153,6 +155,11 @@ module ProviderApp
 
     # ---------------------------------------------------------------- the replacement session
 
+    # A cancelled, failed or still-unpaid subscription cannot take a new session.
+    def self.inactive_status?(status)
+      %w[cancelled payment_failed checkout_open].include?(status) || status.to_s.start_with?("pending")
+    end
+
     # Makes the one-off private slot + booking on the cancelled booking's subscription. Takes the same
     # per-coach advisory lock as SessionCreate.lock_coach!, then the original slot's row lock, then rechecks
     # the window, the package end and the coach clash (SessionReschedule.coach_slots scoping). The cancelled
@@ -168,6 +175,7 @@ module ProviderApp
       raise ApiError.new(409, "invalid time") if lead < MIN_LEAD || lead > WINDOW
 
       sub = Subscription.find_by(id: booking.subscription_id)
+      raise ApiError.new(409, "subscription not active") if sub && inactive_status?(sub.status)
       raise ApiError.new(409, "after package ends") if sub&.provider_package_id && req.starts_at > sub.ends_at
 
       overlap = "starts_at < ? AND ends_at > ?"
