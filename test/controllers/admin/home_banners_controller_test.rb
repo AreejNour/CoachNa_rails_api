@@ -213,6 +213,61 @@ class Admin::HomeBannersControllerTest < ActionDispatch::IntegrationTest
     assert_not HomeBanner.exists?(banner.id)
     assert_raises(Storage::NotFound) { Storage.current.read(banner.image_key) }
   end
+
+  test "creating a coach banner with a coach target succeeds" do
+    sign_in
+    post admin_home_banners_path, params: form(audience: "coach", target: "coach_packages")
+    assert_redirected_to admin_home_banners_path
+    banner = HomeBanner.last
+    assert_equal "coach", banner.audience
+    assert_equal "coach_packages", banner.target
+    assert_nil banner.target_id
+  end
+
+  test "a coach banner with no button saves with empty button text" do
+    sign_in
+    post admin_home_banners_path, params: form(audience: "coach", target: "coach_none", cta_en: "", cta_ar: "")
+    assert_redirected_to admin_home_banners_path
+    assert_equal [ "", "" ], HomeBanner.last.then { [ _1.cta_en, _1.cta_ar ] }
+  end
+
+  test "a client target on a coach banner is refused" do
+    sign_in
+    post admin_home_banners_path, params: form(audience: "coach", target: "gyms")
+    assert_response :unprocessable_entity
+    assert_equal 0, HomeBanner.count
+  end
+
+  test "the list shows an audience column, filters by audience and counts live per audience" do
+    sign_in
+    make_banner(title_en: "For clients")
+    make_banner(title_en: "For coaches", audience: "coach", target: "coach_none", cta_en: "", cta_ar: "")
+    make_banner(title_en: "Coach off", audience: "coach", target: "coach_none", cta_en: "", cta_ar: "", active: false)
+    get admin_home_banners_path
+    assert_select "th", "Audience"
+    assert_select "td", text: /For clients/
+    assert_select "td", text: /For coaches/
+    assert_match "1 live for clients", response.body
+    assert_match "1 live for coaches", response.body
+
+    get admin_home_banners_path(audience: "coach")
+    assert_select "td", text: /For coaches/
+    assert_select "td", text: /For clients/, count: 0
+    get admin_home_banners_path(audience: "client")
+    assert_select "td", text: /For clients/
+    assert_select "td", text: /For coaches/, count: 0
+  end
+
+  test "moving a coach banner leaves the client order alone" do
+    sign_in
+    c1 = make_banner
+    c2 = make_banner
+    k1 = make_banner(audience: "coach", target: "coach_none", cta_en: "", cta_ar: "")
+    k2 = make_banner(audience: "coach", target: "coach_none", cta_en: "", cta_ar: "")
+    post move_up_admin_home_banner_path(k2)
+    assert_equal [ 1, 2 ], [ c1, c2 ].map { _1.reload.position }
+    assert_equal [ 2, 1 ], [ k1, k2 ].map { _1.reload.position }
+  end
 end
 
 class Admin::HomeBannersBrowserFormsTest < ActionDispatch::IntegrationTest

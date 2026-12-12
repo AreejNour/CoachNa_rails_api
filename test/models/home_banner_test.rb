@@ -106,4 +106,57 @@ class HomeBannerTest < ActiveSupport::TestCase
     b.move!(:down)
     assert_equal [ a, c, b ], HomeBanner.ordered.to_a
   end
+
+  COACH_TARGETS = %w[coach_packages coach_single_prices coach_branches coach_schedule coach_chats coach_reviews coach_none].freeze
+
+  test "the coach targets are the seven coach screens" do
+    assert_equal COACH_TARGETS, HomeBanner::COACH_TARGETS
+  end
+
+  test "a coach banner takes only coach targets and a client banner only client targets" do
+    assert_match "Target is not included in the list", errors_on(build(audience: "coach", target: "gyms"))
+    assert_match "Target is not included in the list", errors_on(build(audience: "client", target: "coach_schedule"))
+    assert_match "Audience is not included in the list", errors_on(build(audience: "staff"))
+    COACH_TARGETS.each { |t| assert build(audience: "coach", target: t).valid?, t }
+  end
+
+  test "coach_none needs no button text and stores it as empty strings" do
+    banner = build(audience: "coach", target: "coach_none", cta_en: nil, cta_ar: " ")
+    assert banner.valid?
+    banner.save!
+    assert_equal "", banner.reload.cta_en
+    assert_equal "", banner.cta_ar
+    assert_match "Cta en can't be blank", errors_on(build(audience: "coach", target: "coach_packages", cta_en: ""))
+  end
+
+  test "live can be limited to one audience" do
+    client = build.tap(&:save!)
+    coach = build(audience: "coach", target: "coach_none").tap(&:save!)
+    assert_equal [ coach ], HomeBanner.live(audience: "coach").to_a
+    assert_equal [ client ], HomeBanner.live(audience: "client").to_a
+    assert_equal [ client, coach ].to_set, HomeBanner.live.to_set
+  end
+
+  test "position is per audience: new banners go last in their own audience" do
+    build.tap(&:save!)
+    build.tap(&:save!)
+    first_coach = build(audience: "coach", target: "coach_none").tap(&:save!)
+    second_coach = build(audience: "coach", target: "coach_none").tap(&:save!)
+    assert_equal 1, first_coach.position
+    assert_equal 2, second_coach.position
+  end
+
+  test "move! reorders within the same audience only" do
+    c1 = build.tap(&:save!)
+    k1 = build(audience: "coach", target: "coach_none").tap(&:save!)
+    c2 = build.tap(&:save!)
+    k2 = build(audience: "coach", target: "coach_none").tap(&:save!)
+    before = [ c1, c2 ].map { |b| b.reload.position }
+    k2.move!(:up)
+    assert_equal [ k2, k1 ], HomeBanner.where(audience: "coach").ordered.to_a
+    assert_equal before, [ c1, c2 ].map { |b| b.reload.position }
+    c2.move!(:up)
+    assert_equal [ c2, c1 ], HomeBanner.where(audience: "client").ordered.to_a
+    assert_equal [ k2, k1 ], HomeBanner.where(audience: "coach").ordered.to_a
+  end
 end

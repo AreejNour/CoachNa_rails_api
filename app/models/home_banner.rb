@@ -1,16 +1,26 @@
-# The photo carousel at the top of the client app's Home. The `home_banners` table is owned by the
+# The photo carousel at the top of the client app's Home, and (audience "coach") the one on the coach
+# app's Home. The `home_banners` table is owned by the
 # Node API (migration 0061), which serves the live banners to the app; the admin panel creates and
 # edits them here, and puts the photos in the storage both backends share.
 class HomeBanner < ApplicationRecord
   LIST_TARGETS = %w[nutrition_coaches private_coaches academies gyms].freeze
   TARGETS = (LIST_TARGETS + %w[coach provider]).freeze
+  # Coach app screens a coach banner can open. coach_none: no button.
+  COACH_TARGETS = %w[coach_packages coach_single_prices coach_branches coach_schedule coach_chats coach_reviews coach_none].freeze
+  AUDIENCES = %w[client coach].freeze
+  AUDIENCE_LABELS = { "client" => "Clients", "coach" => "Coaches" }.freeze
   TARGET_LABELS = {
     "nutrition_coaches" => "Nutrition coaches list", "private_coaches" => "Private coaches list",
     "academies" => "Academies list", "gyms" => "Gyms list",
-    "coach" => "One nutrition coach", "provider" => "One private coach, academy or gym"
+    "coach" => "One nutrition coach", "provider" => "One private coach, academy or gym",
+    "coach_packages" => "Packages", "coach_single_prices" => "Single session prices",
+    "coach_branches" => "Branches", "coach_schedule" => "Weekly hours", "coach_chats" => "Client chat",
+    "coach_reviews" => "Reviews", "coach_none" => "Nothing (no button)"
   }.freeze
   # The app shows at most this many.
   MAX_LIVE = 8
+  # The coach app shows at most this many.
+  MAX_LIVE_COACH = 10
   # Admins type and read banner dates in Egypt's time.
   TIME_ZONE = ActiveSupport::TimeZone["Africa/Cairo"]
 
@@ -18,12 +28,16 @@ class HomeBanner < ApplicationRecord
 
   before_validation :tidy
   before_create :place_last
+  # Moved to the other audience: it goes last there, not into a stale slot.
+  before_update :place_last_in_new_audience, if: :will_save_change_to_audience?
 
-  validates :title_en, :title_ar, :cta_en, :cta_ar, presence: true
+  validates :title_en, :title_ar, presence: true
+  validates :cta_en, :cta_ar, presence: true, unless: :no_button?
   validates :title_en, :title_ar, length: { maximum: 60 }
   validates :cta_en, :cta_ar, length: { maximum: 20 }
   validates :tag_en, :tag_ar, length: { maximum: 24 }
-  validates :target, inclusion: { in: TARGETS }
+  validates :audience, inclusion: { in: AUDIENCES }
+  validates :target, inclusion: { in: ->(banner) { banner.allowed_targets } }
   validate :tag_pair
   validate :target_record_approved
   validate :ends_after_start
@@ -31,8 +45,9 @@ class HomeBanner < ApplicationRecord
   scope :ordered, -> { order(:position, :created_at) }
   # What the app shows: switched on, inside its dates and, for one coach or provider, that one is
   # still approved. Same rule as the Node API (home-banners.service.ts).
-  scope :live, lambda { |now = Time.current|
-    where(active: true)
+  scope :live, lambda { |now = Time.current, audience: nil|
+    (audience ? where(audience: audience) : all)
+      .where(active: true)
       .where("starts_at IS NULL OR starts_at <= ?", now)
       .where("ends_at IS NULL OR ends_at > ?", now)
       .where(<<~SQL.squish)
@@ -43,6 +58,11 @@ class HomeBanner < ApplicationRecord
           SELECT 1 FROM providers p WHERE p.id = home_banners.target_id AND p.status = 'approved'))
       SQL
   }
+
+  # The targets this banner's audience may use.
+  def allowed_targets
+    audience == "coach" ? COACH_TARGETS : TARGETS
+  end
 
   def status(now = Time.current)
     return "off" unless active
@@ -69,7 +89,7 @@ class HomeBanner < ApplicationRecord
   # Swaps places with the banner just before (:up) or after (:down) it. No-op at either end.
   def move!(direction)
     self.class.transaction do
-      list = self.class.ordered.lock.to_a
+      list = self.class.where(audience: audience).ordered.lock.to_a
       i = list.index(self)
       j = direction.to_sym == :up ? i - 1 : i + 1
       return if j.negative? || j >= list.size
@@ -85,12 +105,23 @@ class HomeBanner < ApplicationRecord
     %i[title_en title_ar tag_en tag_ar cta_en cta_ar].each do |attr|
       self[attr] = self[attr].to_s.strip.presence
     end
-    self.target_id = nil if LIST_TARGETS.include?(target)
+    # No button: the columns are NOT NULL, so keep them empty rather than nil.
+    self.cta_en = self.cta_ar = "" if no_button?
+    self.target_id = nil unless %w[coach provider].include?(target)
   end
 
   # New banners go last, unless a position was given.
   def place_last
-    self.position = (self.class.maximum(:position) || 0) + 1 if position.to_i.zero?
+    self.position = (self.class.where(audience: audience).maximum(:position) || 0) + 1 if position.to_i.zero?
+  end
+
+  def place_last_in_new_audience
+    self.position = 0
+    place_last
+  end
+
+  def no_button?
+    target == "coach_none"
   end
 
   def tag_pair
