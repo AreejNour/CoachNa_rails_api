@@ -121,6 +121,27 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     assert_nil doc.at_css("form[action='#{admin_payment_refunds_path(late)}']")
   end
 
+  test "why column says Session cancelled by client for a payment flagged by a client cancel, with the refund form" do
+    sign_in
+    flagged = training_payment(refund_needed_at: Time.current)
+    flagged.update!(provider_ref: "tx-9")
+    provider = Provider.find(flagged.subscription.provider_id)
+    branch = Branch.create!(provider: provider, name: "Main", status: "active")
+    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
+                               ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
+    Booking.create!(client_id: flagged.client_id, slot: slot, provider: provider, subscription_id: flagged.subscription_id,
+                    party_size: 1, status: "cancelled", cancelled_by: "client", cancelled_at: Time.current)
+    late = training_payment(refund_needed_at: Time.current)
+
+    get admin_money_path
+    doc = Nokogiri::HTML(@response.body)
+    cells = doc.css("td").map { _1.text.squish }
+    assert_includes cells, "Session cancelled by client"
+    assert_includes cells, "Paid after the seat was gone"
+    assert doc.at_css("form[action='#{admin_payment_refunds_path(flagged)}']"), "refund form for the client-cancelled payment"
+    assert_nil doc.at_css("form[action='#{admin_payment_refunds_path(late)}']")
+  end
+
   test "a client page labels a single-session subscription and badges its refund-needed payment" do
     sign_in
     payment = training_payment(refund_needed_at: Time.current)

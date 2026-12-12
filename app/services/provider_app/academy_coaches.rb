@@ -94,7 +94,8 @@ module ProviderApp
         # coach's own moved/changed empty slots go with the delete below.
         rules.find_each { |rule| SlotGenerator.purge_future_open(rule, keep_moved: true) }
         rules.update_all(published: false, updated_at: Time.current)
-        provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0).delete_all
+        provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0)
+                .where.not(id: Booking.select(:slot_id)).delete_all
       end
 
       def booked_upcoming_count(provider, coach) = booked_upcoming_slots(provider, coach).count

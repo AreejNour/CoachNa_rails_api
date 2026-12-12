@@ -51,6 +51,14 @@
             <td>
               <%= s[:bookings].map { |b| b[:clientFirstName] }.to_sentence %>
               <small>(<%= s[:bookedCount] %>/<%= s[:capacity] %>)</small>
+              <% s[:clientCancels].each do |c| %>
+                <% r = c[:replacement] %>
+                <% outcome = if r.nil? then nil
+                             elsif r[:status] == "pending" then "waiting"
+                             elsif r[:status] == "accepted" then "moved to #{cairo(Time.iso8601(r[:startsAt])).strftime('%a %-d %b, %H:%M')}"
+                             else r[:status] end %>
+                <br><small><%= c[:clientFirstName] %>: Cancelled by client<%= ", #{outcome}" if outcome %></small>
+              <% end %>
               <% if !s[:past] && s[:status] == "open" %>
                 <% coming = s[:bookings].count { |b| b[:coming] == "yes" } %>
                 <% cant = s[:bookings].count { |b| b[:coming] == "no" } %>
@@ -60,7 +68,7 @@
             </td>
             <td>
               <% if s[:status] == "cancelled" %>
-                <span class="pill danger">Cancelled by <%= who.(s[:cancelledByAdmin]) %></span>
+                <span class="pill danger">Cancelled by <%= s[:clientCancels].any? ? "client" : who.(s[:cancelledByAdmin]) %></span>
               <% else %>
                 <span class="pill ok">Open</span>
               <% end %>

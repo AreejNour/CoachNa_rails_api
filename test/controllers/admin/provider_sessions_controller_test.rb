@@ -104,6 +104,78 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Cancelled by admin"
   end
 
+  def client_cancelled(slot, by: "client")
+    book(slot).update!(status: "cancelled", cancelled_by: by, cancelled_at: Time.current)
+    slot.update!(booked_count: 0)
+  end
+
+  test "index labels a slot closed after a client cancel as Cancelled by client, not as a staff cancel" do
+    closed = make_slot(@academy, @a_branch, future(3), status: "cancelled", cancelled_at: Time.current)
+    client_cancelled(closed)
+    open_empty = make_slot(@academy, @a_branch, future(4))
+    client_cancelled(open_empty)
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    assert_response :success
+    assert_includes response.body, "Cancelled by client"
+    assert_not_includes response.body, "Cancelled by coach"
+    assert_not_includes response.body, "Cancelled by admin"
+    # a client cancel is visible to the admin even though the slot is still open and bookable
+    assert_includes response.body, admin_provider_session_path(@academy, open_empty.id)
+    row = Nokogiri::HTML(response.body).css("tr").find { _1.at_css("a[href='#{admin_provider_session_path(@academy, open_empty.id)}']") }
+    assert_includes row.text, "Open"
+    assert_includes row.text.squish, "Mona: Cancelled by client"
+  end
+
+  test "an open slot shows each client cancel with its request outcome" do
+    slot = make_slot(@academy, @a_branch, future(4))
+    waiting = book(slot, "Mona Ali"); declined = book(slot, "Layla Hassan"); moved = book(slot, "Sara Nabil"); lapsed = book(slot, "Dina Said")
+    [ waiting, declined, moved, lapsed ].each { _1.update!(status: "cancelled", cancelled_by: "client", cancelled_at: Time.current) }
+    slot.update!(booked_count: 0)
+    mk = lambda do |b, status, at|
+      SessionReplacementRequest.create!(booking_id: b.id, provider_id: @academy.id, client_id: b.client_id, requested_by_type: "client",
+                                        requested_by_id: b.client_id, starts_at: at, ends_at: at + 1.hour, status: status, early: true, cancel_kind: "client")
+    end
+    mk.(waiting, "pending", future(6)); mk.(declined, "declined", future(6)); mk.(moved, "accepted", future(7)); mk.(lapsed, "pending", 10.minutes.from_now)
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    text = Nokogiri::HTML(response.body).css("tr").map { _1.text.squish }.find { _1.include?("Mona") }
+    assert_includes text, "Mona: Cancelled by client, waiting"
+    assert_includes text, "Layla: Cancelled by client, declined"
+    assert_includes text, "Sara: Cancelled by client, moved to"
+    assert_includes text, "Dina: Cancelled by client, expired"
+  end
+
+  test "an earlier client cancel does not turn a later staff cancel into Cancelled by client" do
+    a = make_slot(@academy, @a_branch, future(3)) # (A) client cancels early, then the owner cancels the empty slot
+    client_cancelled(a)
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: a, cancelled_by: @owner)
+    b = make_slot(@academy, @a_branch, future(5), coach: @sara) # (B) client cancels, another books, then the coach side cancels
+    client_cancelled(b)
+    book(b, "Layla Hassan")
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: b, cancelled_by: @owner)
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    rows = Nokogiri::HTML(response.body).css("tr").map { _1.text.squish }
+    row_a = rows.find { _1.include?(future(3).in_time_zone(ZONE).strftime("%a %-d %b")) }
+    row_b = rows.find { _1.include?(future(5).in_time_zone(ZONE).strftime("%a %-d %b")) }
+    [ row_a, row_b ].each do |r|
+      assert_includes r, "Cancelled by coach"
+      assert_not_includes r, "Cancelled by client"
+    end
+    assert_includes row_b, "Layla"
+    assert_not_includes row_b, "Mona"
+  end
+
+  test "a staff cancel with a proposal still reads Cancelled by coach" do
+    slot = make_slot(@academy, @a_branch, future(3), status: "cancelled", cancelled_at: Time.current)
+    client_cancelled(slot, by: "staff")
+    sign_in
+    get admin_provider_sessions_path(@academy)
+    assert_includes response.body, "Cancelled by coach"
+    assert_not_includes response.body, "Cancelled by client"
+  end
+
   test "forms render for an upcoming open slot and 404 for another provider's slot" do
     mine = make_slot(@academy, @a_branch, future(3), coach: @sara)
     theirs = make_slot(@private, @p_branch, future(3))

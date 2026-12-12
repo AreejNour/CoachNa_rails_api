@@ -47,7 +47,9 @@ module ProviderApp
     # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
     # `keep_moved: true` spares slots the owner moved to another time or gave to another coach (so a schedule edit does not undo it).
     def self.purge_future_open(rule, keep_moved: false)
-      scope = rule.session_slots.upcoming.open.where(booked_count: 0)
+      # A slot with ANY booking row stays: a client-cancelled slot is open and empty, but its cancelled
+      # booking (and replacement request) still points at it.
+      scope = rule.session_slots.upcoming.open.where(booked_count: 0).where.not(id: Booking.select(:slot_id))
       scope = scope.where(rescheduled_at: nil, coach_changed_at: nil) if keep_moved
       scope.delete_all
     end

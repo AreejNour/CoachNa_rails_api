@@ -3,16 +3,31 @@ module ProviderApp
   # credits are untouched); each booked client gets a push + in-app notification, and an email when
   # they have one. `cancelled_by` is the provider's GymUser or a CoachNa AdminUser (then the admin id is
   # stored, `cancelled_by_admin` is set and the owner + coach get the admin push). Everything runs in one transaction: the notifications exist only if the cancel did.
+  #
+  # `proposal: { startsAt:, note: }` (a private session with one booked client, cancelled by a GymUser) is
+  # "cancel and propose a new time": the booking becomes cancelled (cancelled_by "staff"), settlement is
+  # DEFERRED to the replacement request's outcome (ProviderApp::Replacement) and the client gets one
+  # "new time proposed" notice instead of the cancelled one. Without a proposal nothing changes.
   module SessionCancellation
     MAX_REASON = 300
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
-    def self.call(provider:, slot:, cancelled_by:, reason: nil)
+    def self.call(provider:, slot:, cancelled_by:, reason: nil, proposal: nil)
       reason = reason.to_s.strip.presence
       raise ApiError.new(400, "reason too long") if reason && reason.length > MAX_REASON
 
+      if proposal
+        raise ApiError.new(422, "proposal only for private sessions") if slot.kind != "private" || provider.kind == "gym"
+        raise ApiError.new(422, "proposal needs a staff member") unless cancelled_by.is_a?(GymUser)
+
+        proposal = ProviderApp::Replacement.parse_proposal(proposal)
+      end
+
       notified = 0
+      replacement = nil
       SessionSlot.transaction do
+        # Same lock order as accepting a request: the coach's advisory lock before the slot row.
+        ProviderApp::SessionCreate.lock_coach!(provider, slot.coach_id) if proposal
         slot.lock!
         raise ApiError.new(409, "session already started") if slot.starts_at <= Time.current
         raise ApiError.new(409, "session not open") unless slot.status == "open"
@@ -20,10 +35,19 @@ module ProviderApp
         slot.update!(status: "cancelled", cancelled_at: Time.current, cancel_reason: reason, cancelled_by: cancelled_by.id,
                            cancelled_by_admin: cancelled_by.is_a?(AdminUser))
         now = Time.current
-        outcomes = ProviderApp::CancelSettlement.call(slot: slot, now: now)
-        clients = Client.where(id: slot.bookings.active.select(:client_id)).order(:id).to_a
-        clients.each { notify!(_1, slot, provider, reason, outcomes[_1.id]) }
-        notified = clients.size
+        if proposal
+          bookings = slot.bookings.active.order(:created_at, :id).to_a
+          raise ApiError.new(422, "proposal needs a booked client") unless bookings.size == 1
+
+          replacement = ProviderApp::Replacement.propose!(slot: slot, booking: bookings.first, proposal: proposal, gym_user: cancelled_by, now: now)
+          ProviderApp::ReplacementNotify.call("staff_proposed", replacement)
+          notified = 1
+        else
+          outcomes = ProviderApp::CancelSettlement.call(slot: slot, now: now)
+          clients = Client.where(id: slot.bookings.active.select(:client_id)).order(:id).to_a
+          clients.each { notify!(_1, slot, provider, reason, outcomes[_1.id]) }
+          notified = clients.size
+        end
         if cancelled_by.is_a?(AdminUser)
           ProviderApp::AdminActionPush.call(provider: provider, slot: slot, action: :cancelled, already_pushed: [])
         else
@@ -34,7 +58,10 @@ module ProviderApp
 
       owner = provider.gym_users.find_by(is_owner: true)
       slot = SessionSlot.includes(:branch, :coach, bookings: :client).find(slot.id)
-      { session: ProviderApp::SessionList.json(slot, owner), notified: notified }
+      out = { session: ProviderApp::SessionList.json(slot, owner), notified: notified }
+      out[:replacement] = { id: replacement.id, status: replacement.status, startsAt: replacement.starts_at.iso8601,
+                            endsAt: replacement.ends_at.iso8601, note: replacement.note } if replacement
+      out
     end
 
     def self.notify!(client, slot, provider, reason, outcome = nil)

@@ -9,6 +9,7 @@ module ProviderApp
     COACH_ALLOWED = { "me" => %w[show], "availability_rules" => %w[index], "slots" => %w[index create preview private_clients],
                       "branches" => %w[index],
                       "booked_sessions" => %w[index],
+                      "replacements" => %w[index accept decline withdraw],
                       "chats" => %w[index messages send_message photo read], "devices" => %w[create destroy] }.freeze
 
     private
