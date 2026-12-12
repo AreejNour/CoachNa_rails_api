@@ -2,16 +2,28 @@
 <div class="page-head">
   <div>
     <h1>Home banners</h1>
-    <div class="sub"><%= pluralize(@banners.size, "banner") %> · <%= @live_count %> live · the photo carousel at the top of the client app's Home</div>
+    <div class="sub"><%= pluralize(@banners.size, "banner") %> · <%= @live_counts["client"] %> live for clients · <%= @live_counts["coach"] %> live for coaches · the photo carousel at the top of the client and coach apps' Home</div>
   </div>
   <%= link_to "New banner", new_admin_home_banner_path, class: "btn primary" %>
 </div>
 
-<% if @live_count > HomeBanner::MAX_LIVE %>
+<% if @live_counts["client"] > HomeBanner::MAX_LIVE %>
   <div class="flash alert" role="alert">
-    <%= @live_count %> banners are live. Only the first 8 show in the app: switch some off or move the ones you want up.
+    <%= @live_counts["client"] %> client banners are live. Only the first 8 show in the app: switch some off or move the ones you want up.
   </div>
 <% end %>
+<% if @live_counts["coach"] > HomeBanner::MAX_LIVE_COACH %>
+  <div class="flash alert" role="alert">
+    <%= @live_counts["coach"] %> coach banners are live. Only the first 10 show in the app: switch some off or move the ones you want up.
+  </div>
+<% end %>
+
+<div class="hstack" style="margin-bottom:12px">
+  <%= link_to "All", admin_home_banners_path, class: "btn#{' primary' if @audience.nil?}" %>
+  <% HomeBanner::AUDIENCE_LABELS.each do |value, label| %>
+    <%= link_to label, admin_home_banners_path(audience: value), class: "btn#{' primary' if @audience == value}" %>
+  <% end %>
+</div>
 
 <div class="card">
   <% if @banners.empty? %>
@@ -20,18 +32,21 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Order</th><th>Photo</th><th>Headline</th><th>Opens</th><th>Dates (Cairo)</th><th>Status</th><th class="right">Actions</th></tr>
+        <tr><th>Order</th><th>Audience</th><th>Photo</th><th>Headline</th><th>Opens</th><th>Dates (Cairo)</th><th>Status</th><th class="right">Actions</th></tr>
       </thead>
       <tbody>
-        <% @banners.each_with_index do |banner, i| %>
+        <% @banners.each do |banner| %>
           <% status = banner.status(now) %>
+          <% same = @banners.select { |other| other.audience == banner.audience } %>
+          <% i = same.index(banner) %>
           <tr>
             <td>
               <div class="hstack">
                 <%= button_to "↑", move_up_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i.zero?, "aria-label": "Move #{banner.title_en} up" %>
-                <%= button_to "↓", move_down_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i == @banners.size - 1, "aria-label": "Move #{banner.title_en} down" %>
+                <%= button_to "↓", move_down_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i == same.size - 1, "aria-label": "Move #{banner.title_en} down" %>
               </div>
             </td>
+            <td><small><%= HomeBanner::AUDIENCE_LABELS[banner.audience] %></small></td>
             <td><%= image_tag image_admin_home_banner_path(banner), alt: "", width: 120, height: 68, style: "object-fit:cover;border-radius:8px;display:block" %></td>
             <td>
               <span class="name"><%= banner.title_en %></span><br>

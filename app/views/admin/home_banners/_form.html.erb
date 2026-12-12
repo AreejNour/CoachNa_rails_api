@@ -15,6 +15,15 @@
       <div class="card-head"><h2>Photo and words</h2></div>
       <div class="card-body pad">
         <div class="form-row">
+          <label>Shown to</label>
+          <div class="hstack">
+            <% HomeBanner::AUDIENCE_LABELS.each do |value, label| %>
+              <label class="check"><input type="radio" name="home_banner[audience]" value="<%= value %>" <%= "checked" if b.audience == value %>> <%= label %></label>
+            <% end %>
+          </div>
+          <small class="muted">Clients see it on the client app's Home, coaches on the coach app's Home.</small>
+        </div>
+        <div class="form-row">
           <label for="home_banner_image">Photo<%= " (leave empty to keep the current one)" if b.persisted? %></label>
           <% if b.persisted? && b.image_key %>
             <%= image_tag image_admin_home_banner_path(b), alt: "Current photo", style: "width:100%;max-width:420px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;display:block;margin-bottom:8px" %>
@@ -59,6 +68,7 @@
               <input type="text" id="home_banner_cta_ar" name="home_banner[cta_ar]" value="<%= b.cta_ar %>" maxlength="20" required dir="rtl">
             </div>
           </div>
+          <small class="muted" id="cta_hint" hidden>Not needed when the banner opens nothing.</small>
         </div>
       </div>
     </div>
@@ -70,12 +80,13 @@
           <label for="home_banner_target">The button opens</label>
           <select id="home_banner_target" name="home_banner[target]">
             <% HomeBanner::TARGET_LABELS.each do |value, label| %>
-              <option value="<%= value %>" <%= "selected" if b.target == value %>><%= label %></option>
+              <% audience = HomeBanner::COACH_TARGETS.include?(value) ? "coach" : "client" %>
+              <option value="<%= value %>" data-audience="<%= audience %>" <%= "selected" if b.target == value %>><%= label %></option>
             <% end %>
           </select>
           <small class="muted">Gyms aren't open in the app yet: until they are, the Gyms list shows "Coming soon".</small>
         </div>
-        <div class="form-row">
+        <div class="form-row" data-client-only>
           <label for="home_banner_target_coach_id">Which nutrition coach (for "One nutrition coach")</label>
           <select id="home_banner_target_coach_id" name="home_banner[target_coach_id]">
             <option value="">—</option>
@@ -84,7 +95,7 @@
             <% end %>
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row" data-client-only>
           <label for="home_banner_target_provider_id">Which private coach, academy or gym (for "One private coach, academy or gym")</label>
           <select id="home_banner_target_provider_id" name="home_banner[target_provider_id]">
             <option value="">—</option>
@@ -118,3 +129,32 @@
     <%= link_to "Cancel", admin_home_banners_path, class: "btn" %>
   </div>
 <% end %>
+
+<script>
+  // The target list follows the audience; the server checks it again on save.
+  (function () {
+    var select = document.getElementById("home_banner_target");
+    var form = select.form;
+    var cta = ["home_banner_cta_en", "home_banner_cta_ar"].map(function (id) { return document.getElementById(id); });
+    function audience() { return form.querySelector("input[name='home_banner[audience]']:checked").value; }
+    function sync() {
+      var a = audience();
+      Array.prototype.forEach.call(select.options, function (o) {
+        var on = o.dataset.audience === a;
+        o.hidden = !on;
+        o.disabled = !on;
+      });
+      if (select.selectedOptions[0].disabled) {
+        select.value = Array.prototype.find.call(select.options, function (o) { return !o.disabled; }).value;
+      }
+      Array.prototype.forEach.call(form.querySelectorAll("[data-client-only]"), function (el) { el.hidden = a === "coach"; });
+      var none = select.value === "coach_none";
+      cta.forEach(function (input) { input.required = !none; });
+      document.getElementById("cta_hint").hidden = !none;
+    }
+    form.addEventListener("change", function (e) {
+      if (e.target === select || e.target.name === "home_banner[audience]") sync();
+    });
+    sync();
+  })();
+</script>

@@ -8,12 +8,16 @@ module Admin
     before_action :load_banner, only: %i[edit update destroy image toggle move_up move_down]
 
     def index
-      @banners = HomeBanner.ordered.to_a
-      @live_count = HomeBanner.live.count
+      @audience = params[:audience].presence_in(HomeBanner::AUDIENCES)
+      scope = @audience ? HomeBanner.where(audience: @audience) : HomeBanner.all
+      @banners = scope.order(:audience, :position, :created_at).to_a
+      @live_counts = HomeBanner::AUDIENCES.index_with { |a| HomeBanner.live(audience: a).count }
     end
 
     def new
-      @banner = HomeBanner.new(target: "private_coaches", active: true)
+      audience = params[:audience].presence_in(HomeBanner::AUDIENCES) || "client"
+      @banner = HomeBanner.new(audience: audience, active: true,
+                               target: audience == "coach" ? "coach_packages" : "private_coaches")
       prepare_form
     end
 
@@ -117,7 +121,7 @@ module Admin
 
     def form_params
       params.fetch(:home_banner, {}).permit(
-        :title_en, :title_ar, :tag_en, :tag_ar, :cta_en, :cta_ar, :target,
+        :audience, :title_en, :title_ar, :tag_en, :tag_ar, :cta_en, :cta_ar, :target,
         :target_coach_id, :target_provider_id, :active, :starts_at, :ends_at, :image
       )
     end
@@ -129,7 +133,7 @@ module Admin
                   when "provider" then p[:target_provider_id]
                   end
       {
-        title_en: p[:title_en], title_ar: p[:title_ar], tag_en: p[:tag_en], tag_ar: p[:tag_ar],
+        audience: p[:audience].presence || "client", title_en: p[:title_en], title_ar: p[:title_ar], tag_en: p[:tag_en], tag_ar: p[:tag_ar],
         cta_en: p[:cta_en], cta_ar: p[:cta_ar], target: p[:target], target_id: target_id.presence,
         active: p[:active] == "1", starts_at: cairo_time(p[:starts_at], :starts_at),
         ends_at: cairo_time(p[:ends_at], :ends_at)

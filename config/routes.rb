@@ -134,6 +134,7 @@ Rails.application.routes.draw do
     delete "documents/:id",         to: "documents#destroy"
     get    "documents/:id/file",    to: "documents#file"
     get    "reviews",               to: "reviews#index"
+    get    "home-banners",          to: "home_banners#index"
     get    "chats",                 to: "chats#index"
     get    "chats/:client_id/messages", to: "chats#messages"
     post   "chats/:client_id/messages", to: "chats#send_message"

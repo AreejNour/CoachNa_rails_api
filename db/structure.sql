@@ -1581,8 +1581,6 @@ ALTER TABLE ONLY public.conversation_staff_reads
 -- Name: conversation_staff_reads conversation_staff_reads_gym_user_id_gym_users_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.conversation_staff_reads
-    ADD CONSTRAINT conversation_staff_reads_gym_user_id_gym_users_id_fk FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id) ON DELETE CASCADE;
 
 
 --
@@ -1597,8 +1595,6 @@ ALTER TABLE ONLY public.conversations
 -- Name: conversations conversations_provider_id_providers_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.conversations
-    ADD CONSTRAINT conversations_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
 
 
 --
@@ -2314,11 +2310,14 @@ CREATE TABLE public.home_banners (
     created_by_admin_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    audience text DEFAULT 'client'::text NOT NULL,
     CONSTRAINT home_banners_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]))),
-    CONSTRAINT home_banners_target_valid CHECK ((target = ANY (ARRAY['nutrition_coaches'::text, 'private_coaches'::text, 'academies'::text, 'gyms'::text, 'coach'::text, 'provider'::text]))),
+    CONSTRAINT home_banners_target_valid CHECK ((target = ANY (ARRAY['nutrition_coaches'::text, 'private_coaches'::text, 'academies'::text, 'gyms'::text, 'coach'::text, 'provider'::text, 'coach_packages'::text, 'coach_single_prices'::text, 'coach_branches'::text, 'coach_schedule'::text, 'coach_chats'::text, 'coach_reviews'::text, 'coach_none'::text]))),
     CONSTRAINT home_banners_target_id_matches CHECK (((target = ANY (ARRAY['coach'::text, 'provider'::text])) = (target_id IS NOT NULL))),
     CONSTRAINT home_banners_tag_pair CHECK (((tag_en IS NULL) = (tag_ar IS NULL))),
-    CONSTRAINT home_banners_dates_valid CHECK (((starts_at IS NULL) OR (ends_at IS NULL) OR (ends_at > starts_at)))
+    CONSTRAINT home_banners_dates_valid CHECK (((starts_at IS NULL) OR (ends_at IS NULL) OR (ends_at > starts_at))),
+    CONSTRAINT home_banners_audience_valid CHECK ((audience = ANY (ARRAY['client'::text, 'coach'::text]))),
+    CONSTRAINT home_banners_target_matches_audience CHECK (((audience = 'coach'::text) = (target ~~ 'coach\_%'::text)))
 );
 
 ALTER TABLE ONLY public.home_banners ADD CONSTRAINT home_banners_pkey PRIMARY KEY (id);
@@ -2360,3 +2359,9 @@ CREATE INDEX session_replacement_requests_pending_start ON public.session_replac
 CREATE INDEX session_replacement_requests_booking_idx ON public.session_replacement_requests USING btree (booking_id);
 CREATE INDEX session_replacement_requests_provider_idx ON public.session_replacement_requests USING btree (provider_id);
 CREATE INDEX bookings_cancelled_slot_idx ON public.bookings USING btree (slot_id) WHERE (cancelled_by IS NOT NULL);
+
+-- Foreign keys to tables defined above (kept last so a plain load works).
+ALTER TABLE ONLY public.conversation_staff_reads
+    ADD CONSTRAINT conversation_staff_reads_gym_user_id_gym_users_id_fk FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.conversations
+    ADD CONSTRAINT conversations_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
