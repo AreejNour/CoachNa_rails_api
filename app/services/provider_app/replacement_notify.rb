@@ -32,7 +32,7 @@ module ProviderApp
                     (event == "declined" && requester == "client") || (event == "withdrawn" && requester == "staff")
 
       if tell_staff && (text = to_staff(event, facts))
-        staff_recipients(slot, provider).each do |gym_user_id|
+        staff_recipients(slot, provider, requester == "staff" ? request.requested_by_id : nil).each do |gym_user_id|
           CoachApp::Outbox.push!(payload: { recipient: { type: "provider", id: gym_user_id }, **text, data: { screen: "provider_sessions" } },
                                  type: TYPES.fetch(event))
         end
@@ -47,11 +47,12 @@ module ProviderApp
       { ar: ProviderApp::SessionTimeText.format(time, :ar), en: ProviderApp::SessionTimeText.format(time, :en) }
     end
 
-    # The slot's coach, or the owner when it has none (removed users skipped).
-    def self.staff_recipients(slot, provider)
+    # The slot's coach, or the owner when it has none, plus `also_id` (the gym user who proposed the new
+    # time, when staff did): deduped, removed users skipped.
+    def self.staff_recipients(slot, provider, also_id = nil)
       owner = provider.gym_users.find_by(is_owner: true)
-      id = slot.coach_id || owner&.id
-      id && provider.gym_users.where(id: id).where.not(status: "removed").pluck(:id) || []
+      ids = [ slot.coach_id || owner&.id, also_id ].compact.uniq
+      provider.gym_users.where(id: ids).where.not(status: "removed").pluck(:id)
     end
 
     def self.note(facts, lang)
