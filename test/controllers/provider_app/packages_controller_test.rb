@@ -245,4 +245,112 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :unauthorized, "unauthorized"
   end
+
+  # --- timetable fit ---
+
+  def add_rule(branch, weekday, kind: "group")
+    AvailabilityRule.create!(provider: @provider, branch: branch, kind: kind, weekday: weekday,
+                             start_time: "10:00", end_time: "11:00",
+                             capacity: (kind == "group" ? 5 : nil), published: true)
+  end
+
+  def fit_body(count: 12, days: 30, type: "group", name: "Fit")
+    { name: name, durationDays: days, pricePiastres: 10_000, sessionCount: count, bookingType: type }
+  end
+
+  test "POST create that fits no branch returns 422 with the branches and creates nothing" do
+    [ 0, 2 ].each { add_rule(@branch, _1) }
+
+    assert_no_difference -> { ProviderPackage.count } do
+      do_post(fit_body)
+    end
+
+    assert_response :unprocessable_content
+    body = response.parsed_body
+    assert_equal "package does not fit", body["error"]
+    assert_equal 9, body["fit"][0]["maxSessions"]
+    assert_equal false, body["fit"][0]["fits"]
+  end
+
+  test "POST create that fits at one of two branches returns 201 with a partial fit" do
+    other = Branch.create!(provider: @provider, name: "Other", status: "active")
+    [ 0, 2, 4 ].each { add_rule(@branch, _1) }
+    [ 0, 2 ].each { add_rule(other, _1) }
+
+    do_post(fit_body)
+
+    assert_response :created
+    fit = data["package"]["fit"]
+    assert_equal "partial", fit["status"]
+    assert_equal [ 13, 9 ], fit["branches"].sort_by { -_1["maxSessions"] }.map { _1["maxSessions"] }
+    assert_equal [], fit["noTimesBranches"]
+  end
+
+  test "POST create with no times of its type saves with no_times and lists the branches" do
+    add_rule(@branch, 0, kind: "private")
+
+    do_post(fit_body)
+
+    assert_response :created
+    fit = data["package"]["fit"]
+    assert_equal "no_times", fit["status"]
+    assert_equal [], fit["branches"]
+    assert_equal [ { "branchId" => @branch.id, "branchName" => @branch.name } ], fit["noTimesBranches"]
+  end
+
+  test "PATCH rename of a package that fits nowhere still returns 200" do
+    [ 0, 2 ].each { add_rule(@branch, _1) }
+    pkg = ProviderPackage.create!(provider: @provider, name: "Old", duration_days: 30, price_piastres: 10_000,
+                                  session_count: 12, booking_type: "group")
+
+    do_patch(pkg.id, fit_body.merge(name: "New"))
+
+    assert_response :ok
+    assert_equal "New", pkg.reload.name
+    assert_equal "none", data["package"]["fit"]["status"]
+  end
+
+  test "PATCH changing sessions to a count that still does not fit returns 422" do
+    [ 0, 2 ].each { add_rule(@branch, _1) }
+    pkg = ProviderPackage.create!(provider: @provider, name: "Old", duration_days: 30, price_piastres: 10_000,
+                                  session_count: 12, booking_type: "group")
+
+    do_patch(pkg.id, fit_body(count: 10))
+
+    assert_response :unprocessable_content
+    assert_equal 12, pkg.reload.session_count
+  end
+
+  test "POST gym package returns fit null" do
+    gym = Provider.create!(name: "Gym2", kind: "gym", status: "incomplete")
+    Branch.create!(provider: gym, name: "Gym2 Branch", status: "active")
+    user = GymUser.create!(provider: gym, name: "Gym Owner", phone: "+201099887711",
+                           password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
+                           is_owner: true, status: "active")
+
+    post "/provider/packages", params: { name: "Monthly", durationDays: 30, pricePiastres: 10_000 },
+         headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(user.id)}" }, as: :json
+
+    assert_response :created
+    assert_nil data["package"]["fit"]
+    assert response.parsed_body["data"]["package"].key?("fit")
+  end
+
+  test "GET index returns fit for each package using one rules query" do
+    [ 0, 2, 4 ].each { add_rule(@branch, _1) }
+    3.times do |i|
+      ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30, price_piastres: 10_000,
+                              session_count: 12 + i * 2, booking_type: "group")
+    end
+
+    rule_queries = 0
+    counter = ->(*, payload) { rule_queries += 1 if payload[:sql].match?(/FROM "availability_rules"/) }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      get "/provider/packages", headers: auth_headers, as: :json
+    end
+
+    assert_response :ok
+    assert_equal 1, rule_queries
+    assert_equal %w[ok none none], data["packages"].map { _1["fit"]["status"] }
+  end
 end

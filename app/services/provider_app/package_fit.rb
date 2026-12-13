@@ -46,6 +46,20 @@ module ProviderApp
       Result.new(status(branches), branches, no_times)
     end
 
+    # The fit check of a package about to be saved. attrs are PackageParams' output. Gyms and edits
+    # that leave session_count, duration_days and booking_type unchanged are not checked (nil).
+    # Raises a 422 carrying the branches when the package fits at none of them.
+    def self.check!(provider:, attrs:, package: nil)
+      return nil if provider.kind == "gym"
+      return nil if package && %i[session_count duration_days booking_type].all? { package[_1] == attrs[_1] }
+
+      result = call(provider: provider, session_count: attrs[:session_count],
+                    booking_type: attrs[:booking_type], duration_days: attrs[:duration_days])
+      raise ApiError.new(422, "package does not fit", fit: result.branches) if result.status == :none
+
+      result
+    end
+
     def self.status(branches)
       return :no_times if branches.empty?
 

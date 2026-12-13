@@ -1,7 +1,9 @@
 module ProviderApp
   # Serialises a ProviderPackage to a camelCase hash for the API response.
   module PackageJson
-    def self.call(package)
+    # fit: a PackageFit::Result to show; omitted, it is worked out (pass rules: to share one query).
+    def self.call(package, fit: nil, rules: nil)
+      fit ||= fit_for(package, rules)
       {
         id:             package.id,
         name:           package.name,
@@ -10,8 +12,25 @@ module ProviderApp
         sessionCount:   package.session_count,
         bookingType:    package.booking_type,
         partySize:      package.party_size,
-        archived:       package.archived_at.present?
+        archived:       package.archived_at.present?,
+        fit:            fit_json(fit)
       }
     end
+
+    def self.fit_for(package, rules)
+      return nil if package.session_count.nil? || package.provider.kind == "gym"
+
+      ProviderApp::PackageFit.call(provider: package.provider, session_count: package.session_count,
+                                   booking_type: package.booking_type, duration_days: package.duration_days,
+                                   rules: rules)
+    end
+    private_class_method :fit_for
+
+    def self.fit_json(fit)
+      return nil unless fit
+
+      { status: fit.status.to_s, branches: fit.branches, noTimesBranches: fit.no_times_branches }
+    end
+    private_class_method :fit_json
   end
 end
