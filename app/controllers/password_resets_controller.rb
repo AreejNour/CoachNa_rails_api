@@ -6,11 +6,12 @@ class PasswordResetsController < ApplicationController
              by: -> { request.remote_ip }, with: -> { render_failure(:too_many_requests, "too many attempts") }
 
   def request_code
-    render_success(PasswordReset.request_code(phone: params[:phone], country: params[:country], lang: params[:lang]))
+    render_success(PasswordReset.request_code(phone: params[:phone], country: params[:country], email: params[:email],
+                                              lang: params[:lang]))
   end
 
   def confirm
-    render_success(PasswordReset.confirm(phone: params[:phone], country: params[:country], code: params[:code],
-                                         new_password: params[:newPassword]))
+    render_success(PasswordReset.confirm(phone: params[:phone], country: params[:country], email: params[:email],
+                                         code: params[:code], new_password: params[:newPassword]))
   end
 end

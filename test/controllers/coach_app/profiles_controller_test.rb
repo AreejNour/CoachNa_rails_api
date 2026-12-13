@@ -2,7 +2,7 @@ require "test_helper"
 
 class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
   setup do
-    @coach = Coach.create!(phone: "+201012345690", password_hash: "x", full_name: "Sara Adel", email: "sara@example.com")
+    @coach = Coach.create!(phone: "+201012345690", password_hash: BCrypt::Password.create("current-pass", cost: 4), full_name: "Sara Adel", email: "sara@example.com")
   end
 
   def patch_profile(body = {}, token: CoachApp::AccessToken.sign(@coach.id), **fields)
@@ -19,7 +19,7 @@ class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
   test "updates every field and returns the camelCase coach" do
     patch_profile(
       fullName: "Sara A.", email: "new@example.com", bio: "Clinical nutritionist",
-      specialties: %w[weight_loss womens_health], yearsExperience: 8
+      specialties: %w[weight_loss womens_health], yearsExperience: 8, currentPassword: "current-pass"
     )
 
     assert_response :ok
@@ -160,8 +160,12 @@ class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
   test "a taken email is 409, and keeping your own is fine" do
     Coach.create!(phone: "+201012345691", password_hash: "x", full_name: "Other", email: "taken@example.com")
 
-    patch_profile(email: "taken@example.com")
+    patch_profile(email: "taken@example.com", currentPassword: "current-pass")
     assert_failure :conflict, "email already registered"
+
+    patch_profile(email: "free@example.com")
+    assert_failure :unprocessable_entity, "wrong_password"
+    assert_equal "sara@example.com", @coach.reload.email
 
     patch_profile(email: "sara@example.com")
     assert_response :ok
@@ -182,11 +186,12 @@ class CoachApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "protected fields beside a real change are ignored" do
+    hash = @coach.password_hash
     patch_profile(bio: "Hi", status: "approved", commissionPercent: 1, passwordHash: "stolen", reviewCount: 99)
 
     assert_response :ok
     @coach.reload
-    assert_equal [ "Hi", "incomplete", nil, "x", 0 ], [ @coach.bio, @coach.status, @coach.commission_percent, @coach.password_hash, @coach.review_count ]
+    assert_equal [ "Hi", "incomplete", nil, hash, 0 ], [ @coach.bio, @coach.status, @coach.commission_percent, @coach.password_hash, @coach.review_count ]
   end
 
   %w[pending_review suspended deactivated rejected].each do |status|

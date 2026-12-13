@@ -4,15 +4,11 @@ module ProviderApp
       render_success(me_json)
     end
 
-    # Owners and academy coaches, in every account status: the email is for notifications.
+    # Owners and academy coaches, in every account status: the email is for notifications and a
+    # forgotten password.
     def update_email
-      email = CoachApp::Input.email(params[:email])
-      raise ApiError.new(409, "email already registered") if GymUser.email_taken?(email, except_id: current_gym_user.id)
-
-      current_gym_user.update!(email: email)
+      CoachApp::EmailChange.call!(current_gym_user, email: params[:email], current_password: params[:currentPassword])
       render_success(me_json)
-    rescue ActiveRecord::RecordNotUnique
-      raise ApiError.new(409, "email already registered")
     end
 
     # Signs the member out everywhere else; send `refreshToken` to keep this device's session.

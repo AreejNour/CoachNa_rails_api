@@ -328,4 +328,112 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
       assert_failure :too_many_requests, "too many attempts"
     end
   end
+
+  # --- by email
+
+  def ask_email(email)
+    post "/auth/password-reset/request", params: { email: email, lang: "en" }, as: :json
+  end
+
+  def confirm_email(email, code, password = NEW)
+    post "/auth/password-reset/confirm", params: { email: email, code: code, newPassword: password }, as: :json
+  end
+
+  def emails = OutboxMessage.where(kind: "email").order(:created_at).map(&:payload)
+
+  def email_code(email)
+    ask_email(email)
+    assert_response :ok
+    data["devCode"]
+  end
+
+  test "a coach gets the code by email, in any letter case, and signs in with the new password" do
+    old_refresh = CoachApp::RefreshTokens.issue(@coach.id)
+    code = with_sender { email_code("  C-Reset@Example.com ") }
+
+    assert_empty @sent
+    assert_equal [ { "to" => "c-reset@example.com", "template" => "password_reset_code", "data" => { "code" => code } } ], emails
+    confirm_email("c-reset@example.com", code)
+    assert_response :ok
+    assert_equal "coach", data["type"]
+    assert verifies?(@coach, NEW)
+    assert_nil CoachRefreshToken.find_by(token: Digest::SHA256.hexdigest(old_refresh))
+
+    confirm_email("c-reset@example.com", code, "another-one-1")
+    assert_failure 400, "otp expired"
+  end
+
+  test "an owner and an academy coach reset by email; one email on both kinds resets both" do
+    @owner.update!(email: "owner-reset@example.com")
+    @member.update!(email: "c-reset@example.com")
+
+    confirm_email("owner-reset@example.com", email_code("owner-reset@example.com"))
+    assert_response :ok
+    assert_equal @owner.id, data["user"]["id"]
+
+    confirm_email("c-reset@example.com", email_code("c-reset@example.com"))
+    assert_equal "coach", data["type"]
+    assert verifies?(@coach, NEW)
+    assert verifies?(@member, NEW)
+  end
+
+  test "an unknown, removed or invited account's email answers the same and sends nothing" do
+    @member.update!(email: "member-reset@example.com", status: "removed")
+    results = [ "c-reset@example.com", "nobody@example.com", "member-reset@example.com" ].map do |email|
+      ask_email(email)
+      first = [ response.status, response.parsed_body["data"].keys.sort ]
+      ask_email(email)
+      cooldown = [ response.status, response.parsed_body ]
+      confirm_email(email, "000000")
+      [ first, cooldown, [ response.status, response.parsed_body ] ]
+    end
+    assert_equal 1, results.uniq.size
+    assert_equal [ "c-reset@example.com" ], emails.map { _1["to"] }
+  end
+
+  test "a code sent to the old email stops working once the email changes" do
+    code = email_code("c-reset@example.com")
+    @coach.update!(email: "moved@example.com")
+
+    [ "c-reset@example.com", "moved@example.com" ].each do |email|
+      confirm_email(email, code)
+      assert_failure 400, "otp expired"
+    end
+    assert verifies?(@coach, OLD)
+  end
+
+  test "phone and email codes are not interchangeable, and a bad email is a 400" do
+    by_phone = code_for(COACH_PHONE)
+    by_email = email_code("c-reset@example.com")
+    unless by_phone == by_email
+      confirm_email("c-reset@example.com", by_phone)
+      assert_failure 400, "invalid code"
+      confirm(local(COACH_PHONE), by_email)
+      assert_failure 400, "invalid code"
+    end
+
+    [ "nope", "", 5, [ "a@b.co" ], { "x" => "a@b.co" } ].each do |email|
+      ask_email(email)
+      assert_failure 400, "validation failed"
+    end
+  end
+
+  test "five wrong email codes spend the code, and a reset by email clears the sign-in limit" do
+    with_cache do
+      code = email_code("c-reset@example.com")
+      wrong = code == "111111" ? "222222" : "111111"
+      5.times { confirm_email("c-reset@example.com", wrong) }
+      confirm_email("c-reset@example.com", code)
+      assert_failure 400, "too many attempts"
+
+      PhoneVerification.update_all(created_at: 2.minutes.ago)
+      10.times { |i| post "/auth/login", params: { phone: local(COACH_PHONE), country: "EG", password: "bad" },
+                                         as: :json, headers: { "REMOTE_ADDR" => "10.2.0.#{i + 1}" } }
+      confirm_email("c-reset@example.com", email_code("c-reset@example.com"))
+      assert_response :ok
+      post "/auth/login", params: { phone: local(COACH_PHONE), country: "EG", password: NEW }, as: :json,
+           headers: { "REMOTE_ADDR" => "10.2.5.5" }
+      assert_response :ok
+    end
+  end
 end

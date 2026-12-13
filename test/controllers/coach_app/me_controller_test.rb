@@ -73,8 +73,23 @@ class CoachApp::MeControllerTest < ActionDispatch::IntegrationTest
 
   # --- PUT /coach/me/email
 
-  def put_email(email, token: CoachApp::AccessToken.sign(@coach.id))
-    put "/coach/me/email", as: :json, headers: { "Authorization" => bearer(token) }, params: { email: email }
+  setup { @coach.update_columns(password_hash: BCrypt::Password.create("current-pass", cost: 4)) }
+
+  test "a new email needs the current password; keeping your own doesn't" do
+    [ "wrong-pass", nil, 5 ].each do |password|
+      put_email("stolen@example.com", password: password)
+      assert_response :unprocessable_entity
+      assert_equal "wrong_password", response.parsed_body["error"]
+    end
+    assert_not_equal "stolen@example.com", @coach.reload.email
+
+    put_email("mine@example.com")
+    put_email("mine@example.com", password: nil)
+    assert_response :ok
+  end
+
+  def put_email(email, password: "current-pass", token: CoachApp::AccessToken.sign(@coach.id))
+    put "/coach/me/email", as: :json, headers: { "Authorization" => bearer(token) }, params: { email: email, currentPassword: password }
   end
 
   test "sets the email in every status and leaves the phone login alone" do
