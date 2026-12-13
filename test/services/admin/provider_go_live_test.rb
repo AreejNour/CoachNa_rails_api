@@ -21,4 +21,13 @@ class Admin::ProviderGoLiveTest < ActiveSupport::TestCase
     branch.update!(status: "hidden")
     assert_equal %w[branch schedule], Admin::ProviderGoLive.missing(@provider)
   end
+
+  test "a package that fits no branch is not a go-live gap, as the client listing ignores fit" do
+    branch = Branch.create!(provider: @provider, name: "Zayed", status: "active", governorate: "giza", area: "sheikh_zayed")
+    @provider.provider_packages.create!(name: "Basic", session_count: 12, booking_type: "group", party_size: nil,
+                                        duration_days: 30, price_piastres: 25_000)
+    AvailabilityRule.create!(provider: @provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
+                             end_time: "19:00", capacity: 12, published: true)
+    assert_equal [], Admin::ProviderGoLive.missing(@provider)
+  end
 end

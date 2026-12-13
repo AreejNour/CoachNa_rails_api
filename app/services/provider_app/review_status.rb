@@ -24,6 +24,7 @@ module ProviderApp
       if provider.kind != "gym" && !provider.availability_rules.where(published: true, branch_id: provider.branches.active.select(:id)).exists?
         gaps << "schedule"
       end
+      gaps << "package_fit" if ProviderApp::PackageFit.any_none?(provider)
       gaps
     end
   end

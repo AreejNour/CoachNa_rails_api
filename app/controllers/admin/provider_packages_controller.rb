@@ -19,9 +19,14 @@ module Admin
     end
 
     def create
-      @provider.provider_packages.create!(parse_form)
-      redirect_to admin_provider_path(@provider), notice: "Package added."
-    rescue ApiError, ActiveModel::RangeError
+      attrs = parse_form
+      fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs)
+      @provider.provider_packages.create!(attrs)
+      redirect_to admin_provider_path(@provider), notice: "Package added.#{fit_note(fit, attrs)}"
+    rescue ApiError => e
+      @package = @provider.provider_packages.new
+      e.status == 422 ? render_not_fitting(:new, e) : render_invalid(:new)
+    rescue ActiveModel::RangeError
       @package = @provider.provider_packages.new
       render_invalid(:new)
     end
@@ -40,9 +45,12 @@ module Admin
         @form = form_params.to_h.symbolize_keys
         return render(:edit, status: :unprocessable_entity)
       end
+      fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs, package: @package)
       @package.update!(attrs)
-      redirect_to admin_provider_path(@provider), notice: "Package saved."
-    rescue ApiError, ActiveModel::RangeError
+      redirect_to admin_provider_path(@provider), notice: "Package saved.#{fit_note(fit, attrs)}"
+    rescue ApiError => e
+      e.status == 422 ? render_not_fitting(:edit, e) : render_invalid(:edit)
+    rescue ActiveModel::RangeError
       render_invalid(:edit)
     end
 
@@ -73,6 +81,33 @@ module Admin
       raw = params[:package]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
         .permit(:name, :session_count, :booking_type, :party_size, :duration_days, :price_egp)
+    end
+
+    def limits(branches)
+      branches.map { "#{_1[:branchName]}: at most #{_1[:maxSessions]}" }.join("; ")
+    end
+
+    # What the admin should know after a package that is saved but not bookable everywhere.
+    def fit_note(fit, attrs)
+      case fit&.status
+      when :no_times
+        " There are no #{attrs[:booking_type]} times yet, so clients can't book it until you add some."
+      when :partial
+        " It won't fit at #{limits(fit.branches.reject { _1[:fits] })} sessions in #{attrs[:duration_days]} days."
+      end
+    end
+
+    def render_not_fitting(template, error)
+      @form = form_params.to_h.symbolize_keys
+      branches = error.extra[:fit]
+      help = if branches.any? { _1[:maxSessionsLongest] >= integer(@form[:session_count]) }
+        "Use fewer sessions, a longer duration, or add weekly times."
+      else
+        "Use fewer sessions or add weekly times. Clients can book up to 8 weeks ahead, so a longer package won't help."
+      end
+      @error = "#{@form[:session_count]} sessions don't fit in #{@form[:duration_days]} days at any branch " \
+               "(#{limits(branches)}). #{help}"
+      render template, status: :unprocessable_entity
     end
 
     def render_invalid(template)

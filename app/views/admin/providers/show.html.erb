@@ -17,8 +17,10 @@
     <div class="card-head"><h2>Review</h2></div>
     <div class="card-body">
     <% if @review_gaps.present? %>
-      <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen", "working_hours" => "no working hours",
-                    "package" => "no active package", "documents" => "required documents missing", "area" => "no area set",
+      <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen",
+                    "working_hours" => "no working hours", "package" => "no active package",
+                    "package_fit" => "a package doesn't fit the weekly times",
+                    "documents" => "required documents missing", "area" => "no area set",
                     "schedule" => "no published schedule" } %>
       <div class="flash alert" data-review-warning>
         Heads up, this provider is incomplete: <%= @review_gaps.map { |g| labels.fetch(g, g) }.join(", ") %>. You can still approve.
@@ -81,6 +83,15 @@
   <div class="flash alert" role="status" data-go-live-warning>
     🚦 Not visible to clients yet. Still needs <%= @go_live_gaps.map { |g| go_live_labels.fetch(g, g) }.to_sentence %>.
     <% if editable %>Add them below, under 📍 Branches, 📦 Packages and 🗓 Weekly schedule.<% end %>
+  </div>
+<% end %>
+
+<% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
+<% fits = package_fit_results(@provider, packages) %>
+<% misfits = package_fit_misfits(packages, fits) %>
+<% if misfits.any? %>
+  <div class="flash warn" role="status" data-package-fit-warning>
+    <%= render "admin/provider_sessions/icon", name: "alert" %> A package doesn't fit the weekly times at any branch, so clients can't use all its sessions. Affected: <%= misfits.to_sentence %>.
   </div>
 <% end %>
 
@@ -307,7 +318,6 @@
     <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
   </div>
   <div class="card-body">
-    <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
     <% active_count = packages.count { |p| p.archived_at.nil? } %>
     <% if active_count.zero? %>
       <p class="empty">No packages yet — clients can't book until there is one.</p>
@@ -322,6 +332,16 @@
         <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
         <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>
       </dl>
+      <% lines = package_fit_lines(pk, fits[pk.id]) %>
+      <% if lines.any? %>
+        <ul class="muted" data-package-fit style="list-style:none;padding:0;margin:.4rem 0">
+          <% lines.each do |line| %>
+            <li style="display:flex;align-items:center;gap:6px;padding:2px 0<%= package_fit_color(line[:icon]) %>">
+              <%= render "admin/provider_sessions/icon", name: line[:icon] %><span><%= line[:text] %></span>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
       <% if editable && !archived %>
         <div class="hstack mt">
           <%= link_to "Edit", edit_admin_provider_package_path(@provider, pk), class: "btn" %>

@@ -32,6 +32,7 @@
         <div class="form-row">
           <label for="package_duration_days">Duration (days)</label>
           <input type="number" id="package_duration_days" name="package[duration_days]" value="<%= f[:duration_days] %>" min="1" max="<%= ProviderApp::PackageParams::DURATION_MAX %>" step="1" required>
+          <small class="muted">Clients can book up to 8 weeks ahead.</small>
         </div>
         <div class="form-row">
           <label for="package_price_egp">Price (EGP)</label>
