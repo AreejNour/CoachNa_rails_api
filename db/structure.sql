@@ -2376,6 +2376,18 @@ CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_child_id_client_children_id_fk FOREIGN KEY (child_id) REFERENCES public.client_children(id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
+-- Photos of a trainer's or academy's place (created by Node migration 0080). Rails writes them.
+CREATE TABLE public.provider_photos (
+    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+    provider_id uuid NOT NULL,
+    image_key text NOT NULL,
+    image_mime text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT provider_photos_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text])))
+);
+CREATE INDEX provider_photos_provider_idx ON public.provider_photos USING btree (provider_id, "position");
+
 -- One photo per sport for the client app's Find training screen (Node-owned, migration 0078).
 CREATE TABLE public.sport_photos (
     sport text NOT NULL PRIMARY KEY,

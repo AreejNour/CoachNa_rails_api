@@ -405,6 +405,38 @@
   </div>
 <% end %>
 
+<% if Admin::ProviderEditing::KINDS.include?(@provider.kind) %>
+  <% photos = @provider.photos.ordered.to_a %>
+  <div class="card">
+    <div class="card-head"><h2>📷 Photos of the place</h2></div>
+    <div class="card-body pad">
+      <% if photos.empty? %>
+        <p class="empty">No photos yet. Clients see the page without any.</p>
+      <% else %>
+        <div style="display:flex;flex-wrap:wrap;gap:12px">
+          <% photos.each_with_index do |photo, i| %>
+            <div>
+              <%= image_tag image_admin_provider_photo_path(@provider, photo), alt: "Photo #{i + 1}", width: 160, height: 110, style: "object-fit:cover;border-radius:12px;display:block" %>
+              <div class="hstack" style="margin-top:6px">
+                <% if i.zero? %><span class="pill ok">Cover</span>
+                <% elsif editable %><%= button_to "Make cover", cover_admin_provider_photo_path(@provider, photo), method: :post, class: "btn" %><% end %>
+                <% if editable %><%= button_to "Remove", admin_provider_photo_path(@provider, photo), method: :delete, class: "btn danger", form: { onsubmit: "return confirm('Remove this photo?')" } %><% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <% if editable && photos.size < ProviderApp::ProviderPhotos::MAX %>
+        <%= form_with url: admin_provider_photos_path(@provider), method: :post, scope: :photo, multipart: true, class: "hstack mt" do %>
+          <input type="file" name="photo[image]" accept="image/jpeg,image/png,image/webp" required aria-label="Add a photo">
+          <button type="submit" class="btn">Add photo</button>
+        <% end %>
+        <small class="muted">JPG, PNG or WebP, up to 5 MB and at least 600 px wide. Up to <%= ProviderApp::ProviderPhotos::MAX %>. The first one is the cover.</small>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
 <% reviewable = !Admin::ProviderEditing::BLOCKED_STATUSES.include?(@provider.status) %>
 <div class="card">
   <div class="card-head"><h2>📄 Documents</h2></div>

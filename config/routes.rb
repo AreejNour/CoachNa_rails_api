@@ -139,6 +139,11 @@ Rails.application.routes.draw do
     post   "documents",             to: "documents#create"
     delete "documents/:id",         to: "documents#destroy"
     get    "documents/:id/file",    to: "documents#file"
+    get    "photos",                to: "photos#index"
+    post   "photos",                to: "photos#create"
+    delete "photos/:id",            to: "photos#destroy"
+    post   "photos/:id/cover",      to: "photos#cover"
+    get    "photos/:id/file",       to: "photos#file"
     get    "reviews",               to: "reviews#index"
     get    "home-banners",          to: "home_banners#index"
     get    "chats",                 to: "chats#index"
@@ -229,6 +234,12 @@ Rails.application.routes.draw do
       resources :branches, controller: "provider_branches", only: %i[new create edit update] do
         post :hide, on: :member
         post :restore, on: :member
+      end
+      resources :photos, controller: "provider_photos", only: %i[create destroy] do
+        member do
+          get :image
+          post :cover
+        end
       end
       resources :coaches, controller: "provider_coaches", only: %i[new create edit update] do
         post :remove, on: :member

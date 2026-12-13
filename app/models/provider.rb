@@ -14,6 +14,7 @@ class Provider < ApplicationRecord
   COACHES_EDITABLE_STATUSES = SCHEDULABLE_STATUSES
 
   has_many :provider_status_changes
+  has_many :photos, class_name: "ProviderPhoto", dependent: :destroy
   has_many :branches
   has_many :gym_users
   has_many :roles
