@@ -12,8 +12,8 @@ module ProviderApp
       kept_booked = 0
 
       AvailabilityRule.transaction do
+        ProviderApp::SlotGenerator.lock_upcoming!(provider) # documented lock order: slots first, then the branch
         branch.lock! # serialise concurrent saves of the same branch
-        ProviderApp::SlotGenerator.lock_upcoming!(provider)
         branch.update!(session_minutes: attrs[:session_minutes]) if branch.session_minutes != attrs[:session_minutes]
 
         existing = provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).to_a
@@ -23,14 +23,16 @@ module ProviderApp
         losing = plan[:destroy] + plan[:keep].filter_map { |rule, published| rule if rule.published && !published }
         kept_booked = booked_future_slots(losing)
 
+        legacy = plan[:destroy].map { |rule| [ rule.weekday, minutes(rule.start_time), minutes(rule.end_time), rule.audience ] }
         plan[:destroy].each { |rule| ProviderApp::ScheduleRules.destroy!(provider, rule) }
         plan[:keep].each do |rule, published|
           ProviderApp::ScheduleRules.set_published!(provider, rule, published) if rule.published != published
         end
         plan[:create].each do |weekday, start_min, end_min, published|
+          audience = legacy.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last || attrs[:audience]
           ProviderApp::ScheduleRules.create!(provider, {
             branch_id: branch.id, coach_id: attrs[:coach_id], kind: "private", weekday: weekday,
-            start_time: clock(start_min), end_time: clock(end_min), audience: attrs[:audience], published: published
+            start_time: clock(start_min), end_time: clock(end_min), audience: audience, published: published
           })
         end
         cancel_slots_over_booked(provider, existing_rule_ids(provider, branch, coach_ids), coach_ids)

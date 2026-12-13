@@ -130,6 +130,45 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
     assert sql.any? { _1.include?('FROM "branches"') && _1.include?("FOR UPDATE") }
   end
 
+  test "a created piece inherits the audience of the legacy rule covering it" do
+    @provider.availability_rules.create!(branch: @branch, kind: "private", weekday: 0, start_time: "17:00", end_time: "21:00",
+                                         audience: "women", published: false)
+
+    put_week(body(busy: [], days: [ { weekday: 0, ranges: [ { start: "17:00", end: "21:00" } ] },
+                                    { weekday: 2, ranges: [ { start: "09:00", end: "10:00" } ] } ]))
+
+    assert_response :ok
+    sunday = private_rules.where(weekday: 0)
+    assert_equal 4, sunday.count
+    assert sunday.all? { _1.audience == "women" }
+    assert_equal "mixed", rule_at(2, "09:00").audience
+  end
+
+  test "days: [] removes every private rule of the coach at the branch" do
+    put_week(body)
+    assert private_rules.exists?
+
+    put_week(body(days: [], busy: []))
+
+    assert_response :ok
+    assert_equal 0, private_rules.count
+    assert_equal [], data["rules"]
+  end
+
+  test "SlotGenerator upcoming lock is taken before the branch lock" do
+    put_week(body)
+    sql = []
+    sub = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, p| sql << p[:sql] if p[:sql].include?("FOR UPDATE") }
+    put_week(body)
+    ActiveSupport::Notifications.unsubscribe(sub)
+
+    branch_at = sql.index { _1.include?('FROM "branches"') }
+    other_at = sql.index { !_1.include?('FROM "branches"') }
+    assert branch_at
+    assert other_at, "expected a slots lock"
+    assert other_at < branch_at
+  end
+
   test "a new open slot never overlaps a booked session of the same coach" do
     put_week(body(busy: []))
     booked_slot = rule_at(0, "17:00").session_slots.upcoming.order(:starts_at).first
