@@ -19,27 +19,36 @@ module ProviderApp
       days.map { |start| (0...span).count { |i| days.include?((start + i) % 7) } }.max
     end
 
-    # Published rules at active branches as [branch_id, kind, weekday], in one query.
-    def self.rules_for(provider)
-      provider.availability_rules.where(published: true, branch_id: provider.branches.active.select(:id))
-              .pluck(:branch_id, :kind, :weekday)
+    # What a fit check reads from the database, loaded once per provider (two queries) and shared by
+    # every package checked: active branches as [id, name] by name, and published rules at them as
+    # [branch_id, kind, weekday].
+    Context = Struct.new(:branches, :rules)
+
+    def self.context(provider)
+      active = provider.branches.active
+      Context.new(
+        active.order(:name, :id).pluck(:id, :name),
+        provider.availability_rules.where(published: true, branch_id: active.select(:id))
+                .pluck(:branch_id, :kind, :weekday)
+      )
     end
 
-    def self.call(provider:, session_count:, booking_type:, duration_days:, rules: nil)
+    def self.call(provider:, session_count:, booking_type:, duration_days:, context: nil)
+      context ||= context(provider)
       weekdays = Hash.new { |h, k| h[k] = [] }
-      (rules || rules_for(provider)).each do |branch_id, kind, weekday|
+      context.rules.each do |branch_id, kind, weekday|
         weekdays[branch_id] << weekday if kind == booking_type
       end
 
       branches = []
       no_times = []
-      provider.branches.active.order(:name, :id).each do |branch|
-        days = weekdays.fetch(branch.id, nil)
+      context.branches.each do |id, name|
+        days = weekdays.fetch(id, nil)
         if days.nil?
-          no_times << { branchId: branch.id, branchName: branch.name }
+          no_times << { branchId: id, branchName: name }
         else
           max = max_sessions(days, duration_days)
-          branches << { branchId: branch.id, branchName: branch.name, maxSessions: max, fits: max >= session_count }
+          branches << { branchId: id, branchName: name, maxSessions: max, fits: max >= session_count }
         end
       end
 
@@ -67,10 +76,10 @@ module ProviderApp
       packages = provider.provider_packages.active.where.not(session_count: nil).to_a
       return false if packages.empty?
 
-      rules = rules_for(provider)
+      context = context(provider)
       packages.any? do |pk|
         call(provider: provider, session_count: pk.session_count, booking_type: pk.booking_type,
-             duration_days: pk.duration_days, rules: rules).status == :none
+             duration_days: pk.duration_days, context: context).status == :none
       end
     end
 

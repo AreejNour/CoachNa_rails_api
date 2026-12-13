@@ -17,8 +17,10 @@
     <div class="card-head"><h2>Review</h2></div>
     <div class="card-body">
     <% if @review_gaps.present? %>
-      <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen", "working_hours" => "no working hours",
-                    "package" => "no active package", "package_fit" => "no package fits the weekly times", "documents" => "required documents missing", "area" => "no area set",
+      <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen",
+                    "working_hours" => "no working hours", "package" => "no active package",
+                    "package_fit" => "no package fits the weekly times",
+                    "documents" => "required documents missing", "area" => "no area set",
                     "schedule" => "no published schedule" } %>
       <div class="flash alert" data-review-warning>
         Heads up, this provider is incomplete: <%= @review_gaps.map { |g| labels.fetch(g, g) }.join(", ") %>. You can still approve.
@@ -310,7 +312,7 @@
   <div class="card-body">
     <% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
     <% active_count = packages.count { |p| p.archived_at.nil? } %>
-    <% fit_rules = ProviderApp::PackageFit.rules_for(@provider) unless @provider.kind == "gym" %>
+    <% fit_lines = package_fit_lines(@provider, packages) %>
     <% if active_count.zero? %>
       <p class="empty">No packages yet — clients can't book until there is one.</p>
     <% end %>
@@ -324,19 +326,10 @@
         <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
         <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>
       </dl>
-      <% if !archived && pk.session_count && fit_rules %>
-        <% fit = ProviderApp::PackageFit.call(provider: @provider, session_count: pk.session_count, booking_type: pk.booking_type,
-                                              duration_days: pk.duration_days, rules: fit_rules) %>
+      <% if fit_lines[pk.id].present? %>
         <ul class="muted" data-package-fit style="list-style:none;padding:0;margin:.4rem 0">
-          <% fit.branches.each do |b| %>
-            <% if b[:fits] %>
-              <li><%= render "admin/provider_sessions/icon", name: "check" %> Fits at <%= b[:branchName] %></li>
-            <% else %>
-              <li><%= render "admin/provider_sessions/icon", name: "alert" %> <%= b[:branchName] %>: only <%= b[:maxSessions] %> fit</li>
-            <% end %>
-          <% end %>
-          <% fit.no_times_branches.each do |b| %>
-            <li><%= render "admin/provider_sessions/icon", name: "clock" %> <%= b[:branchName] %>: no <%= pk.booking_type %> times yet</li>
+          <% fit_lines[pk.id].each do |line| %>
+            <li><%= render "admin/provider_sessions/icon", name: line[:icon] %> <%= line[:text] %></li>
           <% end %>
         </ul>
       <% end %>

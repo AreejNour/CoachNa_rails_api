@@ -160,8 +160,8 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   test "a package that fits no branch is a package_fit gap, a partial fit or no times is not" do
-    pk = ProviderPackage.create!(provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
-                                 session_count: 12, booking_type: "private", party_size: 1)
+    ProviderPackage.create!(provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
+                            session_count: 12, booking_type: "private", party_size: 1)
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "package_fit"
 
     AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 0, start_time: "10:00",
@@ -174,7 +174,6 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
                                end_time: "11:00", published: true)
     end
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "package_fit"
-    assert pk.persisted?
   end
 
   test "a gym never has a package_fit gap" do

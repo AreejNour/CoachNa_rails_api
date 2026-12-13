@@ -336,21 +336,43 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     assert response.parsed_body["data"]["package"].key?("fit")
   end
 
-  test "GET index returns fit for each package using one rules query" do
+  def table_queries(&block)
+    counts = Hash.new(0)
+    counter = lambda do |*, payload|
+      payload[:sql].scan(/FROM "(availability_rules|branches|providers)"/) { counts[$1] += 1 }
+    end
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+    counts
+  end
+
+  test "GET index makes the same rules, branches and providers queries for 1 package or 5" do
+    [ 0, 2, 4 ].each { add_rule(@branch, _1) }
+    make = ->(i) do
+      ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30 + i, price_piastres: 10_000,
+                              session_count: 12 + i, booking_type: i.even? ? "group" : "private", party_size: (1 unless i.even?))
+    end
+    make.(0)
+    one = table_queries { get "/provider/packages", headers: auth_headers, as: :json }
+    assert_response :ok
+    assert_equal 1, one["availability_rules"]
+
+    (1..4).each { make.(_1) }
+    five = table_queries { get "/provider/packages", headers: auth_headers, as: :json }
+    assert_response :ok
+    assert_equal 5, data["packages"].size
+    assert_equal one, five
+  end
+
+  test "GET index returns fit for each package" do
     [ 0, 2, 4 ].each { add_rule(@branch, _1) }
     3.times do |i|
       ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30, price_piastres: 10_000,
                               session_count: 12 + i * 2, booking_type: "group")
     end
 
-    rule_queries = 0
-    counter = ->(*, payload) { rule_queries += 1 if payload[:sql].match?(/FROM "availability_rules"/) }
-    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
-      get "/provider/packages", headers: auth_headers, as: :json
-    end
+    get "/provider/packages", headers: auth_headers, as: :json
 
     assert_response :ok
-    assert_equal 1, rule_queries
     assert_equal %w[ok none none], data["packages"].map { _1["fit"]["status"] }
   end
 end

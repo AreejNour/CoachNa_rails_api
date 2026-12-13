@@ -83,9 +83,13 @@ class ProviderApp::PackageFitTest < ActiveSupport::TestCase
     assert_empty r.no_times_branches.select { _1[:branchName] == "Old" }
   end
 
-  test "accepts preloaded rules" do
+  test "accepts a preloaded context and then queries nothing" do
     add_rule(@main, 0)
-    rules = Fit.rules_for(@provider)
-    assert_equal :none, fit(rules: rules).status
+    context = Fit.context(@provider)
+    queries = 0
+    counter = ->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" }
+    result = ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { fit(context: context) }
+    assert_equal :none, result.status
+    assert_equal 0, queries
   end
 end

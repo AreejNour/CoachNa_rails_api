@@ -305,4 +305,38 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Rehab dojo: only 9 fit"
     assert_includes response.body, "#{other.name}: no private times yet"
   end
+
+  test "the provider page makes the same rules, branches and providers queries for 1 package or 5" do
+    sign_in
+    main, = fit_branches
+    [ 0, 2, 4 ].each { add_rule(main, _1) }
+    counts = lambda do
+      c = Hash.new(0)
+      counter = ->(*, payload) { payload[:sql].scan(/FROM "(availability_rules|branches|providers)"/) { c[$1] += 1 } }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get admin_provider_path(@provider) }
+      assert_response :success
+      c
+    end
+    make_package(session_count: 12, booking_type: "private", party_size: 1)
+    one = counts.call
+    [ [ "group", 10, 30 ], [ "private", 20, 45 ], [ "group", 8, 14 ], [ "private", 6, 60 ] ].each do |type, n, days|
+      make_package(session_count: n, booking_type: type, party_size: (1 if type == "private"), duration_days: days)
+    end
+    assert_equal one, counts.call
+  end
+
+  test "a hostile branch name is escaped on the provider page and in the refusal" do
+    sign_in
+    _main, dojo = fit_branches
+    dojo.update!(name: "<b>x</b>")
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    post admin_provider_packages_path(@provider), params: { package: valid(session_count: "12") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "&lt;b&gt;x&lt;/b&gt;: at most 9"
+    assert_not_includes response.body, "<b>x</b>"
+    make_package(session_count: 4, booking_type: "private", party_size: 1)
+    get admin_provider_path(@provider)
+    assert_includes response.body, "&lt;b&gt;x&lt;/b&gt;"
+    assert_not_includes response.body, "<b>x</b>"
+  end
 end
