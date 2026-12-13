@@ -100,6 +100,53 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
     assert rule_at(0, "19:00").published
   end
 
+  test "a group rule at another branch also makes a clashing piece busy" do
+    other = Branch.create!(provider: @provider, name: "B", status: "active")
+    AvailabilityRule.create!(provider: @provider, branch: other, kind: "group", weekday: 0,
+                             start_time: "19:00", end_time: "20:00", capacity: 8, published: true)
+
+    put_week(body(busy: []))
+
+    assert_not rule_at(0, "19:00").published
+    assert rule_at(0, "20:00").published
+  end
+
+  test "a rule stored under the owner's gym_user id at another branch clashes for the owner" do
+    other = Branch.create!(provider: @provider, name: "B", status: "active")
+    AvailabilityRule.create!(provider: @provider, branch: other, kind: "private", weekday: 0, coach_id: @owner.id,
+                             start_time: "19:00", end_time: "20:00", published: true)
+
+    put_week(body(busy: []))
+
+    assert_not rule_at(0, "19:00").published
+  end
+
+  test "the branch row is locked for the save" do
+    sql = []
+    sub = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, p| sql << p[:sql] }
+    put_week(body)
+    ActiveSupport::Notifications.unsubscribe(sub)
+
+    assert sql.any? { _1.include?('FROM "branches"') && _1.include?("FOR UPDATE") }
+  end
+
+  test "a new open slot never overlaps a booked session of the same coach" do
+    put_week(body(busy: []))
+    booked_slot = rule_at(0, "17:00").session_slots.upcoming.order(:starts_at).first
+    booking = book(booked_slot)
+
+    put_week(body(sessionMinutes: 45, busy: []))
+
+    assert_response :ok
+    assert_equal "booked", booking.reload.status
+    assert_equal booked_slot.id, booking.slot_id
+    clashing = @provider.session_slots.open.where("starts_at < ? AND ? < ends_at", booked_slot.ends_at, booked_slot.starts_at)
+                        .where.not(id: booked_slot.id)
+    assert_empty clashing
+    assert_equal "cancelled", rule_at(0, "17:00").session_slots.find_by(starts_at: booked_slot.starts_at)&.status
+    assert_equal "open", rule_at(0, "18:30").session_slots.upcoming.first.status
+  end
+
   test "a group rule at the branch is untouched" do
     group = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "group", weekday: 2,
                                      start_time: "10:00", end_time: "11:00", capacity: 8)
@@ -122,6 +169,8 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
 
     put_week(body(audience: "mixed"))
 
+    assert_response :ok
+    assert_equal 10, private_rules.count
     assert private_rules.all? { _1.audience == "women" }
   end
 

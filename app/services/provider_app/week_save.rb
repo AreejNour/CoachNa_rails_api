@@ -12,6 +12,7 @@ module ProviderApp
       kept_booked = 0
 
       AvailabilityRule.transaction do
+        branch.lock! # serialise concurrent saves of the same branch
         ProviderApp::SlotGenerator.lock_upcoming!(provider)
         branch.update!(session_minutes: attrs[:session_minutes]) if branch.session_minutes != attrs[:session_minutes]
 
@@ -32,10 +33,30 @@ module ProviderApp
             start_time: clock(start_min), end_time: clock(end_min), audience: attrs[:audience], published: published
           })
         end
+        cancel_slots_over_booked(provider, existing_rule_ids(provider, branch, coach_ids), coach_ids)
       end
 
       rules = provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).order(:weekday, :start_time)
       { rules: rules, kept_booked: kept_booked }
+    end
+
+    # A new or kept open slot must never overlap a booked session of the same coach (any branch):
+    # cancel it, as slots#destroy does, so re-materialising does not bring it back.
+    def cancel_slots_over_booked(provider, rule_ids, coach_ids)
+      overlapping_booked = SessionSlot.sanitize_sql_array([ <<~SQL.squish, provider.id, Time.current, coach_ids.compact, coach_ids.include?(nil) ])
+        EXISTS (SELECT 1 FROM session_slots booked
+                WHERE booked.provider_id = ? AND booked.starts_at >= ?
+                  AND (booked.coach_id IN (?) OR (? AND booked.coach_id IS NULL))
+                  AND booked.id IN (SELECT slot_id FROM bookings WHERE status = 'booked')
+                  AND booked.starts_at < session_slots.ends_at AND session_slots.starts_at < booked.ends_at)
+      SQL
+      provider.session_slots.upcoming.open.where(rule_id: rule_ids).where.not(id: Booking.select(:slot_id))
+              .where(overlapping_booked)
+              .update_all(status: "cancelled", updated_at: Time.current)
+    end
+
+    def existing_rule_ids(provider, branch, coach_ids)
+      provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).pluck(:id)
     end
 
     # The owner is both nil and the owner's gym_user id (as SessionList.filter_by_coach).
@@ -62,6 +83,6 @@ module ProviderApp
 
     def clock(total) = format("%02d:%02d", total / 60, total % 60)
 
-    private_class_method :same_coach_ids, :clashes, :booked_future_slots, :minutes, :clock
+    private_class_method :cancel_slots_over_booked, :existing_rule_ids, :same_coach_ids, :clashes, :booked_future_slots, :minutes, :clock
   end
 end
