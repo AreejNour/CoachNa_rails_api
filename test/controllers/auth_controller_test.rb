@@ -137,6 +137,24 @@ class AuthControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "LoginRateLimit.clear_phone frees that phone's sign-in budget, and only that phone's" do
+    with_cache do
+      10.times do |i|
+        post "/auth/login", params: { phone: "01055500001", country: "EG", password: "wrong" }, as: :json,
+             headers: { "REMOTE_ADDR" => "10.0.4.#{i + 1}" }
+      end
+      LoginRateLimit.clear_phone(E164_PROVIDER)
+      post "/auth/login", params: { phone: "01055500001", country: "EG", password: PASSWORD }, as: :json,
+           headers: { "REMOTE_ADDR" => "10.0.4.60" }
+      assert_failure :too_many_requests, "too many attempts"
+
+      LoginRateLimit.clear_phone(E164_COACH)
+      post "/auth/login", params: { phone: "01055500001", country: "EG", password: PASSWORD }, as: :json,
+           headers: { "REMOTE_ADDR" => "10.0.4.61" }
+      assert_response :ok
+    end
+  end
+
   test "the sign-in routes share one budget per phone" do
     with_cache do
       paths = %w[/auth/login /coach/auth/login /provider/auth/login]

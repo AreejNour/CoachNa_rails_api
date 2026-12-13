@@ -10,6 +10,12 @@ module LoginRateLimit
   STORE = LazyStore.new
   SCOPE = "login".freeze
 
+  # Frees a phone's sign-in budget (after a password reset). The key is the one `rate_limit` builds
+  # for the "phone" counter, with the phone as E.164 as login_phone_key gives it.
+  def self.clear_phone(e164)
+    Rails.cache.delete([ "rate-limit", SCOPE, "phone", e164 ].join(":"))
+  end
+
   included do
     rate_limit to: 10, within: 15.minutes, only: :login, store: STORE, scope: SCOPE, name: "ip",
                by: -> { request.remote_ip }, with: -> { render_too_many_attempts }

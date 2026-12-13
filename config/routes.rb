@@ -1,6 +1,8 @@
 Rails.application.routes.draw do
   get "/health", to: "health#show"
   post "auth/login", to: "auth#login"
+  post "auth/password-reset/request", to: "password_resets#request_code"
+  post "auth/password-reset/confirm", to: "password_resets#confirm"
 
   get "coach-password/:token", to: "coach_password#edit", as: :coach_password
   post "coach-password/:token", to: "coach_password#update"
