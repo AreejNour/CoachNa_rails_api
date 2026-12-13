@@ -30,9 +30,49 @@ class Admin::PaymentRefundsControllerTest < ActionDispatch::IntegrationTest
     swap_method(PaymentGateways::Paymob, :refund!, impl, &block)
   end
 
-  def post_refund(amount_egp:, reason: "Client asked", end_subscription: "0", return_to: nil)
+  def post_refund(amount_egp:, reason: "Client asked", end_subscription: "0", return_to: nil, remaining: @payment.reload.refundable_piastres)
     post admin_payment_refunds_path(@payment),
-         params: { amount_egp: amount_egp, reason: reason, end_subscription: end_subscription, return_to: return_to }.compact
+         params: { amount_egp: amount_egp, reason: reason, end_subscription: end_subscription, return_to: return_to,
+                   remaining_piastres: remaining }.compact
+  end
+
+  test "the same form sent twice refunds once" do
+    sign_in
+    with_gateway do
+      post_refund(amount_egp: "100", remaining: 25_000)
+      post_refund(amount_egp: "100", remaining: 25_000)
+    end
+    assert_equal [ 10_000 ], @calls
+    assert_equal 1, @payment.refunds.count
+    assert_equal "This payment has changed since you opened the page, so nothing was refunded now. " \
+                 "EGP 100.00 has been refunded so far. Check it, then try again if you still need to.", flash[:alert]
+  end
+
+  test "a second partial refund from a fresh page still works" do
+    sign_in
+    with_gateway do
+      post_refund(amount_egp: "100", remaining: 25_000)
+      post_refund(amount_egp: "100", remaining: 15_000)
+    end
+    assert_equal [ 10_000, 10_000 ], @calls
+  end
+
+  test "a form without the remaining amount is refused" do
+    sign_in
+    with_gateway do
+      post_refund(amount_egp: "100", remaining: nil)
+      post_refund(amount_egp: "100", remaining: "abc")
+    end
+    assert_empty @calls
+    assert flash[:alert].present?
+  end
+
+  test "the refund form carries the remaining amount and locks its button once confirmed" do
+    sign_in
+    get admin_client_path(@client)
+    assert_select "form[action=?][onsubmit*='disabled']", admin_payment_refunds_path(@payment) do
+      assert_select "input[type=hidden][name=remaining_piastres][value=?]", "25000"
+    end
   end
 
   test "needs an admin" do

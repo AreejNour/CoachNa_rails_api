@@ -59,6 +59,11 @@ module AdminHelper
     content_tag(:span, status_label(status), class: "pill #{kind}")
   end
 
+  # End of a refund form's onsubmit, after the confirm: the button can't be pressed again while Paymob answers.
+  def refund_submit_lock_js
+    "var b=this.querySelector('[type=submit]');b.disabled=true;b.textContent='Refunding…';return true"
+  end
+
   # Flags a paid single-session payment whose seat was gone: the money goes back by hand.
   def refund_needed_pill
     content_tag(:span, "Refund needed", class: "pill danger")

@@ -5,6 +5,8 @@ module Admin
   #
   # The payment row is locked FOR UPDATE before the remaining balance is computed and stays locked
   # through the gateway call, so two admins refunding at once can never give back more than was paid.
+  # `expected_remaining` is what was left to refund when the admin's page was drawn: if that has changed,
+  # nothing is sent. So the same form sent twice (a slow gateway, a double click) refunds only once.
   # A gateway refusal raises PaymentGateways::RefundError (its message is the gateway's) and records nothing.
   module PaymentRefund
     class Invalid < StandardError; end
@@ -24,7 +26,7 @@ module Admin
 
     REASON_MAX = 500
 
-    def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:)
+    def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:, expected_remaining:)
       reason = reason.to_s.strip
       raise Invalid, "Enter a reason for the refund." if reason.empty?
       raise Invalid, "The reason must be #{REASON_MAX} characters or fewer." if reason.length > REASON_MAX
@@ -43,6 +45,10 @@ module Admin
         end
 
         remaining = payment.refundable_piastres
+        unless expected_remaining == remaining
+          raise Invalid, "This payment has changed since you opened the page, so nothing was refunded now. " \
+                         "#{egp(payment.refunded_piastres)} has been refunded so far. Check it, then try again if you still need to."
+        end
         if amount_piastres > remaining
           raise Invalid, "You can refund at most #{egp(remaining)} on this payment."
         end

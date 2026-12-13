@@ -31,9 +31,9 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     swap_method(PaymentGateways::Paymob, :refund!, impl, &block)
   end
 
-  def refund!(amount, reason: "Client asked", end_subscription: false, payment: @payment)
+  def refund!(amount, reason: "Client asked", end_subscription: false, payment: @payment, expected_remaining: payment.reload.refundable_piastres)
     Admin::PaymentRefund.call!(payment: payment, admin: @admin, amount_piastres: amount,
-                               reason: reason, end_subscription: end_subscription)
+                               reason: reason, end_subscription: end_subscription, expected_remaining: expected_remaining)
   end
 
   def emails = OutboxMessage.where(kind: "email").order(:created_at).to_a
@@ -262,7 +262,7 @@ class Admin::PaymentRefundConcurrencyTest < ActiveSupport::TestCase
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
             Admin::PaymentRefund.call!(payment: Payment.find(@payment.id), admin: @admin, amount_piastres: 20_000,
-                                       reason: "race", end_subscription: false)
+                                       reason: "race", end_subscription: false, expected_remaining: 25_000)
             :ok
           rescue Admin::PaymentRefund::Invalid
             :invalid

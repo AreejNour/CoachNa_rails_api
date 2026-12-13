@@ -1,4 +1,5 @@
 # Throttles password login: 10 attempts per 15 minutes, counted separately per IP and per phone.
+# Every sign-in route shares the same counters (SCOPE), so trying another route gives no extra guesses.
 # The store is looked up on each request (Rails.cache), so it follows the app's configured cache.
 module LoginRateLimit
   extend ActiveSupport::Concern
@@ -7,11 +8,12 @@ module LoginRateLimit
     def increment(*args, **options) = Rails.cache.increment(*args, **options)
   end
   STORE = LazyStore.new
+  SCOPE = "login".freeze
 
   included do
-    rate_limit to: 10, within: 15.minutes, only: :login, store: STORE, name: "ip",
+    rate_limit to: 10, within: 15.minutes, only: :login, store: STORE, scope: SCOPE, name: "ip",
                by: -> { request.remote_ip }, with: -> { render_too_many_attempts }
-    rate_limit to: 10, within: 15.minutes, only: :login, store: STORE, name: "phone",
+    rate_limit to: 10, within: 15.minutes, only: :login, store: STORE, scope: SCOPE, name: "phone",
                by: -> { login_phone_key }, with: -> { render_too_many_attempts }
   end
 
