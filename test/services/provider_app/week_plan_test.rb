@@ -88,8 +88,12 @@ class ProviderApp::WeekPlanTest < ActiveSupport::TestCase
 
   test "parse rejects bad session minutes and audience" do
     assert_invalid :session_minutes, sessionMinutes: 50
-    assert_invalid :audience, audience: "kids"
+    assert_invalid :audience, audience: "teens"
     assert_invalid :audience, audience: nil
+  end
+
+  test "parse accepts every rule audience including kids" do
+    AvailabilityRule::AUDIENCES.each { |a| assert_equal a, parse(audience: a)[:audience] }
   end
 
   test "parse rejects malformed busy entries" do

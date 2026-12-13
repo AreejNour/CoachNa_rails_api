@@ -8,7 +8,6 @@ module ProviderApp
     TIME = ProfileFieldParams::TIME
     GRID_MINUTES = 15
     MAX_RANGES_PER_DAY = 4
-    AUDIENCES = %w[mixed women men].freeze
 
     module_function
 
@@ -27,7 +26,7 @@ module ProviderApp
       CoachApp::Input.invalid!(:session_minutes) unless Branch::SESSION_MINUTES.include?(session_minutes)
 
       audience = params[:audience]
-      CoachApp::Input.invalid!(:audience) unless AUDIENCES.include?(audience)
+      CoachApp::Input.invalid!(:audience) unless AvailabilityRule::AUDIENCES.include?(audience)
 
       { branch: branch, coach_id: coach_id, session_minutes: session_minutes, audience: audience,
         days: parse_days(params[:days]), busy: parse_busy(params[:busy]) }
