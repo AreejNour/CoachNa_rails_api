@@ -354,6 +354,24 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[cairo maadi], [@branch.reload.governorate, @branch.area]
   end
 
+  test "PATCH landmark on an approved provider saves it" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { landmark: "By the mosque", directions: "Second door" })
+
+    assert_response :ok
+    assert_equal "By the mosque", @branch.reload.landmark
+    assert_equal "Second door", @branch.directions
+  end
+
+  test "PATCH location on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { location: { lat: 30.1, lng: 31.2 }, landmark: "x" })
+
+    assert_response :conflict
+    assert_nil @branch.reload.latitude
+    assert_nil @branch.landmark
+  end
+
   test "PATCH name on an approved provider returns 409" do
     @provider.update!(status: "approved")
 
