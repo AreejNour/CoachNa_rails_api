@@ -109,6 +109,26 @@ CREATE TABLE public.client_addresses (
 
 
 --
+-- Name: client_children; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_children (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    first_name text NOT NULL,
+    date_of_birth date NOT NULL,
+    gender text NOT NULL,
+    allergies jsonb,
+    health_conditions jsonb,
+    coach_note text,
+    people_of_determination boolean DEFAULT false NOT NULL,
+    deleted_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: client_email_codes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -744,7 +764,8 @@ CREATE TABLE public.subscriptions (
     provider_package_id uuid,
     sessions_total integer,
     sessions_used integer DEFAULT 0 NOT NULL,
-    schedule_hold boolean DEFAULT false NOT NULL
+    schedule_hold boolean DEFAULT false NOT NULL,
+    child_id uuid
 );
 
 
@@ -795,6 +816,14 @@ ALTER TABLE ONLY public.admins
 
 ALTER TABLE ONLY public.client_addresses
     ADD CONSTRAINT client_addresses_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_children client_children_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_children
+    ADD CONSTRAINT client_children_pkey PRIMARY KEY (id);
 
 
 --
@@ -1173,6 +1202,13 @@ CREATE UNIQUE INDEX client_addresses_one_default_idx ON public.client_addresses 
 
 
 --
+-- Name: client_children_client_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX client_children_client_idx ON public.client_children USING btree (client_id) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: client_email_codes_client_purpose_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1418,6 +1454,13 @@ CREATE INDEX subscriptions_client_idx ON public.subscriptions USING btree (clien
 
 
 --
+-- Name: subscriptions_child_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX subscriptions_child_idx ON public.subscriptions USING btree (child_id) WHERE (child_id IS NOT NULL);
+
+
+--
 -- Name: subscriptions_coach_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1458,6 +1501,14 @@ CREATE INDEX weight_logs_client_time_idx ON public.weight_logs USING btree (clie
 
 ALTER TABLE ONLY public.client_addresses
     ADD CONSTRAINT client_addresses_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_children client_children_client_id_clients_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_children
+    ADD CONSTRAINT client_children_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
 
 --
@@ -1833,6 +1884,14 @@ ALTER TABLE ONLY public.review_photos
 
 
 --
+-- Name: subscriptions subscriptions_child_id_client_children_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.subscriptions
+    ADD CONSTRAINT subscriptions_child_id_client_children_id_fk FOREIGN KEY (child_id) REFERENCES public.client_children(id);
+
+
+--
 -- Name: subscriptions subscriptions_client_id_clients_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1908,6 +1967,9 @@ CREATE TABLE public.providers (
     people_of_determination boolean DEFAULT false NOT NULL,
     single_group_price_piastres integer,
     single_private_price_piastres integer,
+    child_min_age integer,
+    child_max_age integer,
+    CONSTRAINT providers_child_ages_check CHECK ((((child_min_age IS NULL) AND (child_max_age IS NULL)) OR ((child_min_age IS NOT NULL) AND (child_max_age IS NOT NULL) AND (child_min_age >= 1) AND (child_max_age <= 17) AND (child_min_age <= child_max_age)))),
     CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),
     CONSTRAINT providers_single_private_price_positive CHECK (((single_private_price_piastres IS NULL) OR (single_private_price_piastres > 0)))
 );
@@ -2290,6 +2352,7 @@ CREATE TABLE public.bookings (
     confirm_reminded_at timestamp with time zone,
     confirm_first_reminded_at timestamp with time zone,
     confirm_day_reminded_at timestamp with time zone,
+    child_id uuid,
     attendance_marked_by_admin boolean DEFAULT false NOT NULL,
     cancelled_by text,
     cancelled_at timestamp with time zone,
@@ -2298,10 +2361,12 @@ CREATE TABLE public.bookings (
 );
 
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
-CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, slot_id) WHERE (status = ANY (ARRAY['booked'::text, 'pending_payment'::text]));
+CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, COALESCE(child_id, '00000000-0000-0000-0000-000000000000'::uuid), slot_id) WHERE (status = ANY (ARRAY['booked'::text, 'pending_payment'::text]));
 CREATE INDEX bookings_hold_expires_idx ON public.bookings USING btree (hold_expires_at) WHERE (status = 'pending_payment'::text);
 CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
+CREATE INDEX bookings_child_idx ON public.bookings USING btree (child_id) WHERE (child_id IS NOT NULL);
 CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
+ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_child_id_client_children_id_fk FOREIGN KEY (child_id) REFERENCES public.client_children(id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
 -- Node-owned (CoachNa_api drizzle/0061_home_banners.sql): the photo carousel on the client app's Home.

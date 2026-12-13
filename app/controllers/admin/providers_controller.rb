@@ -84,19 +84,27 @@ module Admin
       Admin::ProviderEditing.check!(provider)
       audience = params[:audience].to_s
       CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(audience)
+      # Both ages, or neither (= not said).
+      ages = [ params[:child_min_age], params[:child_max_age] ].map { |a| a.to_s.strip }
+      ages = ages.all?(&:empty?) ? [ nil, nil ] : ages.map { |a| Integer(a, 10, exception: false) || 0 } # 0 = refused below
       # Only a real change runs the session rewrite, so saving just the tag never touches sessions.
       changed = audience != provider.audience
       Provider.transaction do
         ProviderApp::ProviderAudience.set!(provider, audience) if changed
+        # A form without the fields (an old tab) leaves the ages as they are.
+        provider.assign_attributes(child_min_age: ages[0], child_max_age: ages[1]) if params.key?(:child_min_age)
         provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
       end
       label = AUDIENCE_LABELS.fetch(audience)
       notice = "Who this is for: #{label}."
       notice += " Upcoming sessions without bookings were updated." if changed && ProviderApp::ProviderAudience.locked?(provider)
       notice += " Trains people of determination." if provider.people_of_determination
+      notice += " Takes children aged #{provider.child_min_age} to #{provider.child_max_age}." if provider.child_ages
       redirect_to admin_provider_path(provider), notice: notice
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(provider), alert: e.message
+    rescue ActiveRecord::RecordInvalid
+      redirect_to admin_provider_path(provider), alert: "Children's ages: fill in both, from 1 to 17, youngest first."
     rescue ApiError
       redirect_to admin_provider_path(provider), alert: "Choose who this is for"
     end

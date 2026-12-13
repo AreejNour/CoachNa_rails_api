@@ -40,7 +40,7 @@ module Admin
       result = ProviderApp::SessionCreate.call(provider: @provider, attrs: new_attrs(@form), created_by: current_admin,
                                                client_id: @form[:client_id].presence)
       notice = if result[:booked_client_id]
-        "Session added and booked for #{Client.find_by(id: result[:booked_client_id])&.full_name}."
+        "Session added and booked for #{result[:booked_name]}."
       else
         "Session added. #{result[:notified]} #{'client'.pluralize(result[:notified])} told."
       end
@@ -55,7 +55,7 @@ module Admin
     # One session: its clients, what they said and the attendance marks (the admin can mark once it started).
     def show
       owner = @provider.gym_users.find_by(is_owner: true)
-      slot = @provider.session_slots.includes(:branch, :coach, bookings: :client).find(@slot.id)
+      slot = @provider.session_slots.includes(:branch, :coach, bookings: %i[client child]).find(@slot.id)
       @session = ProviderApp::SessionList.json(slot, owner)
       @can_mark = @slot.starts_at <= Time.current && @slot.status != "cancelled"
     end

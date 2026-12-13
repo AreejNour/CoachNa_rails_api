@@ -476,6 +476,25 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal "mixed", provider.reload.audience
   end
 
+  test "update_audience saves the children's ages, clears blank ones and refuses half a range" do
+    sign_in
+    provider = created_provider
+    save = ->(min, max) { patch admin_provider_audience_path(provider), params: { audience: "mixed", child_min_age: min, child_max_age: max } }
+    save.call("5", "14")
+    assert_equal "Who this is for: Mixed. Takes children aged 5 to 14.", flash[:notice]
+    assert_equal({ min: 5, max: 14 }, provider.reload.child_ages)
+    [ [ "5", "" ], [ "x", "x" ], [ "14", "5" ] ].each do |min, max|
+      save.call(min, max)
+      assert_equal "Children's ages: fill in both, from 1 to 17, youngest first.", flash[:alert]
+    end
+    patch admin_provider_audience_path(provider), params: { audience: "mixed" }
+    assert_equal({ min: 5, max: 14 }, provider.reload.child_ages)
+    get admin_provider_path(provider)
+    assert_select "input[name=child_min_age][value='5']"
+    save.call("", "")
+    assert_nil provider.reload.child_ages
+  end
+
   test "update_audience with a bad value alerts" do
     sign_in
     provider = created_provider

@@ -3,6 +3,7 @@
 # marks admins make. Left writable so tests can create rows, same as `TrainingReview`.
 class Booking < ApplicationRecord
   belongs_to :client
+  belongs_to :child, class_name: "ClientChild", optional: true # nil = the client themself
   belongs_to :provider
   belongs_to :slot, class_name: "SessionSlot"
   has_many :replacement_requests, -> { order(:created_at) }, class_name: "SessionReplacementRequest", inverse_of: :booking

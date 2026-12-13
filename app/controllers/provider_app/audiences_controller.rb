@@ -1,5 +1,6 @@
 module ProviderApp
-  # Who the provider is for (mixed / women / men / kids) and the people-of-determination tag. Editable while incomplete or approved.
+  # Who the provider is for (mixed / women / men / kids) the people-of-determination tag and the ages of
+  # the children they take (childAges: { min, max }, or null to clear). Editable while incomplete or approved.
   class AudiencesController < BaseController
     # JSON wrapping would nest the body under "audience" (the controller name) and clash with that key.
     wrap_parameters false
@@ -15,17 +16,33 @@ module ProviderApp
 
       has_audience = params.key?(:audience)
       has_tag = params.key?(:peopleOfDetermination)
-      CoachApp::Input.invalid! unless has_audience || has_tag
+      has_ages = params.key?(:childAges)
+      CoachApp::Input.invalid! unless has_audience || has_tag || has_ages
       tag = params[:peopleOfDetermination]
       CoachApp::Input.invalid! if has_tag && !(tag == true || tag == false)
       audience = params[:audience].to_s
       CoachApp::Input.invalid! if has_audience && !Provider::AUDIENCES.include?(audience)
 
+      ages = child_ages(params[:childAges]) if has_ages
+
       Provider.transaction do
         ProviderApp::ProviderAudience.set!(current_provider, audience) if has_audience
         current_provider.update!(people_of_determination: tag) if has_tag
+        current_provider.update!(child_min_age: ages&.first, child_max_age: ages&.last) if has_ages
       end
       render_success({ provider: ProviderJson.call(current_provider.reload) })
+    end
+
+    private
+
+    # [min, max], or nil to clear.
+    def child_ages(raw)
+      return nil if raw.nil?
+
+      CoachApp::Input.invalid! unless raw.is_a?(ActionController::Parameters)
+      ages = [ raw[:min], raw[:max] ]
+      CoachApp::Input.invalid! unless ages.all? { _1.is_a?(Integer) && Provider::CHILD_AGES.cover?(_1) } && ages[0] <= ages[1]
+      ages
     end
   end
 end

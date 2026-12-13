@@ -4,6 +4,7 @@ class Subscription < ApplicationRecord
   # Optional: a 'gym' subscription has no coach (it uses provider_id instead).
   belongs_to :coach, optional: true
   belongs_to :client
+  belongs_to :child, class_name: "ClientChild", optional: true # training bought for a child; nil = the client
   belongs_to :coach_package, foreign_key: :package_id, optional: true, inverse_of: false
   belongs_to :promo_code, optional: true
 

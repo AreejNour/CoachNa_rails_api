@@ -311,7 +311,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     rows = data["requests"]
     assert_equal [ mine.id, recent.id ], rows.map { _1["id"] }
     first = rows.first
-    assert_equal({ "id" => mine.id, "status" => "pending", "clientName" => "Nour Ali", "clientId" => @client.id,
+    assert_equal({ "id" => mine.id, "status" => "pending", "clientName" => "Nour Ali", "clientId" => @client.id, "childName" => nil,
                    "oldStartsAt" => mine.booking.slot.starts_at.iso8601, "startsAt" => mine.starts_at.iso8601,
                    "endsAt" => mine.ends_at.iso8601, "note" => nil, "requestedBy" => "client", "canAnswer" => true,
                    "canWithdraw" => false, "mine" => false, "link" => { "kind" => "package", "left" => 5, "total" => 8 } }, first)
