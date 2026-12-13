@@ -78,7 +78,7 @@
                 <details class="refund-form mt">
                   <summary class="btn danger">Refund</summary>
                   <%= form_with url: admin_payment_refunds_path(p), method: :post,
-                        html: { onsubmit: "return confirm('Refund EGP '+this.amount_egp.value+' to the client through Paymob?')" } do %>
+                        html: { onsubmit: "if(!confirm('Refund EGP '+this.amount_egp.value+' to the client through Paymob?'))return false;#{refund_submit_lock_js}" } do %>
                     <div class="form-row">
                       <%= label_tag "money-refund-amount-#{p.id}", "Amount (EGP, up to #{egp(p.refundable_piastres)})" %>
                       <%= number_field_tag :amount_egp, egp_input(p.refundable_piastres), id: "money-refund-amount-#{p.id}", step: "0.01",
@@ -87,6 +87,7 @@
                       <%= text_area_tag :reason, "Session cancelled", id: "money-refund-reason-#{p.id}", required: true, maxlength: 500, rows: 2 %>
                     </div>
                     <%= hidden_field_tag :return_to, admin_money_path, id: nil %>
+                    <%= hidden_field_tag :remaining_piastres, p.refundable_piastres, id: nil %>
                     <div class="dialog-actions"><button type="submit" class="btn danger">Refund</button></div>
                   <% end %>
                 </details>

@@ -109,4 +109,46 @@ class AuthControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure 401, "invalid credentials"
   end
+
+  # Sign-in throttling (LoginRateLimit)
+  def with_cache(&block)
+    store = ActiveSupport::Cache::MemoryStore.new
+    swap_method(Rails, :cache, -> { store }, &block)
+  end
+
+  test "the 11th sign-in for one phone is throttled, even from other IPs and with the right password" do
+    with_cache do
+      10.times do |i|
+        post "/auth/login", params: { phone: "01055500001", country: "EG", password: "wrong" }, as: :json,
+             headers: { "REMOTE_ADDR" => "10.0.0.#{i + 1}" }
+        assert_response :unauthorized
+      end
+      post "/auth/login", params: { phone: E164_COACH, country: "EG", password: PASSWORD }, as: :json,
+           headers: { "REMOTE_ADDR" => "10.0.1.1" }
+      assert_failure :too_many_requests, "too many attempts"
+    end
+  end
+
+  test "the 11th sign-in from one IP is throttled" do
+    with_cache do
+      10.times { |i| login(phone: "0105556#{1000 + i}", password: "wrong") }
+      login(phone: E164_PROVIDER)
+      assert_failure :too_many_requests, "too many attempts"
+    end
+  end
+
+  test "the sign-in routes share one budget per phone" do
+    with_cache do
+      paths = %w[/auth/login /coach/auth/login /provider/auth/login]
+      10.times do |i|
+        post paths[i % 3], params: { phone: E164_COACH, country: "EG", password: "wrong" }, as: :json,
+             headers: { "REMOTE_ADDR" => "10.0.2.#{i + 1}" }
+      end
+      paths.each_with_index do |path, i|
+        post path, params: { phone: E164_COACH, country: "EG", password: PASSWORD }, as: :json,
+             headers: { "REMOTE_ADDR" => "10.0.3.#{i + 1}" }
+        assert_failure :too_many_requests, "too many attempts"
+      end
+    end
+  end
 end

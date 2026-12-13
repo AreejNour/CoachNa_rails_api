@@ -33,4 +33,31 @@ class Admin::SessionsControllerTest < ActionDispatch::IntegrationTest
     get "/admin"
     assert_redirected_to "/admin/login"
   end
+
+  def with_cache(&block)
+    store = ActiveSupport::Cache::MemoryStore.new
+    swap_method(Rails, :cache, -> { store }, &block)
+  end
+
+  def sign_in(email, password, ip)
+    post "/admin/login", params: { email: email, password: password }, headers: { "REMOTE_ADDR" => ip }
+  end
+
+  test "the 11th sign-in for one email is refused, whatever its case, the IP or the password" do
+    with_cache do
+      10.times { |i| sign_in("team@coachna.app", "wrong", "10.0.0.#{i + 1}") }
+      sign_in(" TEAM@coachna.app", "Secret123", "10.0.1.1")
+      assert_response :too_many_requests
+      assert_select ".flash.alert", text: /Too many sign-in attempts. Try again in 15 minutes./
+      assert_nil session[:admin_id]
+    end
+  end
+
+  test "the 11th sign-in from one IP is refused" do
+    with_cache do
+      10.times { |i| sign_in("nobody#{i}@x.com", "wrong", "10.0.0.9") }
+      sign_in("team@coachna.app", "Secret123", "10.0.0.9")
+      assert_response :too_many_requests
+    end
+  end
 end
