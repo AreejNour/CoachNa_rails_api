@@ -99,8 +99,14 @@ module Admin
 
     def render_not_fitting(template, error)
       @form = form_params.to_h.symbolize_keys
+      branches = error.extra[:fit]
+      help = if branches.any? { _1[:maxSessionsLongest] >= integer(@form[:session_count]) }
+        "Use fewer sessions, a longer duration, or add weekly times."
+      else
+        "Use fewer sessions or add weekly times. Clients can book up to 8 weeks ahead, so a longer package won't help."
+      end
       @error = "#{@form[:session_count]} sessions don't fit in #{@form[:duration_days]} days at any branch " \
-               "(#{limits(error.extra[:fit])}). Use fewer sessions, a longer duration, or add weekly times."
+               "(#{limits(branches)}). #{help}"
       render template, status: :unprocessable_entity
     end
 

@@ -21,7 +21,7 @@ module ProviderApp
 
     # What a fit check reads from the database, loaded once per provider (two queries) and shared by
     # every package checked: active branches as [id, name] by name, and published rules at them as
-    # [branch_id, kind, weekday].
+    # [branch_id, kind, weekday, audience].
     Context = Struct.new(:branches, :rules)
 
     def self.context(provider)
@@ -29,15 +29,28 @@ module ProviderApp
       Context.new(
         active.order(:name, :id).pluck(:id, :name),
         provider.availability_rules.where(published: true, branch_id: active.select(:id))
-                .pluck(:branch_id, :kind, :weekday)
+                .pluck(:branch_id, :kind, :weekday, :audience)
       )
     end
+
+    # Who can attend a class of each audience: a client belongs to one of these groups, so the sessions
+    # she can use are those of one group, never a mix of women's and kids' classes.
+    CLIENT_GROUPS = [ %w[women mixed], %w[men mixed], %w[kids] ].freeze
+
+    # The most sessions one client can attend, as the best of the client groups. rows are
+    # [weekday, audience] of one branch's rules of the package's type.
+    def self.best_for_a_client(rows, duration_days)
+      CLIENT_GROUPS.map do |audiences|
+        max_sessions(rows.select { audiences.include?(_2) }.map(&:first), duration_days)
+      end.max
+    end
+    private_class_method :best_for_a_client
 
     def self.call(provider:, session_count:, booking_type:, duration_days:, context: nil)
       context ||= context(provider)
       weekdays = Hash.new { |h, k| h[k] = [] }
-      context.rules.each do |branch_id, kind, weekday|
-        weekdays[branch_id] << weekday if kind == booking_type
+      context.rules.each do |branch_id, kind, weekday, audience|
+        weekdays[branch_id] << [ weekday, audience ] if kind == booking_type
       end
 
       branches = []
@@ -47,8 +60,9 @@ module ProviderApp
         if days.nil?
           no_times << { branchId: id, branchName: name }
         else
-          max = max_sessions(days, duration_days)
-          branches << { branchId: id, branchName: name, maxSessions: max, fits: max >= session_count }
+          max = best_for_a_client(days, duration_days)
+          branches << { branchId: id, branchName: name, maxSessions: max,
+                        maxSessionsLongest: best_for_a_client(days, HORIZON_DAYS), fits: max >= session_count }
         end
       end
 

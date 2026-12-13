@@ -339,4 +339,42 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "&lt;b&gt;x&lt;/b&gt;"
     assert_not_includes response.body, "<b>x</b>"
   end
+
+  test "the refusal doesn't suggest a longer duration when even 8 weeks wouldn't hold the sessions" do
+    sign_in
+    _main, dojo = fit_branches
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    post admin_provider_packages_path(@provider), params: { package: valid(session_count: "30") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Use fewer sessions or add weekly times. Clients can book up to 8 weeks ahead, " \
+                                   "so a longer package won&#39;t help."
+    assert_not_includes response.body, "a longer duration"
+  end
+
+  test "the provider page warns, naming the packages, when one fits nowhere, and not for partial fits" do
+    sign_in
+    main, dojo = fit_branches
+    [ 0, 2, 4 ].each { add_rule(main, _1) }
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    make_package(name: "Fits somewhere", session_count: 12, booking_type: "private", party_size: 1)
+    get admin_provider_path(@provider)
+    assert_not_includes response.body, "data-package-fit-warning"
+    make_package(name: "Too big", session_count: 40, booking_type: "private", party_size: 1)
+    get admin_provider_path(@provider)
+    assert_includes response.body, "data-package-fit-warning"
+    assert_includes response.body, "A package doesn't fit the weekly times at any branch, so clients can't use all its sessions."
+    warning = response.body[/data-package-fit-warning>(.*?)<\/div>/m, 1]
+    assert_includes warning, "Too big"
+    assert_not_includes warning, "Fits somewhere"
+  end
+
+  test "a pending provider's review warning says a package doesn't fit" do
+    sign_in
+    main, = fit_branches
+    add_rule(main, 0)
+    @provider.update!(status: "pending_review", profile_submitted_at: Time.current)
+    make_package(session_count: 12, booking_type: "private", party_size: 1)
+    get admin_provider_path(@provider)
+    assert_includes response.body, "a package doesn&#39;t fit the weekly times"
+  end
 end

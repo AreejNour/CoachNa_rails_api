@@ -9,7 +9,6 @@ module Admin
       gaps << "branch" unless active_branches.exists?
       gaps << "package" unless provider.provider_packages.active.where.not(session_count: nil).exists?
       gaps << "schedule" unless provider.availability_rules.where(published: true, branch_id: active_branches.select(:id)).exists?
-      gaps << "package_fit" if ProviderApp::PackageFit.any_none?(provider)
       gaps
     end
   end

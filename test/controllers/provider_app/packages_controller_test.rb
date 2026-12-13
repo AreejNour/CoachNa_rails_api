@@ -269,6 +269,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal "package does not fit", body["error"]
     assert_equal 9, body["fit"][0]["maxSessions"]
+    assert_equal 16, body["fit"][0]["maxSessionsLongest"]
     assert_equal false, body["fit"][0]["fits"]
   end
 
