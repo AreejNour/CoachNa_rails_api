@@ -741,7 +741,8 @@ CREATE TABLE public.subscriptions (
     provider_id uuid,
     provider_package_id uuid,
     sessions_total integer,
-    sessions_used integer DEFAULT 0 NOT NULL
+    sessions_used integer DEFAULT 0 NOT NULL,
+    schedule_hold boolean DEFAULT false NOT NULL
 );
 
 
@@ -1943,6 +1944,7 @@ CREATE TABLE public.availability_rules (
 ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_pkey PRIMARY KEY (id);
 CREATE INDEX index_availability_rules_on_provider_id ON public.availability_rules USING btree (provider_id);
 CREATE INDEX index_availability_rules_on_branch_id ON public.availability_rules USING btree (branch_id);
+CREATE INDEX availability_rules_provider_branch_idx ON public.availability_rules USING btree (provider_id, branch_id);
 ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
 ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
 
@@ -1981,6 +1983,7 @@ CREATE TABLE public.session_slots (
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
 CREATE INDEX index_session_slots_on_provider_id ON public.session_slots USING btree (provider_id);
 CREATE UNIQUE INDEX index_session_slots_on_rule_id_starts_at ON public.session_slots USING btree (rule_id, starts_at) WHERE (rule_id IS NOT NULL);
+CREATE INDEX session_slots_branch_kind_start_idx ON public.session_slots USING btree (provider_id, branch_id, kind, starts_at) WHERE (status <> 'cancelled'::text);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
 
