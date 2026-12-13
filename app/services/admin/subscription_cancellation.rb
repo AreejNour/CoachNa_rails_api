@@ -23,9 +23,10 @@ module Admin
       end
     end
 
-    # The upcoming bookings still held or booked, with their sessions locked, then the bookings, in id order.
+    # The upcoming paid bookings, with their sessions locked, then the bookings, in id order. A seat still
+    # waiting for its payment is left to the Node API, which asks Paymob before it lets go.
     def self.lock_upcoming(subscription)
-      taken = Booking.where(subscription_id: subscription.id, status: %w[booked pending_payment])
+      taken = Booking.where(subscription_id: subscription.id, status: "booked")
       slots = SessionSlot.open.where(id: taken.select(:slot_id)).where("starts_at > ?", Time.current).order(:id).lock.to_a.index_by(&:id)
       taken.where(slot_id: slots.keys).order(:id).lock.map { |b| [ b, slots[b.slot_id] ] }
     end
@@ -33,7 +34,7 @@ module Admin
     def self.free(seats)
       now = Time.current
       seats.each do |booking, slot|
-        booking.update!(status: "cancelled", cancelled_by: "staff", cancelled_at: now, hold_expires_at: nil)
+        booking.update!(status: "cancelled", cancelled_by: "staff", cancelled_at: now)
         slot.update!(booked_count: [ slot.booked_count - 1, 0 ].max)
       end
     end

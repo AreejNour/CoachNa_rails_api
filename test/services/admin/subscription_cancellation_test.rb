@@ -30,11 +30,10 @@ class Admin::SubscriptionCancellationTest < ActiveSupport::TestCase
     assert Admin::SubscriptionCancellation.cancel!(sub)
 
     assert_equal "cancelled", sub.reload.status
-    [ soon, held ].each do |b|
-      b.reload
-      assert_equal [ "cancelled", "staff", 2 ], [ b.status, b.cancelled_by, b.slot.booked_count ]
-      assert b.cancelled_at
-    end
+    soon.reload
+    assert_equal [ "cancelled", "staff", 2 ], [ soon.status, soon.cancelled_by, soon.slot.booked_count ]
+    assert soon.cancelled_at
+    assert_equal [ "pending_payment", 3 ], [ held.reload.status, held.slot.booked_count ]
     [ past, called_off, other ].each { |b| assert_equal [ "booked", 3 ], [ b.reload.status, b.slot.booked_count ] }
   end
 
