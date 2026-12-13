@@ -2288,6 +2288,8 @@ CREATE TABLE public.bookings (
     coming text,
     coming_answered_at timestamp with time zone,
     confirm_reminded_at timestamp with time zone,
+    confirm_first_reminded_at timestamp with time zone,
+    confirm_day_reminded_at timestamp with time zone,
     attendance_marked_by_admin boolean DEFAULT false NOT NULL,
     cancelled_by text,
     cancelled_at timestamp with time zone,
