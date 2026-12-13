@@ -486,6 +486,7 @@ CREATE TABLE public.payments (
     provider_details jsonb,
     refund_needed_at timestamp with time zone,
     possible_double_of uuid,
+    revived_at timestamp with time zone,
     CONSTRAINT payments_amount_positive CHECK ((amount_piastres > 0)),
     CONSTRAINT payments_purpose_valid CHECK ((purpose = ANY (ARRAY['subscription'::text, 'order'::text]))),
     CONSTRAINT payments_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
