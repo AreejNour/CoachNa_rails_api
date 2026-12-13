@@ -7,7 +7,8 @@ module Admin
     # Mirrors coaches_api CURRENT_STATUSES (src/db/schema/subscriptions.ts).
     CURRENT_STATUSES = %w[pending_payment awaiting_questionnaire awaiting_plan active].freeze
 
-    # True when this call cancelled it. Locks the row so a concurrent change can't be overwritten.
+    # When this call cancelled it: how many upcoming sessions went with it (0 or more, so truthy). False
+    # when there was nothing to cancel. Locks the row so a concurrent change can't be overwritten.
     def self.cancel!(subscription)
       return false unless subscription
 
@@ -19,7 +20,7 @@ module Admin
 
         free(seats)
         subscription.update!(status: "cancelled")
-        true
+        seats.size
       end
     end
 

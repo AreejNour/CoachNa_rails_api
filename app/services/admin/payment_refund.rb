@@ -65,6 +65,7 @@ module Admin
           ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
           ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
           enqueue_email(payment, amount_piastres, ended)
+          push_package_refund(payment, amount_piastres, ended)
           refund
         rescue StandardError => e
           # Only reached after the gateway confirmed: log everything needed to reconcile by hand.
@@ -79,16 +80,18 @@ module Admin
 
     # The patient's email; skipped when we have no address for them, or no one to name. A coach
     # subscription names its coach; a training session payment (no coach) names the provider (the
-    # private coach or academy) and says "your session" (data.kind = "session").
+    # private coach or academy) and says "your session" or "your package" (data.kind). `ended` is false,
+    # or how many upcoming sessions ending it cancelled.
     def self.enqueue_email(payment, amount_piastres, ended)
       sub = payment.subscription
       client = sub&.client
       return if client.nil? || client.email.blank?
 
       coach_name = sub.coach&.full_name.presence
-      single_session = sub.partner_type == "training" && sub.provider_package_id.nil?
-      session_name = coach_name || !single_session ? nil : ::Provider.find_by(id: sub.provider_id)&.name.presence
-      return unless coach_name || session_name
+      provider_name = coach_name ? nil : training_provider(sub)&.name.presence
+      return unless coach_name || provider_name
+
+      kind = (sub.provider_package_id ? "package" : "session") if provider_name
 
       CoachApp::Outbox.enqueue_and_publish_after_commit!(
         kind: "email",
@@ -96,10 +99,54 @@ module Admin
           to: client.email,
           template: "payment_refunded",
           firstName: client.full_name.to_s.split.first,
-          data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || session_name,
-                  kind: (session_name ? "session" : nil), subscriptionEnded: ended.to_s }.compact
+          data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || provider_name, kind: kind,
+                  subscriptionEnded: (ended ? "true" : "false"),
+                  cancelledSessions: (ended.to_s if kind == "package" && ended && ended.positive?) }.compact
         }.compact,
       )
+    end
+
+    def self.training_provider(sub)
+      ::Provider.find_by(id: sub.provider_id) if sub.partner_type == "training"
+    end
+
+    # A refunded training package also tells the client in the app: her sessions may have gone with it.
+    def self.push_package_refund(payment, amount_piastres, ended)
+      sub = payment.subscription
+      provider = sub&.provider_package_id && training_provider(sub)
+      return unless provider
+
+      amount = amount_egp(amount_piastres)
+      body = {
+        ar: [ "باقتك مع #{provider.name}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
+        en: [ "Your package with #{provider.name}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ]
+      }
+      CoachApp::Outbox.push!(
+        payload: { recipient: { type: "client", id: payment.client_id },
+                   title: { ar: "أعدنا إليك #{ar_digits(amount)} جنيه", en: "We refunded EGP #{amount}" },
+                   body: body.transform_values { _1.compact.join(" ") },
+                   data: { screen: "training_bookings" } },
+        type: "refund"
+      )
+    end
+
+    def self.cancelled_ar(count)
+      case count
+      when 0 then nil
+      when 1 then "أُلغيت حصتك القادمة."
+      when 2 then "أُلغيت حصتاك القادمتان."
+      else "أُلغيت حصصك الـ#{ar_digits(count)} القادمة."
+      end
+    end
+
+    def self.cancelled_en(count)
+      return if count.zero?
+
+      count == 1 ? "Your upcoming session was cancelled." : "Your #{count} upcoming sessions were cancelled."
+    end
+
+    def self.ar_digits(value)
+      value.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }.sub(".", "٫")
     end
 
     # "150" or "150.50", as the email shows it.
@@ -113,6 +160,6 @@ module Admin
     end
 
     public_class_method :amount_egp
-    private_class_method :enqueue_email, :egp
+    private_class_method :enqueue_email, :push_package_refund, :training_provider, :cancelled_ar, :cancelled_en, :ar_digits, :egp
   end
 end
