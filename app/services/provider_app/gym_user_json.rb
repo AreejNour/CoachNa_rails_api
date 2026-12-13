@@ -14,7 +14,8 @@ module ProviderApp
         coaches: user.coaches,
         roles: user.user_branch_roles.map { |ubr|
           { roleId: ubr.role_id, roleName: ubr.role.name, branchId: ubr.branch_id }
-        }
+        },
+        **CoachDetails.json(user)
       }
     end
   end

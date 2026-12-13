@@ -8,10 +8,12 @@ module ProviderApp
 
     class << self
       # +phone+ is already E.164; +branch_ids+ is nil (the default) or raw ids, checked by CoachBranches.parse.
-      def add!(provider, name:, phone:, sports:, branch_ids: nil)
+      # +details+: see CoachDetails.attributes.
+      def add!(provider, name:, phone:, sports:, branch_ids: nil, details: {})
         name   = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) }
         sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) }
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids.nil?
+        details = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
 
         # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
         # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
@@ -21,9 +23,11 @@ module ProviderApp
 
         coach ||= provider.gym_users.new(phone: phone)
         GymUser.transaction do
-          # The number may belong to someone else by now: the old email must not reset their password.
-          coach.email = nil if coach.status == "removed"
-          coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
+          # The number may belong to someone else by now: the old email must not reset their password, nor
+          # the old details describe them.
+          coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: []) if coach.status == "removed"
+          coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false,
+                        **details)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
         send_invite(provider, coach)
@@ -33,8 +37,8 @@ module ProviderApp
       end
 
       # Every argument defaults to :keep ("not given"); at least one must be given.
-      def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP)
-        attrs = {}
+      def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP, details: {})
+        attrs = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
         attrs[:name]    = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) } unless name == KEEP
         attrs[:sports]  = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP

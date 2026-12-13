@@ -372,4 +372,53 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal [], data["coach"]["branchIds"]
   end
+
+  DETAILS = { gender: "female", experienceYears: 8, languages: %w[english arabic] }.freeze
+
+  test "a coach's details are saved, kept when not sent, and cleared with null" do
+    post "/provider/coaches", params: { name: "Hana", phone: "01011113333", country: "EG", sports: [] }.merge(DETAILS),
+                              headers: headers, as: :json
+    assert_response :created
+    coach = data["coach"]
+    assert_equal [ "female", 8, %w[arabic english] ], coach.values_at("gender", "experienceYears", "languages")
+    assert_equal Time.current.in_time_zone("Africa/Cairo").year - 8, GymUser.find(coach["id"]).coaching_since
+
+    patch "/provider/coaches/#{coach["id"]}", params: { name: "Hana S" }, headers: headers, as: :json
+    assert_equal 8, data["coach"]["experienceYears"]
+
+    patch "/provider/coaches/#{coach["id"]}", params: { gender: nil, experienceYears: nil, languages: [] }, headers: headers, as: :json
+    assert_response :ok
+    assert_equal [ nil, nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
+  end
+
+  test "malformed details are refused" do
+    add_coach
+    id = data["coach"]["id"]
+    [ { gender: "x" }, { experienceYears: 61 }, { experienceYears: "8" }, { languages: %w[klingon] },
+      { languages: %w[arabic arabic] }, { languages: "arabic" } ].each do |bad|
+      patch "/provider/coaches/#{id}", params: bad, headers: headers, as: :json
+      assert_response :bad_request, bad.inspect
+    end
+  end
+
+  test "a phone added again after removal doesn't keep the old person's details" do
+    add_coach
+    old = GymUser.find(data["coach"]["id"])
+    old.update!(gender: "male", coaching_since: 2010, languages: %w[arabic], status: "removed")
+    add_coach(name: "Someone else")
+    assert_equal [ nil, nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
+  end
+
+  test "a private coach sets their own details; an academy owner doesn't" do
+    trainer = make_provider(kind: "trainer")
+    token = ProviderApp::AccessToken.sign(trainer.gym_users.first.id)
+    patch "/provider/coach-details", params: DETAILS, headers: headers(token), as: :json
+    assert_response :ok
+    assert_equal [ "female", 8 ], data["user"].values_at("gender", "experienceYears")
+
+    patch "/provider/coach-details", params: {}, headers: headers(token), as: :json
+    assert_response :bad_request
+    patch "/provider/coach-details", params: DETAILS, headers: headers, as: :json
+    assert_response :forbidden
+  end
 end

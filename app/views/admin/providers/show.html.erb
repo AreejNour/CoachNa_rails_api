@@ -249,6 +249,23 @@
   </div>
 </div>
 
+<% if @provider.kind == "trainer" && owner %>
+  <div class="card">
+    <div class="card-head"><h2>🧑‍🏫 Coach details</h2></div>
+    <div class="card-body pad">
+      <% if editable %>
+        <%= form_with url: admin_provider_coach_details_path(@provider), method: :patch do %>
+          <%= render "admin/provider_coaches/details_fields", gender: owner.gender,
+                     years: ProviderApp::CoachDetails.experience_years(owner), languages: owner.languages %>
+          <button type="submit" class="btn">Save details</button>
+        <% end %>
+      <% else %>
+        <%= coach_details_line(owner) %>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+
 <% if @provider.kind == "academy" %>
   <% members = @provider.gym_users.current.order(Arel.sql("is_owner DESC"), :created_at).to_a %>
   <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>
@@ -268,6 +285,7 @@
           <dt>Phone</dt><dd><%= member.phone %></dd>
           <dt>Status</dt><dd><%= status_pill(member.status) %></dd>
           <dt>Sports</dt><dd><%= sports_text %></dd>
+          <dt>Details</dt><dd><%= coach_details_line(member) %></dd>
           <dt>Works at</dt><dd><%= (assigned[member.id] || []).filter_map { branch_names[_1] }.join(", ").presence || "—" %></dd>
         </dl>
         <% if editable %>
