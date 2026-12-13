@@ -161,6 +161,11 @@ module AdminHelper
     content_tag(:span, label, class: "pill #{css}")
   end
 
+  # "Martial arts" for a sport key.
+  def sport_name(key)
+    key == "fitness" ? "Fitness & strength" : key.humanize
+  end
+
   # "From 1 Jun 2026, 09:00 · until 30 Jun 2026, 23:59" in Cairo time, or "Always".
   def home_banner_dates(banner)
     fmt = ->(t) { t.in_time_zone(HomeBanner::TIME_ZONE).strftime("%-d %b %Y, %H:%M") }
@@ -223,7 +228,8 @@ module AdminHelper
                     [ :support, "Support", :admin_support_tickets_path, "lifebuoy" ] ] ],
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
                  [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],
-    [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ] ] ]
+    [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ],
+               [ :sport_photos, "Sport photos", :admin_sport_photos_path, "dumbbell" ] ] ]
   ].freeze
 
   # Controllers whose pages belong to another controller's nav section.
