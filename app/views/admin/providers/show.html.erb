@@ -329,7 +329,9 @@
       <% if fit_lines[pk.id].present? %>
         <ul class="muted" data-package-fit style="list-style:none;padding:0;margin:.4rem 0">
           <% fit_lines[pk.id].each do |line| %>
-            <li><%= render "admin/provider_sessions/icon", name: line[:icon] %> <%= line[:text] %></li>
+            <li style="display:flex;align-items:center;gap:6px;padding:2px 0<%= package_fit_color(line[:icon]) %>">
+              <%= render "admin/provider_sessions/icon", name: line[:icon] %><span><%= line[:text] %></span>
+            </li>
           <% end %>
         </ul>
       <% end %>

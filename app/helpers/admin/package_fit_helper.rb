@@ -13,6 +13,11 @@ module Admin
       sessions.to_h { [ _1.id, fit_lines_for(provider, _1, context) ] }
     end
 
+    # A fit is green and a shortfall amber; "no times yet" keeps the list's muted grey.
+    def package_fit_color(icon)
+      { "check" => ";color:var(--ok)", "alert" => ";color:var(--warn);font-weight:600" }[icon]
+    end
+
     private
 
     def fit_lines_for(provider, package, context)
