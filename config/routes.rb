@@ -92,6 +92,8 @@ Rails.application.routes.draw do
     post   "devices",               to: "devices#create"
     delete "devices/:token",        to: "devices#destroy", constraints: { token: /[^\/]+/ }
     get  "me",                      to: "me#show"
+    put  "me/email",                to: "me#update_email"
+    patch "me/password",            to: "me#update_password"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
     patch "audience",               to: "audiences#update"

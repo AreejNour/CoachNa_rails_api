@@ -33,6 +33,14 @@ module ProviderApp
       nil
     end
 
+    # Ends every session of a member but the one holding `kept` (none kept when it isn't theirs or is nil).
+    def self.revoke_all_except(gym_user_id, kept)
+      scope = ProviderRefreshToken.where(gym_user_id: gym_user_id)
+      scope = scope.where.not(token: digest(kept)) if kept.is_a?(String)
+      scope.delete_all
+      nil
+    end
+
     def self.digest(token)
       Digest::SHA256.hexdigest(token)
     end
