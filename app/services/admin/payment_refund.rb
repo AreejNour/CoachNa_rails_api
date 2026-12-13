@@ -61,6 +61,8 @@ module Admin
           payment.update!(status: "refunded") if amount_piastres == remaining
           # The money went back: a "refund needed" flag is settled.
           payment.update!(refund_needed_at: nil) if payment.refund_needed?
+          # Giving money back on either payment settles a "possible double payment".
+          ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
           ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
           enqueue_email(payment, amount_piastres, ended)
           refund

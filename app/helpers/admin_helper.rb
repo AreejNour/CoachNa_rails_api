@@ -69,6 +69,11 @@ module AdminHelper
     content_tag(:span, "Refund needed", class: "pill danger")
   end
 
+  # The client may have paid twice (the bank confirmed the first payment late). Nothing is refunded by itself.
+  def possible_double_pill
+    content_tag(:span, "Possible double payment", class: "pill warn")
+  end
+
   # Piastres as "EGP 1,234.50"; negative amounts keep their sign.
   def egp(piastres)
     number_to_currency(piastres / 100.0, unit: "EGP ", precision: 2, negative_format: "-%u%n")

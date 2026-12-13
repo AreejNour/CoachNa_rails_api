@@ -100,3 +100,39 @@
     </div>
   </div>
 <% end %>
+
+<% if @possible_doubles.any? %>
+  <div class="card" id="possible-doubles">
+    <div class="card-head"><h2>Possible double payments</h2></div>
+    <div class="card-body"><p class="muted">The bank confirmed the first payment late, after the client had already paid again. Ask the client which one they want. To give one back, open the client and refund it there. Nothing is refunded by itself, and both are counted in the totals above until then.</p></div>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Client</th><th>Provider</th><th>Flagged payment</th><th>Other payment</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% @possible_doubles.each do |p| %>
+          <% client = @double_clients[p.client_id] %>
+          <tr>
+            <td class="name"><%= client ? link_to(client.full_name, admin_client_path(client)) : "—" %></td>
+            <td><%= @double_providers[p.subscription&.provider_id]&.name || "—" %></td>
+            <% [ p, p.double_of ].each do |pay| %>
+              <td>
+                <strong><%= egp(pay.amount_piastres) %></strong> · <%= payment_purpose(pay) %><br>
+                <span class="muted">Paid <%= cairo_time(pay.paid_at_cairo) %><br>Transaction <%= pay.provider_ref.presence || "—" %></span>
+              </td>
+            <% end %>
+            <td>
+              <%= possible_double_pill %>
+              <div class="mt">
+                <%= link_to "Open client", admin_client_path(client), class: "btn" if client %>
+                <%= button_to "Not a double", admin_money_not_double_path(p), class: "btn", form: { style: "display:inline", onsubmit: "return confirm('Mark these as two separate purchases? The flag goes away.')" } %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+<% end %>

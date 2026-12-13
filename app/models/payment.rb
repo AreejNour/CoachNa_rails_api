@@ -3,6 +3,8 @@
 # `status = 'refunded'` once a payment is fully refunded.
 class Payment < ApplicationRecord
   belongs_to :subscription, optional: true
+  # A late bank answer may mean the client paid twice: the other payment (set by the Node API).
+  belongs_to :double_of, class_name: "Payment", foreign_key: :possible_double_of, optional: true, inverse_of: false
   has_many :refunds, -> { order(:created_at) }, class_name: "PaymentRefund", inverse_of: :payment
 
   # What has been given back so far (uses loaded refunds when preloaded).
@@ -26,6 +28,16 @@ class Payment < ApplicationRecord
   # cancelled and the money must be sent back by hand. Never counts as revenue.
   def refund_needed?
     refund_needed_at.present?
+  end
+
+  # Payments the admin should check: both are still paid, and nobody has settled the question.
+  scope :possible_doubles, lambda {
+    where(status: "paid").where.not(possible_double_of: nil)
+      .joins("JOIN payments others ON others.id = payments.possible_double_of AND others.status = 'paid'")
+  }
+
+  def possible_double?
+    possible_double_of.present?
   end
 
   # The status the admin sees: a paid payment with refunds reads "partly refunded".

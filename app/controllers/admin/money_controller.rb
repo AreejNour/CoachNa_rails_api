@@ -1,5 +1,6 @@
 module Admin
-  # Read-only money overview (M37): CoachNa-wide income/commission/owed totals + a per-coach breakdown.
+  # Money overview (M37): CoachNa-wide income/commission/owed totals, a per-coach breakdown, and the
+  # payments someone has to look at (refund needed, possible double payment).
   class MoneyController < BaseController
     def index
       @overview = MoneyOverview.call
@@ -17,6 +18,21 @@ module Admin
       # A client who cancelled their own private session (the slot may stay open): found through the booking.
       @client_cancelled = Booking.where(cancelled_by: "client", subscription_id: @refund_needed.filter_map(&:subscription_id))
                                  .distinct.pluck(:subscription_id).to_set
+      load_possible_doubles
+    end
+
+    # The admin checked: the client really meant to buy both. Repeating it changes nothing.
+    def not_double
+      Payment.find(params[:payment_id]).update!(possible_double_of: nil)
+      redirect_to admin_money_path, notice: "Marked as two separate purchases."
+    end
+
+    private
+
+    def load_possible_doubles
+      @possible_doubles = Payment.possible_doubles.includes(:subscription, double_of: :subscription).order(paid_at: :desc).to_a
+      @double_clients = Client.where(id: @possible_doubles.map(&:client_id)).index_by(&:id)
+      @double_providers = Provider.where(id: @possible_doubles.filter_map { _1.subscription&.provider_id }).index_by(&:id)
     end
   end
 end

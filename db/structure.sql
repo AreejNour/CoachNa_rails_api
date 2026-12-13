@@ -485,6 +485,7 @@ CREATE TABLE public.payments (
     provider_paid_at timestamp with time zone,
     provider_details jsonb,
     refund_needed_at timestamp with time zone,
+    possible_double_of uuid,
     CONSTRAINT payments_amount_positive CHECK ((amount_piastres > 0)),
     CONSTRAINT payments_purpose_valid CHECK ((purpose = ANY (ARRAY['subscription'::text, 'order'::text]))),
     CONSTRAINT payments_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
@@ -1644,6 +1645,14 @@ ALTER TABLE ONLY public.payment_refunds
 
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payments payments_possible_double_of_payments_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_possible_double_of_payments_id_fk FOREIGN KEY (possible_double_of) REFERENCES public.payments(id) ON DELETE SET NULL;
 
 
 --
