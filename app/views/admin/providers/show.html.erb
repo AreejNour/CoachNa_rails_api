@@ -174,11 +174,21 @@
             <input type="hidden" name="people_of_determination" value="0">
             <label class="check"><input type="checkbox" name="people_of_determination" value="1" <%= "checked" if @provider.people_of_determination %>> ♿ Trains people of determination</label>
           </div>
+          <div class="form-row mt">
+            <label for="child_min_age">🧒 Children's ages</label>
+            <div class="hstack">
+              <input type="number" min="1" max="17" id="child_min_age" name="child_min_age" value="<%= @provider.child_min_age %>" placeholder="From" aria-label="Youngest age" style="width:90px">
+              <span>to</span>
+              <input type="number" min="1" max="17" name="child_max_age" value="<%= @provider.child_max_age %>" placeholder="To" aria-label="Oldest age" style="width:90px">
+            </div>
+            <small class="muted">With ages set, children of those ages can join all sessions that suit them, not only Kids sessions. Leave blank if not set.</small>
+          </div>
           <div class="mt"><button type="submit" class="btn primary">💾 Save</button></div>
         <% end %>
       <% else %>
         <p><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
         <p>♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
+        <p>🧒 Children's ages: <%= @provider.child_ages ? "#{@provider.child_min_age} to #{@provider.child_max_age}" : "Not set" %></p>
       <% end %>
   </div>
   <div class="mt">

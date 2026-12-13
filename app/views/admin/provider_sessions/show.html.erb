@@ -26,7 +26,10 @@
         <% s[:bookings].each do |b| %>
           <% label = { "attended" => "Attended", "missed" => "Missed" } %>
           <tr>
-            <td><%= b[:clientFirstName] %></td>
+            <td>
+              <%= b[:clientFirstName] %>
+              <% if (child = b[:child]) %><br><small class="muted">Child, <%= child[:age] %>. Parent: <%= child[:parentFirstName] %></small><% end %>
+            </td>
             <td>
               <% if b[:coming] == "yes" %><span class="pill ok">Coming</span>
               <% elsif b[:coming] == "no" %><span class="pill warn">Can't make it</span>

@@ -24,7 +24,16 @@ class Provider < ApplicationRecord
   has_many :training_reviews
   has_many :gym_reviews
 
+  # Ages of the children a trainer / academy takes: both set, or both nil (not said).
+  CHILD_AGES = (1..17)
+
   validates :audience, inclusion: { in: AUDIENCES }
+  validate :child_ages_make_a_range
+
+  # { min:, max: } or nil.
+  def child_ages
+    child_min_age && child_max_age && { min: child_min_age, max: child_max_age }
+  end
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {
@@ -44,5 +53,14 @@ class Provider < ApplicationRecord
 
   def branch
     branches.order(:created_at).first
+  end
+
+  private
+
+  def child_ages_make_a_range
+    return if child_min_age.nil? && child_max_age.nil?
+    return if CHILD_AGES.cover?(child_min_age) && CHILD_AGES.cover?(child_max_age) && child_min_age <= child_max_age
+
+    errors.add(:child_min_age, "must be a range within 1 to 17")
   end
 end

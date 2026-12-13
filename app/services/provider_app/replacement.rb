@@ -27,7 +27,7 @@ module ProviderApp
     def self.list(provider:, gym_user:, now: Time.current)
       scope = SessionReplacementRequest.where(provider_id: provider.id)
                                        .where("status = 'pending' OR decided_at >= ?", now - RECENT_DAYS.days)
-                                       .includes(:client, booking: :slot)
+                                       .includes(:client, booking: %i[slot child])
       rows = scope.to_a.select { visible?(provider, gym_user, _1.booking.slot) }
       subs = Subscription.where(id: rows.map { _1.booking.subscription_id }).index_by(&:id)
       live, rest = rows.partition { live?(_1, now) }
@@ -41,6 +41,7 @@ module ProviderApp
       lapsed = req.status == "pending" && !live
       {
         id: req.id, status: lapsed ? "expired" : req.status, clientName: req.client.full_name, clientId: req.client_id,
+        childName: req.booking.child&.first_name,
         oldStartsAt: req.booking.slot.starts_at.iso8601, startsAt: req.starts_at.iso8601, endsAt: req.ends_at.iso8601,
         note: req.note, requestedBy: req.requested_by_type,
         mine: req.requested_by_type == "staff" && req.requested_by_id == gym_user.id,
@@ -97,7 +98,7 @@ module ProviderApp
     end
 
     def self.new_slot_json(provider, booking_id)
-      slot = SessionSlot.includes(:branch, :coach, bookings: :client).find(Booking.find(booking_id).slot_id)
+      slot = SessionSlot.includes(:branch, :coach, bookings: %i[client child]).find(Booking.find(booking_id).slot_id)
       ProviderApp::SessionList.json(slot, provider.gym_users.find_by(is_owner: true))
     end
 
@@ -192,7 +193,7 @@ module ProviderApp
       slot = SessionSlot.create!(provider_id: req.provider_id, branch_id: orig.branch_id, coach_id: orig.coach_id, rule_id: nil,
                                  kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, capacity: 1, booked_count: 1,
                                  status: "open", audience: orig.audience)
-      Booking.create!(client_id: req.client_id, slot: slot, subscription_id: booking.subscription_id, provider_id: req.provider_id,
+      Booking.create!(client_id: req.client_id, child_id: booking.child_id, slot: slot, subscription_id: booking.subscription_id, provider_id: req.provider_id,
                       party_size: 1, status: "booked")
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "coach busy")

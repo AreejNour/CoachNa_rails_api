@@ -14,7 +14,7 @@ module ProviderApp
       # Also listed: any slot with a cancelled-by booking (a client cancel is shown even on an open, bookable slot).
       moved = base.where(id: Booking.where.not(cancelled_by: nil).select(:slot_id))
       slots = base.where(id: Booking.active.select(:slot_id)).or(moved)
-                  .includes(:branch, :coach, bookings: [ :client, :replacement_requests ])
+                  .includes(:branch, :coach, bookings: [ :client, :child, :replacement_requests ])
                   .order(:starts_at, :id)
       slots = filter_by_coach(slots, coach_id, owner) if coach_id.present?
 
@@ -29,7 +29,7 @@ module ProviderApp
       return [] if slot.status == "cancelled" && slot.cancelled_by
 
       slot.bookings.select { _1.cancelled_by == "client" }.sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }.map do |b|
-        { id: b.id, clientFirstName: b.client.full_name.to_s.split.first || "", cancelledAt: b.cancelled_at&.iso8601,
+        { id: b.id, clientFirstName: ProviderApp::Attendee.first_name(b), cancelledAt: b.cancelled_at&.iso8601,
           replacement: replacement_json(b.replacement_requests.last) }
       end
     end
@@ -71,7 +71,8 @@ module ProviderApp
         clientCancels: client_cancels(slot),
         # booked clients, plus (on a cancelled slot) those the staff cancelled with a proposal
         bookings: slot.bookings.select { _1.status == "booked" || (slot.status == "cancelled" && _1.cancelled_by == "staff") }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
-          { id: booking.id, clientFirstName: booking.client.full_name.to_s.split.first || "", partySize: booking.party_size,
+          { id: booking.id, clientFirstName: ProviderApp::Attendee.first_name(booking), child: ProviderApp::Attendee.child_json(booking),
+            partySize: booking.party_size,
             attendance: booking.attendance, coming: booking.coming,
             cancelledBy: booking.cancelled_by, attendanceByAdmin: booking.attendance_marked_by_admin, attendanceMarkedAt: booking.attendance_marked_at&.iso8601 }
         end
