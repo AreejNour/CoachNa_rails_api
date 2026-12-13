@@ -72,15 +72,15 @@ module Admin
     end
 
     private_class_method def self.parse_commission(value)
-      percent = Float(value.to_s, exception: false)
-      raise Error, "COMMISSION must be a number from 0 to 100." unless percent&.between?(0, 100)
-
-      percent
+      Admin::Numbers.percent(value)
+    rescue ArgumentError
+      raise Error, "Commission must be a number from 0 to 100, with at most 2 decimals."
     end
 
     private_class_method def self.require_reason!(reason)
-      stripped = reason.to_s.strip
+      stripped = Admin::ReasonText.clean(reason)
       raise Error, "Reason can't be blank." if stripped.empty?
+      raise Error, "Reason must be #{Admin::ReasonText::MAX} characters or fewer." if Admin::ReasonText.too_long?(stripped)
 
       stripped
     end

@@ -14,7 +14,6 @@ class Client < ApplicationRecord
   scope :search, lambda { |q|
     next if q.blank?
 
-    like = "%#{sanitize_sql_like(q)}%"
-    where("full_name ILIKE :like OR phone ILIKE :like OR email ILIKE :like", like: like)
+    where(*Admin::Search.condition(q, names: %w[full_name], phones: %w[phone], plain: %w[email]))
   }
 end

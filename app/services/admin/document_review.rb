@@ -13,8 +13,9 @@ module Admin
     end
 
     def self.needs_replacement!(document:, note:)
-      stripped = note.to_s.strip
+      stripped = Admin::ReasonText.clean(note)
       raise Error, "Write a note telling the coach what to fix." if stripped.empty?
+      raise Error, "The note must be #{Admin::ReasonText::MAX} characters or fewer." if Admin::ReasonText.too_long?(stripped)
 
       CoachDocument.transaction do
         document.update!(review_status: CoachDocument::NEEDS_REPLACEMENT, review_note: stripped,

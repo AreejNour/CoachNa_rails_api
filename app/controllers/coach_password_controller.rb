@@ -26,6 +26,9 @@ class CoachPasswordController < ActionController::Base
       return form_error("Password must be at least #{CoachApp::Input::PASSWORD_MIN} characters.",
                         "يجب ألا تقل كلمة المرور عن #{CoachApp::Input::PASSWORD_MIN} أحرف.")
     end
+    if password.bytesize > CoachApp::Input::PASSWORD_MAX_BYTES
+      return form_error("This password is too long.", "كلمة المرور طويلة جدًا.")
+    end
     unless password == confirmation
       return form_error("Passwords do not match.", "كلمتا المرور غير متطابقتين.")
     end

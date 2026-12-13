@@ -62,11 +62,9 @@ module Admin
 
     # Free-text lookup across the patient's and the coach's name or phone (ILIKE, wildcards escaped).
     def search_scope(q)
-      like = "%#{ActiveRecord::Base.sanitize_sql_like(q)}%"
-      Conversation.nutrition.where(
-        "clients.full_name ILIKE :like OR clients.phone ILIKE :like OR " \
-        "coaches.full_name ILIKE :like OR coaches.phone ILIKE :like", like: like
-      )
+      Conversation.nutrition.where(*Admin::Search.condition(
+        q, names: %w[clients.full_name coaches.full_name], phones: %w[clients.phone coaches.phone]
+      ))
     end
 
     # @counts: conversation_id => message count; @last_messages: conversation_id => newest message.

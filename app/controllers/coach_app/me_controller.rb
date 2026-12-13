@@ -6,7 +6,10 @@ module CoachApp
 
     # Allowed in every status: the email is for notifications, not part of the reviewed profile.
     def update_email
-      current_coach.update!(email: Input.email(params[:email]))
+      email = Input.email(params[:email])
+      raise ApiError.new(409, "email already registered") if Coach.email_taken?(email, except_id: current_coach.id)
+
+      current_coach.update!(email: email)
       render_success({ coach: CoachJson.call(current_coach) })
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "email already registered")

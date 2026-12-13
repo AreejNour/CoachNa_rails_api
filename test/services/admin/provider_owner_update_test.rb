@@ -33,11 +33,11 @@ class Admin::ProviderOwnerUpdateTest < ActiveSupport::TestCase
   test "an active owner's email can still change, and leaving the email out keeps it" do
     @provider.owner.update!(status: "active", email: "old@example.com")
     owner = Admin::ProviderOwnerUpdate.call(provider: @provider, email: "New@Example.com")
-    assert_equal "New@Example.com", owner.reload.email
+    assert_equal "new@example.com", owner.reload.email
     assert_equal "Captain Omar", owner.name
 
     update(name: "Captain Omar", phone: "1001234567")
-    assert_equal "New@Example.com", owner.reload.email, "no email given keeps the email"
+    assert_equal "new@example.com", owner.reload.email, "no email given keeps the email"
   end
 
   test "sets, clears and validates the email" do

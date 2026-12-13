@@ -39,7 +39,7 @@
                   <%= form_with url: admin_needs_replacement_coach_document_path(@coach, doc), method: :post do %>
                     <div class="form-row">
                       <%= label_tag "note-#{doc.id}", "What should the coach fix? (they see this note)" %>
-                      <%= text_area_tag :note, nil, id: "note-#{doc.id}", required: true, rows: 2 %>
+                      <%= text_area_tag :note, nil, id: "note-#{doc.id}", required: true, rows: 2, maxlength: Admin::ReasonText::MAX %>
                     </div>
                     <button type="submit" class="btn">Ask for a replacement</button>
                   <% end %>

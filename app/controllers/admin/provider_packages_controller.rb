@@ -8,6 +8,15 @@ module Admin
     INVALID = "Check the values: name 1-100 characters, sessions 1 or more, private party size 1-3, " \
               "duration 1-3660 days, price above EGP 0.".freeze
 
+    FIELD_ERRORS = {
+      name: "The package name must be 1-100 characters.",
+      sessions: "Sessions must be a whole number from 1 to #{ProviderApp::PackageParams::SESSIONS_MAX}.",
+      booking_type: "Choose group or private.",
+      party_size: "A private package is for 1, 2 or 3 people.",
+      duration: "Duration must be 1-#{ProviderApp::PackageParams::DURATION_MAX} days.",
+      price: "Price must be between EGP 0.01 and EGP 1,000,000."
+    }.freeze
+
     SUBSCRIBERS = "This package has active subscribers, so its type can't change. Archive it and add a new one.".freeze
 
     before_action :load_provider
@@ -25,7 +34,7 @@ module Admin
       redirect_to admin_provider_path(@provider), notice: "Package added.#{fit_note(fit, attrs)}"
     rescue ApiError => e
       @package = @provider.provider_packages.new
-      e.status == 422 ? render_not_fitting(:new, e) : render_invalid(:new)
+      e.status == 422 ? render_not_fitting(:new, e) : render_invalid(:new, e)
     rescue ActiveModel::RangeError
       @package = @provider.provider_packages.new
       render_invalid(:new)
@@ -49,7 +58,7 @@ module Admin
       @package.update!(attrs)
       redirect_to admin_provider_path(@provider), notice: "Package saved.#{fit_note(fit, attrs)}"
     rescue ApiError => e
-      e.status == 422 ? render_not_fitting(:edit, e) : render_invalid(:edit)
+      e.status == 422 ? render_not_fitting(:edit, e) : render_invalid(:edit, e)
     rescue ActiveModel::RangeError
       render_invalid(:edit)
     end
@@ -110,9 +119,9 @@ module Admin
       render template, status: :unprocessable_entity
     end
 
-    def render_invalid(template)
+    def render_invalid(template, error = nil)
       @form = form_params.to_h.symbolize_keys
-      @error = INVALID
+      @error = FIELD_ERRORS.fetch(error&.field, INVALID)
       render template, status: :unprocessable_entity
     end
 

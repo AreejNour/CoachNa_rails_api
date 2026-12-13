@@ -6,6 +6,7 @@ module CoachApp
     FULL_NAME_MAX = 100
     EMAIL_MAX = 254
     PASSWORD_MIN = 8
+    PASSWORD_MAX_BYTES = 72 # what bcrypt reads
 
     def self.text(value)
       invalid! unless value.is_a?(String) && value.valid_encoding? && !value.include?("\0") && !value.empty?
@@ -23,11 +24,13 @@ module CoachApp
     def self.email(value)
       email = trimmed(value, max: EMAIL_MAX)
       invalid! unless email.match?(EMAIL)
-      email
+      email.downcase
     end
 
     def self.password(value)
       invalid! if text(value).length < PASSWORD_MIN
+      raise ApiError.new(400, "password too long") if value.bytesize > PASSWORD_MAX_BYTES
+
       value
     end
 
@@ -42,8 +45,27 @@ module CoachApp
       PhoneNumber.normalize(phone, self.country(country)) || raise(ApiError.new(400, "invalid phone"))
     end
 
-    def self.invalid!
-      raise ApiError.new(400, "validation failed")
+    # Free text as the server counts it: Windows line breaks become one character and null bytes go,
+    # so a limit means the same as the screen's maxlength and Postgres never sees a null byte.
+    def self.clean_text(value)
+      return value unless value.is_a?(String) && value.valid_encoding?
+
+      value.delete("\0").gsub("\r\n", "\n")
+    end
+
+    def self.invalid!(field = nil)
+      error = ApiError.new(400, "validation failed")
+      error.field = field
+      raise error
+    end
+
+    # Marks the input a check belongs to: an ApiError raised inside the block (and not already
+    # marked) remembers +name+, so the admin forms can say which field is wrong.
+    def self.field(name)
+      yield
+    rescue ApiError => e
+      e.field ||= name
+      raise
     end
   end
 end

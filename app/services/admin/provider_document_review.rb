@@ -11,8 +11,9 @@ module Admin
     end
 
     def self.reject!(document:, reason:)
-      stripped = reason.to_s.strip
+      stripped = Admin::ReasonText.clean(reason)
       raise Error, "Write a reason telling the coach what to fix." if stripped.empty?
+      raise Error, "The reason must be #{Admin::ReasonText::MAX} characters or fewer." if Admin::ReasonText.too_long?(stripped)
 
       document.update!(status: "rejected", rejection_reason: stripped)
       document

@@ -57,11 +57,11 @@
         </div>
         <div class="form-row">
           <label for="promo_code_max_uses">Total paid uses limit</label>
-          <input type="number" id="promo_code_max_uses" name="promo_code[max_uses]" value="<%= f[:max_uses] %>" min="1" step="1">
+          <input type="number" id="promo_code_max_uses" name="promo_code[max_uses]" value="<%= f[:max_uses] %>" min="1" max="1000000" step="1">
         </div>
         <div class="form-row">
           <label for="promo_code_max_uses_per_client">Uses per patient</label>
-          <input type="number" id="promo_code_max_uses_per_client" name="promo_code[max_uses_per_client]" value="<%= f[:max_uses_per_client] %>" min="1" step="1">
+          <input type="number" id="promo_code_max_uses_per_client" name="promo_code[max_uses_per_client]" value="<%= f[:max_uses_per_client] %>" min="1" max="1000000" step="1">
           <small class="muted">Empty means no limit. 1 = once per patient.</small>
         </div>
         <div class="form-row">

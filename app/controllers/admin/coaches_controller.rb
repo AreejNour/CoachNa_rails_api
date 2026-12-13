@@ -11,8 +11,7 @@ module Admin
       scope = Coach.all
       scope = scope.where(status: @status) if @status
       if @query.present?
-        like = "%#{@query}%"
-        scope = scope.where("full_name ILIKE :q OR phone ILIKE :q OR email ILIKE :q", q: like)
+        scope = scope.where(*Admin::Search.condition(@query, names: %w[full_name], phones: %w[phone], plain: %w[email]))
       end
 
       @counts  = Coach.group(:status).count

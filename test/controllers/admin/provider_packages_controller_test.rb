@@ -63,7 +63,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
         post admin_provider_packages_path(@provider), params: { package: valid(price_egp: price) }
       end
       assert_response :unprocessable_entity
-      assert_includes response.body, "Check the values:"
+      assert_includes response.body, "Price must be between EGP 0.01 and EGP 1,000,000."
     end
   end
 

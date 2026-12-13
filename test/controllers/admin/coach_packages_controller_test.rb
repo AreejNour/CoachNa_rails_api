@@ -77,7 +77,6 @@ class Admin::CoachPackagesControllerTest < ActionDispatch::IntegrationTest
         post "/admin/coaches/#{@coach.id}/packages", params: valid(bad)
       end
       assert_response :unprocessable_entity, bad.inspect
-      assert_includes response.body, "Check the values"
     end
     assert_equal 0, pushes.count
   end

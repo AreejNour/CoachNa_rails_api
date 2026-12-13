@@ -33,10 +33,7 @@ module Admin
     end
 
     def show
-      @ticket = SupportTicket.includes(:messages, :subscription, payment: :subscription).find(params[:id])
-      @messages = @ticket.messages.to_a
-      admin_ids = @messages.select(&:admin?).map(&:author_id).uniq
-      @admin_names = AdminUser.where(id: admin_ids).pluck(:id, :name).to_h
+      load_ticket
     end
 
     def reply
@@ -45,7 +42,11 @@ module Admin
         Admin::SupportDesk.reply!(ticket: ticket, admin: current_admin, body: params[:body], photos: params[:photos])
         flash[:notice] = "Reply sent."
       rescue ApiError => e
-        flash[:alert] = reply_error(e)
+        # Show the ticket again with what was typed, so a long reply is not lost.
+        load_ticket
+        @typed_body = params[:body].to_s.scrub("")
+        flash.now[:alert] = reply_error(e)
+        return render(:show, status: :unprocessable_entity)
       end
       redirect_to admin_support_ticket_path(ticket)
     end
@@ -88,18 +89,24 @@ module Admin
 
     private
 
+    def load_ticket
+      @ticket = SupportTicket.includes(:messages, :subscription, payment: :subscription).find(params[:id])
+      @messages = @ticket.messages.to_a
+      admin_ids = @messages.select(&:admin?).map(&:author_id).uniq
+      @admin_names = AdminUser.where(id: admin_ids).pluck(:id, :name).to_h
+    end
+
     # The opener's name or phone (ILIKE, wildcards escaped).
     def search(scope, q)
-      like = "%#{ActiveRecord::Base.sanitize_sql_like(q)}%"
-      scope.joins(OPENER_JOINS).where(
-        "clients.full_name ILIKE :like OR clients.phone ILIKE :like OR " \
-        "coaches.full_name ILIKE :like OR coaches.phone ILIKE :like", like: like
-      )
+      scope.joins(OPENER_JOINS).where(*Admin::Search.condition(
+        q, names: %w[clients.full_name coaches.full_name], phones: %w[clients.phone coaches.phone]
+      ))
     end
 
     def reply_error(error)
       case error.message
-      when "validation failed" then "The reply is too long (at most #{CoachApp::Support::BODY_MAX} characters)."
+      when "validation failed"
+        error.field == :body ? "The reply is too long (at most #{CoachApp::Support::BODY_MAX} characters)." : "Check the reply and the photos, then try again."
       when "too many photos" then "Attach at most #{CoachApp::Support::MAX_PHOTOS} photos."
       when "unsupported file type", "file content does not match its type" then "Photos must be JPEG, PNG or WebP."
       when "file too large" then "A photo is too large."

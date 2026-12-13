@@ -6,6 +6,11 @@ class GymUser < ApplicationRecord
   has_many :coach_branches, dependent: :destroy
   has_many :assigned_branches, through: :coach_branches, source: :branch
 
+  # Emails are compared in lower case, however the old rows were typed.
+  def self.email_taken?(email, except_id: nil)
+    where.not(id: except_id).exists?([ "lower(email) = ?", email.to_s.downcase ])
+  end
+
   scope :owner, -> { where(is_owner: true) }
   # Members who haven't been removed from the provider.
   scope :current, -> { where.not(status: "removed") }

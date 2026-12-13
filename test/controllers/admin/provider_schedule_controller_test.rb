@@ -90,7 +90,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     sign_in
     post admin_provider_rules_path(@provider), params: { rule: rule_params(start_time: "19:00", end_time: "18:00", note: "keep me") }
     assert_response :unprocessable_entity
-    assert_includes response.body, "Check the values:"
+    assert_includes response.body, "Enter a valid end time"
     assert_includes response.body, "keep me"
     assert_equal 0, AvailabilityRule.count
   end

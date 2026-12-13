@@ -8,12 +8,12 @@ module ProviderApp
     WEEKDAYS        = ProfileFieldParams::WEEKDAYS
     TIME            = ProfileFieldParams::TIME
 
-    def self.parse(params)
+    def self.parse(params, kind: "gym")
       attrs = {}
       attrs[:gender_policy] = ProfileFieldParams.gender_policy(params[:genderPolicy]) if params.key?(:genderPolicy)
       attrs[:description]   = ProfileFieldParams.description(params[:description])    if params.key?(:description)
       if params.key?(:location)
-        attrs[:latitude], attrs[:longitude] = ProfileFieldParams.location(params[:location])
+        attrs[:latitude], attrs[:longitude] = ProfileFieldParams.location(params[:location], clearable: kind != "gym")
       end
       attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
       CoachApp::Input.invalid! if attrs.empty?

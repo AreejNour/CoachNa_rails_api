@@ -18,6 +18,11 @@ class Coach < ApplicationRecord
   has_many :foods, foreign_key: :owner_coach_id, inverse_of: :owner_coach
   has_one :questionnaire
 
+  # Emails are compared in lower case, however the old rows were typed.
+  def self.email_taken?(email, except_id: nil)
+    where.not(id: except_id).exists?([ "lower(email) = ?", email.to_s.downcase ])
+  end
+
   # Whole years old today; nil with no date of birth. A 29 Feb birthday counts from 1 Mar in other years.
   def age(today = Date.current) = self.class.age_on(date_of_birth, today)
 

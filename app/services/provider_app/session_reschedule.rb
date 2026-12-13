@@ -13,7 +13,7 @@ module ProviderApp
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
     def self.call(provider:, slot:, moved_by:, starts_at:, note: nil)
-      note = note.to_s.strip.presence
+      note = CoachApp::Input.clean_text(note.to_s).strip.presence
       raise ApiError.new(400, "note too long") if note && note.length > MAX_NOTE
 
       new_start = parse_time(starts_at)

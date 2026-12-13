@@ -27,7 +27,7 @@ module Admin
     REASON_MAX = 500
 
     def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:, expected_remaining:)
-      reason = reason.to_s.strip
+      reason = CoachApp::Input.clean_text(reason.to_s).strip
       raise Invalid, "Enter a reason for the refund." if reason.empty?
       raise Invalid, "The reason must be #{REASON_MAX} characters or fewer." if reason.length > REASON_MAX
       raise Invalid, "Enter an amount above zero." unless amount_piastres.is_a?(Integer) && amount_piastres.positive?

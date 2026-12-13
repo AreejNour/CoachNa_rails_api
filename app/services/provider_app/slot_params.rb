@@ -2,6 +2,7 @@ module ProviderApp
   # Parses and validates a one-off session slot. Branch & coach must belong to the provider.
   module SlotParams
     KINDS = %w[private group].freeze
+    CAPACITY_MAX = 1000
 
     def self.parse(params, provider:)
       branch = provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "branch not found"))
@@ -34,7 +35,7 @@ module ProviderApp
 
       capacity = params[:capacity]
       if kind == "group"
-        CoachApp::Input.invalid! unless capacity.is_a?(Integer) && capacity >= 1
+        CoachApp::Input.invalid! unless capacity.is_a?(Integer) && capacity.between?(1, CAPACITY_MAX)
       else
         capacity = 1 if capacity.nil?
         CoachApp::Input.invalid! unless capacity == 1

@@ -29,9 +29,11 @@ class Provider < ApplicationRecord
   scope :for_status, ->(status) { where(status: status) if status.present? }
   scope :search, ->(query) {
     if query.present?
+      owners_sql, owners_binds = Admin::Search.condition(query, phones: %w[phone], plain: %w[email])
+      by_name_sql, by_name_binds = Admin::Search.condition(query, names: %w[name])
       where(
-        "name ILIKE :q OR id IN (SELECT provider_id FROM gym_users WHERE phone ILIKE :q OR email ILIKE :q)",
-        q: "%#{query}%"
+        "(#{by_name_sql}) OR id IN (SELECT provider_id FROM gym_users WHERE #{owners_sql.presence || 'FALSE'})",
+        by_name_binds.merge(owners_binds)
       )
     end
   }

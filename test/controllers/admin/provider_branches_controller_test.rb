@@ -50,7 +50,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
       post admin_provider_branches_path(@provider), params: { branch: branch_params(governorate: "giza", area: "maadi") }
     end
     assert_response :unprocessable_entity
-    assert_includes response.body, "Check the values:"
+    assert_includes response.body, "Choose a governorate and an area"
     assert_includes response.body, "Maadi Court"
   end
 
@@ -60,7 +60,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
       post admin_provider_branches_path(@provider), params: { branch: branch_params(area: "") }
     end
     assert_response :unprocessable_entity
-    assert_includes response.body, "Check the values:"
+    assert_includes response.body, "Choose a governorate and an area"
   end
 
   test "create with an invalid session length is refused" do

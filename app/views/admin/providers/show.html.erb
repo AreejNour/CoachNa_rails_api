@@ -10,6 +10,7 @@
 </div>
 
 <% owner = @provider.owner %>
+<% typed_owner = flash[:owner_form] || {} %>
 <% editable = Admin::ProviderEditing.editable?(@provider) %>
 <% ret = request.fullpath %>
 <% if @provider.status == "pending_review" %>
@@ -33,12 +34,12 @@
     <% end %>
     <%= form_with url: admin_request_changes_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Request changes", class: "btn" %>
     <% end %>
     <%= form_with url: admin_reject_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Reject", class: "btn danger" %>
     <% end %>
   </div>
@@ -49,12 +50,12 @@
     <div class="card-body">
     <%= form_with url: admin_suspend_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Suspend", class: "btn" %>
     <% end %>
     <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Deactivate", class: "btn danger" %>
     <% end %>
   </div>
@@ -65,12 +66,12 @@
     <div class="card-body">
     <%= form_with url: admin_reactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Reactivate", class: "btn primary" %>
     <% end %>
     <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
       <%= hidden_field_tag :return_to, ret %>
-      <%= f.text_field :reason, placeholder: "Reason", required: true %>
+      <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Deactivate", class: "btn danger" %>
     <% end %>
   </div>
@@ -121,7 +122,7 @@
           <div class="form-pair">
             <div class="form-row">
               <label for="owner_name">Name</label>
-              <input type="text" id="owner_name" name="owner[name]" value="<%= owner.name %>" required>
+              <input type="text" id="owner_name" name="owner[name]" value="<%= typed_owner["name"] || owner.name %>" required>
             </div>
             <div class="form-row">
               <label for="owner_country">Country</label>
@@ -133,12 +134,12 @@
             </div>
             <div class="form-row">
               <label for="owner_phone">Phone</label>
-              <input type="text" id="owner_phone" name="owner[phone]" value="<%= owner.phone %>" inputmode="tel" required>
+              <input type="text" id="owner_phone" name="owner[phone]" value="<%= typed_owner["phone"] || owner.phone %>" inputmode="tel" required>
             </div>
           </div>
           <div class="form-row">
             <label for="owner_email">Email (optional)</label>
-            <input type="email" id="owner_email" name="owner[email]" value="<%= owner.email %>" maxlength="254">
+            <input type="email" id="owner_email" name="owner[email]" value="<%= typed_owner["email"] || owner.email %>" maxlength="254">
           </div>
           <button type="submit" class="btn primary">💾 Save owner</button>
         <% end %>
@@ -146,7 +147,7 @@
         <%= form_with url: admin_provider_owner_path(@provider), method: :patch, class: "mt" do %>
           <div class="form-row">
             <label for="owner_email">Email (optional)</label>
-            <input type="email" id="owner_email" name="owner[email]" value="<%= owner.email %>" maxlength="254">
+            <input type="email" id="owner_email" name="owner[email]" value="<%= typed_owner["email"] || owner.email %>" maxlength="254">
             <small class="muted">The owner has activated, so their name and phone are theirs to change.</small>
           </div>
           <button type="submit" class="btn primary">💾 Save email</button>
@@ -406,7 +407,7 @@
               <%= form_with url: admin_reject_provider_document_path(@provider, doc), method: :post do %>
                 <div class="form-row">
                   <%= label_tag "reason-#{doc.id}", "What should the coach fix? (they see this reason)" %>
-                  <%= text_area_tag :reason, nil, id: "reason-#{doc.id}", required: true, rows: 2 %>
+                  <%= text_area_tag :reason, nil, id: "reason-#{doc.id}", required: true, rows: 2, maxlength: Admin::ReasonText::MAX %>
                 </div>
                 <button type="submit" class="btn danger">Reject document</button>
               <% end %>

@@ -12,7 +12,7 @@ module Admin
 
     def create
       admin = AdminUser.find_by(email: submitted_email)
-      if admin&.authenticate(params[:password].to_s)
+      if admin&.authenticate(clean(params[:password]))
         reset_session
         session[:admin_id] = admin.id
         redirect_to admin_root_path
@@ -30,7 +30,12 @@ module Admin
     private
 
     def submitted_email
-      params[:email].to_s.downcase.strip
+      clean(params[:email]).downcase.strip
+    end
+
+    # Broken encoding and null bytes would crash the lookup; they can't be part of a real value.
+    def clean(value)
+      value.to_s.scrub("").delete("\0")
     end
 
     def too_many_attempts

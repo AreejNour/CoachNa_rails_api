@@ -8,7 +8,7 @@ module ProviderApp
       authorize!("branch.edit", branch: current_provider.branch)
 
       # Parse and strip working_hours — not applicable to trainers in M2.
-      attrs = ProfileParams.parse(params)
+      attrs = ProfileParams.parse(params, kind: current_provider.kind)
       attrs.delete(:working_hours)
 
       current_provider.branch.update!(attrs)

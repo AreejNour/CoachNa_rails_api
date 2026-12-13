@@ -11,7 +11,7 @@ module ProviderApp
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
     def self.call(provider:, slot:, changed_by:, coach_id:, note: nil)
-      note = note.to_s.strip.presence
+      note = CoachApp::Input.clean_text(note.to_s).strip.presence
       raise ApiError.new(400, "note too long") if note && note.length > MAX_NOTE
 
       owner = provider.gym_users.find_by(is_owner: true)
