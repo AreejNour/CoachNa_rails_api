@@ -44,6 +44,13 @@ module ProviderApp
       end
     end
 
+    # Locks the provider's upcoming slots in id order. A client paying for a whole schedule holds several
+    # slots, locked in that order (coaches_api seat-hold.ts), so call this first, inside the transaction,
+    # before changing slots of more than one rule: otherwise the two can deadlock.
+    def self.lock_upcoming!(provider)
+      provider.session_slots.upcoming.order(:id).lock.pluck(:id)
+    end
+
     # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
     # `keep_moved: true` spares slots the owner moved to another time or gave to another coach (so a schedule edit does not undo it).
     def self.purge_future_open(rule, keep_moved: false)
@@ -51,7 +58,10 @@ module ProviderApp
       # booking (and replacement request) still points at it.
       scope = rule.session_slots.upcoming.open.where(booked_count: 0).where.not(id: Booking.select(:slot_id))
       scope = scope.where(rescheduled_at: nil, coach_changed_at: nil) if keep_moved
-      scope.delete_all
+      SessionSlot.transaction do
+        scope.order(:id).lock.pluck(:id) # in id order, see lock_upcoming!; the delete re-checks every condition
+        scope.delete_all
+      end
     end
 
     def self.build_instant(date, time_value)

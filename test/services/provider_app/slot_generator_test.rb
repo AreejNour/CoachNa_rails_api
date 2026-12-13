@@ -127,4 +127,34 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
     assert SessionSlot.exists?(cancelled.id)
     assert SessionSlot.exists?(past_open.id)
   end
+
+  # Clients paying for a whole schedule hold several slots, locked in id order (coaches_api seat-hold.ts).
+  # Anything here that changes several slots must lock them in the same order first, or the two can deadlock.
+  def slot_statements
+    seen = []
+    callback = ->(*, payload) { seen << payload[:sql] if payload[:sql].match?(/session_slots/) && payload[:sql].match?(/FOR UPDATE|\A\s*(UPDATE|DELETE)/) }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
+    seen
+  end
+
+  def assert_locks_in_id_order_first(statements)
+    assert statements.any?, "expected slot changes"
+    assert_match(/ORDER BY "session_slots"\."id" ASC FOR UPDATE/, statements.first)
+  end
+
+  test "every change of several slots locks them in id order first" do
+    provider = Provider.create!(name: "Lock Order", kind: "academy", status: "approved")
+    branch = Branch.create!(provider: provider, name: "Main", status: "active")
+    coach = GymUser.create!(provider: provider, name: "Omar", phone: "+201012370399", status: "active")
+    rules = [ 1, 3 ].map do |weekday|
+      AvailabilityRule.create!(provider: provider, branch: branch, coach: coach, kind: "private", weekday: weekday,
+                               start_time: "09:00", end_time: "10:00", published: true, audience: "mixed")
+    end
+    rules.each { ProviderApp::SlotGenerator.materialize_rule(_1) }
+
+    assert_locks_in_id_order_first(slot_statements { ProviderApp::SlotGenerator.purge_future_open(rules.first) })
+    assert_locks_in_id_order_first(slot_statements { ProviderApp::ProviderAudience.set!(provider, "women") })
+    assert_locks_in_id_order_first(slot_statements { ProviderApp::ScheduleRules.destroy!(provider, rules.first) })
+    assert_locks_in_id_order_first(slot_statements { ProviderApp::AcademyCoaches.remove!(provider, coach) })
+  end
 end

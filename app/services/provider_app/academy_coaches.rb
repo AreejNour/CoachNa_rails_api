@@ -89,6 +89,7 @@ module ProviderApp
       # A removed coach runs no more sessions: their weekly rules stop publishing and their future
       # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
       def stop_future_sessions(provider, coach)
+        SlotGenerator.lock_upcoming!(provider)
         rules = provider.availability_rules.where(coach_id: coach.id)
         # Slots moved or handed to another coach stay (they are not this coach's any more); the removed
         # coach's own moved/changed empty slots go with the delete below.

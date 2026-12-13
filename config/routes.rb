@@ -250,6 +250,7 @@ Rails.application.routes.draw do
       end
     end
     get "money", to: "money#index", as: :money
+    post "money/:payment_id/not-double", to: "money#not_double", as: :money_not_double
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member
     end

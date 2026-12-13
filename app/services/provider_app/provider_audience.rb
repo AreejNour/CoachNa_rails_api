@@ -20,6 +20,7 @@ module ProviderApp
       Provider.transaction do
         provider.update!(audience: audience)
         if locked?(provider)
+          ProviderApp::SlotGenerator.lock_upcoming!(provider)
           apply_locked!(provider)
           close_booked_mismatches!(provider)
         end

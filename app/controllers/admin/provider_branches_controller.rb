@@ -79,6 +79,7 @@ module Admin
     def hide_and_unpublish
       unpublished = false
       Branch.transaction do
+        ProviderApp::SlotGenerator.lock_upcoming!(@provider)
         @branch.update!(status: "hidden")
         rules = @provider.availability_rules.where(branch_id: @branch.id)
         unpublished = rules.where(published: true).exists?

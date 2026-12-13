@@ -48,6 +48,19 @@ class Admin::PaymentRefundsControllerTest < ActionDispatch::IntegrationTest
                  "EGP 100.00 has been refunded so far. Check it, then try again if you still need to.", flash[:alert]
   end
 
+  test "refunding the other payment settles a possible double" do
+    sign_in
+    other_sub = Subscription.create!(client: @client, coach: @coach, status: "ended", price_piastres: 25_000,
+                                     commission_percent: 10, commission_piastres: 2_500,
+                                     starts_at: 2.days.ago, ends_at: 1.day.ago)
+    late = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: other_sub.id, amount_piastres: 25_000,
+                           provider: "paymob", status: "paid", paid_at: Time.current, possible_double_of: @payment.id)
+    with_gateway { post_refund(amount_egp: "250", remaining: 25_000) }
+    assert_equal [ 25_000 ], @calls
+    assert_nil late.reload.possible_double_of
+    assert_equal "paid", late.status
+  end
+
   test "a second partial refund from a fresh page still works" do
     sign_in
     with_gateway do

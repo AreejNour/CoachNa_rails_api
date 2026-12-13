@@ -175,4 +175,59 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     get admin_money_path
     assert_redirected_to "/admin/login"
   end
+
+  # The same client's two paid payments; the first is flagged as possibly paid twice.
+  def possible_double
+    late = training_payment(subscription_status: "active")
+    other = training_payment(subscription_status: "active")
+    other.subscription.update!(client_id: late.client_id, provider_id: late.subscription.provider_id)
+    other.update!(client_id: late.client_id, provider_ref: "777002")
+    late.update!(possible_double_of: other.id, provider_ref: "777001")
+    [ late, other ]
+  end
+
+  test "a possible double payment shows both payments and still counts as income" do
+    sign_in
+    late, = possible_double
+
+    get admin_money_path
+    assert_response :ok
+    card = Nokogiri::HTML(@response.body).at_css("#possible-doubles")
+    assert_includes card.text, "Possible double payment"
+    assert_includes card.text, "Single Client"
+    assert_includes card.text, "777001"
+    assert_includes card.text, "777002"
+    assert card.at_css("a[href='#{admin_client_path(late.client_id)}']")
+    refute_includes @response.body, "Refund needed"
+
+    get admin_client_path(late.client_id)
+    assert_equal 2, Nokogiri::HTML(@response.body).css(".pill").count { _1.text == "Possible double payment" }, "row + pop-up of the flagged one"
+  end
+
+  test "'Not a double' clears the flag and changes nothing else" do
+    sign_in
+    late, other = possible_double
+
+    2.times { post admin_money_not_double_path(late) }
+    assert_redirected_to admin_money_path
+    assert_nil late.reload.possible_double_of
+    assert_equal %w[paid paid], [ late.status, other.reload.status ]
+    get admin_money_path
+    refute_includes @response.body, "Possible double payment"
+  end
+
+  test "'Not a double' needs a signed-in admin" do
+    late, = possible_double
+    post admin_money_not_double_path(late)
+    assert_redirected_to admin_login_path
+    assert late.reload.possible_double?
+  end
+
+  test "a double is not listed once either payment is refunded" do
+    sign_in
+    _, other = possible_double
+    other.update!(status: "refunded")
+    get admin_money_path
+    refute_includes @response.body, "Possible double payment"
+  end
 end
