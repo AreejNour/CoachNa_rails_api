@@ -68,6 +68,64 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :unauthorized, "unauthorized"
   end
 
+  # --- address details ---
+
+  ADDRESS = { street: "12 Nile St", building: "Tower B", floor: "3", landmark: "Next to the bank", directions: "Enter from the side gate" }.freeze
+
+  test "POST create saves the address details and returns them" do
+    do_post({ name: "Addr Branch" }.merge(ADDRESS))
+
+    assert_response :created
+    ADDRESS.each { |key, value| assert_equal value, data["branch"][key.to_s] }
+    assert_equal "12 Nile St", Branch.find(data["branch"]["id"]).street
+  end
+
+  test "PATCH update with a blank landmark stores null and keeps the other fields" do
+    @branch.update!(ADDRESS)
+    do_patch(@branch.id, { landmark: "   " })
+
+    assert_response :ok
+    assert_nil data["branch"]["landmark"]
+    assert_nil @branch.reload.landmark
+    assert_equal "12 Nile St", @branch.street
+  end
+
+  test "PATCH update with null clears the field and trims values" do
+    @branch.update!(ADDRESS)
+    do_patch(@branch.id, { directions: nil, street: "  Tahrir St  " })
+
+    assert_response :ok
+    assert_nil @branch.reload.directions
+    assert_equal "Tahrir St", @branch.street
+  end
+
+  test "address details missing from the request are left alone and returned as null on a new branch" do
+    do_post({ name: "Plain" })
+
+    assert_response :created
+    %w[street building floor landmark directions].each { assert_nil data["branch"][_1] }
+  end
+
+  test "a 121-character street returns 400" do
+    do_patch(@branch.id, { street: "a" * 121 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "directions of 280 characters are saved, 281 returns 400" do
+    do_patch(@branch.id, { directions: "d" * 280 })
+    assert_response :ok
+
+    do_patch(@branch.id, { directions: "d" * 281 })
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "a non-string address value returns 400" do
+    do_patch(@branch.id, { floor: 3 })
+
+    assert_failure :bad_request, "validation failed"
+  end
+
   # --- POST create ---
 
   test "POST create returns 201 with the branch fields and active status" do
@@ -294,6 +352,24 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_equal %w[cairo maadi], [@branch.reload.governorate, @branch.area]
+  end
+
+  test "PATCH landmark on an approved provider saves it" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { landmark: "By the mosque", directions: "Second door" })
+
+    assert_response :ok
+    assert_equal "By the mosque", @branch.reload.landmark
+    assert_equal "Second door", @branch.directions
+  end
+
+  test "PATCH location on an approved provider returns 409" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { location: { lat: 30.1, lng: 31.2 }, landmark: "x" })
+
+    assert_response :conflict
+    assert_nil @branch.reload.latitude
+    assert_nil @branch.landmark
   end
 
   test "PATCH name on an approved provider returns 409" do

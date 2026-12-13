@@ -10,6 +10,11 @@ module ProviderApp
         location:     location(branch),
         governorate:  branch.governorate,
         area:         branch.area,
+        street:       branch.street,
+        building:     branch.building,
+        floor:        branch.floor,
+        landmark:     branch.landmark,
+        directions:   branch.directions,
         workingHours: branch.working_hours,
         sessionMinutes: branch.session_minutes,
         status:       branch.status

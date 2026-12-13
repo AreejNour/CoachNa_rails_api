@@ -4,6 +4,9 @@ module ProviderApp
   # `name` is required on create, optional on update.
   module BranchParams
     NAME_MAX = 100
+    ADDRESS_MAX = 120
+    DIRECTIONS_MAX = 280
+    ADDRESS_FIELDS = %i[street building floor landmark].freeze
 
     # A provider can't have two active branches with the same name (trimmed, any letter case).
     # Gyms are left as they were. +name+ is the branch's name to check; +except+ the branch being edited.
@@ -33,6 +36,10 @@ module ProviderApp
       if params.key?(:governorate) || params.key?(:area)
         attrs[:governorate], attrs[:area] = CoachApp::Input.field(:area) { Areas.parse(params[:governorate], params[:area]) }
       end
+      ADDRESS_FIELDS.each do |field|
+        attrs[field] = CoachApp::Input.field(field) { optional_text(params[field], max: ADDRESS_MAX) } if params.key?(field)
+      end
+      attrs[:directions] = CoachApp::Input.field(:directions) { optional_text(params[:directions], max: DIRECTIONS_MAX) } if params.key?(:directions)
       attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
 
       if params.key?(:sessionMinutes)
@@ -43,5 +50,13 @@ module ProviderApp
 
       attrs
     end
+
+    # Trimmed text, or nil when the value is null or blank (that clears the field).
+    def self.optional_text(value, max:)
+      return nil if value.nil? || (value.is_a?(String) && value.valid_encoding? && value.strip.empty?)
+
+      CoachApp::Input.trimmed(value, max: max)
+    end
+    private_class_method :optional_text
   end
 end

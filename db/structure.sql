@@ -1989,6 +1989,11 @@ CREATE TABLE public.branches (
     session_minutes integer DEFAULT 60 NOT NULL,
     governorate character varying,
     area character varying,
+    street character varying(120),
+    building character varying(120),
+    floor character varying(120),
+    landmark character varying(120),
+    directions text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );

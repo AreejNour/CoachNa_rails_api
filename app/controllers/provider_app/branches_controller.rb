@@ -42,13 +42,16 @@ module ProviderApp
 
     private
 
-    # Incomplete providers edit anything; approved ones may only set the area (no re-review).
+    # What an approved provider may still change on a branch without a re-review.
+    AREA_ONLY_KEYS = (%i[governorate area] + ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions]).freeze
+
+    # Incomplete providers edit anything; approved ones may only set the area and address details (no re-review).
     def require_editable_or_area_only!
       return if Provider::EDITABLE_STATUSES.include?(current_provider.status)
 
       if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)
         keys = ProviderApp::BranchParams.parse(params, require_name: false, kind: current_provider.kind).keys
-        return if keys.any? && (keys - %i[governorate area]).empty?
+        return if keys.any? && (keys - AREA_ONLY_KEYS).empty?
       end
 
       raise ApiError.new(409, "branches not editable in current state")
