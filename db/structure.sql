@@ -2072,7 +2072,12 @@ CREATE TABLE public.gym_users (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     sports jsonb DEFAULT '[]'::jsonb NOT NULL,
-    coaches boolean DEFAULT true NOT NULL
+    coaches boolean DEFAULT true NOT NULL,
+    gender text,
+    coaching_since integer,
+    languages jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
+    CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
 );
 
 ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id);
@@ -2318,6 +2323,7 @@ CREATE TABLE public.training_reviews (
     body text,
     status text DEFAULT 'visible'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    coach_id uuid,
     CONSTRAINT training_reviews_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 1000)))),
     CONSTRAINT training_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
     CONSTRAINT training_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
@@ -2328,6 +2334,7 @@ ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_pkey PR
 CREATE INDEX gym_reviews_provider_status_idx ON public.gym_reviews USING btree (provider_id, status);
 CREATE UNIQUE INDEX gym_reviews_subscription_unique ON public.gym_reviews USING btree (subscription_id) WHERE ((subscription_id IS NOT NULL) AND (status <> 'hidden'::text));
 CREATE UNIQUE INDEX training_reviews_client_provider_unique ON public.training_reviews USING btree (client_id, provider_id) WHERE (status <> 'hidden'::text);
+CREATE INDEX training_reviews_coach_idx ON public.training_reviews USING btree (coach_id) WHERE (coach_id IS NOT NULL);
 CREATE INDEX training_reviews_provider_status_idx ON public.training_reviews USING btree (provider_id, status);
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_subscription_id_subscriptions_id_fk FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;

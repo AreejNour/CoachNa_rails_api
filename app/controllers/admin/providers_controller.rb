@@ -110,6 +110,21 @@ module Admin
     end
 
     # Sets (or clears, when blank) the price of one session without a package, for group and private sessions.
+    # A private coach's own details (an academy's are on each coach's page).
+    def update_coach_details
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      raise Admin::ProviderEditing::Error, "Open the coach to change their details." unless provider.kind == "trainer"
+
+      form = params.fetch(:coach, {}).permit(:gender, :experience_years, languages: [])
+      provider.owner.update!(ProviderApp::CoachDetails.attributes(Admin::CoachDetailsForm.given(form)))
+      redirect_to admin_provider_path(provider), notice: "Coach details saved."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ApiError
+      redirect_to admin_provider_path(provider), alert: Admin::ProviderCoachesController::FIELD_ERRORS[:details]
+    end
+
     def update_single_prices
       provider = Provider.find(params[:id])
       Admin::ProviderEditing.check!(provider)

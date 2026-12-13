@@ -15,7 +15,7 @@ module ProviderApp
       phone = CoachApp::Input.phone(params[:phone], params[:country])
       coach = AcademyCoaches.add!(
         current_provider, name: params[:name].to_s, phone: phone, sports: params.fetch(:sports, []),
-                          branch_ids: (params[:branchIds] if params.key?(:branchIds))
+                          branch_ids: (params[:branchIds] if params.key?(:branchIds)), details: CoachDetails.given(params)
       )
       render_success({ coach: json(coach), inviteSmsSent: coach.invite_sms_sent == true }, status: :created)
     end
@@ -25,7 +25,8 @@ module ProviderApp
       given = ->(key) { params.key?(key) ? params[key] : AcademyCoaches::KEEP }
       coach = AcademyCoaches.update!(
         current_provider, coach, name: given.(:name), sports: given.(:sports),
-                                 coaches: given.(:coaches), branch_ids: given.(:branchIds)
+                                 coaches: given.(:coaches), branch_ids: given.(:branchIds),
+                                 details: CoachDetails.given(params)
       )
       render_success({ coach: json(coach) })
     end
@@ -60,7 +61,8 @@ module ProviderApp
         isOwner: coach.is_owner,
         coaches: coach.coaches,
         sports: coach.sports,
-        branchIds: branch_ids
+        branchIds: branch_ids,
+        **CoachDetails.json(coach)
       }
     end
   end

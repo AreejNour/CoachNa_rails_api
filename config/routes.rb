@@ -98,6 +98,7 @@ Rails.application.routes.draw do
     patch "sports",                 to: "sports#update"
     patch "audience",               to: "audiences#update"
     patch "single-prices",          to: "single_prices#update"
+    patch  "coach-details",        to: "coach_details#update"
     get    "coaches",              to: "coaches#index"
     post   "coaches",              to: "coaches#create"
     patch  "coaches/:id",          to: "coaches#update"
@@ -210,6 +211,7 @@ Rails.application.routes.draw do
     post "providers/:id/owner/invite", to: "providers#resend_owner_invite", as: :provider_owner_invite
     post "providers/:id/documents", to: "providers#add_document", as: :provider_documents
     patch "providers/:id/audience", to: "providers#update_audience", as: :provider_audience
+    patch "providers/:id/coach-details", to: "providers#update_coach_details", as: :provider_coach_details
     patch "providers/:id/single-prices", to: "providers#update_single_prices", as: :provider_single_prices
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider

@@ -36,6 +36,8 @@
         </div>
       <% end %>
 
+      <%= render "admin/provider_coaches/details_fields", gender: f[:gender], years: f[:experience_years], languages: Array(f[:languages]) %>
+
       <% if @provider.sports.empty? %>
         <div class="form-row">
           <input type="hidden" name="coach[sports_given]" value="1">

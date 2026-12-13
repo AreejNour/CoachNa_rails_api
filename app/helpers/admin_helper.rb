@@ -161,6 +161,13 @@ module AdminHelper
     content_tag(:span, label, class: "pill #{css}")
   end
 
+  # "Woman · 8 years · Arabic, English", or "—" when nothing is set.
+  def coach_details_line(user)
+    years = ProviderApp::CoachDetails.experience_years(user)
+    [ { "female" => "Woman", "male" => "Man" }[user.gender], (pluralize(years, "year") if years),
+      user.languages.map(&:humanize).join(", ").presence ].compact.join(" · ").presence || "—"
+  end
+
   # "Martial arts" for a sport key.
   def sport_name(key)
     key == "fitness" ? "Fitness & strength" : key.humanize

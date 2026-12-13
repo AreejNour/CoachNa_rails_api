@@ -1,0 +1,23 @@
+<%# What clients see about the coach. Locals: gender, years, languages. %>
+<div class="form-pair">
+  <div class="form-row">
+    <label for="coach_gender">Man or woman</label>
+    <select id="coach_gender" name="coach[gender]">
+      <option value="">Not set</option>
+      <option value="female" <%= "selected" if gender == "female" %>>Woman</option>
+      <option value="male" <%= "selected" if gender == "male" %>>Man</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="coach_experience_years">Years of experience</label>
+    <input type="number" id="coach_experience_years" name="coach[experience_years]" value="<%= years %>" min="0" max="<%= ProviderApp::CoachDetails::MAX_YEARS %>" step="1">
+  </div>
+</div>
+<div class="form-row">
+  <label>Languages</label>
+  <input type="hidden" name="coach[languages][]" value="">
+  <% ProviderApp::CoachDetails::LANGUAGES.each do |key| %>
+    <label class="check"><input type="checkbox" name="coach[languages][]" value="<%= key %>" <%= "checked" if languages.include?(key) %>> <%= key.humanize %></label>
+  <% end %>
+  <small class="muted">Clients see these when they choose a coach. All of it is optional.</small>
+</div>

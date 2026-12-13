@@ -16,7 +16,8 @@ module Admin
       name: "The coach name must be 1-100 characters.",
       phone: "Enter a valid phone number.",
       sports: "Choose up to #{ProviderApp::Sports::MAX} sports from the list.",
-      branches: "Pick at least one branch of this academy."
+      branches: "Pick at least one branch of this academy.",
+      details: "Years of experience must be a whole number from 0 to #{ProviderApp::CoachDetails::MAX_YEARS}."
     }.freeze
 
     Service = ProviderApp::AcademyCoaches
@@ -30,7 +31,8 @@ module Admin
 
     def create
       coach = Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.field(:phone) { CoachApp::Input.phone(form_params[:phone], form_params[:country]) },
-                                      sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add)
+                                      sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add,
+                                      details: Admin::CoachDetailsForm.given(form_params))
       notice = if coach.invite_sms_sent
         "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”."
       else
@@ -43,12 +45,15 @@ module Admin
 
     def edit
       @form = { name: @coach.name, sports: @coach.sports, also_coaches: @coach.coaches ? "1" : "0",
+                gender: @coach.gender, experience_years: ProviderApp::CoachDetails.experience_years(@coach),
+                languages: @coach.languages,
                 branch_ids: ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || [] }
     end
 
     def update
       Service.update!(@provider, @coach, name: form_params[:name].to_s, sports: sports_for_update,
-                                         coaches: coaches_for_update, branch_ids: branch_ids_for_update)
+                                         coaches: coaches_for_update, branch_ids: branch_ids_for_update,
+                                         details: Admin::CoachDetailsForm.given(form_params))
       redirect_to admin_provider_path(@provider), notice: "Coach saved."
     rescue ApiError => e
       render_invalid(:edit, e)
@@ -94,7 +99,8 @@ module Admin
     def form_params
       raw = params[:coach]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:name, :phone, :country, :sports_given, :also_coaches, sports: [], branch_ids: [])
+        .permit(:name, :phone, :country, :sports_given, :also_coaches, :gender, :experience_years,
+                sports: [], branch_ids: [], languages: [])
     end
 
     def single_branch?

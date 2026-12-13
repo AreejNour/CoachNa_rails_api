@@ -283,4 +283,28 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes body, remove_admin_provider_coach_path(@academy, @owner)
     assert_includes body, "+ Add coach"
   end
+
+  test "the admin sets a coach's details, and a wrong number of years is refused" do
+    sign_in
+    coach = add_coach
+    details = { gender: "female", experience_years: "8", languages: [ "", "arabic" ] }
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports: [ "yoga" ] }.merge(details) }
+    assert_redirected_to admin_provider_path(@academy)
+    follow_redirect!
+    assert_select "dd", text: "Woman · 8 years · Arabic"
+
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports: [ "yoga" ] }.merge(details, experience_years: "lots") }
+    assert_response :unprocessable_entity
+    assert_select ".flash.alert", text: /Years of experience/
+  end
+
+  test "the admin sets a private coach's details on the provider page" do
+    sign_in
+    trainer = create_provider("Karim")
+    patch admin_provider_coach_details_path(trainer), params: { coach: { gender: "male", experience_years: "", languages: [ "", "arabic", "english" ] } }
+    assert_redirected_to admin_provider_path(trainer)
+    assert_equal [ "male", nil, %w[arabic english] ], trainer.owner.reload.then { [ _1.gender, _1.coaching_since, _1.languages ] }
+    patch admin_provider_coach_details_path(@academy), params: { coach: { gender: "male" } }
+    assert_nil @owner.reload.gender
+  end
 end
