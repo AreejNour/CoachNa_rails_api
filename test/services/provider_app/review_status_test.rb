@@ -67,8 +67,11 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "area"
   end
   def add_published_rule(provider, branch)
-    AvailabilityRule.create!(provider: provider, branch: branch, kind: "private", weekday: 1,
-                             start_time: "09:00", end_time: "10:00", published: true)
+    # Three weekdays, so the 8-session packages above fit (5 per weekday alone is too few).
+    [ 0, 2, 4 ].each do |weekday|
+      AvailabilityRule.create!(provider: provider, branch: branch, kind: "private", weekday: weekday,
+                               start_time: "09:00", end_time: "10:00", published: true)
+    end
   end
 
   def complete_academy(docs:)
@@ -154,5 +157,30 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   test "schedule is never a gap for a gym" do
     @provider.update!(kind: "gym")
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
+  end
+
+  test "a package that fits no branch is a package_fit gap, a partial fit or no times is not" do
+    pk = ProviderPackage.create!(provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
+                                 session_count: 12, booking_type: "private", party_size: 1)
+    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "package_fit"
+
+    AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 0, start_time: "10:00",
+                             end_time: "11:00", published: true)
+    assert_includes ProviderApp::ReviewStatus.missing(@provider), "package_fit"
+
+    other = Branch.create!(provider: @provider, name: "Other", status: "active")
+    [ 0, 2, 4 ].each do |d|
+      AvailabilityRule.create!(provider: @provider, branch: other, kind: "private", weekday: d, start_time: "10:00",
+                               end_time: "11:00", published: true)
+    end
+    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "package_fit"
+    assert pk.persisted?
+  end
+
+  test "a gym never has a package_fit gap" do
+    gym = Provider.create!(name: "Gym", kind: "gym", status: "incomplete")
+    Branch.create!(provider: gym, name: "Gym Branch", status: "active")
+    ProviderPackage.create!(provider: gym, name: "Monthly", duration_days: 30, price_piastres: 10_000)
+    assert_not_includes ProviderApp::ReviewStatus.missing(gym), "package_fit"
   end
 end

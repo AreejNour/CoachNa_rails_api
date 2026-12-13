@@ -42,7 +42,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
       post admin_provider_packages_path(@provider), params: { package: valid }
     end
     assert_redirected_to admin_provider_path(@provider)
-    assert_equal "Package added.", flash[:notice]
+    assert_equal "Package added. There are no private times yet, so clients can't book it until you add some.", flash[:notice]
     pk = @provider.provider_packages.find_by!(name: "Padel x8")
     assert_equal [ 8, "private", 2, 30, 120_050 ], [ pk.session_count, pk.booking_type, pk.party_size, pk.duration_days, pk.price_piastres ]
   end
@@ -85,7 +85,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
 
     patch admin_provider_package_path(@provider, pk), params: { package: valid(name: "Renamed", booking_type: "group", price_egp: "300.5") }
     assert_redirected_to admin_provider_path(@provider)
-    assert_equal "Package saved.", flash[:notice]
+    assert_equal "Package saved. There are no group times yet, so clients can't book it until you add some.", flash[:notice]
     assert_equal [ "Renamed", 30_050 ], [ pk.reload.name, pk.price_piastres ]
   end
 
@@ -212,5 +212,97 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     pk = make_package
     patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "99999999999") }
     assert_response :unprocessable_entity
+  end
+
+  # --- timetable fit ---
+
+  def fit_branches
+    main = @provider.branches.sole
+    main.update!(name: "Maadi")
+    dojo = Branch.create!(provider: @provider, name: "Rehab dojo", status: "active")
+    [ main, dojo ]
+  end
+
+  def add_rule(branch, weekday, kind: "private")
+    AvailabilityRule.create!(provider: @provider, branch: branch, kind: kind, weekday: weekday, start_time: "10:00",
+                             end_time: "11:00", capacity: (kind == "group" ? 5 : nil), published: true)
+  end
+
+  test "create that fits no branch is refused with how to fix it and keeps the typed values" do
+    sign_in
+    _main, dojo = fit_branches
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    assert_no_difference -> { ProviderPackage.count } do
+      post admin_provider_packages_path(@provider), params: { package: valid(session_count: "12", name: "Typed name") }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "12 sessions don&#39;t fit in 30 days at any branch (Rehab dojo: at most 9). " \
+                                   "Use fewer sessions, a longer duration, or add weekly times."
+    assert_includes response.body, "Typed name"
+  end
+
+  test "several non-fitting branches are joined" do
+    sign_in
+    main, dojo = fit_branches
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    add_rule(main, 0)
+    post admin_provider_packages_path(@provider), params: { package: valid(session_count: "12") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "(Maadi: at most 5; Rehab dojo: at most 9)"
+  end
+
+  test "create that fits at some branches saves with a notice naming the others" do
+    sign_in
+    main, dojo = fit_branches
+    [ 0, 2, 4 ].each { add_rule(main, _1) }
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    assert_difference -> { ProviderPackage.count }, 1 do
+      post admin_provider_packages_path(@provider), params: { package: valid(session_count: "12") }
+    end
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "Package added. It won't fit at Rehab dojo: at most 9 sessions in 30 days.", flash[:notice]
+  end
+
+  test "create with no times of its type saves with a notice, and so does an update" do
+    sign_in
+    post admin_provider_packages_path(@provider), params: { package: valid }
+    assert_equal "Package added. There are no private times yet, so clients can't book it until you add some.", flash[:notice]
+    pk = @provider.provider_packages.find_by!(name: "Padel x8")
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "6") }
+    assert_equal "Package saved. There are no private times yet, so clients can't book it until you add some.", flash[:notice]
+  end
+
+  test "a rename of a package that fits nowhere is not refused" do
+    sign_in
+    main, = fit_branches
+    add_rule(main, 0)
+    pk = make_package(session_count: 12, booking_type: "private", party_size: 1)
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "12", name: "Renamed") }
+    assert_redirected_to admin_provider_path(@provider)
+    assert_equal "Renamed", pk.reload.name
+  end
+
+  test "an update that changes sessions to a count that does not fit is refused" do
+    sign_in
+    main, = fit_branches
+    add_rule(main, 0)
+    pk = make_package(session_count: 4, booking_type: "private", party_size: 1)
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "12") }
+    assert_response :unprocessable_entity
+    assert_equal 4, pk.reload.session_count
+  end
+
+  test "the provider page marks a package that does not fit everywhere" do
+    sign_in
+    main, dojo = fit_branches
+    [ 0, 2, 4 ].each { add_rule(main, _1) }
+    [ 0, 2 ].each { add_rule(dojo, _1) }
+    make_package(session_count: 12, booking_type: "private", party_size: 1)
+    other = Branch.create!(provider: @provider, name: "Nasr City", status: "active")
+    get admin_provider_path(@provider)
+    assert_response :success
+    assert_includes response.body, "Fits at Maadi"
+    assert_includes response.body, "Rehab dojo: only 9 fit"
+    assert_includes response.body, "#{other.name}: no private times yet"
   end
 end

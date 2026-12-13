@@ -60,6 +60,20 @@ module ProviderApp
       result
     end
 
+    # True when a non-gym provider has an active session package that fits at no branch.
+    def self.any_none?(provider)
+      return false if provider.kind == "gym"
+
+      packages = provider.provider_packages.active.where.not(session_count: nil).to_a
+      return false if packages.empty?
+
+      rules = rules_for(provider)
+      packages.any? do |pk|
+        call(provider: provider, session_count: pk.session_count, booking_type: pk.booking_type,
+             duration_days: pk.duration_days, rules: rules).status == :none
+      end
+    end
+
     def self.status(branches)
       return :no_times if branches.empty?
 

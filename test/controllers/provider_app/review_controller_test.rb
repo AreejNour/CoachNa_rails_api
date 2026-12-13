@@ -25,8 +25,11 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     %w[id_front id_back certification].each do |kind|
       Document.create!(provider: @provider, kind: kind, file_path: "x")
     end
-    AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 1,
-                             start_time: "09:00", end_time: "10:00", published: true)
+    # Three weekdays, so the 8-session package fits the timetable.
+    [ 0, 2, 4 ].each do |weekday|
+      AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: weekday,
+                               start_time: "09:00", end_time: "10:00", published: true)
+    end
   end
 
   def assert_failure(status, message)
