@@ -55,8 +55,10 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     Service.remove!(@academy, coach)
     coach.reload.update!(password_hash: HASH)
 
+    coach.update_columns(email: "previous-holder@example.com")
     again = add
 
+    assert_nil again.reload.email
     assert_equal coach.id, again.id
     assert_equal "invited", again.status
     assert_nil again.reload.password_hash

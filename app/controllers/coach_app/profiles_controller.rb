@@ -11,10 +11,12 @@ module CoachApp
         raise ApiError.new(409, "profile not editable in current state")
       end
 
-      if attributes.key?(:email) && attributes[:email] != current_coach.email
-        EmailChange.check!(current_coach, attributes[:email], params[:currentPassword])
+      current_coach.with_lock do
+        if attributes.key?(:email) && attributes[:email] != current_coach.email
+          EmailChange.check!(current_coach, attributes[:email], params[:currentPassword])
+        end
+        current_coach.update!(attributes)
       end
-      current_coach.update!(attributes)
       render_success({ coach: CoachJson.call(current_coach) })
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "email already registered")
