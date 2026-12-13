@@ -1,10 +1,11 @@
-# Sign-up codes, one instance per account type ("coach", "provider"). Same table, settings and
-# messages as the Node API's OTP service, which keeps client codes in the same table under
-# account_type 'client'. Codes are scoped by account type, so a code for one kind of account can
-# never verify another's sign-up.
+# Phone codes, one instance per account type ("coach", "provider") and purpose ("signup" by default).
+# Same table, settings and messages as the Node API's OTP service, which keeps client codes in the
+# same table under account_type 'client'. Codes are scoped by account type and purpose, so a code for
+# one kind of account or use can never verify another.
 class PhoneOtp
-  def initialize(account_type)
+  def initialize(account_type, purpose: "signup")
     @account_type = account_type
+    @purpose = purpose
   end
 
   def create(phone)
@@ -13,7 +14,8 @@ class PhoneOtp
 
     code = generate_code
     PhoneVerification.create!(
-      phone: phone, account_type: @account_type, code_hash: digest(code), expires_at: ttl_seconds.seconds.from_now
+      phone: phone, account_type: @account_type, purpose: @purpose, code_hash: digest(code),
+      expires_at: ttl_seconds.seconds.from_now
     )
     { code: code, expires_in_seconds: ttl_seconds }
   end
@@ -37,6 +39,7 @@ class PhoneOtp
   # A wrong code raises after the commit, because raising inside would roll back the attempt
   # it just counted.
   def with_valid_code(phone, code)
+    code = CoachApp::PhoneNumber.ascii_digits(code.to_s).gsub(/\s+/, "")
     failure = nil
     result = PhoneVerification.transaction do
       row = scope(phone).where(consumed_at: nil).where("expires_at > ?", Time.current)
@@ -69,7 +72,7 @@ class PhoneOtp
     raise ApiError.new(429, "too many otp requests, try again later") if recent.count >= max_per_hour
   end
 
-  def scope(phone) = PhoneVerification.where(phone: phone, account_type: @account_type)
+  def scope(phone) = PhoneVerification.where(phone: phone, account_type: @account_type, purpose: @purpose)
 
   def digest(code) = Digest::SHA256.hexdigest(code)
 
