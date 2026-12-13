@@ -151,9 +151,9 @@ module CoachApp
     def self.body!(value)
       return nil if value.nil? || value == ""
 
-      text = Input.text(value).strip
+      text = Input.text(Input.clean_text(value)).strip
       return nil if text.empty?
-      raise ApiError.new(400, "validation failed") if text.length > BODY_MAX
+      Input.invalid!(:body) if text.length > BODY_MAX
 
       text
     end

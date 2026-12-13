@@ -9,6 +9,7 @@ class AdminUser < ApplicationRecord
 
   validates :email, presence: true, uniqueness: { case_sensitive: false }
   validates :name, presence: true
+  validates :password, length: { minimum: 8 }, allow_nil: true
 
   # Seed the first admin from env vars (wrapped by the `admin:create` rake task).
   def self.create_from_env!

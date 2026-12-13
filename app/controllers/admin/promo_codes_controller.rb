@@ -7,6 +7,8 @@ module Admin
   # piastres. Two extra submit buttons re-render the form without saving: `preview` (run the loss
   # check) and `search_clients` (look up clients for the allow-list, as the Clients page does).
   class PromoCodesController < BaseController
+    include Admin::FormNumbers
+
     CLIENT_SEARCH_LIMIT = 20
 
     before_action :load_code, only: %i[show edit update deactivate]
@@ -64,6 +66,7 @@ module Admin
       end
 
       saved = PromoCode.transaction do
+        next false unless valid_with_dates?
         next false unless @code.save
 
         @code.replace_clients!(selected_client_ids)
@@ -76,6 +79,16 @@ module Admin
         prepare_form(submitted: true)
         render template, status: :unprocessable_entity
       end
+    end
+
+    # Runs the model's checks and adds an error for every date that could not be read.
+    def valid_with_dates?
+      ok = @code.valid?
+      Array(@bad_dates).uniq.each do |field|
+        @code.errors.add(field, "is not a valid date and time")
+        ok = false
+      end
+      ok
     end
 
     def form_params
@@ -92,34 +105,39 @@ module Admin
       p = form_params
       attrs = {
         kind: p[:kind],
-        value: p[:kind] == "fixed" ? egp_to_piastres(p[:value]) : p[:value].presence,
-        max_discount_piastres: egp_to_piastres(p[:max_discount_egp]),
-        min_price_piastres: egp_to_piastres(p[:min_price_egp]),
+        value: p[:kind] == "fixed" ? egp_to_piastres(p[:value]) : (Admin::Numbers.plain(p[:value]) || p[:value]).presence,
+        max_discount_piastres: money(p[:max_discount_egp]),
+        min_price_piastres: money(p[:min_price_egp]),
         restrict_coach_id: p[:restrict_coach_id].presence,
         restrict_package_id: p[:restrict_package_id].presence,
         new_patients_only: p[:new_patients_only] == "1",
-        starts_at: cairo_time(p[:starts_at]),
-        ends_at: cairo_time(p[:ends_at]),
-        max_uses: p[:max_uses].presence,
+        starts_at: cairo_time(p[:starts_at], :starts_at),
+        ends_at: cairo_time(p[:ends_at], :ends_at),
+        max_uses: whole(p[:max_uses]),
         # Blank means no limit; a save that doesn't send the field keeps the current limit (1 on create).
-        max_uses_per_client: p.key?(:max_uses_per_client) ? p[:max_uses_per_client].presence : @code.max_uses_per_client,
+        max_uses_per_client: p.key?(:max_uses_per_client) ? whole(p[:max_uses_per_client]) : @code.max_uses_per_client,
         active: p[:active] == "1"
       }
       @code.persisted? ? attrs : attrs.merge(code: p[:code])
     end
 
-    # A datetime-local value ("2026-12-01T00:00") read as Cairo time. Blank -> nil.
-    def cairo_time(text)
+    # A datetime-local value ("2026-12-01T00:00") read as Cairo time. Blank -> nil. A date that can't be
+    # read is remembered (@bad_dates) so the form says so instead of silently dropping it.
+    def cairo_time(text, field)
       text.presence && PromoCode::TIME_ZONE.parse(text)
+    rescue ArgumentError, TypeError
+      (@bad_dates ||= []) << field
+      nil
     end
 
     # "12.5" -> 1250. Blank -> nil. Anything unparseable is passed through so validation rejects it.
-    def egp_to_piastres(text)
-      return nil if text.blank?
+    def money(text)
+      text.blank? ? nil : egp_to_piastres(text)
+    end
 
-      (BigDecimal(text.to_s.strip) * 100).round.to_i
-    rescue ArgumentError
-      text
+    # Blank -> nil; Arabic digits read; anything else is passed through so validation rejects it.
+    def whole(text)
+      text.blank? ? nil : integer(text)
     end
 
     # 1250 -> "12.50", 10000 -> "100". nil stays nil.

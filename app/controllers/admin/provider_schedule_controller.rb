@@ -12,6 +12,15 @@ module Admin
 
     INVALID = "Check the values: start before end, group capacity 1 or more, note up to " \
               "#{ProviderApp::AvailabilityRuleParams::NOTE_MAX} characters.".freeze
+    FIELD_ERRORS = {
+      kind: "Choose private or group.",
+      weekday: "Choose a weekday.",
+      start_time: "Enter a valid start time, like 18:00.",
+      end_time: "Enter a valid end time, like 19:00, after the start time.",
+      capacity: "Group capacity must be a whole number from 1 to #{ProviderApp::AvailabilityRuleParams::CAPACITY_MAX}; a private slot has none.",
+      audience: "Choose who the slot is for.",
+      note: "The note can be up to #{ProviderApp::AvailabilityRuleParams::NOTE_MAX} characters."
+    }.freeze
     NOT_AT_BRANCH = "This coach doesn't work at that branch. Tick the branch under Coaches first.".freeze
     NOT_OWNED = "Choose one of this provider's branches and coaches.".freeze
 
@@ -128,7 +137,7 @@ module Admin
       @form = form_params.to_h.symbolize_keys
       @error = if error.status == 409 then NOT_AT_BRANCH
       elsif error.status == 404 then NOT_OWNED
-      else INVALID
+      else FIELD_ERRORS.fetch(error.field, INVALID)
       end
       render template, status: :unprocessable_entity
     end

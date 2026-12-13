@@ -52,9 +52,9 @@ module CoachApp
     def self.update!(coach, id, attrs)
       question = find_owned!(coach, id)
       changes = {}
-      changes[:label] = Input.trimmed(attrs["label"], max: LABEL_MAX) if attrs.key?("label")
+      changes[:label] = Input.field(:label) { Input.trimmed(attrs["label"], max: LABEL_MAX) } if attrs.key?("label")
       changes[:required] = valid_required(attrs["required"]) if attrs.key?("required")
-      changes[:options] = valid_options(attrs["options"], question.type) if attrs.key?("options")
+      changes[:options] = Input.field(:options) { valid_options(attrs["options"], question.type) } if attrs.key?("options")
       Input.invalid! if changes.empty?
 
       question.update!(changes)
@@ -94,12 +94,12 @@ module CoachApp
     end
 
     def self.valid_attrs(attrs, keep_keys: true)
-      type = valid_type(attrs["type"])
+      type = Input.field(:type) { valid_type(attrs["type"]) }
       {
         type: type,
-        label: Input.trimmed(attrs["label"], max: LABEL_MAX),
+        label: Input.field(:label) { Input.trimmed(attrs["label"], max: LABEL_MAX) },
         required: valid_required(attrs.key?("required") ? attrs["required"] : true),
-        options: valid_options(attrs["options"], type, keep_keys: keep_keys)
+        options: Input.field(:options) { valid_options(attrs["options"], type, keep_keys: keep_keys) }
       }
     end
     private_class_method :valid_attrs

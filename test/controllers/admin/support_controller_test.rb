@@ -206,9 +206,8 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
         post admin_reply_support_ticket_path(ticket), params: { body: "  " }
       end
     end
-    assert_redirected_to admin_support_ticket_path(ticket)
+    assert_response :unprocessable_entity
     assert_equal "open", ticket.reload.status
-    follow_redirect!
     assert_includes @response.body, "flash alert"
   end
 

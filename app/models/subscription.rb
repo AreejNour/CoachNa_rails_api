@@ -40,10 +40,8 @@ class Subscription < ApplicationRecord
   scope :search, lambda { |q|
     next if q.blank?
 
-    like = "%#{sanitize_sql_like(q)}%"
     joins(:client, :coach).where(
-      "clients.full_name ILIKE :like OR clients.phone ILIKE :like OR coaches.full_name ILIKE :like",
-      like: like,
+      *Admin::Search.condition(q, names: %w[clients.full_name coaches.full_name], phones: %w[clients.phone])
     )
   }
 end

@@ -5,11 +5,13 @@ module ProviderApp
   module PackageParams
     NAME_MAX      = 100
     DURATION_MAX  = 3660
+    PRICE_MAX     = 100_000_000 # EGP 1,000,000 in piastres
+    SESSIONS_MAX  = 1000
     BOOKING_TYPES = %w[group private].freeze
 
     def self.create(params, kind: "gym")
       base = {
-        name:           CoachApp::Input.trimmed(params[:name], max: NAME_MAX),
+        name:           CoachApp::Input.field(:name) { CoachApp::Input.trimmed(params[:name], max: NAME_MAX) },
         duration_days:  duration(params[:durationDays]),
         price_piastres: price(params[:pricePiastres])
       }
@@ -22,30 +24,30 @@ module ProviderApp
     end
 
     def self.duration(value)
-      CoachApp::Input.invalid! unless value.is_a?(Integer) && value.between?(1, DURATION_MAX)
+      CoachApp::Input.invalid!(:duration) unless value.is_a?(Integer) && value.between?(1, DURATION_MAX)
       value
     end
     private_class_method :duration
 
     def self.price(value)
-      CoachApp::Input.invalid! unless value.is_a?(Integer) && value.positive?
+      CoachApp::Input.invalid!(:price) unless value.is_a?(Integer) && value.between?(1, PRICE_MAX)
       value
     end
     private_class_method :price
 
     def self.session_fields(params)
       count = params[:sessionCount]
-      CoachApp::Input.invalid! unless count.is_a?(Integer) && count >= 1
+      CoachApp::Input.invalid!(:sessions) unless count.is_a?(Integer) && count.between?(1, SESSIONS_MAX)
 
       booking_type = params[:bookingType]
-      CoachApp::Input.invalid! unless BOOKING_TYPES.include?(booking_type)
+      CoachApp::Input.invalid!(:booking_type) unless BOOKING_TYPES.include?(booking_type)
 
       party_size = params[:partySize]
       if booking_type == "private"
-        CoachApp::Input.invalid! unless party_size.is_a?(Integer) && party_size.between?(1, 3)
+        CoachApp::Input.invalid!(:party_size) unless party_size.is_a?(Integer) && party_size.between?(1, 3)
       else
         # group: party_size must be absent/nil
-        CoachApp::Input.invalid! unless party_size.nil?
+        CoachApp::Input.invalid!(:party_size) unless party_size.nil?
       end
 
       { session_count: count, booking_type: booking_type, party_size: party_size }

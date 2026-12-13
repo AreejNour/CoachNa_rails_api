@@ -269,7 +269,7 @@ module Admin
         conflict = error.extra[:conflict]
         who = coach_name.presence || "The coach"
         conflict ? "#{who} is busy then: session at #{conflict[:branchName]}, #{slot_when(Time.iso8601(conflict[:startsAt]))}." : "#{who} is busy then."
-      else error.message
+      else "That change couldn't be saved. Check the details and try again."
       end
     end
   end

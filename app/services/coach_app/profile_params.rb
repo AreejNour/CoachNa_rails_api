@@ -9,7 +9,7 @@ module CoachApp
       attributes = {}
       attributes[:full_name] = Input.full_name(params[:fullName]) if params.key?(:fullName)
       attributes[:email] = Input.email(params[:email]) if params.key?(:email)
-      attributes[:bio] = Input.trimmed(params[:bio], max: BIO_MAX) if params.key?(:bio)
+      attributes[:bio] = Input.trimmed(Input.clean_text(params[:bio]), max: BIO_MAX) if params.key?(:bio)
       attributes[:specialties] = specialties(params[:specialties]) if params.key?(:specialties)
       attributes[:years_experience] = years(params[:yearsExperience]) if params.key?(:yearsExperience)
       attributes[:gender] = gender(params[:gender]) if params.key?(:gender)

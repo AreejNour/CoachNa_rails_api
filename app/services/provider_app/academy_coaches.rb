@@ -9,9 +9,9 @@ module ProviderApp
     class << self
       # +phone+ is already E.164; +branch_ids+ is nil (the default) or raw ids, checked by CoachBranches.parse.
       def add!(provider, name:, phone:, sports:, branch_ids: nil)
-        name   = CoachApp::Input.trimmed(name.to_s, max: NAME_MAX)
-        sports = coach_sports(provider, sports)
-        branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids.nil?
+        name   = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) }
+        sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) }
+        branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids.nil?
 
         # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
         # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
@@ -33,10 +33,10 @@ module ProviderApp
       # Every argument defaults to :keep ("not given"); at least one must be given.
       def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP)
         attrs = {}
-        attrs[:name]    = CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) unless name == KEEP
-        attrs[:sports]  = coach_sports(provider, sports) unless sports == KEEP
+        attrs[:name]    = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) } unless name == KEEP
+        attrs[:sports]  = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
-        branch_ids = CoachBranches.parse(branch_ids, provider: provider) unless branch_ids == KEEP
+        branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
         CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
 
         GymUser.transaction do

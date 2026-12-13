@@ -10,7 +10,8 @@ module ProviderApp
     def create
       require_editable!
       authorize!("branches.manage")
-      attrs  = ProviderApp::BranchParams.parse(params, require_name: true).merge(status: "active")
+      attrs  = ProviderApp::BranchParams.parse(params, require_name: true, kind: current_provider.kind).merge(status: "active")
+      ProviderApp::BranchParams.check_unique_name!(current_provider, attrs[:name])
       branch = current_provider.branches.create!(attrs)
       render_success({ branch: ProviderApp::BranchJson.call(branch) }, status: :created)
     end
@@ -19,7 +20,9 @@ module ProviderApp
       require_editable_or_area_only!
       branch = owned!(params[:id])
       authorize!("branch.edit", branch: branch)
-      branch.update!(ProviderApp::BranchParams.parse(params, require_name: false))
+      attrs = ProviderApp::BranchParams.parse(params, require_name: false, kind: current_provider.kind)
+      ProviderApp::BranchParams.check_unique_name!(current_provider, attrs[:name], except: branch) if branch.status == "active"
+      branch.update!(attrs)
       render_success({ branch: ProviderApp::BranchJson.call(branch) })
     end
 
@@ -44,7 +47,7 @@ module ProviderApp
       return if Provider::EDITABLE_STATUSES.include?(current_provider.status)
 
       if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)
-        keys = ProviderApp::BranchParams.parse(params, require_name: false).keys
+        keys = ProviderApp::BranchParams.parse(params, require_name: false, kind: current_provider.kind).keys
         return if keys.any? && (keys - %i[governorate area]).empty?
       end
 

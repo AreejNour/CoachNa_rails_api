@@ -21,7 +21,7 @@ module Admin
         attrs[:phone] = parse("Phone is invalid.") { CoachApp::Input.phone(phone, country.presence || "EG") }
         raise Invalid, "Phone already registered." if Admin::ProviderCreation.phone_taken?(attrs[:phone], except_user_id: owner.id)
       end
-      if attrs[:email] && GymUser.where.not(id: owner.id).exists?(email: attrs[:email])
+      if attrs[:email] && GymUser.email_taken?(attrs[:email], except_id: owner.id)
         raise Invalid, "Email already registered."
       end
 

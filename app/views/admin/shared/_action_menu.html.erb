@@ -45,7 +45,7 @@
             <%= number_field_tag :commission, nil, id: "action-#{record_id}-#{action[:key]}-field", step: "any", min: 0, max: 100, required: true %>
           <% else %>
             <%= label_tag "action-#{record_id}-#{action[:key]}-field", "Reason" %>
-            <%= text_area_tag :reason, nil, id: "action-#{record_id}-#{action[:key]}-field", required: true, rows: 4 %>
+            <%= text_area_tag :reason, nil, id: "action-#{record_id}-#{action[:key]}-field", required: true, rows: 4, maxlength: Admin::ReasonText::MAX %>
           <% end %>
         </div>
         <% if action[:danger] %><p class="muted">This cannot be undone.</p><% end %>

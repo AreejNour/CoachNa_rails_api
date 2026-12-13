@@ -63,23 +63,23 @@ module CoachApp
       out = {}
 
       if !partial || given?(attrs, "name")
-        out[:name] = Input.trimmed(attrs["name"], max: NAME_MAX)
+        out[:name] = Input.field(:name) { Input.trimmed(attrs["name"], max: NAME_MAX) }
       end
 
       if !partial || attrs.key?("description")
-        out[:description] = valid_description(attrs["description"])
+        out[:description] = Input.field(:description) { valid_description(attrs["description"]) }
       end
 
       if !partial || given?(attrs, "pricePiastres")
-        out[:price_piastres] = integer_in(attrs["pricePiastres"], PRICE_MIN, PRICE_MAX)
+        out[:price_piastres] = Input.field(:price) { integer_in(attrs["pricePiastres"], PRICE_MIN, PRICE_MAX) }
       end
 
       if !partial || given?(attrs, "durationDays")
-        out[:duration_days] = integer_in(attrs["durationDays"], DURATION_MIN, DURATION_MAX)
+        out[:duration_days] = Input.field(:duration) { integer_in(attrs["durationDays"], DURATION_MIN, DURATION_MAX) }
       end
 
       if !partial || given?(attrs, "includes")
-        out[:includes] = valid_includes(attrs["includes"])
+        out[:includes] = Input.field(:includes) { valid_includes(attrs["includes"]) }
       end
 
       Input.invalid! if out.empty?
@@ -93,7 +93,7 @@ module CoachApp
     private_class_method :given?
 
     def self.valid_description(value)
-      return nil if value.nil? || value == ""
+      return nil if value.nil? || (value.is_a?(String) && value.valid_encoding? && value.strip.empty?)
 
       unless value.is_a?(String) && value.valid_encoding? && !value.include?("\0") && value.length <= DESCRIPTION_MAX
         Input.invalid!

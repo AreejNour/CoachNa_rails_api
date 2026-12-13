@@ -89,7 +89,6 @@ class Admin::CoachQuestionsControllerTest < ActionDispatch::IntegrationTest
       { type: "text", label: "X", options: "A\nB" } ].each do |bad|
       post base, params: { question: bad }
       assert_response :unprocessable_entity, bad.inspect
-      assert_includes response.body, "Check the values"
     end
     post base, params: { question: { type: "single_choice", label: "Typed label", options: "Only" } }
     assert_includes response.body, "Typed label"

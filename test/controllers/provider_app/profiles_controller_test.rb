@@ -96,3 +96,21 @@ class ProviderApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_failure :unauthorized, "unauthorized"
   end
 end
+
+class ProviderApp::ProfileLocationClearTest < ActiveSupport::TestCase
+  test "null location clears the position for a trainer or academy, is refused for a gym" do
+    %w[trainer academy].each do |kind|
+      attrs = ProviderApp::ProfileParams.parse({ location: nil }.with_indifferent_access, kind: kind)
+      assert_equal [ nil, nil ], [ attrs[:latitude], attrs[:longitude] ], kind
+      attrs = ProviderApp::BranchParams.parse({ location: nil }.with_indifferent_access, require_name: false, kind: kind)
+      assert_equal [ nil, nil ], [ attrs[:latitude], attrs[:longitude] ], kind
+    end
+    assert_raises(ApiError) { ProviderApp::ProfileParams.parse({ location: nil }.with_indifferent_access, kind: "gym") }
+    assert_raises(ApiError) { ProviderApp::BranchParams.parse({ location: nil }.with_indifferent_access, require_name: false, kind: "gym") }
+  end
+
+  test "a missing location key leaves the position alone" do
+    attrs = ProviderApp::BranchParams.parse({ name: "B" }.with_indifferent_access, require_name: true, kind: "trainer")
+    assert_not attrs.key?(:latitude)
+  end
+end

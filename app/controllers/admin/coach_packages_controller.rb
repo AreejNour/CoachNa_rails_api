@@ -8,6 +8,14 @@ module Admin
     INVALID = "Check the values: name 1-80 characters, price EGP 0.01-100,000, duration 1-365 days, " \
               "1-20 includes (one per line, up to 120 characters each), description up to 2000 characters.".freeze
 
+    FIELD_ERRORS = {
+      name: "The name must be 1-80 characters.",
+      description: "The description can be up to 2000 characters.",
+      price: "The price must be between EGP 0.01 and EGP 100,000.",
+      duration: "The duration must be 1-365 days.",
+      includes: "Add 1-20 includes, one per line, up to 120 characters each."
+    }.freeze
+
     before_action :load_coach
     before_action :load_package, only: %i[edit update deactivate reactivate]
 
@@ -62,10 +70,10 @@ module Admin
         Admin::CoachContentNotice.notify!(@coach, :packages)
       end
       redirect_to packages_tab, notice: "Package saved."
-    rescue ApiError
+    rescue ApiError => e
       @package ||= CoachPackage.new(coach: @coach)
       @form = form_params.to_h.symbolize_keys
-      @error = INVALID
+      @error = FIELD_ERRORS.fetch(e.field, INVALID)
       render template, status: :unprocessable_entity
     end
 

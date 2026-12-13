@@ -13,7 +13,7 @@ module ProviderApp
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
     def self.call(provider:, slot:, cancelled_by:, reason: nil, proposal: nil)
-      reason = reason.to_s.strip.presence
+      reason = CoachApp::Input.clean_text(reason.to_s).strip.presence
       raise ApiError.new(400, "reason too long") if reason && reason.length > MAX_REASON
 
       if proposal

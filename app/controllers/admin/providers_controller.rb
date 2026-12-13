@@ -50,6 +50,8 @@ module Admin
                                       country: owner[:country], email: owner[:email])
       redirect_to admin_provider_path(provider), notice: "Owner updated."
     rescue Admin::ProviderOwnerUpdate::Invalid, Admin::ProviderEditing::Error => e
+      # Short values only (the flash lives in a size-limited cookie): they go back into the form.
+      flash[:owner_form] = owner.to_unsafe_h.slice("name", "phone", "country", "email").transform_values { _1.to_s.first(300) } if owner
       redirect_to admin_provider_path(provider), alert: e.message
     end
 

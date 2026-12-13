@@ -6,6 +6,13 @@ module Admin
     INVALID = "Check the values: question 1-200 characters; choice questions need 2-20 different " \
               "options (one per line, up to 120 characters each); other types take no options.".freeze
 
+    FIELD_ERRORS = {
+      type: "Choose a question type.",
+      label: "The question must be 1-200 characters.",
+      options: "Choice questions need 2-20 different options (one per line, up to 120 characters each); " \
+               "other types take no options."
+    }.freeze
+
     before_action :load_coach
     before_action :load_question, only: %i[edit update archive move]
 
@@ -66,11 +73,11 @@ module Admin
         Admin::CoachContentNotice.notify!(@coach, :intake)
       end
       redirect_to intake_tab, notice: "Question saved."
-    rescue ApiError
+    rescue ApiError => e
       @question ||= QuestionnaireQuestion.new
       @form = form_params.to_h.symbolize_keys
       @form[:type] = @question.type if @question.persisted?
-      @error = INVALID
+      @error = FIELD_ERRORS.fetch(e.field, INVALID)
       render template, status: :unprocessable_entity
     end
 

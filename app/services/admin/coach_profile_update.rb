@@ -39,7 +39,7 @@ module Admin
       check(errors, "Phone is invalid.") { attrs[:phone] = CoachApp::Input.phone(params[:phone], params[:country].presence || "EG") }
       check(errors, "Email is invalid.") { attrs[:email] = CoachApp::Input.email(params[:email]) }
       check(errors, "Bio is required (up to #{CoachApp::ProfileParams::BIO_MAX} characters).") do
-        attrs[:bio] = CoachApp::Input.trimmed(params[:bio], max: CoachApp::ProfileParams::BIO_MAX)
+        attrs[:bio] = CoachApp::Input.trimmed(CoachApp::Input.clean_text(params[:bio]), max: CoachApp::ProfileParams::BIO_MAX)
       end
       check(errors, "Years of experience must be a whole number from 0 to #{CoachApp::ProfileParams::YEARS_MAX}.") do
         attrs[:years_experience] = Admin::CoachCreation.years(params[:years_experience])
@@ -55,7 +55,7 @@ module Admin
          (Coach.where.not(id: coach.id).exists?(phone: attrs[:phone]) || GymUser.current.exists?(phone: attrs[:phone]))
         errors << "Phone already registered."
       end
-      errors << "Email already registered." if attrs[:email] && Coach.where.not(id: coach.id).exists?(email: attrs[:email])
+      errors << "Email already registered." if attrs[:email] && Coach.email_taken?(attrs[:email], except_id: coach.id)
       errors
     end
     private_class_method :duplicates

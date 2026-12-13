@@ -5,6 +5,9 @@ class PromoCode < ApplicationRecord
   KINDS = %w[percent fixed].freeze
   MIN_PAYABLE_PIASTRES = 1000
   MIN_FIXED_PIASTRES = 100
+  # Largest money amount (EGP 1,000,000) and count the form accepts; the columns are 32-bit integers.
+  MAX_PIASTRES = 100_000_000
+  MAX_COUNT = 1_000_000
   FILTERS = %w[active inactive expired].freeze
   # Admins type and read promo dates in Egypt's time; the app itself stays on UTC.
   TIME_ZONE = ActiveSupport::TimeZone["Africa/Cairo"]
@@ -24,11 +27,13 @@ class PromoCode < ApplicationRecord
   validates :code, presence: true, uniqueness: { case_sensitive: false }
   validates :code, format: { with: /\A[A-Z0-9]{3,20}\z/, message: "must be 3-20 letters or digits" }, allow_blank: true
   validates :kind, inclusion: { in: KINDS }
-  validates :value, numericality: { only_integer: true }
+  validates :value, numericality: { only_integer: true, less_than_or_equal_to: MAX_PIASTRES }
   validates :funded_by, inclusion: { in: %w[platform], message: "must be platform" }
   validates :created_by_admin_id, presence: true
-  validates :max_discount_piastres, :min_price_piastres, :max_uses, :max_uses_per_client,
-            numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
+  validates :max_discount_piastres, :min_price_piastres,
+            numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: MAX_PIASTRES }, allow_nil: true
+  validates :max_uses, :max_uses_per_client,
+            numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: MAX_COUNT }, allow_nil: true
   validates :min_duration_days, :max_duration_days,
             numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :value_in_range

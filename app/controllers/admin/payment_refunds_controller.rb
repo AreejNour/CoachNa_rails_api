@@ -3,8 +3,6 @@ module Admin
   # payment's gateway and records it (Admin::PaymentRefund). Success or the reason it failed comes
   # back as a flash on the page the form was on.
   class PaymentRefundsController < BaseController
-    EGP_FORMAT = /\A\d+(\.\d{1,2})?\z/
-
     def create
       payment = Payment.find(params[:payment_id])
       begin
@@ -27,12 +25,12 @@ module Admin
 
     private
 
-    # "100.50" EGP -> 10050 piastres; nil for anything that isn't up to 2 decimals (the service refuses nil).
+    # "100.50" EGP -> 10050 piastres (Arabic digits and separators too); nil for anything that isn't
+    # up to 2 decimals (the service refuses nil).
     def piastres(value)
-      text = value.to_s.strip
-      return nil unless text.match?(EGP_FORMAT)
-
-      (BigDecimal(text) * 100).to_i
+      Admin::Numbers.piastres(value, max_egp: 10_000_000)
+    rescue ArgumentError
+      nil
     end
 
     def default_return(payment)

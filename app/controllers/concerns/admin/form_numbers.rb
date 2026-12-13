@@ -4,18 +4,19 @@ module Admin
   module FormNumbers
     private
 
-    # "250" / "250.5" (EGP) -> piastres integer; text unchanged when it is not a sane amount.
+    # "250" / "250.5" / "٢٥٠٫٥" (EGP) -> piastres integer; text unchanged when it is not a sane amount.
+    # The wide guard only keeps the number inside the column; the form's own rules set the real maximum.
     def egp_to_piastres(text)
-      value = BigDecimal(text.to_s.strip)
-      return text.to_s unless value.finite? && value.abs <= 1_000_000
-
-      (value * 100).round.to_i
-    rescue ArgumentError, TypeError, FloatDomainError
+      Admin::Numbers.piastres(text, max_egp: 10_000_000) || text.to_s
+    rescue Admin::Numbers::TooLarge
+      Admin::Numbers::TOO_BIG
+    rescue ArgumentError
       text.to_s
     end
 
     def integer(text)
-      Integer(text.to_s.strip, 10)
+      plain = Admin::Numbers.plain(text)
+      Integer(plain.to_s.delete(","), 10)
     rescue ArgumentError
       text.to_s
     end

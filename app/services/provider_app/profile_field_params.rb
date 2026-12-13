@@ -13,7 +13,10 @@ module ProviderApp
     end
 
     # Returns [lat, lng].
-    def self.location(value)
+    # A null location clears the saved position, for private coaches and academies only (+clearable+).
+    def self.location(value, clearable: false)
+      return [ nil, nil ] if value.nil? && clearable
+
       hash = plain_hash(value)
       lat  = hash["lat"]
       lng  = hash["lng"]
@@ -36,7 +39,10 @@ module ProviderApp
       hash
     end
 
+    # Missing text (null, or only spaces) clears the description.
     def self.description(value)
+      return nil if value.nil? || (value.is_a?(String) && value.valid_encoding? && value.strip.empty?)
+
       CoachApp::Input.trimmed(value, max: DESCRIPTION_MAX)
     end
 

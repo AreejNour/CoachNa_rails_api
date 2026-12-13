@@ -91,7 +91,7 @@ module Admin
       check(errors, "Phone is invalid.") { attrs[:phone] = CoachApp::Input.phone(params[:phone], params[:country]) }
       check(errors, "Email is invalid.") { attrs[:email] = CoachApp::Input.email(params[:email]) }
       check(errors, "Bio is required (up to #{CoachApp::ProfileParams::BIO_MAX} characters).") do
-        attrs[:bio] = CoachApp::Input.trimmed(params[:bio], max: CoachApp::ProfileParams::BIO_MAX)
+        attrs[:bio] = CoachApp::Input.trimmed(CoachApp::Input.clean_text(params[:bio]), max: CoachApp::ProfileParams::BIO_MAX)
       end
       check(errors, "Years of experience must be a whole number from 0 to #{CoachApp::ProfileParams::YEARS_MAX}.") do
         attrs[:years_experience] = years(params[:years_experience])
@@ -127,7 +127,7 @@ module Admin
       errors = []
       # One phone = one type: a private coach or academy member's phone is taken too, as in app sign-up.
       errors << "Phone already registered." if attrs[:phone] && ProviderApp::AcademyCoaches.phone_taken?(attrs[:phone])
-      errors << "Email already registered." if attrs[:email] && Coach.exists?(email: attrs[:email])
+      errors << "Email already registered." if attrs[:email] && Coach.email_taken?(attrs[:email])
       errors
     end
     private_class_method :duplicates
@@ -174,9 +174,9 @@ module Admin
     private_class_method :date_of_birth
 
     def self.commission(value)
-      number = Float(value.to_s.strip, exception: false)
-      CoachApp::Input.invalid! unless number&.between?(0, 100)
-      number
+      Admin::Numbers.percent(value)
+    rescue ArgumentError
+      CoachApp::Input.invalid!
     end
     private_class_method :commission
   end

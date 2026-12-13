@@ -69,7 +69,7 @@
           <% if @kind == "group" %>
             <div class="form-row">
               <label for="session_capacity"><%= render "admin/provider_sessions/icon", name: "people" %> Places</label>
-              <input type="number" min="1" id="session_capacity" name="session[capacity]" value="<%= @form[:capacity] %>">
+              <input type="number" min="1" max="1000" id="session_capacity" name="session[capacity]" value="<%= @form[:capacity] %>">
             </div>
           <% end %>
         </div>

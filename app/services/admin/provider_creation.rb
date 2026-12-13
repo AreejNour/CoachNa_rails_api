@@ -273,9 +273,9 @@ module Admin
     private_class_method :audience
 
     def self.commission(value)
-      number = Float(value.to_s.strip, exception: false)
-      CoachApp::Input.invalid! unless number&.between?(0, 100)
-      number
+      Admin::Numbers.percent(value)
+    rescue ArgumentError
+      CoachApp::Input.invalid!
     end
     private_class_method :commission
   end

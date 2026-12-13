@@ -29,7 +29,7 @@ module CoachApp
 
     def self.update_custom!(coach, id, attrs)
       food = find_owned!(coach, id)
-      food.update!(validated(attrs, partial: true))
+      food.update!(validated(attrs, partial: true, existing: food))
       food
     end
 
@@ -46,7 +46,7 @@ module CoachApp
 
     # Builds validated DB attributes. On create everything required; on PATCH only present keys,
     # and an empty PATCH is invalid. householdUnit and gramsPerUnit are paired (both or neither).
-    def self.validated(attrs, partial:)
+    def self.validated(attrs, partial:, existing: nil)
       out = {}
 
       out[:name_ar] = Input.trimmed(attrs["nameAr"], max: NAME_MAX) if !partial || given?(attrs, "nameAr")
@@ -64,9 +64,21 @@ module CoachApp
       end
 
       Input.invalid! if out.empty?
+      check_macro_total(out, existing)
       out
     end
     private_class_method :validated
+
+    # Protein, carbs and fat per 100 g can't add up to more than 100 g (a 100 g food can't hold more).
+    def self.check_macro_total(out, existing)
+      return unless out.key?(:protein_per_100) || out.key?(:carbs_per_100) || out.key?(:fat_per_100)
+
+      total = %i[protein_per_100 carbs_per_100 fat_per_100].sum do |key|
+        BigDecimal((out[key] || existing&.public_send(key)).to_s)
+      end
+      Input.invalid! if total > 100
+    end
+    private_class_method :check_macro_total
 
     def self.given?(attrs, key) = attrs.key?(key) && !attrs[key].nil?
     private_class_method :given?

@@ -19,7 +19,7 @@
     <%= form_with url: admin_login_path, method: :post do |f| %>
       <div class="form-row">
         <%= f.label :email, "Email" %>
-        <%= f.email_field :email, autofocus: true, autocomplete: "username" %>
+        <%= f.email_field :email, value: params[:email].to_s.scrub("").delete("\0"), autofocus: true, autocomplete: "username" %>
       </div>
       <div class="form-row">
         <%= f.label :password, "Password" %>

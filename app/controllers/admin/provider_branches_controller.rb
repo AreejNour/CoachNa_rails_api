@@ -9,6 +9,14 @@ module Admin
               "#{ProviderApp::ProfileFieldParams::DESCRIPTION_MAX} characters, choose a governorate and area, " \
               "session length 30, 45, 60 or 90 minutes.".freeze
 
+    FIELD_ERRORS = {
+      name: "The branch name must be 1-100 characters.",
+      description: "The description can be up to #{ProviderApp::ProfileFieldParams::DESCRIPTION_MAX} characters.",
+      duplicate_name: "Another active branch already has this name.",
+      area: "Choose a governorate and an area from the list.",
+      session_minutes: "Session length must be 30, 45, 60 or 90 minutes."
+    }.freeze
+
     before_action :load_provider
     before_action :load_branch, only: %i[edit update hide restore]
 
@@ -19,11 +27,12 @@ module Admin
 
     def create
       attrs = parse_form(require_name: true, clear_description: false)
+      ProviderApp::BranchParams.check_unique_name!(@provider, attrs[:name])
       @provider.branches.create!(attrs.merge(status: "active"))
       redirect_to admin_provider_path(@provider), notice: "Branch added."
-    rescue ApiError
+    rescue ApiError => e
       @branch = @provider.branches.new
-      render_invalid(:new)
+      render_invalid(:new, e)
     end
 
     def edit
@@ -33,10 +42,12 @@ module Admin
     end
 
     def update
-      @branch.update!(parse_form(require_name: true, clear_description: true))
+      attrs = parse_form(require_name: true, clear_description: true)
+      ProviderApp::BranchParams.check_unique_name!(@provider, attrs[:name], except: @branch) if @branch.status == "active"
+      @branch.update!(attrs)
       redirect_to admin_provider_path(@provider), notice: "Branch saved."
-    rescue ApiError
-      render_invalid(:edit)
+    rescue ApiError => e
+      render_invalid(:edit, e)
     end
 
     def hide
@@ -52,6 +63,11 @@ module Admin
     end
 
     def restore
+      begin
+        ProviderApp::BranchParams.check_unique_name!(@provider, @branch.name, except: @branch)
+      rescue ApiError
+        return redirect_to admin_provider_path(@provider), alert: FIELD_ERRORS[:duplicate_name]
+      end
       @branch.update!(status: "active")
       redirect_to admin_provider_path(@provider), notice: "Branch restored."
     end
@@ -90,9 +106,9 @@ module Admin
         .permit(:name, :description, :governorate, :area, :session_minutes)
     end
 
-    def render_invalid(template)
+    def render_invalid(template, error)
       @form = form_params.to_h.symbolize_keys
-      @error = INVALID
+      @error = FIELD_ERRORS.fetch(error.field, INVALID)
       render template, status: :unprocessable_entity
     end
 
@@ -100,7 +116,7 @@ module Admin
     # always sets both). BranchParams rejects an empty description, so on update a blank one is cleared to nil here.
     def parse_form(require_name:, clear_description:)
       p = form_params
-      CoachApp::Input.invalid! if p[:governorate].blank? || p[:area].blank?
+      CoachApp::Input.invalid!(:area) if p[:governorate].blank? || p[:area].blank?
 
       hash = { name: p[:name].to_s, governorate: p[:governorate].to_s, area: p[:area].to_s,
                sessionMinutes: integer(p[:session_minutes]) }

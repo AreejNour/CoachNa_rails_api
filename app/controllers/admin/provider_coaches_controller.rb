@@ -12,6 +12,13 @@ module Admin
                                           "Remove those slots first."
     }.freeze
 
+    FIELD_ERRORS = {
+      name: "The coach name must be 1-100 characters.",
+      phone: "Enter a valid phone number.",
+      sports: "Choose up to #{ProviderApp::Sports::MAX} sports from the list.",
+      branches: "Pick at least one branch of this academy."
+    }.freeze
+
     Service = ProviderApp::AcademyCoaches
 
     before_action :load_provider
@@ -22,7 +29,7 @@ module Admin
     end
 
     def create
-      coach = Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.phone(form_params[:phone], form_params[:country]),
+      coach = Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.field(:phone) { CoachApp::Input.phone(form_params[:phone], form_params[:country]) },
                                       sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add)
       notice = if coach.invite_sms_sent
         "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”."
@@ -125,7 +132,7 @@ module Admin
 
     def render_invalid(template, error)
       @form = form_params.to_h.symbolize_keys
-      @error = ERRORS.fetch(error.message, INVALID)
+      @error = ERRORS.fetch(error.message) { FIELD_ERRORS.fetch(error.field, INVALID) }
       render template, status: :unprocessable_entity
     end
   end
