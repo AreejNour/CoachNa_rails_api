@@ -1649,11 +1649,11 @@ ALTER TABLE ONLY public.payments
 
 
 --
--- Name: payments payments_possible_double_of_payments_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: payments payments_possible_double_of_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payments
-    ADD CONSTRAINT payments_possible_double_of_payments_id_fk FOREIGN KEY (possible_double_of) REFERENCES public.payments(id) ON DELETE SET NULL;
+    ADD CONSTRAINT payments_possible_double_of_fkey FOREIGN KEY (possible_double_of) REFERENCES public.payments(id) ON DELETE SET NULL;
 
 
 --
