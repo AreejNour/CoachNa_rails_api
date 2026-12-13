@@ -114,6 +114,7 @@ Rails.application.routes.draw do
     delete "branches/:id",          to: "branches#destroy"
     get    "availability",          to: "availability_rules#index"
     post   "availability",          to: "availability_rules#create"
+    put    "availability/week",     to: "availability_rules#week"
     patch  "availability/:id",      to: "availability_rules#update"
     patch  "availability/:id/publish", to: "availability_rules#publish"
     delete "availability/:id",      to: "availability_rules#destroy"

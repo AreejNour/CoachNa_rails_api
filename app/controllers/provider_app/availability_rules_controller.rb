@@ -14,6 +14,18 @@ module ProviderApp
       render_success({ rule: ProviderApp::AvailabilityRuleJson.call(rule) }, status: :created)
     end
 
+    # Saves one coach's working-hours week at one branch atomically (see ProviderApp::WeekSave).
+    def week
+      require_schedulable!
+      attrs  = ProviderApp::WeekPlan.parse(params, provider: current_provider)
+      branch = attrs[:branch]
+      authorize!("schedule.manage", branch: branch)
+      authorize!("branch.edit", branch: branch) if branch.session_minutes != attrs[:session_minutes]
+      require_assigned!(attrs[:coach_id], branch.id)
+      result = ProviderApp::WeekSave.call(provider: current_provider, attrs: attrs)
+      render_success({ rules: result[:rules].map { ProviderApp::AvailabilityRuleJson.call(_1) }, keptBooked: result[:kept_booked] })
+    end
+
     def update
       rule = owned!(params[:id])
       require_schedulable!
