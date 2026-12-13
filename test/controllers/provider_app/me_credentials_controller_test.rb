@@ -17,7 +17,7 @@ class ProviderApp::MeCredentialsControllerTest < ActionDispatch::IntegrationTest
 
   def change_password(user, body) = patch("/provider/me/password", params: body.to_json, headers: auth(user))
 
-  def change_email(user, body) = put("/provider/me/email", params: body.to_json, headers: auth(user))
+  def change_email(user, body) = put("/provider/me/email", params: { currentPassword: OLD }.merge(body).to_json, headers: auth(user))
 
   def password_is?(user, plain) = CoachApp::Password.verify(plain, user.reload.password_hash)
   def token_live?(token) = ProviderRefreshToken.exists?(token: Digest::SHA256.hexdigest(token))
@@ -115,6 +115,14 @@ class ProviderApp::MeCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "new@example.com", data["user"]["email"]
     assert_equal "new@example.com", data["provider"]["email"]
     assert_equal "new@example.com", @owner.reload.email
+  end
+
+  test "changing the email needs the current password" do
+    [ "wrong-pass", nil ].each do |password|
+      change_email(@owner, email: "stolen@example.com", currentPassword: password)
+      assert_failure 422, "wrong_password"
+    end
+    assert_equal "owner@example.com", @owner.reload.email
   end
 
   test "an academy coach changes the email" do

@@ -1,28 +1,30 @@
-# Forgotten password for the unified coach app sign-in: a WhatsApp code, then a new password.
-# Nothing here may tell whether a number has an account: a code row is made for every valid
-# number (so the cooldown and hourly limits answer the same), and only the WhatsApp message
-# depends on the account.
+# Forgotten password for the unified coach app sign-in: a code by WhatsApp (to the account's phone) or
+# by email (to the account's email), then a new password.
+# Nothing here may tell whether a number or an email has an account: a code row is made for every valid
+# one (so the cooldown and hourly limits answer the same), and only the message depends on the account.
 module PasswordReset
-  OTP = PhoneOtp.new("coach_app", purpose: "reset_password")
+  # Email codes live in the same table, with the address where the phone goes, under their own purpose.
+  PHONE_OTP = PhoneOtp.new("coach_app", purpose: "reset_password")
+  EMAIL_OTP = PhoneOtp.new("coach_app", purpose: "reset_password_email")
 
-  def self.request_code(phone:, country:, lang: nil)
-    e164 = CoachApp::Input.phone(phone, country)
-    otp = OTP.create(e164)
-    deliver(e164, otp[:code], lang) if eligible?(e164)
+  def self.request_code(phone: nil, country: nil, email: nil, lang: nil)
+    by, value = target(phone, country, email)
+    otp = otp_for(by).create(value)
+    deliver(by, value, otp[:code], lang) if accounts(by, value).any?
     { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
   end
 
   # Returns what /auth/login answers. The new password is checked first so a bad one doesn't use
   # up the code; the code, the new password and the end of every session commit together.
-  def self.confirm(phone:, country:, code:, new_password:)
-    e164     = CoachApp::Input.phone(phone, country)
-    code     = CoachApp::Input.text(code)
-    password = CoachApp::Input.password(new_password)
-    digest   = CoachApp::Password.digest(password)
+  def self.confirm(code:, new_password:, phone: nil, country: nil, email: nil)
+    by, value = target(phone, country, email)
+    code      = CoachApp::Input.text(code)
+    password  = CoachApp::Input.password(new_password)
+    digest    = CoachApp::Password.digest(password)
 
     coach = gym_user = nil
-    OTP.verify_and_consume(e164, code) do
-      coach, gym_user = accounts(e164, lock: true)
+    otp_for(by).verify_and_consume(value, code) do
+      coach, gym_user = accounts(by, value, lock: true)
       raise ApiError.new(400, "otp expired") unless coach || gym_user
 
       if coach
@@ -35,25 +37,37 @@ module PasswordReset
       end
     end
 
-    LoginRateLimit.clear_phone(e164)
+    [ coach, gym_user ].compact.map(&:phone).uniq.each { LoginRateLimit.clear_phone(_1) }
     coach ? UnifiedSignIn.for_coach(coach) : UnifiedSignIn.for_gym_user(gym_user)
   end
 
-  def self.eligible?(e164) = accounts(e164).any?
+  # What the person typed, checked: [ :email, "a@b.co" ] or [ :phone, "+2010..." ].
+  def self.target(phone, country, email)
+    email.nil? ? [ :phone, CoachApp::Input.phone(phone, country) ] : [ :email, CoachApp::Input.email(email) ]
+  end
+  private_class_method :target
+
+  def self.otp_for(by) = by == :email ? EMAIL_OTP : PHONE_OTP
+  private_class_method :otp_for
 
   # The coach and the provider member (an invited, removed or passwordless one can't reset: they
-  # activate instead) that use this phone.
-  def self.accounts(e164, lock: false)
+  # activate instead) that use this phone or email.
+  def self.accounts(by, value, lock: false)
+    match = by == :email ? [ "lower(email) = ?", value ] : { phone: value }
     coaches = lock ? Coach.lock : Coach
     users = lock ? GymUser.current.lock : GymUser.current
-    gym_user = users.find_by(phone: e164)
-    [ coaches.find_by(phone: e164), (gym_user if gym_user&.can_sign_in?) ]
+    gym_user = users.find_by(match)
+    [ coaches.find_by(match), (gym_user if gym_user&.can_sign_in?) ]
   end
   private_class_method :accounts
 
-  # A failed send looks like a sent one to the caller; the log has the reason, never the code or number.
-  def self.deliver(e164, code, lang)
-    CoachApp::OtpSender.deliver(e164, code, lang)
+  # A failed send looks like a sent one to the caller; the log has the reason, never the code or address.
+  def self.deliver(by, value, code, lang)
+    return CoachApp::OtpSender.deliver(value, code, lang) if by == :phone
+
+    CoachApp::Outbox.enqueue_and_publish_after_commit!(
+      kind: "email", payload: { to: value, template: "password_reset_code", data: { code: code } }
+    )
   rescue ApiError => error
     Rails.logger.warn("[password_reset] code not sent: #{error.message}")
   end

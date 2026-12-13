@@ -21,6 +21,8 @@ module ProviderApp
 
         coach ||= provider.gym_users.new(phone: phone)
         GymUser.transaction do
+          # The number may belong to someone else by now: the old email must not reset their password.
+          coach.email = nil if coach.status == "removed"
           coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
