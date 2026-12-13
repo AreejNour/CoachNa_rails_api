@@ -3,7 +3,7 @@
 # Node API (migration 0061), which serves the live banners to the app; the admin panel creates and
 # edits them here, and puts the photos in the storage both backends share.
 class HomeBanner < ApplicationRecord
-  LIST_TARGETS = %w[nutrition_coaches private_coaches academies gyms].freeze
+  LIST_TARGETS = %w[nutrition_coaches private_coaches academies gyms kids_training].freeze
   TARGETS = (LIST_TARGETS + %w[coach provider]).freeze
   # Coach app screens a coach banner can open. coach_none: no button.
   COACH_TARGETS = %w[coach_packages coach_single_prices coach_branches coach_schedule coach_chats coach_reviews coach_none].freeze
@@ -12,6 +12,7 @@ class HomeBanner < ApplicationRecord
   TARGET_LABELS = {
     "nutrition_coaches" => "Nutrition coaches list", "private_coaches" => "Private coaches list",
     "academies" => "Academies list", "gyms" => "Gyms list",
+    "kids_training" => "Find training for a child",
     "coach" => "One nutrition coach", "provider" => "One private coach, academy or gym",
     "coach_packages" => "Packages", "coach_single_prices" => "Single session prices",
     "coach_branches" => "Branches", "coach_schedule" => "Weekly hours", "coach_chats" => "Client chat",

@@ -1,5 +1,5 @@
 module Admin
-  # Checks and stores a home banner photo. The file's bytes decide its type (its name and declared
+  # Checks and stores a home banner or sport photo. The file's bytes decide its type (its name and declared
   # type can say anything), and its width and height are read from the image header, so no image
   # library is needed. Photos live in the storage shared with the Node API, which serves them.
   module BannerImage
@@ -12,8 +12,8 @@ module Admin
     JPEG_SOF = ((0xC0..0xCF).to_a - [ 0xC4, 0xC8, 0xCC ]).freeze
 
     # The photo's type, or Invalid with a message for the admin.
-    def self.check!(file)
-      raise Invalid, "Choose a photo for the banner." unless file.respond_to?(:read) && file.respond_to?(:size)
+    def self.check!(file, min_width: MIN_WIDTH, landscape: true)
+      raise Invalid, "Choose a photo first." unless file.respond_to?(:read) && file.respond_to?(:size)
       raise Invalid, "The photo is over 5 MB. Save it smaller and try again." if file.size > MAX_BYTES
 
       bytes = file.read.to_s.b
@@ -26,8 +26,8 @@ module Admin
 
       # A phone photo can be stored sideways with an EXIF note to turn it: check it as it shows.
       width, height = height, width if mime == "image/jpeg" && (5..8).cover?(jpeg_orientation(bytes))
-      raise Invalid, "The photo must be at least 1200 px wide (this one is #{width} px)." if width < MIN_WIDTH
-      raise Invalid, "The photo must be landscape: wider than it is tall." unless width > height
+      raise Invalid, "The photo must be at least #{min_width} px wide (this one is #{width} px)." if width < min_width
+      raise Invalid, "The photo must be landscape: wider than it is tall." if landscape && width <= height
 
       mime
     end
@@ -48,8 +48,8 @@ module Admin
       end
     end
 
-    def self.store!(file, mime)
-      key = "home-banners/#{SecureRandom.uuid}#{EXTENSIONS.fetch(mime)}"
+    def self.store!(file, mime, prefix: "home-banners")
+      key = "#{prefix}/#{SecureRandom.uuid}#{EXTENSIONS.fetch(mime)}"
       Storage.current.put(key, file.read, mime_type: mime)
       file.rewind
       { key: key, mime: mime }
@@ -59,7 +59,7 @@ module Admin
     def self.delete(key)
       Storage.current.delete(key) if key.present?
     rescue StandardError => error
-      Rails.logger.warn("home banner photo #{key} not deleted: #{error.message}")
+      Rails.logger.warn("photo #{key} not deleted: #{error.message}")
     end
 
     def self.png_size(bytes)

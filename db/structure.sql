@@ -2369,6 +2369,15 @@ CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_child_id_client_children_id_fk FOREIGN KEY (child_id) REFERENCES public.client_children(id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
+-- One photo per sport for the client app's Find training screen (Node-owned, migration 0078).
+CREATE TABLE public.sport_photos (
+    sport text NOT NULL PRIMARY KEY,
+    image_key text NOT NULL,
+    image_mime text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT sport_photos_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text])))
+);
+
 -- Node-owned (CoachNa_api drizzle/0061_home_banners.sql): the photo carousel on the client app's Home.
 -- The admin panel writes it (Admin::HomeBannersController); the Node API serves the live ones.
 CREATE TABLE public.home_banners (
@@ -2392,7 +2401,7 @@ CREATE TABLE public.home_banners (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     audience text DEFAULT 'client'::text NOT NULL,
     CONSTRAINT home_banners_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]))),
-    CONSTRAINT home_banners_target_valid CHECK ((target = ANY (ARRAY['nutrition_coaches'::text, 'private_coaches'::text, 'academies'::text, 'gyms'::text, 'coach'::text, 'provider'::text, 'coach_packages'::text, 'coach_single_prices'::text, 'coach_branches'::text, 'coach_schedule'::text, 'coach_chats'::text, 'coach_reviews'::text, 'coach_none'::text]))),
+    CONSTRAINT home_banners_target_valid CHECK ((target = ANY (ARRAY['nutrition_coaches'::text, 'private_coaches'::text, 'academies'::text, 'gyms'::text, 'kids_training'::text, 'coach'::text, 'provider'::text, 'coach_packages'::text, 'coach_single_prices'::text, 'coach_branches'::text, 'coach_schedule'::text, 'coach_chats'::text, 'coach_reviews'::text, 'coach_none'::text]))),
     CONSTRAINT home_banners_target_id_matches CHECK (((target = ANY (ARRAY['coach'::text, 'provider'::text])) = (target_id IS NOT NULL))),
     CONSTRAINT home_banners_tag_pair CHECK (((tag_en IS NULL) = (tag_ar IS NULL))),
     CONSTRAINT home_banners_dates_valid CHECK (((starts_at IS NULL) OR (ends_at IS NULL) OR (ends_at > starts_at))),

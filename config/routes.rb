@@ -255,6 +255,9 @@ Rails.application.routes.draw do
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member
     end
+    resources :sport_photos, path: "sport-photos", only: %i[index update destroy] do
+      get :image, on: :member
+    end
     resources :home_banners, path: "home-banners", only: %i[index new create edit update destroy] do
       member do
         get :image
