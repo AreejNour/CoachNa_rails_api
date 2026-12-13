@@ -184,17 +184,58 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
                  payload["data"])
   end
 
-  test "no provider-named email for a gym subscription with a provider_id, or a package-backed training one" do
-    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
-    [ [ "gym", nil ], [ "training", SecureRandom.uuid ] ].each_with_index do |(type, pkg), i|
-      sub = Subscription.create!(client: @client, coach: nil, partner_type: type, provider_id: provider.id,
-                                 provider_package_id: pkg, status: "active", price_piastres: 15_000, commission_percent: 10,
-                                 commission_piastres: 1_500, starts_at: Time.current, ends_at: 3.days.from_now)
-      pay = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000,
-                            provider: "paymob", status: "paid", provider_ref: "88#{i}", paid_at: Time.current)
-      with_gateway { refund!(15_000, payment: pay) }
-    end
+  test "no email or notification for a gym subscription with a provider_id" do
+    pay = provider_payment(type: "gym", package: nil)
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
     assert_empty emails
+    assert_empty pushes
+  end
+
+  def pushes = Notification.where(recipient_type: "client", recipient_id: @client.id, type: "refund").to_a
+
+  def provider_payment(type: "training", package: SecureRandom.uuid, sessions: 0)
+    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    sub = Subscription.create!(client: @client, coach: nil, partner_type: type, provider_id: provider.id,
+                               provider_package_id: package, status: "active", price_piastres: 15_000, commission_percent: 10,
+                               commission_piastres: 1_500, starts_at: Time.current, ends_at: 30.days.from_now)
+    branch = Branch.create!(provider: provider, name: "Main", status: "active")
+    sessions.times do |i|
+      at = (i + 1).days.from_now
+      slot = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 5, booked_count: 1)
+      Booking.create!(client_id: @client.id, slot: slot, provider: provider, subscription_id: sub.id, party_size: 1, status: "booked")
+    end
+    Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000,
+                    provider: "paymob", status: "paid", provider_ref: "880", paid_at: Time.current)
+  end
+
+  test "refunding and ending a training package tells the client how many sessions were cancelled" do
+    pay = provider_payment(sessions: 3)
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
+    assert_equal({ "amountEgp" => "150", "coachName" => "Swim Academy", "kind" => "package", "subscriptionEnded" => "true",
+                   "cancelledSessions" => "3" }, emails.last.payload["data"])
+    push = pushes.sole
+    assert_equal "أعدنا إليك ١٥٠ جنيه", push.title
+    assert_equal "باقتك مع Swim Academy. انتهت باقتك. أُلغيت حصصك الـ٣ القادمة.", push.body
+    assert_equal "We refunded EGP 150", push.title_en
+    assert_equal "Your package with Swim Academy. Your package has ended. Your 3 upcoming sessions were cancelled.", push.body_en
+    assert_equal({ "screen" => "training_bookings" }, push.data)
+  end
+
+  test "a partial package refund that keeps the package says only that money came back" do
+    pay = provider_payment(sessions: 2)
+    with_gateway { refund!(5_050, payment: pay) }
+    assert_equal({ "amountEgp" => "50.50", "coachName" => "Swim Academy", "kind" => "package", "subscriptionEnded" => "false" },
+                 emails.last.payload["data"])
+    assert_equal [ "أعدنا إليك ٥٠٫٥٠ جنيه", "باقتك مع Swim Academy." ], [ pushes.sole.title, pushes.sole.body ]
+    assert_equal 2, Booking.where(subscription_id: pay.subscription_id, status: "booked").count
+  end
+
+  test "the notification goes out even when the client has no email" do
+    pay = provider_payment(sessions: 1)
+    @client.update_columns(email: nil)
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
+    assert_empty emails
+    assert_includes pushes.sole.body_en, "Your upcoming session was cancelled."
   end
 
   test "a stale in-memory payment is re-read under the lock before checking" do
