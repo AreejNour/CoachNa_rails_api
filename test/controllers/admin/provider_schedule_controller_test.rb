@@ -267,7 +267,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_includes body, "Sunday 18:00–19:00 · Group (12) · Women only · Maadi · Draft"
     assert_includes body, "Bring a mat"
     assert_includes body, "+ Add weekly slot"
-    assert_not_includes body, "All branches"
+    assert_select ".lf", count: 0
   end
 
   test "index for an academy groups by coach with a branch filter" do
@@ -279,7 +279,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     sign_in
     get admin_provider_schedule_path(@academy)
     assert_response :ok
-    assert_includes response.body, "All branches"
+    assert_equal [ "All", "Maadi" ], css_select("a.lf-chip").map { _1.text.strip }.values_at(0, -1)
     assert_includes response.body, "Sara"
     assert_includes response.body, "+ Add for Sara"
     assert_includes response.body, "Sunday 18:00–19:00"

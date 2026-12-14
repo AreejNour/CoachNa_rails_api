@@ -8,15 +8,12 @@
   .check{display:block;font-weight:500}
   .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px}
   .pager .muted{color:var(--muted)}
-  .filter-tabs{display:flex;flex-wrap:wrap;gap:6px}
-  .filter-tabs .pill{background:#F3F5F4;color:var(--muted);cursor:pointer;text-decoration:none;
+  /* tabs between the pages of one record (not a filter: those are .lf, in the layout) */
+  .page-tabs{display:flex;flex-wrap:wrap;gap:6px}
+  .page-tabs .pill{background:#F3F5F4;color:var(--muted);cursor:pointer;text-decoration:none;
        padding:5px 12px;border:1px solid transparent}
-  .filter-tabs .pill:hover{background:#EBEEED}
-  .filter-tabs .pill.active{background:#fff;color:var(--ink);border-color:var(--line);font-weight:700}
-  .filter-tabs .pill .count{margin-left:6px;font-weight:700;opacity:.65}
-  .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-  .filter-bar input[type=text]{min-width:240px;width:auto}
-  .filter-bar select{width:auto}
+  .page-tabs .pill:hover{background:#EBEEED}
+  .page-tabs .pill.active{background:#fff;color:var(--ink);border-color:var(--line);font-weight:700}
   .scroll-x{overflow-x:auto}
   .table-card .scroll-x{overflow:visible} /* row action menus must not be clipped on wide screens */
   @media (max-width:900px){.table-card .scroll-x{overflow-x:auto}}

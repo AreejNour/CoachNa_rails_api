@@ -86,6 +86,6 @@ class Admin::OverviewControllerTest < ActionDispatch::IntegrationTest
     get "/admin/coaches"
     assert_response :ok
     assert_includes @response.body, "Approved Amy"
-    assert_select "form.search-form[action=?]", "/admin/coaches"
+    assert_select "form.lf-search[action=?]", "/admin/coaches"
   end
 end

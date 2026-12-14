@@ -9,7 +9,7 @@ module Admin
 
     def index
       @q = params[:q]
-      @status = params[:status]
+      @status = params[:status].presence_in(FILTERS)
       @subscriptions = Subscription.coaches_only
                                    .includes(:client, :coach, :coach_package, :promo_code)
                                    .for_status(@status)

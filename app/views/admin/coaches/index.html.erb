@@ -1,29 +1,19 @@
 <div class="page-head">
   <div>
     <h1>Coaches</h1>
-    <div class="sub"><%= pluralize(@coaches.size, "coach").sub("coachs", "coaches") %><%= " · #{@status.humanize}" if @status %></div>
+    <div class="sub">Nutrition coaches</div>
   </div>
   <%= link_to "New coach", admin_new_coach_path, class: "btn primary" %>
 </div>
 
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_coaches_path(p) }, search: "Search name, phone, email", query: @query)
+  filters.group(:status, title: "Status", icon: "check", value: @status, counts: @counts,
+                         options: Admin::CoachesController::STATUSES.to_h { |s| [ s, s.humanize ] })
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@coaches.size, "coach", plural: "coaches") %>
+
 <div class="card table-card">
-  <div class="card-head wrap">
-    <div class="filter-tabs">
-      <%= link_to "All", admin_coaches_path(q: @query.presence), class: "pill #{'active' unless @status}" %>
-      <% Admin::CoachesController::STATUSES.each do |status| %>
-        <%= link_to admin_coaches_path(status: status, q: @query.presence), class: "pill #{'active' if @status == status}" do %>
-          <%= status.humanize %><% if @counts[status].to_i > 0 %> <span class="count"><%= @counts[status] %></span><% end %>
-        <% end %>
-      <% end %>
-    </div>
-
-    <%= form_with url: admin_coaches_path, method: :get, class: "search-form" do |f| %>
-      <%= hidden_field_tag :status, @status if @status %>
-      <%= f.search_field :q, value: @query, placeholder: "Search name, phone, email" %>
-      <%= f.submit "Search" %>
-    <% end %>
-  </div>
-
   <% if @coaches.empty? %>
     <div class="card-body"><p class="empty">No coaches match this view.</p></div>
   <% else %>

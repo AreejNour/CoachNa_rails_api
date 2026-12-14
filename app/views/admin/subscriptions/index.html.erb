@@ -5,28 +5,14 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="card-head block">
-    <%= form_with url: admin_subscriptions_path, method: :get do %>
-      <div class="filter-bar">
-        <div>
-          <label for="q">Search</label>
-          <input type="text" id="q" name="q" value="<%= @q %>" placeholder="Client name, phone, or coach">
-        </div>
-        <div>
-          <label for="status">Status</label>
-          <select name="status" id="status">
-            <option value="">All statuses</option>
-            <% Admin::SubscriptionsController::FILTERS.each do |s| %>
-              <option value="<%= s %>" <%= "selected" if @status == s %>><%= status_label(s) %></option>
-            <% end %>
-          </select>
-        </div>
-        <%= submit_tag "Search" %>
-      </div>
-    <% end %>
-  </div>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_subscriptions_path(p) }, search: "Client name, phone, or coach", query: @q)
+  filters.group(:status, title: "Status", icon: "check", value: @status,
+                         options: Admin::SubscriptionsController::FILTERS.to_h { |s| [ s, status_label(s) ] })
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@subscriptions.size, "subscription") %>
 
+<div class="card">
   <% if @subscriptions.empty? %>
     <div class="card-body"><p class="empty">No subscriptions match.</p></div>
   <% else %>

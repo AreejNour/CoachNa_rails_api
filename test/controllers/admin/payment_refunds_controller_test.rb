@@ -227,7 +227,7 @@ class Admin::PaymentRefundsControllerTest < ActionDispatch::IntegrationTest
     sign_in
     get admin_subscriptions_path(status: "partly_refunded")
     assert_response :ok
-    assert_select "option[value=partly_refunded][selected]", text: "Partly refunded"
+    assert_select "a.lf-chip.on", text: "Partly refunded"
     assert_includes @response.body, "Client One"
     assert_not_includes @response.body, "Untouched Client"
   end

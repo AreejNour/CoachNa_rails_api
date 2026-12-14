@@ -1,13 +1,10 @@
-<div class="card">
-  <div class="card-head">
-    <div class="filter-tabs">
-      <%= link_to "Active", admin_coach_path(@coach, tab: "clients", filter: "active"),
-            class: "pill #{'active' if @client_filter == 'active'}" %>
-      <%= link_to "All", admin_coach_path(@coach, tab: "clients", filter: "all"),
-            class: "pill #{'active' if @client_filter == 'all'}" %>
-    </div>
-  </div>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_coach_path(@coach, p) }, keep: { tab: "clients" })
+  filters.group(:filter, title: "Subscription", icon: "check", value: @client_filter, all: "all", options: { "active" => "Active" })
+%>
+<%= render "admin/shared/filters", filters: filters %>
 
+<div class="card">
   <% if @clients.rows.empty? %>
     <div class="card-body">
       <p class="empty">
@@ -37,13 +34,13 @@
     <% if @clients.total_pages > 1 %>
       <div class="card-body pager">
         <% if @clients.page > 1 %>
-          <%= link_to "← Prev", admin_coach_path(@coach, tab: "clients", filter: @client_filter, page: @clients.page - 1), class: "btn" %>
+          <%= link_to "← Prev", filters.url(page: @clients.page - 1), class: "btn" %>
         <% else %>
           <span></span>
         <% end %>
         <span class="muted">Page <%= @clients.page %> of <%= @clients.total_pages %></span>
         <% if @clients.page < @clients.total_pages %>
-          <%= link_to "Next →", admin_coach_path(@coach, tab: "clients", filter: @client_filter, page: @clients.page + 1), class: "btn" %>
+          <%= link_to "Next →", filters.url(page: @clients.page + 1), class: "btn" %>
         <% else %>
           <span></span>
         <% end %>

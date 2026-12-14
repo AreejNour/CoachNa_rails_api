@@ -21,7 +21,9 @@ module Admin
     def safe_admin_return_to(value)
       return nil unless value.is_a?(String)
 
-      value.start_with?("/admin") && !value.start_with?("//") ? value : nil
+      return nil unless value.start_with?("/admin") && !value.start_with?("//")
+
+      value.sub(/([?&])filters=open(&|\z)/) { $2.empty? ? "" : $1 } # with the Filters panel closed
     end
 
     def require_admin

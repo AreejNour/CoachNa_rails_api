@@ -16,7 +16,7 @@
   </div>
 </div>
 
-<div class="filter-tabs mt">
+<div class="page-tabs mt">
   <%= link_to "Profile", admin_coach_path(@coach),
         class: "pill #{'active' if @tab == 'profile'}" %>
   <%= link_to "Clients", admin_coach_path(@coach, tab: "clients"),
