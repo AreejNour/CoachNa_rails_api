@@ -125,6 +125,8 @@ Rails.application.routes.draw do
     get    "slots/private_clients", to: "slots#private_clients"
     get    "sessions",              to: "booked_sessions#index"
     post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
+    post   "sessions/:slot_id/cancel_leaving", to: "session_cancellations#leaving"
+    get    "sessions/:slot_id/move_check", to: "session_reschedules#check"
     get    "sessions/:slot_id/busy", to: "session_reschedules#busy"
     post   "sessions/:slot_id/reschedule", to: "session_reschedules#create"
     get    "sessions/:slot_id/coaches", to: "session_coaches#index"

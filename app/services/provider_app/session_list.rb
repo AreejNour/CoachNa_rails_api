@@ -72,8 +72,10 @@ module ProviderApp
         # Clients who cancelled themselves (additive; not in `bookings`): open slots, and slots Node closed when a
         # replacement was accepted (no slot-level canceller). Never on a slot staff cancelled.
         clientCancels: client_cancels(slot),
+        # Clients the new time didn't suit (additive; not in `bookings`): asked to choose another time.
+        leftClients: slot.bookings.select(&:left_session).sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }.map { { id: _1.id, clientFirstName: ProviderApp::Attendee.first_name(_1) } },
         # booked clients, plus (on a cancelled slot) those the staff cancelled with a proposal
-        bookings: slot.bookings.select { _1.status == "booked" || (slot.status == "cancelled" && _1.cancelled_by == "staff") }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
+        bookings: slot.bookings.select { _1.status == "booked" || (slot.status == "cancelled" && _1.cancelled_by == "staff" && _1.left_session.nil?) }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
           { id: booking.id, clientFirstName: ProviderApp::Attendee.first_name(booking), child: ProviderApp::Attendee.child_json(booking),
             partySize: booking.party_size,
             attendance: booking.attendance, coming: booking.coming,

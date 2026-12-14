@@ -2059,6 +2059,7 @@ CREATE TABLE public.session_slots (
     coach_change_note text,
     coach_changed_by uuid,
     cancelled_by_admin boolean DEFAULT false NOT NULL,
+    cancelled_coach_leaving boolean DEFAULT false NOT NULL,
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
     coach_changed_by_admin boolean DEFAULT false NOT NULL,
     sport text
@@ -2378,6 +2379,7 @@ CREATE TABLE public.bookings (
     attendance_marked_by_admin boolean DEFAULT false NOT NULL,
     cancelled_by text,
     cancelled_at timestamp with time zone,
+    left_session jsonb,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
     CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );
