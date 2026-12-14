@@ -2384,6 +2384,7 @@ CREATE TABLE public.bookings (
     cancelled_at timestamp with time zone,
     left_session jsonb,
     switched_from uuid,
+    late_switched boolean DEFAULT false NOT NULL,
     cancel_free_hours integer DEFAULT 24 NOT NULL,
     late_switch boolean DEFAULT true NOT NULL,
     late_cancel_returns boolean DEFAULT false NOT NULL,
