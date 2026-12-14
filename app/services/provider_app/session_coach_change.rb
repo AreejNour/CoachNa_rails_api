@@ -34,7 +34,8 @@ module ProviderApp
                      coach_changed_by_admin: changed_by.is_a?(AdminUser))
 
         clients = Client.where(id: slot.bookings.where(status: %w[booked pending_payment]).select(:client_id)).order(:id).to_a
-        clients.each { notify!(_1, slot, provider, new_coach, old, note) }
+        booked = slot.bookings.active.order(:created_at).pluck(:client_id, :id).reverse.to_h # each client's first
+        clients.each { notify!(_1, slot, provider, new_coach, old, note, booking_id: booked[_1.id]) }
         notified = clients.size
         push_coaches!(slot, new_coach, old, changed_by)
         if changed_by.is_a?(AdminUser)
@@ -84,7 +85,7 @@ module ProviderApp
                                         suffix: { ar: "أصبحت مع #{new_coach.name}", en: "now with #{new_coach.name}" })
     end
 
-    def self.notify!(client, slot, provider, new_coach, old, note)
+    def self.notify!(client, slot, provider, new_coach, old, note, booking_id: nil)
       when_ar = ProviderApp::SessionTimeText.format(slot.starts_at, :ar)
       when_en = ProviderApp::SessionTimeText.format(slot.starts_at, :en)
       group = slot.kind == "group"
@@ -99,7 +100,7 @@ module ProviderApp
 
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "client", id: client.id }, title: { ar: "مدرب جديد لحصتك", en: "New coach for your session" },
-                   body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings" } },
+                   body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings", bookingId: booking_id }.compact },
         type: "session_coach_changed"
       )
       data = { kind: kind_en, whenAr: when_ar, whenEn: when_en, branchName: slot.branch.name, providerName: provider.name,

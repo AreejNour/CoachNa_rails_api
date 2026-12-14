@@ -14,7 +14,7 @@ module ProviderApp
       # Also listed: any slot with a cancelled-by booking (a client cancel is shown even on an open, bookable slot).
       moved = base.where(id: Booking.where.not(cancelled_by: nil).select(:slot_id))
       slots = base.where(id: Booking.active.select(:slot_id)).or(moved)
-                  .includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests ])
+                  .includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests, { switched_to: { slot: %i[branch coach] } } ])
                   .order(:starts_at, :id)
       slots = filter_by_coach(slots, coach_id, owner) if coach_id.present?
 
@@ -28,7 +28,7 @@ module ProviderApp
     def self.client_cancels(slot)
       return [] if slot.status == "cancelled" && slot.cancelled_by
 
-      slot.bookings.select { _1.cancelled_by == "client" }.sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }.map do |b|
+      slot.bookings.select { _1.cancelled_by == "client" && _1.switched_to.nil? }.sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }.map do |b|
         { id: b.id, clientFirstName: ProviderApp::Attendee.first_name(b), cancelledAt: b.cancelled_at&.iso8601,
           replacement: replacement_json(b.replacement_requests.last) }
       end
@@ -41,6 +41,12 @@ module ProviderApp
 
       lapsed = req.status == "pending" && req.starts_at - now < ProviderApp::Replacement::MIN_LEAD
       { status: lapsed ? "expired" : req.status, startsAt: req.starts_at.iso8601, requestedBy: req.requested_by_type }
+    end
+
+    def self.former(slot, &) = slot.bookings.select(&).sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }
+
+    def self.switched_json(slot, owner)
+      { startsAt: slot.starts_at.iso8601, branchName: slot.branch.name, coachName: (slot.coach || owner)&.name }
     end
 
     def self.json(slot, owner)
@@ -72,8 +78,10 @@ module ProviderApp
         # Clients who cancelled themselves (additive; not in `bookings`): open slots, and slots Node closed when a
         # replacement was accepted (no slot-level canceller). Never on a slot staff cancelled.
         clientCancels: client_cancels(slot),
-        # Clients the new time didn't suit (additive; not in `bookings`): asked to choose another time.
-        leftClients: slot.bookings.select(&:left_session).sort_by { [ _1.cancelled_at || _1.created_at, _1.id ] }.map { { id: _1.id, clientFirstName: ProviderApp::Attendee.first_name(_1) } },
+        # Clients the change didn't suit (additive; not in `bookings`): they left the session and can choose another
+        # time, or gave it back (`returned`). Then those who chose one, with where they are now.
+        leftClients: former(slot) { _1.left_session && _1.switched_to.nil? }.map { { id: _1.id, clientFirstName: ProviderApp::Attendee.first_name(_1), returned: _1.left_session["returned"] == true } },
+        switchedClients: former(slot, &:switched_to).map { { id: _1.id, clientFirstName: ProviderApp::Attendee.first_name(_1), **switched_json(_1.switched_to.slot, owner) } },
         # booked clients, plus (on a cancelled slot) those the staff cancelled with a proposal
         bookings: slot.bookings.select { _1.status == "booked" || (slot.status == "cancelled" && _1.cancelled_by == "staff" && _1.left_session.nil?) }.sort_by { [ _1.created_at, _1.id ] }.map do |booking|
           { id: booking.id, clientFirstName: ProviderApp::Attendee.first_name(booking), child: ProviderApp::Attendee.child_json(booking),

@@ -2380,12 +2380,14 @@ CREATE TABLE public.bookings (
     cancelled_by text,
     cancelled_at timestamp with time zone,
     left_session jsonb,
+    switched_from uuid,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
     CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );
 
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
 CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, COALESCE(child_id, '00000000-0000-0000-0000-000000000000'::uuid), slot_id) WHERE (status = ANY (ARRAY['booked'::text, 'pending_payment'::text]));
+CREATE UNIQUE INDEX bookings_switched_from_idx ON public.bookings USING btree (switched_from) WHERE (switched_from IS NOT NULL);
 CREATE INDEX bookings_hold_expires_idx ON public.bookings USING btree (hold_expires_at) WHERE (status = 'pending_payment'::text);
 CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
 CREATE INDEX bookings_child_idx ON public.bookings USING btree (child_id) WHERE (child_id IS NOT NULL);
