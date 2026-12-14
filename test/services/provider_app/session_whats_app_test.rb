@@ -36,7 +36,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   def messages = OutboxMessage.where(kind: "whatsapp").map(&:payload)
 
   test "a cancelled session: one message per client, with or without an email address" do
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin, reason: "Pool closed")
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin, reason: "Pool closed", coach_leaving: true)
     assert_equal [ @nour.id, @mona.id ].sort, messages.map { _1.dig("recipient", "id") }.sort
     message = messages.first
     assert_equal "session_cancelled", message["template"]
@@ -73,7 +73,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   test "the outbox never holds a phone number" do
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin)
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin, coach_leaving: true)
     assert_no_match(/2010888/, messages.to_json)
   end
 

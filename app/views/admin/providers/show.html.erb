@@ -209,6 +209,42 @@
         <p>Private: <%= single.(@provider.single_private_price_piastres) %></p>
       <% end %>
   </div>
+  <div class="mt">
+      <h3>↩️ Cancellation rules</h3>
+      <% rules = ProviderApp::CancelRules.json(@provider) %>
+      <% switch_labels = { true => "Allowed once, until 1 hour before", false => "Not allowed" } %>
+      <% late_labels = { true => "Goes back to the client", false => "Counts as used" } %>
+      <% if editable %>
+        <%= form_with url: admin_provider_cancel_rules_path(@provider), method: :patch do %>
+          <div class="form-row">
+            <label for="free_hours">Free to cancel or switch until</label>
+            <select id="free_hours" name="free_hours">
+              <% ProviderApp::CancelRules::FREE_HOURS.each do |hours| %>
+                <option value="<%= hours %>" <%= "selected" if rules[:freeHours] == hours %>><%= hours %> hours before</option>
+              <% end %>
+            </select>
+            <label for="late_switch">After that, switching to another time is</label>
+            <select id="late_switch" name="late_switch">
+              <% switch_labels.each do |value, label| %>
+                <option value="<%= value ? 1 : 0 %>" <%= "selected" if rules[:lateSwitch] == value %>><%= label %></option>
+              <% end %>
+            </select>
+            <label for="late_returns">After that, a cancelled session</label>
+            <select id="late_returns" name="late_returns">
+              <% late_labels.each do |value, label| %>
+                <option value="<%= value ? 1 : 0 %>" <%= "selected" if rules[:lateReturns] == value %>><%= label %></option>
+              <% end %>
+            </select>
+            <small class="muted">For new bookings only. Clients can cancel only a private session that is just for them.</small>
+          </div>
+          <div class="mt"><button type="submit" class="btn primary">💾 Save rules</button></div>
+        <% end %>
+      <% else %>
+        <p>Free to cancel or switch until <%= rules[:freeHours] %> hours before.</p>
+        <p>After that, switching: <%= switch_labels[rules[:lateSwitch]] %></p>
+        <p>After that, a cancelled session: <%= late_labels[rules[:lateReturns]] %></p>
+      <% end %>
+  </div>
 <% end %>
   </div>
 </div>

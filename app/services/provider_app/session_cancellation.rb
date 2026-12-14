@@ -4,12 +4,19 @@ module ProviderApp
   # email when they have one. `cancelled_by` is the provider's GymUser or a CoachNa AdminUser (then the admin id is
   # stored, `cancelled_by_admin` is set and the owner + coach get the admin push). Everything runs in one transaction: the notifications exist only if the cancel did.
   #
-  # An academy or private coach may only cancel a session nobody holds: with clients in it they choose a new time
-  # instead (SessionReschedule), or the academy gives it to another coach (SessionCoachChange). The one exception is
-  # `coach_leaving`: an academy owner cancelling what is left of a coach they are about to remove. Gyms and
-  # CoachNa admins cancel as before.
+  # A session of an academy or private coach can only be cancelled when nobody holds it: with clients in it a new
+  # time is chosen instead (SessionReschedule), or the academy gives it to another coach (SessionCoachChange). That
+  # goes for CoachNa admins too. The exceptions are `coach_leaving` (cancelling what is left of an academy coach who
+  # is about to be removed) and an admin cancelling for a deactivated provider. Gyms cancel as before.
   module SessionCancellation
     MAX_REASON = 300
+
+    # Whether someone holds the session, so that it has to be moved or given away instead.
+    def self.new_time_required?(provider:, slot:, by:)
+      return false if provider.kind == "gym" || (by.is_a?(AdminUser) && provider.status == "deactivated")
+
+      ProviderApp::MoveClients.bookings(slot).exists?
+    end
 
     # Returns { session:, notified: }. `slot` must already be this provider's.
     def self.call(provider:, slot:, cancelled_by:, reason: nil, coach_leaving: false)
@@ -27,7 +34,7 @@ module ProviderApp
         owner = provider.gym_users.find_by(is_owner: true)
         if coach_leaving
           raise ApiError.new(422, "not a leaving coach") if provider.kind != "academy" || slot.coach_id.nil? || slot.coach_id == owner&.id
-        elsif cancelled_by.is_a?(GymUser) && provider.kind != "gym" && ProviderApp::MoveClients.bookings(slot).exists?
+        elsif new_time_required?(provider: provider, slot: slot, by: cancelled_by)
           raise ApiError.new(422, "new time required")
         end
 

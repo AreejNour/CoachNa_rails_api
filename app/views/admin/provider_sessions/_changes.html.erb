@@ -1,0 +1,7 @@
+<%# Clients a change of the session didn't suit, and those who chose another time (names may repeat the list above). %>
+<% session[:leftClients].each do |c| %>
+  <br><small><%= render "admin/provider_sessions/icon", name: "clock" %> <%= c[:clientFirstName] %> <%= c[:returned] ? "gave the session back after the change" : "can't come then: choosing a time" %></small>
+<% end %>
+<% session[:switchedClients].each do |c| %>
+  <br><small><%= render "admin/provider_sessions/icon", name: "swap" %> <%= c[:clientFirstName] %> chose another time: <%= [ slot_when(Time.iso8601(c[:startsAt])), c[:coachName], c[:branchName] ].compact_blank.join(" · ") %></small>
+<% end %>

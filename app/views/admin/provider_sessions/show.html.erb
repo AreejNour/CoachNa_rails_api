@@ -13,6 +13,7 @@
     <% elsif !@can_mark %>
       <p class="muted">This session hasn't started yet. You can mark attendance once it has.</p>
     <% end %>
+    <%= render "admin/provider_sessions/changes", session: s %>
   </div>
 </div>
 

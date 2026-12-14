@@ -49,6 +49,7 @@
                              else r[:status] end %>
                 <br><small><%= c[:clientFirstName] %>: Cancelled by client<%= ", #{outcome}" if outcome %></small>
               <% end %>
+              <%= render "admin/provider_sessions/changes", session: s %>
               <% if !s[:past] && s[:status] == "open" %>
                 <% coming = s[:bookings].count { |b| b[:coming] == "yes" } %>
                 <% cant = s[:bookings].count { |b| b[:coming] == "no" } %>

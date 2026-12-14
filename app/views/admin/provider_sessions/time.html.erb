@@ -4,6 +4,15 @@
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't move the session:</strong> <%= @error %></div>
 <% end %>
+<% if @cant_come %>
+  <% left = @cant_come[:packageEnds] + @cant_come[:busy] %>
+  <% why = [ ("#{@cant_come[:packageEnds]} because the package ends before then" if @cant_come[:packageEnds].positive?),
+             ("#{@cant_come[:busy]} because of another session at that time" if @cant_come[:busy].positive?) ].compact.to_sentence %>
+  <div class="flash warn" role="alert">
+    <strong><%= render "admin/provider_sessions/icon", name: "alert" %> <%= pluralize(left, "client") %> can't come then</strong> (<%= why %>).
+    They leave this session and are asked to choose another time. <%= pluralize(@cant_come[:moving], "client") %> can come. Move it anyway, or pick a different time.
+  </div>
+<% end %>
 <%= render "admin/provider_sessions/summary" %>
 
 <% length = ((@slot.ends_at - @slot.starts_at) / 60).round %>
@@ -11,12 +20,13 @@
 <% options = (Admin::ProviderSessionsController::START_TIMES + [ @form[:time].to_s[0, 5], current ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
 <%= form_with url: admin_provider_session_time_path(@provider, @slot.id), method: :post, scope: :session do %>
   <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
+  <% if @agree %><input type="hidden" name="session[confirm]" value="<%= @agree %>"><% end %>
   <div class="card">
     <div class="card-body pad">
       <div class="form-pair">
         <div class="form-row">
           <label for="session_date">New date (Cairo)</label>
-          <input type="date" id="session_date" name="session[date]" value="<%= @form[:date] %>" required>
+          <input type="date" id="session_date" name="session[date]" value="<%= @form[:date] %>" min="<%= cairo(Time.current).to_date %>" max="<%= cairo(ProviderApp::SessionReschedule::WINDOW.from_now).to_date %>" required>
         </div>
         <div class="form-row">
           <label for="session_time">Starts</label>
@@ -27,13 +37,38 @@
           </select>
         </div>
       </div>
-      <p class="muted">Same length: <%= length %> minutes, so it ends <%= length %> minutes after the start. Cairo time.</p>
+      <p class="muted">Same length: <%= length %> minutes, so it ends <%= length %> minutes after the start. Cairo time.
+        <%= @booked ? "Clients are booked: at least 24 hours from now" : "At least 1 hour from now" %>, up to 30 days ahead.</p>
+      <% if @coaches.size > 1 || @branches.size > 1 %>
+        <div class="form-pair">
+          <% if @coaches.size > 1 %>
+            <div class="form-row">
+              <label for="session_coach_id"><%= render "admin/provider_sessions/icon", name: "user" %> Coach</label>
+              <select id="session_coach_id" name="session[coach_id]">
+                <% @coaches.each_with_index do |c, i| %>
+                  <option value="<%= c.id %>" <%= "selected" if @form[:coach_id] == c.id %>><%= c.name %><%= " (now)" if i.zero? %></option>
+                <% end %>
+              </select>
+            </div>
+          <% end %>
+          <% if @branches.size > 1 %>
+            <div class="form-row">
+              <label for="session_branch_id"><%= render "admin/provider_sessions/icon", name: "pin" %> Branch</label>
+              <select id="session_branch_id" name="session[branch_id]">
+                <% @branches.each_with_index do |b, i| %>
+                  <option value="<%= b.id %>" <%= "selected" if @form[:branch_id] == b.id %>><%= b.name %><%= " (now)" if i.zero? %></option>
+                <% end %>
+              </select>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
       <div class="form-row">
         <label for="session_note">Note to clients (optional)</label>
         <textarea id="session_note" name="session[note]" maxlength="<%= ProviderApp::SessionReschedule::MAX_NOTE %>"><%= @form[:note] %></textarea>
       </div>
       <div class="hstack">
-        <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Move session</button>
+        <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> <%= @cant_come ? "Move it anyway" : "Move session" %></button>
         <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
       </div>
     </div>
@@ -41,7 +76,7 @@
 <% end %>
 
 <div class="card">
-  <div class="card-head"><h2><%= @coach_name.presence || "The coach" %>'s other open sessions, next 30 days</h2></div>
+  <div class="card-head"><h2>When <%= @busy_name.presence || "the coach" %> isn't free: other open sessions, next 30 days</h2></div>
   <div class="card-body">
     <% if @busy.empty? %>
       <p class="empty">None.</p>

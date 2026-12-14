@@ -205,14 +205,31 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_sessions_path(@private)
   end
 
-  test "cancel succeeds, notifies clients and records the admin" do
-    slot = make_slot(@private, @p_branch, future(3)); book(slot); book(slot, "Dina Fawzy")
+  test "a session with clients booked needs a new time: the page offers it and the cancel is refused" do
+    slot = make_slot(@academy, @a_branch, future(3), coach: @sara); book(slot)
     sign_in
-    assert_difference -> { client_pushes.size }, 2 do
-      post admin_provider_session_cancel_path(@private, slot.id), params: { session: { reason: "Coach unwell" } }
+    get admin_provider_session_cancel_path(@academy, slot.id)
+    assert_response :success
+    assert_includes response.body, admin_provider_session_time_path(@academy, slot.id)
+    assert_includes response.body, admin_provider_session_coach_path(@academy, slot.id)
+    assert_select "button.danger", text: /Cancel session/, count: 0
+    # nor with another coach's id as the one leaving
+    [ {}, { leaving: @owner.id } ].each do |extra|
+      assert_no_difference -> { client_pushes.size } do
+        post admin_provider_session_cancel_path(@academy, slot.id), params: { session: { reason: "x" } }.merge(extra)
+      end
+      assert_response :unprocessable_entity
+      assert_includes response.body, "Choose a new time for the session instead"
     end
+    assert_equal "open", slot.reload.status
+  end
+
+  test "cancel succeeds when nobody is booked and records the admin" do
+    slot = make_slot(@private, @p_branch, future(3))
+    sign_in
+    post admin_provider_session_cancel_path(@private, slot.id), params: { session: { reason: "Coach unwell" } }
     assert_redirected_to admin_provider_sessions_path(@private)
-    assert_equal "Session cancelled. 2 clients notified.", flash[:notice]
+    assert_equal "Session cancelled. No clients were booked.", flash[:notice]
     slot.reload
     assert_equal "cancelled", slot.status
     assert slot.cancelled_by_admin
@@ -241,6 +258,33 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ZONE.parse("#{date} 18:30"), slot.ends_at
     assert slot.rescheduled_by_admin
     assert_equal 1, client_pushes.size
+  end
+
+  test "change time says who can't come first, then moves with another coach" do
+    slot = make_slot(@academy, @a_branch, future(3), coach: @sara)
+    mona = book(slot)
+    book(slot, "Dina Fawzy")
+    other = make_slot(@private, @p_branch, future(5, 17))
+    Booking.create!(client: mona.client, slot: other, provider: @private, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+    form = { date: future(5).in_time_zone(ZONE).strftime("%Y-%m-%d"), time: "17:00", coach_id: @owner.id, branch_id: @a_branch.id }
+    sign_in
+    post admin_provider_session_time_path(@academy, slot.id), params: { session: form }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Move it anyway"
+    assert_equal future(3), slot.reload.starts_at
+    confirm = css_select("input[name='session[confirm]']").first["value"]
+
+    # agreed to another time: asked again
+    post admin_provider_session_time_path(@academy, slot.id), params: { session: form.merge(time: "17:30", confirm: confirm) }
+    assert_response :unprocessable_entity
+
+    post admin_provider_session_time_path(@academy, slot.id), params: { session: form.merge(confirm: confirm) }
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    assert_equal "Session moved. 2 clients notified. 1 can't come then and was asked to choose another time.", flash[:notice]
+    assert_equal [ future(5, 17), nil ], [ slot.reload.starts_at, slot.coach_id ]
+    assert_equal "cancelled", mona.reload.status
+    get admin_provider_sessions_path(@academy)
+    assert_includes response.body, "Mona can&#39;t come then: choosing a time"
   end
 
   test "change time errors re-render with a message" do
@@ -382,12 +426,10 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_sessions_path(@academy)
 
     slot2 = make_slot(@academy, @a_branch, future(4), coach: @sara)
-    book(slot2)
     post admin_provider_session_cancel_path(@academy, slot2.id), params: { return_to: "/admin/providers/x/coaches/y/reassign" }
     assert_redirected_to "/admin/providers/x/coaches/y/reassign"
 
     slot3 = make_slot(@academy, @a_branch, future(5), coach: @sara)
-    book(slot3)
     post admin_provider_session_cancel_path(@academy, slot3.id), params: { return_to: "//evil.example" }
     assert_redirected_to admin_provider_sessions_path(@academy)
   end

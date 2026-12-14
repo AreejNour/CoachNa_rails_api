@@ -26,7 +26,7 @@
             </select>
             <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Apply</button>
           </div>
-          <p class="muted">Sessions where that coach is busy or doesn't work at the branch stay here for you to handle one by one.</p>
+          <p class="muted">Sessions when that coach isn't free, or in a sport they don't teach, stay here for you to handle one by one.</p>
         <% end %>
       <% end %>
     </div>
@@ -48,7 +48,7 @@
             <td>
               <div class="hstack">
                 <%= link_to admin_provider_session_coach_path(@provider, slot.id, return_to: reassign_path), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Pick coach<% end %>
-                <%= link_to admin_provider_session_cancel_path(@provider, slot.id, return_to: reassign_path), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
+                <%= link_to admin_provider_session_cancel_path(@provider, slot.id, leaving: @coach.id, return_to: reassign_path), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
               </div>
             </td>
           </tr>

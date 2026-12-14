@@ -12,7 +12,7 @@
   <div class="card">
     <div class="card-body pad">
       <% if @candidates.empty? %>
-        <p class="empty">No other coach works at <%= @slot.branch.name %>. Add the coach to this branch first.</p>
+        <p class="empty"><%= @slot.sport ? "No other coach here teaches #{@slot.sport.humanize.downcase}." : "There is no other coach at this academy." %></p>
       <% end %>
       <% @candidates.each do |c| %>
         <div class="form-row">
@@ -20,6 +20,7 @@
             <input type="radio" id="session_coach_<%= c[:id] %>" name="session[coach_id]" value="<%= c[:id] %>"
                    <%= "disabled" unless c[:free] %> <%= "checked" if @form[:coach_id] == c[:id] %>>
             <%= c[:name] %>
+            <% if c[:branchName] %><small class="muted"><%= c[:branchName].present? ? "Other branch: #{c[:branchName]}" : "No branch yet" %></small><% end %>
             <% if c[:free] %>
               <span class="pill ok">Free</span>
             <% else %>
@@ -34,7 +35,10 @@
         <textarea id="session_note" name="session[note]" maxlength="<%= ProviderApp::SessionCoachChange::MAX_NOTE %>"><%= @form[:note] %></textarea>
       </div>
       <div class="hstack">
-        <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Change coach</button>
+        <% if @candidates.any? { _1[:free] } %>
+          <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Change coach</button>
+        <% end %>
+        <%= link_to admin_provider_session_time_path(@provider, @slot.id, return_to: return_to_param), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Choose a new time<% end %>
         <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
       </div>
     </div>
