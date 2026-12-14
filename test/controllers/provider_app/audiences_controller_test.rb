@@ -61,6 +61,18 @@ class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
     patch "/provider/audience", params: body, headers: { "Authorization" => "Bearer #{@token}" }, as: :json
   end
 
+  test "several types are saved and shown in order" do
+    sign_in_as
+    patch_body({ audiences: %w[kids women] })
+    assert_response :ok
+    assert_equal({ "audience" => "mixed", "audiences" => %w[women kids] }, response.parsed_body["data"]["provider"].slice("audience", "audiences"))
+    [ [], "women", %w[women teens], [ 1 ], nil ].each do |bad|
+      patch_body({ audiences: bad })
+      assert_response :bad_request, bad.inspect
+    end
+    assert_equal %w[women kids], @provider.reload.audiences
+  end
+
   test "children's ages are saved, shown and cleared, leaving the rest alone" do
     sign_in_as
     @provider.update!(audience: "women", people_of_determination: true)

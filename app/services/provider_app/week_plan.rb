@@ -11,7 +11,8 @@ module ProviderApp
 
     module_function
 
-    # Validates the request and returns { branch:, coach_id:, session_minutes:, audience:, days:, busy: }.
+    # Validates the request and returns { branch:, coach_id:, session_minutes:, audience:, days:, busy:,
+    # range_audiences: }. The last is [[weekday, start, end, audience]] for the ranges that say who they are for.
     def parse(params, provider:)
       branch = provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "branch not found"))
 
@@ -29,7 +30,7 @@ module ProviderApp
       CoachApp::Input.invalid!(:audience) unless AvailabilityRule::AUDIENCES.include?(audience)
 
       { branch: branch, coach_id: coach_id, session_minutes: session_minutes, audience: audience,
-        days: parse_days(params[:days]), busy: parse_busy(params[:busy]) }
+        days: parse_days(params[:days]), busy: parse_busy(params[:busy]), range_audiences: parse_range_audiences(params[:days]) }
     end
 
     # { weekday => [[start, end], ...] } -> sorted [[weekday, start, end], ...] of whole sessions.
@@ -93,6 +94,18 @@ module ProviderApp
       ranges
     end
 
+    # Runs after parse_days, so the shape is already checked.
+    def parse_range_audiences(raw)
+      raw.flat_map do |day|
+        day[:ranges].filter_map do |range|
+          next if range[:audience].nil?
+
+          CoachApp::Input.invalid!(:audience) unless AvailabilityRule::AUDIENCES.include?(range[:audience])
+          [ day[:weekday], minutes(range[:start]), minutes(range[:end]), range[:audience] ]
+        end
+      end
+    end
+
     def parse_busy(raw)
       return Set.new if raw.nil?
       CoachApp::Input.invalid!(:busy) unless raw.is_a?(Array)
@@ -117,6 +130,6 @@ module ProviderApp
       [ rule.weekday, (rule.start_time.hour * 60) + rule.start_time.min, (rule.end_time.hour * 60) + rule.end_time.min ]
     end
 
-    private_class_method :parse_days, :parse_ranges, :parse_busy, :minutes, :rule_key
+    private_class_method :parse_days, :parse_ranges, :parse_range_audiences, :parse_busy, :minutes, :rule_key
   end
 end

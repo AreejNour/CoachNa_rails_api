@@ -52,7 +52,7 @@ module Admin
           now = Time.current
           provider = Provider.create!(
             name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
-            audience: attrs[:audience], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now,
+            audiences: attrs[:audiences], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now,
             single_group_price_piastres: attrs[:single_group_price_piastres],
             single_private_price_piastres: attrs[:single_private_price_piastres]
           )
@@ -126,7 +126,7 @@ module Admin
       check(errors, "Email is invalid.") { attrs[:email] = params[:email].blank? ? nil : CoachApp::Input.email(params[:email]) }
       sports(errors, attrs, params) if attrs[:kind]
       attrs[:branches] = branches(errors, attrs[:name], params[:branches])
-      check(errors, "Choose who this is for") { attrs[:audience] = audience(params[:audience]) }
+      check(errors, "Choose who this is for") { attrs[:audiences] = audiences(params) }
       attrs[:people_of_determination] = %w[1 true].include?(params[:people_of_determination].to_s)
       check(errors, "Commission must be a number from 0 to 100.") { attrs[:commission_percent] = commission(params[:commission]) }
       prices, price_errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
@@ -263,14 +263,13 @@ module Admin
     end
     private_class_method :list
 
-    # Missing means mixed; anything else must be one of the four.
-    def self.audience(value)
-      return "mixed" if value.blank?
+    # The ticked session types; none ticked is refused. A request without them means every type.
+    def self.audiences(params)
+      return ProviderApp::ProviderAudience.parse(list(params[:audiences])) if params.key?(:audiences)
 
-      CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(value.to_s)
-      value.to_s
+      ProviderApp::ProviderAudience.parse(params[:audience].presence&.to_s || "mixed")
     end
-    private_class_method :audience
+    private_class_method :audiences
 
     def self.commission(value)
       Admin::Numbers.percent(value)

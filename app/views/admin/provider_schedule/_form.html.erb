@@ -74,19 +74,23 @@
           </select>
         </div>
         <div class="form-row">
-          <label for="rule_capacity">Capacity <small class="muted">Group only</small></label>
-          <input type="number" id="rule_capacity" name="rule[capacity]" min="1" max="1000" value="<%= f[:capacity] %>">
+          <label for="rule_capacity">Seats clients can book <small class="muted">Group only</small></label>
+          <input type="number" id="rule_capacity" name="rule[capacity]" min="0" max="1000" value="<%= f[:capacity] %>">
+        </div>
+        <div class="form-row">
+          <label for="rule_member_seats">Kept for own members <small class="muted">Group only, on top</small></label>
+          <input type="number" id="rule_member_seats" name="rule[member_seats]" min="0" max="999" value="<%= f[:member_seats] %>">
         </div>
       </div>
       <div class="form-row">
-        <% if ProviderApp::ProviderAudience.locked?(@provider) %>
+        <% if ProviderApp::ProviderAudience.only(@provider) %>
           <label>Who is it for</label>
-          <p style="margin:4px 0">👥 <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audience) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
+          <p style="margin:4px 0">👥 <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audiences.first) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
         <% else %>
           <label for="rule_audience">Who is it for</label>
           <select id="rule_audience" name="rule[audience]">
-            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
-              <option value="<%= value %>" <%= "selected" if (f[:audience].presence || "mixed") == value %>><%= label %></option>
+            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.slice(*@provider.audiences).each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if (f[:audience].presence || ProviderApp::ProviderAudience.default_for(@provider)) == value %>><%= label %></option>
             <% end %>
           </select>
         <% end %>

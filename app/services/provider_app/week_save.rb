@@ -8,7 +8,8 @@ module ProviderApp
     # attrs: the result of WeekPlan.parse. Returns { rules:, kept_booked: }.
     def call(provider:, attrs:)
       branch = attrs[:branch]
-      coach_ids = same_coach_ids(provider, attrs[:coach_id])
+      coach_ids = ProviderApp::ScheduleRules.same_coach_ids(provider, attrs[:coach_id])
+      ranges = attrs[:range_audiences] || []
       kept_booked = 0
 
       AvailabilityRule.transaction do
@@ -21,15 +22,17 @@ module ProviderApp
                              busy: attrs[:busy], clashes: clashes(provider, branch, coach_ids))
 
         losing = plan[:destroy] + plan[:keep].filter_map { |rule, published| rule if rule.published && !published }
-        kept_booked = booked_future_slots(losing)
+        kept_booked = ProviderApp::ScheduleRules.booked_future_slots(losing)
 
         legacy = plan[:destroy].map { |rule| [ rule.weekday, minutes(rule.start_time), minutes(rule.end_time), rule.audience ] }
         plan[:destroy].each { |rule| ProviderApp::ScheduleRules.destroy!(provider, rule) }
         plan[:keep].each do |rule, published|
+          change_audience!(provider, rule, audience_in(ranges, rule.weekday, minutes(rule.start_time)))
           ProviderApp::ScheduleRules.set_published!(provider, rule, published) if rule.published != published
         end
         plan[:create].each do |weekday, start_min, end_min, published|
-          audience = legacy.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last || attrs[:audience]
+          audience = audience_in(ranges, weekday, start_min) ||
+                     legacy.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last || attrs[:audience]
           ProviderApp::ScheduleRules.create!(provider, {
             branch_id: branch.id, coach_id: attrs[:coach_id], kind: "private", weekday: weekday,
             start_time: clock(start_min), end_time: clock(end_min), audience: audience, published: published
@@ -40,6 +43,20 @@ module ProviderApp
 
       rules = provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).order(:weekday, :start_time)
       { rules: rules, kept_booked: kept_booked }
+    end
+
+    # Who the range holding this start is for; nil when it doesn't say (older apps: the piece keeps its own).
+    def audience_in(ranges, weekday, start_min)
+      ranges.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last
+    end
+
+    # A kept session handed to other people: its empty slots are made again; booked ones keep theirs.
+    def change_audience!(provider, rule, audience)
+      return if audience.nil? || audience == rule.audience
+
+      ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
+      rule.update!(audience: ProviderApp::ProviderAudience.for_session(provider, audience))
+      ProviderApp::SlotGenerator.materialize_rule(rule)
     end
 
     # A new or kept open slot must never overlap a booked session of the same coach (any branch):
@@ -61,30 +78,18 @@ module ProviderApp
       provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).pluck(:id)
     end
 
-    # The owner is both nil and the owner's gym_user id (as SessionList.filter_by_coach).
-    def same_coach_ids(provider, coach_id)
-      owner_id = provider.owner&.id
-      coach_id.nil? || coach_id == owner_id ? [ nil, owner_id ].uniq : [ coach_id ]
-    end
-
+    # Published times that take the coach's hour: anything at another branch, and groups at this one.
     def clashes(provider, branch, coach_ids)
-      provider.availability_rules.where(published: true, coach_id: coach_ids).where.not(branch_id: branch.id).map do |rule|
+      published = provider.availability_rules.where(published: true, coach_id: coach_ids)
+      published.where.not(branch_id: branch.id).or(published.where(kind: "group")).map do |rule|
         [ rule.weekday, minutes(rule.start_time), minutes(rule.end_time) ]
       end
-    end
-
-    # Distinct future slots that still hold an active booking, on the given rules.
-    def booked_future_slots(rules)
-      return 0 if rules.empty?
-
-      SessionSlot.upcoming.where(rule_id: rules.map(&:id))
-                 .where(id: Booking.active.select(:slot_id)).count
     end
 
     def minutes(time) = (time.hour * 60) + time.min
 
     def clock(total) = format("%02d:%02d", total / 60, total % 60)
 
-    private_class_method :cancel_slots_over_booked, :existing_rule_ids, :same_coach_ids, :clashes, :booked_future_slots, :minutes, :clock
+    private_class_method :cancel_slots_over_booked, :existing_rule_ids, :audience_in, :change_audience!, :clashes, :minutes, :clock
   end
 end

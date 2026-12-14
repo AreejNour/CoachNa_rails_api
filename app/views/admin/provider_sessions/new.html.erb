@@ -41,10 +41,10 @@
           <div class="form-row">
             <label for="session_audience"><%= render "admin/provider_sessions/icon", name: "people" %> Who is it for</label>
             <% if @audience_locked %>
-              <select id="session_audience" name="session[audience]" disabled><option><%= @audience.capitalize %> only (set on the provider)</option></select>
+              <select id="session_audience" name="session[audience]" disabled><option><%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@audience) %> (set on the provider)</option></select>
             <% else %>
               <select id="session_audience" name="session[audience]">
-                <% { "mixed" => "Everyone", "women" => "Women", "men" => "Men", "kids" => "Kids" }.each do |value, label| %>
+                <% { "mixed" => "Everyone", "women" => "Women", "men" => "Men", "kids" => "Kids" }.slice(*@provider.audiences).each do |value, label| %>
                   <option value="<%= value %>" <%= "selected" if @audience == value %>><%= label %></option>
                 <% end %>
               </select>

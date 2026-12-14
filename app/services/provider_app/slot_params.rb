@@ -30,7 +30,7 @@ module ProviderApp
       CoachApp::Input.invalid! if starts_at.nil? || ends_at.nil?
       CoachApp::Input.invalid! unless starts_at < ends_at
 
-      audience = params[:audience].nil? ? "mixed" : params[:audience]
+      audience = params[:audience].nil? ? ProviderApp::ProviderAudience.default_for(provider) : params[:audience]
       CoachApp::Input.invalid! unless SessionSlot::AUDIENCES.include?(audience)
 
       capacity = params[:capacity]

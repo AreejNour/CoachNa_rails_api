@@ -29,7 +29,7 @@ module Admin
       @errors = e.errors + [ "Choose the files again." ]
       @kind = attrs[:kind].to_s.presence_in(Admin::ProviderCreation::KINDS) || "trainer"
       @form = attrs.permit(:name, :owner_name, :phone, :country, :email, :owner_coaches,
-                           :commission, :audience, :people_of_determination, :single_group_egp, :single_private_egp, :certification_name, :certification_issuer, sports: [], owner_sports: [],
+                           :commission, :people_of_determination, :single_group_egp, :single_private_egp, :certification_name, :certification_issuer, audiences: [], sports: [], owner_sports: [],
                            branches: [ :name, :governorate, :area ]).to_h
       render :new, status: :unprocessable_entity
     end
@@ -78,26 +78,27 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     end
 
-    # Sets who the provider is for (everyone, women, men or kids) while it can still be edited.
+    # Sets the session types the provider offers (one or more) while it can still be edited.
     def update_audience
       provider = Provider.find(params[:id])
       Admin::ProviderEditing.check!(provider)
-      audience = params[:audience].to_s
-      CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(audience)
+      # The form's checkboxes carry a blank hidden value, so "none ticked" arrives and is refused.
+      audiences = ProviderApp::ProviderAudience.parse(params.key?(:audiences) ? Array(params[:audiences]).map(&:to_s).compact_blank : params[:audience].to_s)
+      removed = provider.audiences - audiences
       # Both ages, or neither (= not said).
       ages = [ params[:child_min_age], params[:child_max_age] ].map { |a| a.to_s.strip }
       ages = ages.all?(&:empty?) ? [ nil, nil ] : ages.map { |a| Integer(a, 10, exception: false) || 0 } # 0 = refused below
       # Only a real change runs the session rewrite, so saving just the tag never touches sessions.
-      changed = audience != provider.audience
+      changed = audiences != provider.audiences
       Provider.transaction do
-        ProviderApp::ProviderAudience.set!(provider, audience) if changed
+        ProviderApp::ProviderAudience.set!(provider, audiences) if changed
         # A form without the fields (an old tab) leaves the ages as they are.
         provider.assign_attributes(child_min_age: ages[0], child_max_age: ages[1]) if params.key?(:child_min_age)
         provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
       end
-      label = AUDIENCE_LABELS.fetch(audience)
+      label = audiences.map { AUDIENCE_LABELS.fetch(_1) }.join(", ")
       notice = "Who this is for: #{label}."
-      notice += " Upcoming sessions without bookings were updated." if changed && ProviderApp::ProviderAudience.locked?(provider)
+      notice += " Upcoming sessions without bookings were updated." if removed.any?
       notice += " Trains people of determination." if provider.people_of_determination
       notice += " Takes children aged #{provider.child_min_age} to #{provider.child_max_age}." if provider.child_ages
       redirect_to admin_provider_path(provider), notice: notice

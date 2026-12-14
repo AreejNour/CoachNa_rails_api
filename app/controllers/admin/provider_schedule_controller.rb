@@ -18,6 +18,7 @@ module Admin
       start_time: "Enter a valid start time, like 18:00.",
       end_time: "Enter a valid end time, like 19:00, after the start time.",
       capacity: "Group capacity must be a whole number from 1 to #{ProviderApp::AvailabilityRuleParams::CAPACITY_MAX}; a private slot has none.",
+      member_seats: "Kept seats must be a whole number, 0 or more.",
       audience: "Choose who the slot is for.",
       note: "The note can be up to #{ProviderApp::AvailabilityRuleParams::NOTE_MAX} characters."
     }.freeze
@@ -40,7 +41,7 @@ module Admin
     def new
       @rule = @provider.availability_rules.new
       @form = { coach_id: params[:coach_id].to_s, branch_id: params[:branch_id].to_s, weekday: "1", start_time: "18:00",
-                end_time: "19:00", kind: "group", audience: "mixed", published: "1" }
+                end_time: "19:00", kind: "group", audience: ProviderApp::ProviderAudience.default_for(@provider), published: "1" }
     end
 
     def create
@@ -55,7 +56,7 @@ module Admin
       r = @rule
       @form = { branch_id: r.branch_id, coach_id: r.coach_id.to_s, weekday: r.weekday.to_s,
                 start_time: r.start_time.strftime("%H:%M"), end_time: r.end_time.strftime("%H:%M"), kind: r.kind,
-                capacity: r.capacity.to_s, audience: r.audience, note: r.note, published: r.published ? "1" : "0" }
+                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, note: r.note, published: r.published ? "1" : "0" }
     end
 
     def update
@@ -101,7 +102,7 @@ module Admin
     def form_params
       raw = params[:rule]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :audience, :note, :published)
+        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :note, :published)
     end
 
     # Runs the app's AvailabilityRuleParams validation on the form converted to its camelCase hash.
@@ -111,10 +112,10 @@ module Admin
       attrs = {
         branchId: p[:branch_id].to_s, coachId: (@provider.kind == "academy" ? p[:coach_id].presence : nil),
         kind: kind, weekday: integer(p[:weekday]), startTime: time(p[:start_time]), endTime: time(p[:end_time]),
-        capacity: kind == "group" ? integer(p[:capacity]) : nil, note: p[:note].to_s,
+        capacity: kind == "group" ? integer(p[:capacity]) : nil, memberSeats: (integer(p[:member_seats]) if kind == "group" && p[:member_seats].present?), note: p[:note].to_s,
         published: p[:published] == "1"
       }
-      # A locked provider's form sends no audience; the service forces the provider's value.
+      # With one session type the form sends no audience; the service gives the rule that type.
       attrs[:audience] = p[:audience].to_s if p[:audience].present?
       ProviderApp::AvailabilityRuleParams.parse(attrs.with_indifferent_access, provider: @provider)
     end

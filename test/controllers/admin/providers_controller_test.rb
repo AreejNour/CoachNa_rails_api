@@ -448,8 +448,8 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "the new form has the who-is-this-for select" do
     sign_in
     get admin_new_provider_path(kind: "academy")
-    assert_includes response.body, 'name="provider[audience]"'
-    assert_includes response.body, "Women only, Men only or Kids applies to every session."
+    assert_includes response.body, 'name="provider[audiences][]"'
+    assert_includes response.body, "Tick one or more. Each session is for one of them"
   end
 
   test "update_audience sets kids, rewrites rules and says so" do
@@ -463,7 +463,18 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal "kids", provider.reload.audience
     assert_equal "kids", rule.reload.audience
     patch admin_provider_audience_path(provider), params: { audience: "mixed" }
-    assert_equal "Who this is for: Mixed.", flash[:notice]
+    assert_equal "Who this is for: Mixed, Women only, Men only, Kids.", flash[:notice]
+  end
+
+  test "update_audience saves several types and refuses none" do
+    provider = Provider.create!(name: "Types Academy", kind: "academy", status: "approved")
+    sign_in
+    patch admin_provider_audience_path(provider), params: { audiences: [ "", "women", "kids" ] }
+    assert_equal %w[women kids], provider.reload.audiences
+    assert_match "Women only, Kids", flash[:notice]
+    patch admin_provider_audience_path(provider), params: { audiences: [ "" ] }
+    assert_equal "Choose who this is for", flash[:alert]
+    assert_equal %w[women kids], provider.reload.audiences
   end
 
   test "update_audience on a rejected provider alerts and changes nothing" do
@@ -481,7 +492,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     save = ->(min, max) { patch admin_provider_audience_path(provider), params: { audience: "mixed", child_min_age: min, child_max_age: max } }
     save.call("5", "14")
-    assert_equal "Who this is for: Mixed. Takes children aged 5 to 14.", flash[:notice]
+    assert_equal "Who this is for: Mixed, Women only, Men only, Kids. Takes children aged 5 to 14.", flash[:notice]
     assert_equal({ min: 5, max: 14 }, provider.reload.child_ages)
     [ [ "5", "" ], [ "x", "x" ], [ "14", "5" ] ].each do |min, max|
       save.call(min, max)
@@ -586,10 +597,10 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     sign_in
     provider = created_provider
     patch admin_provider_audience_path(provider), params: { audience: "mixed", people_of_determination: "1" }
-    assert_equal "Who this is for: Mixed. Trains people of determination.", flash[:notice]
+    assert_equal "Who this is for: Mixed, Women only, Men only, Kids. Trains people of determination.", flash[:notice]
     assert_equal true, provider.reload.people_of_determination
     patch admin_provider_audience_path(provider), params: { audience: "mixed", people_of_determination: "0" }
-    assert_equal "Who this is for: Mixed.", flash[:notice]
+    assert_equal "Who this is for: Mixed, Women only, Men only, Kids.", flash[:notice]
     assert_equal false, provider.reload.people_of_determination
     provider.update!(people_of_determination: true)
     patch admin_provider_audience_path(provider), params: { audience: "mixed" }
