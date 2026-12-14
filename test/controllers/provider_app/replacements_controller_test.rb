@@ -425,28 +425,6 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, OutboxMessage.where(kind: "email").count
   end
 
-  test "parse_proposal trims the note before the 300-character check and needs an explicit zone offset" do
-    at = (5.days.from_now.utc.change(usec: 0)).iso8601
-    assert_equal "x" * 300, ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "  #{'x' * 300}  " })[:note]
-    assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "x" * 301 }) }
-    assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at.sub("Z", "+0200") }) }
-  end
-
-  # --- a client asks to move a session they keep (cancel_kind "move") ---
-
-  def make_move(coach: @sara, sub: @package, **times)
-    req = make_request(client: @client, sub: sub, coach: coach, **times)
-    req.booking.update!(status: "booked", cancelled_by: nil, cancelled_at: nil)
-    req.booking.slot.update!(booked_count: 1)
-    req.update!(cancel_kind: "move")
-    req
-  end
-
-  def open_slot(req, branch: @branch, **attrs)
-    SessionSlot.create!({ provider: @academy, branch: branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at, ends_at: req.ends_at,
-                          capacity: 1, booked_count: 0, status: "open", audience: "women" }.merge(attrs))
-  end
-
   test "move accepted: the booking goes to the coach's open slot, the old one opens again, nothing is used or paid" do
     req = make_move
     zamalek = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
@@ -517,8 +495,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
   test "the coach cancels or moves the session themself: the request closes without its own message" do
     cancelled = make_move
     moved = make_move(orig_start: 4.days.from_now.change(usec: 0))
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: cancelled.booking.slot, cancelled_by: @owner,
-                                          proposal: { startsAt: 6.days.from_now.iso8601 })
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: cancelled.booking.slot,
+                                          cancelled_by: AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123"))
     ProviderApp::SessionReschedule.call(provider: @academy, slot: moved.booking.slot, moved_by: @owner, starts_at: 8.days.from_now.iso8601)
     assert_equal %w[declined declined], [ cancelled.reload.status, moved.reload.status ]
     assert_empty client_notes(@client, "session_replacement_declined")

@@ -255,7 +255,7 @@ module Admin
       when "session not open" then "This session is no longer open."
       when "note too long" then "The note is too long (#{ProviderApp::SessionReschedule::MAX_NOTE} characters at most)."
       when "reason too long" then "The reason is too long (#{ProviderApp::SessionCancellation::MAX_REASON} characters at most)."
-      when "invalid time" then "Pick a different time, from 1 hour to 30 days from now."
+      when "invalid time" then "Pick a different time, up to 30 days from now: at least 24 hours ahead when clients are booked, otherwise 1 hour."
       when "validation failed" then "Check the date, times and places: it must end after it starts and places must be a whole number."
       when "session must start in the future" then "The session must start in the future."
       when "session too soon" then "A session must start at least 1 hour from now."

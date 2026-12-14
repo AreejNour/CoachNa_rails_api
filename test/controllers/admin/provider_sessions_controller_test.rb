@@ -153,7 +153,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     b = make_slot(@academy, @a_branch, future(5), coach: @sara) # (B) client cancels, another books, then the coach side cancels
     client_cancelled(b)
     book(b, "Layla Hassan")
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: b, cancelled_by: @owner)
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: b, cancelled_by: @owner, coach_leaving: true)
     sign_in
     get admin_provider_sessions_path(@academy)
     rows = Nokogiri::HTML(response.body).css("tr").map { _1.text.squish }
@@ -245,7 +245,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
 
   test "change time errors re-render with a message" do
     slot = make_slot(@private, @p_branch, future(3))
-    other = make_slot(@private, @p_branch, future(5, 17))
+    other = make_slot(@private, @p_branch, future(5, 17), kind: "group")
     date = other.starts_at.in_time_zone(ZONE).strftime("%Y-%m-%d")
     sign_in
     post admin_provider_session_time_path(@private, slot.id), params: { session: { date: date, time: "17:00" } }
@@ -265,7 +265,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
 
   test "change time lists the coach's other sessions" do
     slot = make_slot(@private, @p_branch, future(3))
-    make_slot(@private, @p_branch, future(6, 14))
+    make_slot(@private, @p_branch, future(6, 14), kind: "group")
     sign_in
     get admin_provider_session_time_path(@private, slot.id)
     assert_includes response.body, "other open sessions"
@@ -288,7 +288,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
 
   test "change coach errors re-render" do
     slot = make_slot(@academy, @a_branch, future(3), coach: @sara)
-    make_slot(@academy, @a_branch, slot.starts_at, coach: nil)
+    make_slot(@academy, @a_branch, slot.starts_at, coach: nil, kind: "group")
     sign_in
     post admin_provider_session_coach_path(@academy, slot.id), params: { session: { coach_id: @owner.id } }
     assert_response :unprocessable_entity

@@ -144,7 +144,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
   end
 
   test "coach busy: overlap at another branch is 409 with the conflict" do
-    slot_at(@new_start + 30.minutes, branch: @other_branch)
+    slot_at(@new_start + 30.minutes, branch: @other_branch, kind: "group")
     assert_no_difference -> { Notification.count } do
       reschedule
     end
@@ -169,12 +169,12 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
   end
 
   test "the owner's NULL-coach slots count as the owner's; another coach's do not" do
-    slot_at(@new_start, coach: @sara, branch: @other_branch)
+    slot_at(@new_start, coach: @sara, branch: @other_branch, kind: "group")
     reschedule
     assert_response :ok # Sara is busy, the owner is not
 
-    owner_slot = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner)
-    theirs = slot_at(Time.utc(2030, 12, 21, 9, 0), branch: @other_branch)
+    owner_slot = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner, kind: "group")
+    theirs = slot_at(Time.utc(2030, 12, 21, 9, 0), branch: @other_branch, kind: "group")
     reschedule theirs, at: Time.utc(2030, 12, 20, 9, 30)
     assert_response :conflict, "a NULL-coach slot and an owner-id slot are the same person"
     reschedule owner_slot, at: Time.utc(2030, 12, 21, 9, 30)
@@ -188,14 +188,15 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_response :ok
   end
 
-  test "moving onto another slot of the same rule at the same instant is 409, not 500" do
+  test "a session can take next week's empty time of its own weekly rule, and the week isn't made again" do
     rule = make_rule
     a = slot_at(Time.utc(2030, 12, 15, 15, 0), rule: rule)
-    b = slot_at(Time.utc(2030, 12, 22, 15, 0), rule: rule, coach: @sara)
+    b = slot_at(Time.utc(2030, 12, 22, 15, 0), rule: rule)
     reschedule a, at: b.starts_at
-    assert_response :conflict
-    assert_equal "coach busy", response.parsed_body["error"]
-    assert_equal Time.utc(2030, 12, 15, 15, 0), a.reload.starts_at
+    assert_response :ok
+    assert_equal [ "cancelled", nil ], [ b.reload.status, b.rule_id ]
+    ProviderApp::SlotGenerator.materialize_rule(rule)
+    assert_equal [ a.id ], rule.session_slots.open.where(starts_at: [ Time.utc(2030, 12, 15, 15, 0), Time.utc(2030, 12, 22, 15, 0) ]).pluck(:id)
   end
 
   test "invalid times are 400" do
@@ -259,13 +260,15 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     end
   end
 
-  test "busy lists the coach's other open slots in the next 30 days" do
-    inside = slot_at(Time.utc(2030, 12, 10, 9, 0), branch: @other_branch)
+  test "busy lists the coach's groups and booked private sessions in the next 30 days, not empty private times" do
+    inside = slot_at(Time.utc(2030, 12, 10, 9, 0), branch: @other_branch, kind: "group")
     later = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner)
-    slot_at(Time.utc(2030, 12, 12, 9, 0)).update!(status: "cancelled")
-    slot_at(Time.utc(2030, 12, 13, 9, 0), coach: @sara)
-    slot_at(Time.utc(2031, 2, 1, 9, 0))
-    slot_at(Time.utc(2030, 11, 30, 9, 0))
+    later.update!(booked_count: 1)
+    slot_at(Time.utc(2030, 12, 11, 9, 0)) # nobody booked: free
+    slot_at(Time.utc(2030, 12, 12, 9, 0), kind: "group").update!(status: "cancelled")
+    slot_at(Time.utc(2030, 12, 13, 9, 0), coach: @sara, kind: "group")
+    slot_at(Time.utc(2031, 2, 1, 9, 0), kind: "group")
+    slot_at(Time.utc(2030, 11, 30, 9, 0), kind: "group")
     busy
     assert_response :ok
     assert_equal [ { "startsAt" => inside.starts_at.iso8601, "endsAt" => inside.ends_at.iso8601, "branchName" => "Zamalek" },
@@ -329,5 +332,4 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
       reschedule @slot # NULL coach = the acting owner
     end
   end
-
 end

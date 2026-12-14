@@ -28,17 +28,48 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     client
   end
 
+  # "Reassign sessions": what is left of a coach who is leaving, the only cancel with clients in the session.
+  def cancel_leaving(slot = @slot, headers: @headers, **body)
+    slot.update!(coach_id: @sara.id) if slot.coach_id.nil?
+    post "/provider/sessions/#{slot.id}/cancel_leaving", params: body, headers: headers, as: :json
+  end
+
   def cancel(slot = @slot, headers: @headers, **body)
     post "/provider/sessions/#{slot.id}/cancel", params: body, headers: headers, as: :json
   end
 
+  test "with clients in it a new time is required, from any app version" do
+    book(@slot, name: "Nour Ali")
+    [ {}, { proposal: { startsAt: 3.days.from_now.iso8601 } } ].each do |body|
+      assert_no_difference([ -> { Notification.count }, -> { OutboxMessage.count } ]) { cancel(**body) }
+      assert_response :unprocessable_entity
+      assert_equal "new time required", response.parsed_body["error"]
+    end
+    @slot.bookings.update_all(status: "pending_payment")
+    cancel
+    assert_response :unprocessable_entity, "someone paying counts too"
+    assert_equal "open", @slot.reload.status
+  end
+
+  test "a leaving coach's session is cancelled with no new time, by the academy owner only and never their own" do
+    book(@slot, name: "Nour Ali")
+    post "/provider/sessions/#{@slot.id}/cancel_leaving", headers: @headers, as: :json
+    assert_equal [ 422, "not a leaving coach" ], [ response.status, response.parsed_body["error"] ], "the owner's own session"
+    cancel_leaving headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@sara.id)}" }
+    assert_response :forbidden
+    cancel_leaving
+    assert_response :ok
+    assert_equal [ "cancelled", true ], [ @slot.reload.status, @slot.cancelled_coach_leaving ]
+  end
+
   test "owner cancels: columns set, notification + push per client, email only with an address" do
+    @sara.update!(status: "removed") # gets no push of their own
     with_mail = book(@slot, name: "Nour Ali", email: "nour@example.com")
     no_mail = book(@slot, name: "Layla Hassan")
 
     assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
       assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
-        cancel reason: "  Pool maintenance  "
+        cancel_leaving reason: "  Pool maintenance  "
       end
     end
 
@@ -108,17 +139,16 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
 
   test "cancelling twice is 409 with no new notifications" do
     book(@slot, name: "Nour Ali", email: "nour@example.com")
-    cancel
+    cancel_leaving
     assert_response :ok
 
     assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
-      cancel
+      cancel_leaving
     end
     assert_response :conflict
   end
 
   test "reason over 300 characters is 400; exactly 300 is fine" do
-    book(@slot, name: "Nour Ali")
     cancel reason: "x" * 301
     assert_response :bad_request
     assert_equal "open", @slot.reload.status
@@ -129,7 +159,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
 
   test "the sessions list carries cancelledAt and cancelReason" do
     book(@slot, name: "Nour Ali")
-    cancel reason: "Sick coach"
+    cancel_leaving reason: "Sick coach"
 
     get "/provider/sessions?days=60", headers: @headers, as: :json
     # Slot is in 2030, outside the window; check the open one's nil fields instead via the cancel response.
@@ -172,5 +202,4 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
       cancel
     end
   end
-
 end

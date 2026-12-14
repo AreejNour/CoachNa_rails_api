@@ -11,6 +11,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     @slot = SessionSlot.create!(provider: @provider, branch: @branch, kind: "private", starts_at: 3.days.from_now,
                                 ends_at: 3.days.from_now + 1.hour, capacity: 3)
     @seq = 0
+    @admin = AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123")
   end
 
   def client(email: nil)
@@ -39,7 +40,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     Booking.create!(client: client, slot: @slot, provider: @provider, subscription_id: sub.id, party_size: 1, status: status)
   end
 
-  def cancel(by: @owner, reason: "Sick coach")
+  def cancel(by: @admin, reason: "Sick coach")
     ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: by, reason: reason)
   end
 

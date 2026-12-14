@@ -1,8 +1,8 @@
 module ProviderApp
   # Replacement requests (private-cancel-and-move): after a private session is cancelled, one side may
   # propose a new time. This is the staff side. A client's request (written by the Node API) is accepted
-  # or declined by the slot's coach / the owner; a staff proposal (made with the cancel, see
-  # SessionCancellation) is withdrawn by staff and answered by the client in the Node API. The rules
+  # or declined by the slot's coach / the owner; a staff proposal (older coach apps could make one with a cancel)
+  # is withdrawn by staff and answered by the client in the Node API. The rules
   # MIRROR the Node API (src/training/replacement.ts) exactly:
   #  - a request resolves only from `pending`, with its row locked, settlement in the same transaction,
   #    and notifications only when this call changed the status;
@@ -263,45 +263,6 @@ module ProviderApp
       book!(req, slot)
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "coach busy")
-    end
-
-    # ---------------------------------------------------------------- the staff proposal (made with a cancel)
-
-    # Validates a proposal given with a staff cancel and returns { starts_at:, note: }. 400 on a bad time or
-    # note (same window as moving a session).
-    def self.parse_proposal(raw, now: Time.current)
-      raise ApiError.new(400, "invalid proposal") unless raw.respond_to?(:to_unsafe_h) || raw.is_a?(Hash)
-
-      raw = raw.to_unsafe_h if raw.respond_to?(:to_unsafe_h)
-      raw = raw.with_indifferent_access
-      starts_at = ProviderApp::SessionReschedule.parse_time(raw[:startsAt] || raw[:starts_at])
-      raise ApiError.new(400, "invalid time") if starts_at < now + MIN_LEAD || starts_at > now + WINDOW
-
-      note = raw[:note].to_s.strip.presence
-      raise ApiError.new(400, "note too long") if note && note.length > MAX_NOTE
-
-      { starts_at: starts_at, note: note }
-    end
-
-    # Inside SessionCancellation's transaction (slot locked): records the cancel on the booking and opens the
-    # pending request (cancel_kind staff, early). Settlement waits for the request's outcome.
-    def self.propose!(slot:, booking:, proposal:, gym_user:, now:)
-      sub = Subscription.find_by(id: booking.subscription_id)
-      if sub&.provider_package_id && proposal[:starts_at] > sub.ends_at
-        raise ApiError.new(400, "after package ends")
-      end
-
-      ends_at = proposal[:starts_at] + (slot.ends_at - slot.starts_at)
-      clash = ProviderApp::SessionReschedule.coach_slots(slot).where("starts_at < ? AND ends_at > ?", ends_at, proposal[:starts_at])
-                                            .includes(:branch).order(:starts_at).first
-      raise ProviderApp::SessionReschedule.busy_error(clash) if clash
-
-      booking.update!(status: "cancelled", cancelled_by: "staff", cancelled_at: now)
-      SessionReplacementRequest.create!(
-        booking_id: booking.id, provider_id: slot.provider_id, client_id: booking.client_id, requested_by_type: "staff",
-        requested_by_id: gym_user.id, starts_at: proposal[:starts_at], ends_at: ends_at, note: proposal[:note], status: "pending",
-        early: true, cancel_kind: "staff"
-      )
     end
   end
 end

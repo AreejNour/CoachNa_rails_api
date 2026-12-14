@@ -4,12 +4,12 @@ module ProviderApp
   # SessionTimeText's Cairo time with Arabic digits. Staff get a push only ({screen: "provider_sessions"});
   # the client gets an in-app row plus the push ({screen: "training_bookings"}). Written through
   # CoachApp::Outbox.push!, which publishes after the outermost commit.
-  #  - staff_proposed: the client; accepted / declined: the side that asked; withdrawn: the side that was
+  #  - accepted / declined: the side that asked; withdrawn: the side that was
   #    asked; expired: both sides.
   # (client_cancelled is the Node API's: a client cancels there.)
   module ReplacementNotify
     TYPES = {
-      "staff_proposed" => "session_replacement_proposed", "accepted" => "session_replacement_accepted",
+      "accepted" => "session_replacement_accepted",
       "declined" => "session_replacement_declined", "withdrawn" => "session_replacement_withdrawn",
       "expired" => "session_replacement_expired"
     }.freeze
@@ -25,13 +25,12 @@ module ProviderApp
       handler = slot.coach_id ? provider.gym_users.find_by(id: slot.coach_id) : provider.gym_users.find_by(is_owner: true)
       facts = {
         who: handler&.name.to_s.split.first.presence || provider.name, first: client.full_name.to_s.split.first.to_s,
-        place: place(event, request, slot), move: request.move?, old: times(slot.starts_at), new: times(request.starts_at),
-        note: request.note
+        place: place(event, request, slot), move: request.move?, old: times(slot.starts_at), new: times(request.starts_at)
       }
       requester = request.requested_by_type
       tell_staff = event == "expired" || (event == "accepted" && requester == "staff") ||
                    (event == "declined" && requester == "staff") || (event == "withdrawn" && requester == "client")
-      tell_client = %w[staff_proposed expired].include?(event) || (event == "accepted" && requester == "client") ||
+      tell_client = event == "expired" || (event == "accepted" && requester == "client") ||
                     (event == "declined" && requester == "client") || (event == "withdrawn" && requester == "staff")
 
       if tell_staff && (text = to_staff(event, facts))
@@ -84,12 +83,6 @@ module ProviderApp
       provider.gym_users.where(id: ids).where.not(status: "removed").pluck(:id)
     end
 
-    def self.note(facts, lang)
-      return "" if facts[:note].blank?
-
-      lang == :ar ? " ملاحظة: #{facts[:note]}" : " Note: #{facts[:note]}"
-    end
-
     # Where a request that was not accepted leaves the session.
     def self.still(facts, lang)
       return lang == :ar ? "حصتك باقية في موعدها: #{facts[:old][:ar]}." : "Your session stays on #{facts[:old][:en]}." if facts[:move]
@@ -119,10 +112,6 @@ module ProviderApp
     def self.to_client(event, f)
       who = f[:who]
       case event
-      when "staff_proposed"
-        { title: { ar: "موعد جديد مقترح لحصتك", en: "A new time for your session" },
-          body: { ar: "#{who} ألغى حصتك يوم #{f[:old][:ar]} ويقترح #{f[:new][:ar]}#{f[:place]}.#{note(f, :ar)} اقبل أو ارفض من حصصي.",
-                  en: "#{who} cancelled your session on #{f[:old][:en]} and suggests #{f[:new][:en]}#{f[:place]}.#{note(f, :en)} Accept or decline in My sessions." } }
       when "accepted"
         { title: { ar: "تم قبول الموعد الجديد", en: "New time accepted" },
           body: { ar: "#{who} قبل موعدك الجديد: #{f[:new][:ar]}#{f[:place]}.", en: "#{who} accepted your new time: #{f[:new][:en]}#{f[:place]}." } }

@@ -106,18 +106,20 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   end
 
   test "owner actor: no admin flag and no admin push" do
-    cancel(@owner)
+    empty = slot(coach: @sara)
+    empty.update_columns(starts_at: @start + 4.days, ends_at: @start + 4.days + 1.hour)
+    cancel(@owner, empty)
     s2 = slot(coach: @sara)
     s2.update_columns(starts_at: @start + 2.days, ends_at: @start + 2.days + 1.hour)
     move(@owner, s2)
     s3 = slot(coach: @sara)
     s3.update_columns(starts_at: @start + 3.days, ends_at: @start + 3.days + 1.hour)
     recoach(@owner, @omar, s3)
-    [ @slot, s2, s3 ].each(&:reload)
-    assert_not @slot.cancelled_by_admin
+    [ empty, s2, s3 ].each(&:reload)
+    assert_not empty.cancelled_by_admin
     assert_not s2.rescheduled_by_admin
     assert_not s3.coach_changed_by_admin
-    assert_equal @owner.id, @slot.cancelled_by
+    assert_equal @owner.id, empty.cancelled_by
     assert pushes.none? { _1.dig("title", "en").to_s.start_with?("CoachNa admin") }
     assert_equal [ @sara.id, @sara.id, @sara.id ], pushes.map { _1.dig("recipient", "id") }.select { _1 == @sara.id }
   end

@@ -133,33 +133,31 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_response :bad_request
   end
 
-  test "candidates: coaching, assigned, current members except the current coach; busy filled; free first" do
+  test "candidates: every coach here except the current one; busy filled; free first, then this branch; other branches named" do
     removed = member("Removed", "+201012370003")
     removed.update!(status: "removed")
     CoachBranch.create!(gym_user: removed, branch: @branch)
     elsewhere = member("Elsewhere", "+201012370004")
     CoachBranch.create!(gym_user: elsewhere, branch: @other_branch)
-    slot_at(@start + 30.minutes, branch: @other_branch, coach: @omar)
+    slot_at(@start + 30.minutes, branch: @other_branch, coach: @omar, kind: "group")
+    slot_at(@start, branch: @other_branch, coach: elsewhere) # an empty private time: free
 
     candidates
     assert_response :ok
     list = data["coaches"]
-    assert_equal [ "Owner", "Omar" ], list.map { _1["name"] }
-    assert_equal [ @owner.id, @omar.id ], list.map { _1["id"] }
-    assert_equal [ true, false ], list.map { _1["free"] }
+    assert_equal [ "Owner", "Elsewhere", "Omar" ], list.map { _1["name"] }
+    assert_equal [ @owner.id, elsewhere.id, @omar.id ], list.map { _1["id"] }
+    assert_equal [ true, true, false ], list.map { _1["free"] }
+    assert_equal [ nil, "Zamalek", nil ], list.map { _1["branchName"] }
     assert_nil list[0]["busy"]
-    assert_equal({ "startsAt" => (@start + 30.minutes).iso8601, "branchName" => "Zamalek" }, list[1]["busy"])
+    assert_equal({ "startsAt" => (@start + 30.minutes).iso8601, "branchName" => "Zamalek" }, list[2]["busy"])
   end
 
-  test "owner is listed only when coaches is on and assigned; owner busy via NULL slots" do
-    slot_at(@start + 10.minutes, branch: @other_branch)
+  test "owner is listed only when they coach; owner busy via NULL slots" do
+    slot_at(@start + 10.minutes, branch: @other_branch, kind: "group")
     candidates
     assert_equal [ false ], data["coaches"].select { _1["id"] == @owner.id }.map { _1["free"] }
     @owner.update!(coaches: false)
-    candidates
-    assert_not_includes data["coaches"].map { _1["id"] }, @owner.id
-    @owner.update!(coaches: true)
-    @owner.coach_branches.destroy_all
     candidates
     assert_not_includes data["coaches"].map { _1["id"] }, @owner.id
   end
@@ -171,7 +169,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "busy: overlap is 409 with the conflict, touching ends are fine" do
-    slot_at(@start + 30.minutes, branch: @other_branch, coach: @omar)
+    slot_at(@start + 30.minutes, branch: @other_branch, coach: @omar, kind: "group")
     assert_no_difference -> { Notification.count } do
       change
     end
@@ -188,13 +186,13 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "busy for the owner counts NULL-coach slots" do
-    slot_at(@start + 30.minutes)
+    slot_at(@start + 30.minutes, kind: "group")
     change @slot, to: @owner
     assert_response :conflict
   end
 
   test "non-candidate, unknown id and long note are 400" do
-    stranger = GymUser.create!(provider: @academy, name: "Stranger", phone: "+201012370005", password_hash: HASH, status: "active")
+    stranger = GymUser.create!(provider: @academy, name: "Stranger", phone: "+201012370005", password_hash: HASH, status: "active", coaches: false)
     change @slot, to: stranger
     assert_response :bad_request
     assert_equal "invalid coach", response.parsed_body["error"]
