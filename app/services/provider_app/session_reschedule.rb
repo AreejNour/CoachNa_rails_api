@@ -151,12 +151,16 @@ module ProviderApp
       by_client.each do |_, mine|
         client = mine.first.booking.client
         moved, left = mine.partition(&:moved?)
-        notify!(client, slot, provider, was, note, new_coach: new_coach, new_branch: new_branch) if moved.any?
+        notify!(client, slot, provider, was, note, new_coach: new_coach, new_branch: new_branch, booking_id: booked_id(moved)) if moved.any?
         ProviderApp::ChooseTimeNotice.call(client, left, slot, provider, was, note) if left.any?
       end
       by_client.size
     end
     private_class_method :tell_clients!
+
+    # The booking a tap on the notice opens; none while it is only a held seat, which the client doesn't see as a session.
+    def self.booked_id(people) = people.map(&:booking).find { _1.status == "booked" }&.id
+    private_class_method :booked_id
 
     def self.tell_staff!(slot, provider, moved_by, old_coach, new_coach)
       ProviderApp::SessionCoachChange.push_coaches!(slot, new_coach, old_coach, moved_by) if new_coach
@@ -169,7 +173,7 @@ module ProviderApp
     end
     private_class_method :tell_staff!
 
-    def self.notify!(client, slot, provider, was, note, new_coach: nil, new_branch: nil)
+    def self.notify!(client, slot, provider, was, note, new_coach: nil, new_branch: nil, booking_id: nil)
       old_start = Time.iso8601(was[:startsAt])
       old_ar = ProviderApp::SessionTimeText.format(old_start, :ar)
       old_en = ProviderApp::SessionTimeText.format(old_start, :en)
@@ -195,7 +199,7 @@ module ProviderApp
 
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "client", id: client.id }, title: { ar: "تم تغيير موعد الحصة", en: "Session time changed" },
-                   body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings" } },
+                   body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings", bookingId: booking_id }.compact },
         type: "session_rescheduled"
       )
       data = { kind: group ? "group" : "private", branchName: was[:branchName], providerName: provider.name,

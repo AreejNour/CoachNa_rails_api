@@ -27,7 +27,7 @@ module ProviderApp
       body = { ar: "#{body[:ar]} السبب: #{note}", en: "#{body[:en]} Reason: #{note}" } if note
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "client", id: client.id }, title: { ar: "اختر موعدًا آخر", en: "Choose another time" }, body: body,
-                   data: { screen: "training_bookings" } },
+                   data: { screen: "training_bookings", bookingId: (person.booking.id unless person.paying?) }.compact },
         type: "session_choose_time"
       )
 

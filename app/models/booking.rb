@@ -6,6 +6,8 @@ class Booking < ApplicationRecord
   belongs_to :child, class_name: "ClientChild", optional: true # nil = the client themself
   belongs_to :provider
   belongs_to :slot, class_name: "SessionSlot"
+  # The booking the client chose instead, after the coach changed this session (written by the Node API).
+  has_one :switched_to, class_name: "Booking", foreign_key: :switched_from, inverse_of: false
   has_many :replacement_requests, -> { order(:created_at) }, class_name: "SessionReplacementRequest", inverse_of: :booking
 
   scope :active, -> { where(status: "booked") }
