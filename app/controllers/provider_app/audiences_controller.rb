@@ -1,5 +1,6 @@
 module ProviderApp
-  # Who the provider is for (mixed / women / men / kids) the people-of-determination tag and the ages of
+  # Who the provider is for (audiences: one or more of mixed / women / men / kids; the older single
+  # `audience` is still accepted, mixed meaning all four), the people-of-determination tag and the ages of
   # the children they take (childAges: { min, max }, or null to clear). Editable while incomplete or approved.
   class AudiencesController < BaseController
     # JSON wrapping would nest the body under "audience" (the controller name) and clash with that key.
@@ -14,14 +15,13 @@ module ProviderApp
 
       authorize!("branch.edit", branch: current_provider.branch)
 
-      has_audience = params.key?(:audience)
+      has_audience = params.key?(:audiences) || params.key?(:audience)
       has_tag = params.key?(:peopleOfDetermination)
       has_ages = params.key?(:childAges)
       CoachApp::Input.invalid! unless has_audience || has_tag || has_ages
       tag = params[:peopleOfDetermination]
       CoachApp::Input.invalid! if has_tag && !(tag == true || tag == false)
-      audience = params[:audience].to_s
-      CoachApp::Input.invalid! if has_audience && !Provider::AUDIENCES.include?(audience)
+      audience = audiences_param if has_audience
 
       ages = child_ages(params[:childAges]) if has_ages
 
@@ -34,6 +34,20 @@ module ProviderApp
     end
 
     private
+
+    # A non-empty list of known audiences (no repeats), or the older single value.
+    def audiences_param
+      if params.key?(:audiences)
+        raw = params[:audiences]
+        CoachApp::Input.invalid! unless raw.is_a?(Array) && raw.any? && raw.all? { _1.is_a?(String) && Provider::AUDIENCES.include?(_1) }
+        CoachApp::Input.invalid! unless raw.uniq.size == raw.size
+        raw
+      else
+        value = params[:audience].to_s
+        CoachApp::Input.invalid! unless Provider::AUDIENCES.include?(value)
+        value
+      end
+    end
 
     # [min, max], or nil to clear.
     def child_ages(raw)

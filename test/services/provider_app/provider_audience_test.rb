@@ -120,4 +120,49 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     ProviderApp::ProviderAudience.set!(@provider, "mixed")
     assert_equal 12, slot.reload.capacity
   end
+  test "set! with several audiences keeps the ones offered and moves the rest to the first" do
+    women = make_rule(audience: "women")
+    men = make_rule(weekday: 2, audience: "men")
+    ProviderApp::SlotGenerator.materialize_rule(men)
+    open_men = make_slot(audience: "men")
+    booked_men = make_slot(kind: "group", capacity: 12, booked_count: 1, audience: "men")
+
+    ProviderApp::ProviderAudience.set!(@provider, %w[kids women])
+
+    @provider.reload
+    assert_equal %w[women kids], @provider.audiences
+    assert_equal "mixed", @provider.audience
+    assert_equal "women", women.reload.audience
+    assert_equal "women", men.reload.audience
+    assert men.session_slots.where("starts_at > ?", Time.current).all? { |s| s.audience == "women" }
+    assert_equal "women", open_men.reload.audience
+    assert_equal [ "men", 1 ], [ booked_men.reload.audience, booked_men.capacity ]
+  end
+
+  test "a single audience in the list locks the provider" do
+    ProviderApp::ProviderAudience.set!(@provider, %w[kids])
+    assert ProviderApp::ProviderAudience.locked?(@provider.reload)
+    assert_equal "kids", @provider.audience
+    assert_equal "kids", ProviderApp::ProviderAudience.for_session(@provider, "mixed")
+  end
+
+  test "for_session keeps an offered audience and replaces one not offered" do
+    @provider.update!(audiences: %w[women kids])
+    refute ProviderApp::ProviderAudience.locked?(@provider)
+    assert_equal "kids", ProviderApp::ProviderAudience.for_session(@provider, "kids")
+    assert_equal "women", ProviderApp::ProviderAudience.for_session(@provider, "men")
+  end
+
+  test "set! rejects an empty list or unknown values" do
+    assert_raises(ApiError) { ProviderApp::ProviderAudience.set!(@provider, []) }
+    assert_raises(ApiError) { ProviderApp::ProviderAudience.set!(@provider, %w[women teens]) }
+    assert_equal Provider::AUDIENCES, @provider.reload.audiences
+  end
+
+  test "the old single value keeps the list in sync" do
+    @provider.update!(audience: "men")
+    assert_equal %w[men], @provider.reload.audiences
+    @provider.update!(audience: "mixed")
+    assert_equal Provider::AUDIENCES, @provider.reload.audiences
+  end
 end

@@ -186,7 +186,7 @@
           <div class="mt"><button type="submit" class="btn primary">💾 Save</button></div>
         <% end %>
       <% else %>
-        <p><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
+        <p><%= ProviderApp::ProviderAudience.audiences(@provider).map { |a| audience_labels.fetch(a, a.humanize) }.join(" · ") %></p>
         <p>♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
         <p>🧒 Children's ages: <%= @provider.child_ages ? "#{@provider.child_min_age} to #{@provider.child_max_age}" : "Not set" %></p>
       <% end %>

@@ -138,4 +138,22 @@ class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert_equal false, @provider.reload.people_of_determination
   end
+  test "owner sets several audiences" do
+    sign_in_as
+    patch_body({ audiences: %w[kids women] })
+    assert_response :ok
+    body = response.parsed_body["data"]["provider"]
+    assert_equal %w[women kids], body["audiences"]
+    assert_equal "mixed", body["audience"]
+    assert_equal %w[women kids], @provider.reload.audiences
+  end
+
+  test "an empty, repeated or unknown audiences list is rejected" do
+    sign_in_as
+    [ [], %w[women women], %w[women teens], "women", [ 1 ] ].each do |list|
+      patch_body({ audiences: list })
+      assert_response :bad_request, list.inspect
+    end
+    assert_equal Provider::AUDIENCES, @provider.reload.audiences
+  end
 end

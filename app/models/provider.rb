@@ -3,7 +3,9 @@
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
-  # Who a trainer / academy is for, declared once on the provider. Locked = anything but mixed.
+  # Who a trainer / academy is for: one or more of these (`audiences`). Each session picks one of
+  # them; a single entry applies to every session (locked). `audience` is a summary kept in sync:
+  # the one entry, or mixed for several.
   AUDIENCES        = %w[mixed women men kids].freeze
   LOCKED_AUDIENCES = %w[women men kids].freeze
   EDITABLE_STATUSES     = %w[incomplete].freeze
@@ -28,8 +30,21 @@ class Provider < ApplicationRecord
   # Ages of the children a trainer / academy takes: both set, or both nil (not said).
   CHILD_AGES = (1..17)
 
+  before_validation :sync_audiences
   validates :audience, inclusion: { in: AUDIENCES }
+  validate :audiences_are_known
   validate :child_ages_make_a_range
+
+  # Canonical order, no repeats, unknown values dropped.
+  def self.normalize_audiences(list)
+    wanted = Array(list).map(&:to_s)
+    AUDIENCES.select { wanted.include?(_1) }
+  end
+
+  # The single summary value for a list: its one entry, or mixed for several.
+  def self.audience_summary(list)
+    list.size == 1 ? list.first : "mixed"
+  end
 
   # { min:, max: } or nil.
   def child_ages
@@ -57,6 +72,22 @@ class Provider < ApplicationRecord
   end
 
   private
+
+  # Writing `audiences` updates the summary; writing only the old `audience` (admin, older callers)
+  # maps mixed to all four and a locked value to itself.
+  def sync_audiences
+    if will_save_change_to_audiences?
+      self.audiences = Provider.normalize_audiences(audiences)
+      self.audience = Provider.audience_summary(audiences) if audiences.any?
+    elsif will_save_change_to_audience? && AUDIENCES.include?(audience)
+      self.audiences = audience == "mixed" ? AUDIENCES.dup : [ audience ]
+    end
+  end
+
+  def audiences_are_known
+    errors.add(:audiences, "choose at least one") if audiences.blank?
+    errors.add(:audiences, "unknown value") unless Array(audiences).all? { AUDIENCES.include?(_1) }
+  end
 
   def child_ages_make_a_range
     return if child_min_age.nil? && child_max_age.nil?
