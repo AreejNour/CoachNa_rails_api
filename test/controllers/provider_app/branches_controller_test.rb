@@ -354,6 +354,17 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[cairo maadi], [@branch.reload.governorate, @branch.area]
   end
 
+  test "what to bring is saved, also by an approved provider, and limited to 500 characters" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { whatToBring: " Swimsuit\nGoggles " })
+    assert_response :ok
+    assert_equal "Swimsuit\nGoggles", data["branch"]["whatToBring"]
+    do_patch(@branch.id, { whatToBring: "a" * 501 })
+    assert_failure :bad_request, "validation failed"
+    do_patch(@branch.id, { whatToBring: "" })
+    assert_nil @branch.reload.what_to_bring
+  end
+
   test "PATCH landmark on an approved provider saves it" do
     @provider.update!(status: "approved")
     do_patch(@branch.id, { landmark: "By the mosque", directions: "Second door" })

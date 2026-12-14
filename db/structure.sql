@@ -1994,6 +1994,7 @@ CREATE TABLE public.branches (
     floor character varying(120),
     landmark character varying(120),
     directions text,
+    what_to_bring text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );

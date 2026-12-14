@@ -15,6 +15,7 @@ module ProviderApp
         floor:        branch.floor,
         landmark:     branch.landmark,
         directions:   branch.directions,
+        whatToBring:  branch.what_to_bring,
         workingHours: branch.working_hours,
         sessionMinutes: branch.session_minutes,
         status:       branch.status
