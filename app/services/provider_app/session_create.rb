@@ -96,7 +96,7 @@ module ProviderApp
       raise ApiError.new(409, "client cannot be booked") if sub.sessions_used >= sub.sessions_total
 
       booking = Booking.create!(client_id: client.id, child_id: child&.id, slot_id: slot.id, subscription_id: sub.id,
-                                provider_id: provider.id, party_size: 1, status: "booked")
+                                provider_id: provider.id, party_size: 1, status: "booked", **ProviderApp::CancelRules.copy(provider))
       slot.update!(booked_count: slot.booked_count + 1)
       sub.update!(sessions_used: sub.sessions_used + 1)
       left = eligible(provider, client.id, child&.id, now, slot.sport).sum("subscriptions.sessions_total - subscriptions.sessions_used")

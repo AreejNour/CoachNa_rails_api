@@ -98,6 +98,7 @@ Rails.application.routes.draw do
     patch "sports",                 to: "sports#update"
     patch "audience",               to: "audiences#update"
     patch "single-prices",          to: "single_prices#update"
+    patch "cancel-rules",           to: "cancel_rules#update"
     patch  "coach-details",        to: "coach_details#update"
     get    "coaches",              to: "coaches#index"
     post   "coaches",              to: "coaches#create"
