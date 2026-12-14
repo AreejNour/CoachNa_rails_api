@@ -5,18 +5,11 @@
 </div>
 
 <% if @provider.kind == "academy" && @branches.size > 1 %>
-  <%= form_with url: admin_provider_schedule_path(@provider), method: :get do %>
-    <div class="form-row hstack">
-      <label for="branch">Branch</label>
-      <select id="branch" name="branch" onchange="this.form.submit()">
-        <option value="">All branches</option>
-        <% @branches.each do |branch| %>
-          <option value="<%= branch.id %>" <%= "selected" if @filter_branch&.id == branch.id %>><%= branch.name %></option>
-        <% end %>
-      </select>
-      <noscript><button type="submit" class="btn">Filter</button></noscript>
-    </div>
-  <% end %>
+  <%
+    filters = Admin::ListFilters.new(path: ->(p) { admin_provider_schedule_path(@provider, p) })
+    filters.group(:branch, title: "Branch", icon: "pin", value: @filter_branch&.id, options: @branches.to_h { |b| [ b.id, b.name ] })
+  %>
+  <%= render "admin/shared/filters", filters: filters %>
 <% end %>
 
 <% @sections.each do |section| %>

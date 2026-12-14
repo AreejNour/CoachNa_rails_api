@@ -6,26 +6,16 @@
   <% end %>
 </div>
 
-<div class="filters hstack">
-  <%= link_to "Upcoming", admin_provider_sessions_path(@provider, coach: @coach&.id), class: "pill #{'active' unless @recent}" %>
-  <%= link_to "Last 7 days", admin_provider_sessions_path(@provider, range: "recent", coach: @coach&.id), class: "pill #{'active' if @recent}" %>
-</div>
-
-<% if @coaches.size > 1 %>
-  <%= form_with url: admin_provider_sessions_path(@provider), method: :get do %>
-    <% if @recent %><input type="hidden" name="range" value="recent"><% end %>
-    <div class="form-row hstack">
-      <label for="coach">Coach</label>
-      <select id="coach" name="coach" onchange="this.form.submit()">
-        <option value="">All coaches</option>
-        <% @coaches.each do |member| %>
-          <option value="<%= member.id %>" <%= "selected" if @coach&.id == member.id %>><%= member.name %><%= " (owner)" if member.is_owner %></option>
-        <% end %>
-      </select>
-      <noscript><button type="submit" class="btn">Filter</button></noscript>
-    </div>
-  <% end %>
-<% end %>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_provider_sessions_path(@provider, p) })
+  filters.group(:range, title: "When", icon: "clock", value: ("recent" if @recent), all: false,
+                        options: { nil => "Upcoming", "recent" => "Last 7 days" })
+  if @coaches.size > 1
+    filters.group(:coach, title: "Coach", icon: "user", value: @coach&.id,
+                          options: @coaches.to_h { |member| [ member.id, "#{member.name}#{' (owner)' if member.is_owner}" ] })
+  end
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@sessions.size, "session") %>
 
 <div class="card table-card">
   <% if @sessions.empty? %>

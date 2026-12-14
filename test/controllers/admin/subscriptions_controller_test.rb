@@ -162,8 +162,7 @@ class Admin::SubscriptionsControllerTest < ActionDispatch::IntegrationTest
   test "the status filter offers checkout_open with its label" do
     sign_in
     get admin_subscriptions_path
-    assert_includes @response.body, '<option value="checkout_open"'
-    assert_includes @response.body, "Card form opened, not paid"
+    assert_select "a.lf-chip[href=?]", admin_subscriptions_path(filters: "open", status: "checkout_open"), text: "Card form opened, not paid"
   end
   test "the list shows the list price and what was paid" do
     sign_in

@@ -1,22 +1,18 @@
 <div class="page-head">
   <div>
     <h1>Reviews</h1>
-    <div class="sub"><%= @status == "pending" ? "Waiting for moderation" : @status.humanize %></div>
+    <div class="sub"><%= @status == "pending" ? "Waiting for moderation" : "What clients say about their coaches" %></div>
   </div>
 </div>
 
-<div class="card">
-  <div class="card-head wrap">
-    <h2><%= @status == "pending" ? "Moderation queue" : "Reviews" %></h2>
-    <div class="filter-tabs">
-      <% (Admin::ReviewsController::STATUSES + ["all"]).each do |st| %>
-        <%= link_to admin_reviews_path(status: st), class: "pill #{'active' if @status == st}" do %>
-          <%= st.humanize %><% if st != "all" && @counts[st].to_i > 0 %> <span class="count"><%= @counts[st] %></span><% end %>
-        <% end %>
-      <% end %>
-    </div>
-  </div>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_reviews_path(p) })
+  filters.group(:status, title: "Status", icon: "check", value: @status, all: "all", counts: @counts,
+                         options: Admin::ReviewsController::STATUSES.to_h { |s| [ s, s.humanize ] })
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@reviews.size, "review") %>
 
+<div class="card">
   <% if @reviews.empty? %>
     <div class="card-body"><p class="empty"><%= @status == "pending" ? "No reviews are pending moderation." : "No reviews match this filter." %></p></div>
   <% else %>

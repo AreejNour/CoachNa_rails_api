@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Proves the shared list-page vocabulary: clickable rows, scroll wrapper, empty line, filter tabs, UI partial.
+# Proves the shared list-page vocabulary: clickable rows, scroll wrapper, empty line, filters, UI partial.
 class Admin::ListStructureTest < ActionDispatch::IntegrationTest
   setup do
     AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
@@ -15,8 +15,7 @@ class Admin::ListStructureTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select ".scroll-x table"
     assert_select "tr.clickable[data-href=?]", admin_provider_path(provider)
-    assert_select ".filter-tabs a.pill"
-    assert_select "form.search-form"
+    assert_select ".lf a.lf-chip"
   end
 
   test "an empty list renders a single .empty line and no table" do
@@ -29,13 +28,6 @@ class Admin::ListStructureTest < ActionDispatch::IntegrationTest
   test "the layout carries the shared ui styles and the row-click script" do
     get admin_providers_path
     assert_includes response.body, "tr.clickable"
-    assert_includes response.body, ".filter-bar"
-  end
-
-  test "search list pages use the filter bar" do
-    get admin_support_tickets_path
-    assert_select ".filter-bar select#status"
-    get admin_subscriptions_path
-    assert_select ".filter-bar input#q"
+    assert_includes response.body, ".lf-chip"
   end
 end

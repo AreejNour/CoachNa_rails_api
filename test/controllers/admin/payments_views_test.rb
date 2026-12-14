@@ -201,7 +201,7 @@ class Admin::PaymentsViewsTest < ActionDispatch::IntegrationTest
 
   test "reviews index title matches the filter" do
     get admin_reviews_path(status: "visible")
-    assert_select ".card-head h2", text: "Reviews"
-    assert_select "h2", text: "Moderation queue", count: 0
+    assert_select ".page-head .sub", text: /Waiting for moderation/, count: 0
+    assert_select "a.lf-chip.on", text: "Visible"
   end
 end

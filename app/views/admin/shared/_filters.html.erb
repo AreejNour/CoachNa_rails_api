@@ -1,0 +1,63 @@
+<%# The one filter of every admin list. `filters` is an Admin::ListFilters; `results` says how many there are,
+    e.g. "3 coaches" (nil leaves it out). Every choice is a plain link, so it applies at once and works without
+    JavaScript. With a search (or many groups) the groups sit in the Filters panel; else they are rows. %>
+<% results = local_assigns[:results] %>
+<% chips = lambda do |group, in_panel| %>
+  <div class="lf-chips" role="group" aria-label="<%= group.title %>">
+    <% group.choices.each do |choice| %>
+      <%= link_to in_panel ? choice.panel_url : choice.url, class: "lf-chip#{' on' if choice.on}", "aria-current": ("true" if choice.on) do %>
+        <%= admin_icon("check") if choice.on %><%= choice.label %><% if choice.count.to_i > 0 %> <span class="count"><%= choice.count %></span><% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
+<div class="lf">
+  <% if filters.panel? %>
+    <div class="lf-top">
+      <% if filters.search %>
+        <%= form_with url: filters.url(filters.kept.transform_values { nil }.merge(q: nil)), method: :get, class: "lf-search", role: "search" do %>
+          <% filters.kept.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+          <button type="submit" aria-label="Search"><%= admin_icon("search") %></button>
+          <input type="search" id="q" name="q" value="<%= filters.query %>" placeholder="<%= filters.search %>" aria-label="<%= filters.search %>">
+          <% if filters.query %>
+            <%= link_to admin_icon("x"), filters.url(q: nil), class: "lf-x", "aria-label": "Clear search" %>
+          <% end %>
+        <% end %>
+      <% end %>
+      <details class="lf-menu" <%= "open" if params[:filters] == "open" %>>
+        <summary class="lf-btn<%= " on" if filters.active.any? %>">
+          <%= admin_icon("sliders") %> Filters<% if filters.active.any? %> <span class="lf-badge"><%= filters.active.size %></span><% end %>
+        </summary>
+        <div class="lf-panel">
+          <div class="lf-head">
+            <strong>Filters</strong>
+            <% if filters.active.any? %><%= link_to "Clear all", filters.clear_url, class: "lf-clear" %><% end %>
+          </div>
+          <% filters.groups.each do |group| %>
+            <div class="lf-group">
+              <div class="lf-title"><%= admin_icon(group.icon) %> <%= group.title %></div>
+              <% chips.call(group, true) %>
+            </div>
+          <% end %>
+          <%= link_to results ? "Show #{results}" : "Show results", filters.url, class: "lf-show" %>
+        </div>
+      </details>
+    </div>
+    <% if filters.active.any? %>
+      <div class="lf-active">
+        <% filters.active.each do |active| %>
+          <%= link_to active.url, class: "lf-tag", "aria-label": "Remove the #{active.label} filter" do %><%= active.label %><%= admin_icon("x") %><% end %>
+        <% end %>
+        <%= link_to "Clear all", filters.clear_url, class: "lf-clear" %>
+      </div>
+    <% end %>
+  <% else %>
+    <% filters.groups.each do |group| %>
+      <div class="lf-group">
+        <% if filters.groups.size > 1 %><div class="lf-title"><%= admin_icon(group.icon) %> <%= group.title %></div><% end %>
+        <% chips.call(group, false) %>
+      </div>
+    <% end %>
+  <% end %>
+  <% if results %><div class="lf-results"><%= results %></div><% end %>
+</div>
