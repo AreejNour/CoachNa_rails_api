@@ -38,6 +38,35 @@
           </select>
         </div>
       </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="branch_street">Street</label>
+          <input type="text" id="branch_street" name="branch[street]" value="<%= f[:street] %>" maxlength="<%= ProviderApp::BranchParams::ADDRESS_MAX %>">
+        </div>
+        <div class="form-row">
+          <label for="branch_building">Building</label>
+          <input type="text" id="branch_building" name="branch[building]" value="<%= f[:building] %>" maxlength="<%= ProviderApp::BranchParams::ADDRESS_MAX %>">
+        </div>
+      </div>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="branch_floor">Floor (optional)</label>
+          <input type="text" id="branch_floor" name="branch[floor]" value="<%= f[:floor] %>" maxlength="<%= ProviderApp::BranchParams::ADDRESS_MAX %>">
+        </div>
+        <div class="form-row">
+          <label for="branch_landmark">Landmark (optional)</label>
+          <input type="text" id="branch_landmark" name="branch[landmark]" value="<%= f[:landmark] %>" maxlength="<%= ProviderApp::BranchParams::ADDRESS_MAX %>">
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="branch_directions">Extra directions (optional)</label>
+        <input type="text" id="branch_directions" name="branch[directions]" value="<%= f[:directions] %>" maxlength="<%= ProviderApp::BranchParams::DIRECTIONS_MAX %>">
+      </div>
+      <div class="form-row">
+        <label for="branch_what_to_bring">What to bring (optional)</label>
+        <textarea id="branch_what_to_bring" name="branch[what_to_bring]" rows="4" maxlength="<%= ProviderApp::BranchParams::BRING_MAX %>"><%= f[:what_to_bring] %></textarea>
+        <span class="hint">One item per line. Clients see it on their session page.</span>
+      </div>
       <div class="form-row">
         <label for="branch_session_minutes">Session length</label>
         <select id="branch_session_minutes" name="branch[session_minutes]">

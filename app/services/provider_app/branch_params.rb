@@ -6,6 +6,7 @@ module ProviderApp
     NAME_MAX = 100
     ADDRESS_MAX = 120
     DIRECTIONS_MAX = 280
+    BRING_MAX = 500
     ADDRESS_FIELDS = %i[street building floor landmark].freeze
 
     # A provider can't have two active branches with the same name (trimmed, any letter case).
@@ -40,6 +41,7 @@ module ProviderApp
         attrs[field] = CoachApp::Input.field(field) { optional_text(params[field], max: ADDRESS_MAX) } if params.key?(field)
       end
       attrs[:directions] = CoachApp::Input.field(:directions) { optional_text(params[:directions], max: DIRECTIONS_MAX) } if params.key?(:directions)
+      attrs[:what_to_bring] = CoachApp::Input.field(:what_to_bring) { optional_text(params[:whatToBring], max: BRING_MAX) } if params.key?(:whatToBring)
       attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
 
       if params.key?(:sessionMinutes)

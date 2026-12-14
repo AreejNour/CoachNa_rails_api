@@ -44,6 +44,34 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "active", "cairo", "maadi", 45 ], [ branch.status, branch.governorate, branch.area, branch.session_minutes ]
   end
 
+  test "the address and what to bring are saved, shown again, and cleared when blank" do
+    sign_in
+    details = { street: "Street 9", building: "14", floor: "", landmark: "Blue gate", directions: "Ring twice", what_to_bring: "Swimsuit\r\nGoggles" }
+    patch admin_provider_branch_path(@provider, @branch), params: { branch: branch_params(details) }
+    assert_redirected_to admin_provider_path(@provider)
+    @branch.reload
+    assert_equal [ "Street 9", "14", nil, "Blue gate", "Ring twice" ],
+                 [ @branch.street, @branch.building, @branch.floor, @branch.landmark, @branch.directions ]
+    assert_equal %w[Swimsuit Goggles], @branch.what_to_bring.lines.map(&:strip)
+
+    get edit_admin_provider_branch_path(@provider, @branch)
+    assert_includes response.body, "Street 9"
+    assert_includes response.body, "Goggles"
+
+    # A form without these fields leaves them alone.
+    patch admin_provider_branch_path(@provider, @branch), params: { branch: branch_params }
+    assert_equal "Street 9", @branch.reload.street
+    patch admin_provider_branch_path(@provider, @branch), params: { branch: branch_params(what_to_bring: " ") }
+    assert_nil @branch.reload.what_to_bring
+  end
+
+  test "what to bring over 500 characters says so" do
+    sign_in
+    patch admin_provider_branch_path(@provider, @branch), params: { branch: branch_params(what_to_bring: "a" * 501) }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "What to bring can be up to 500 characters."
+  end
+
   test "create with a mismatched area re-renders with the error and values" do
     sign_in
     assert_no_difference -> { Branch.count } do

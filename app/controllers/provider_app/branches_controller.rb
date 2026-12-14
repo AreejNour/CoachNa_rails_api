@@ -43,9 +43,9 @@ module ProviderApp
     private
 
     # What an approved provider may still change on a branch without a re-review.
-    AREA_ONLY_KEYS = (%i[governorate area] + ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions]).freeze
+    AREA_ONLY_KEYS = (%i[governorate area] + ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring]).freeze
 
-    # Incomplete providers edit anything; approved ones may only set the area and address details (no re-review).
+    # Incomplete providers edit anything; approved ones may only set the area, the address details and what to bring (no re-review).
     def require_editable_or_area_only!
       return if Provider::EDITABLE_STATUSES.include?(current_provider.status)
 
