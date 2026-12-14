@@ -1,7 +1,7 @@
 module ProviderApp
   # The owner moves one open, not-yet-started session to a new time (same length, branch, coach, capacity
-  # and bookings). Booked and pending-payment clients get a push + in-app notification, and an email when
-  # they have one. Everything runs in one transaction: the notifications exist only if the move did.
+  # and bookings). Booked and pending-payment clients get a push + in-app notification, a WhatsApp message,
+  # and an email when they have one. Everything runs in one transaction: the notifications exist only if the move did.
   # `moved_by` is the provider's GymUser or a CoachNa AdminUser (then `rescheduled_by_admin` is set and the
   # owner + coach get the admin push instead of the plain coach push).
   # The slot keeps its rule; `rule_starts_at` remembers the rule occurrence it came from so the weekly
@@ -112,11 +112,12 @@ module ProviderApp
                    body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings" } },
         type: "session_rescheduled"
       )
-      return if client.email.blank?
-
       data = { kind: group ? "group" : "private", branchName: slot.branch.name, providerName: provider.name,
                oldWhenAr: old_ar, oldWhenEn: old_en, newWhenAr: new_ar, newWhenEn: new_en }
       data[:note] = note if note
+      ProviderApp::SessionWhatsApp.notify!(client, template: "session_rescheduled", slot: slot, data: data)
+      return if client.email.blank?
+
       payload = { to: client.email, template: "session_rescheduled", data: data }
       first = client.full_name.to_s.split.first
       payload[:firstName] = first if first
