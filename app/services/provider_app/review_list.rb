@@ -4,7 +4,8 @@ module ProviderApp
   module ReviewList
     def self.call(provider)
       scope = provider.kind == "gym" ? provider.gym_reviews : provider.training_reviews
-      reviews = scope.where(status: "visible").includes(:client).order(created_at: :desc, id: :desc).to_a
+      with = provider.kind == "gym" ? :client : %i[client coach]
+      reviews = scope.where(status: "visible").includes(*with).order(created_at: :desc, id: :desc).to_a
       ratings = reviews.map(&:rating)
 
       {
@@ -21,6 +22,9 @@ module ProviderApp
         id: review.id,
         rating: review.rating,
         body: review.body,
+        # Training only: what the client ticked (keys) and the academy coach it is about.
+        tags: review.try(:tags) || [],
+        coachName: review.try(:coach)&.name,
         reviewerFirstName: review.client.full_name.to_s.split.first || "",
         createdAt: review.created_at.iso8601
       }

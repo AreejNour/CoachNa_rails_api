@@ -38,8 +38,22 @@ class ProviderApp::ReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal({ "averageRating" => 4.5, "reviewCount" => 2 }, data["summary"])
     assert_equal [ newer.id, older.id ], data["reviews"].map { _1["id"] }
-    assert_equal %w[id rating body reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
+    assert_equal %w[id rating body tags coachName reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
     assert_equal "Nour", data["reviews"].first["reviewerFirstName"]
+  end
+
+  test "an academy review says which coach it is about and what the client ticked; one client may rate two coaches" do
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    sara = GymUser.create!(provider: academy, name: "Sara Coach", phone: "+201099770001", password_hash: HASH, status: "active")
+    nour = client
+    TrainingReview.create!(provider: academy, client: nour, coach: sara, rating: 5, tags: %w[on_time kind], created_at: 1.hour.ago)
+    TrainingReview.create!(provider: academy, client: nour, coach: owner_for(academy), rating: 4)
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      TrainingReview.transaction(requires_new: true) { TrainingReview.create!(provider: academy, client: nour, coach: sara, rating: 1) }
+    end
+
+    reviews = ProviderApp::ReviewList.call(academy)[:reviews]
+    assert_equal [ [ "Owner", [] ], [ "Sara Coach", %w[on_time kind] ] ], reviews.map { _1.values_at(:coachName, :tags) }
   end
 
   test "average rounds to one decimal" do
