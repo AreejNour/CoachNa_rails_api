@@ -22,6 +22,7 @@ module ProviderApp
 
       notified = 0
       SessionSlot.transaction do
+        ProviderApp::Replacement.lock_moves!(slot) # before the slot, as when accepting one
         slot.lock!
         raise ApiError.new(409, "session already started") if slot.starts_at <= now
         raise ApiError.new(409, "session not open") unless slot.status == "open"
@@ -35,6 +36,8 @@ module ProviderApp
         slot.rule_starts_at = old_start if slot.rule_id && slot.rule_starts_at.nil?
         slot.update!(starts_at: new_start, ends_at: new_end, rescheduled_at: now, rescheduled_from: old_start,
                      rescheduled_by: moved_by.id, rescheduled_by_admin: moved_by.is_a?(AdminUser), reschedule_note: note)
+
+        ProviderApp::Replacement.close_moves!(slot, actor: moved_by, now: now)
 
         # The answers were for the old time: clear them so clients are asked again for the new one.
         slot.bookings.where(status: %w[booked pending_payment])

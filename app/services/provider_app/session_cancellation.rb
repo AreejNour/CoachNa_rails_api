@@ -26,7 +26,8 @@ module ProviderApp
       notified = 0
       replacement = nil
       SessionSlot.transaction do
-        # Same lock order as accepting a request: the coach's advisory lock before the slot row.
+        # Same lock order as accepting a request: the request, the coach's advisory lock, then the slot row.
+        ProviderApp::Replacement.lock_moves!(slot)
         ProviderApp::SessionCreate.lock_coach!(provider, slot.coach_id) if proposal
         slot.lock!
         raise ApiError.new(409, "session already started") if slot.starts_at <= Time.current
@@ -35,6 +36,7 @@ module ProviderApp
         slot.update!(status: "cancelled", cancelled_at: Time.current, cancel_reason: reason, cancelled_by: cancelled_by.id,
                            cancelled_by_admin: cancelled_by.is_a?(AdminUser))
         now = Time.current
+        ProviderApp::Replacement.close_moves!(slot, actor: cancelled_by, now: now)
         if proposal
           bookings = slot.bookings.active.order(:created_at, :id).to_a
           raise ApiError.new(422, "proposal needs a booked client") unless bookings.size == 1

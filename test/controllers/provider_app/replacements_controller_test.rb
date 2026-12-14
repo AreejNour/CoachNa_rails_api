@@ -314,6 +314,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "id" => mine.id, "status" => "pending", "clientName" => "Nour Ali", "clientId" => @client.id, "childName" => nil,
                    "oldStartsAt" => mine.booking.slot.starts_at.iso8601, "startsAt" => mine.starts_at.iso8601,
                    "endsAt" => mine.ends_at.iso8601, "note" => nil, "requestedBy" => "client", "canAnswer" => true,
+                   "kind" => "cancelled", "answerBy" => (mine.starts_at - 1.hour).iso8601,
                    "canWithdraw" => false, "mine" => false, "link" => { "kind" => "package", "left" => 5, "total" => 8 } }, first)
 
     get "/provider/replacements", headers: auth(@owner)
@@ -429,6 +430,99 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "x" * 300, ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "  #{'x' * 300}  " })[:note]
     assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at, note: "x" * 301 }) }
     assert_raises(ApiError) { ProviderApp::Replacement.parse_proposal({ startsAt: at.sub("Z", "+0200") }) }
+  end
+
+  # --- a client asks to move a session they keep (cancel_kind "move") ---
+
+  def make_move(coach: @sara, sub: @package, **times)
+    req = make_request(client: @client, sub: sub, coach: coach, **times)
+    req.booking.update!(status: "booked", cancelled_by: nil, cancelled_at: nil)
+    req.booking.slot.update!(booked_count: 1)
+    req.update!(cancel_kind: "move")
+    req
+  end
+
+  def open_slot(req, branch: @branch, **attrs)
+    SessionSlot.create!({ provider: @academy, branch: branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at, ends_at: req.ends_at,
+                          capacity: 1, booked_count: 0, status: "open", audience: "women" }.merge(attrs))
+  end
+
+  test "move accepted: the booking goes to the coach's open slot, the old one opens again, nothing is used or paid" do
+    req = make_move
+    zamalek = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
+    target = open_slot(req, branch: zamalek)
+    assert_no_difference -> { SessionSlot.count } do
+      answer req, "accept", @sara
+    end
+    assert_response :ok
+    moved = Booking.find(req.reload.new_booking_id)
+    assert_equal [ target.id, "booked", @package.id ], [ moved.slot_id, moved.status, moved.subscription_id ]
+    assert_equal 1, target.reload.booked_count
+    old = req.booking.reload
+    assert_equal [ "cancelled", "client", 0, "open" ], [ old.status, old.cancelled_by, old.slot.booked_count, old.slot.status ]
+    assert_equal 3, @package.reload.sessions_used
+    assert_nil @payment.reload.refund_needed_at
+    assert_includes client_notes(@client, "session_replacement_accepted").sole.body_en, "Zamalek"
+  end
+
+  test "move accepted when the open slot is gone: a one-off session; also over the old time" do
+    start = 3.days.from_now.change(usec: 0)
+    req = make_move(orig_start: start, new_start: start + 30.minutes)
+    assert_difference -> { SessionSlot.count } => 1 do
+      answer req, "accept", @sara
+    end
+    assert_response :ok
+    assert_equal "cancelled", req.booking.slot.reload.status # empty and overlapping: closed
+    assert_equal req.starts_at, Booking.find(req.reload.new_booking_id).slot.starts_at
+  end
+
+  test "move to a time somebody else took is 409 and leaves everything as it was" do
+    req = make_move
+    open_slot(req, booked_count: 1)
+    answer req, "accept", @sara
+    assert_response :conflict
+    assert_equal "coach busy", error
+    assert_equal [ "pending", "booked", 1 ], [ req.reload.status, req.booking.reload.status, req.booking.slot.reload.booked_count ]
+  end
+
+  test "move declined: still booked, no session back, no refund, and the client is told so" do
+    single = make_sub(@client, package: false)
+    payment = pay(single)
+    [ [ make_move, @package ], [ make_move(sub: single, orig_start: 4.days.from_now.change(usec: 0)), single ] ].each do |req, sub|
+      used = sub.reload.sessions_used
+      answer req, "decline", @sara
+      assert_response :ok
+      assert_equal "booked", req.booking.reload.status
+      assert_equal used, sub.reload.sessions_used
+    end
+    assert_nil payment.reload.refund_needed_at
+    assert_includes client_notes(@client, "session_replacement_declined").first.body_en, "Your session stays on"
+  end
+
+  test "move under an hour before the current session, or with that session gone, can't be accepted" do
+    soon = make_move(orig_start: 50.minutes.from_now.change(usec: 0))
+    gone = make_move(orig_start: 4.days.from_now.change(usec: 0))
+    gone.booking.slot.update!(status: "cancelled")
+    get "/provider/replacements", headers: auth(@sara)
+    assert_equal [ [ "move", "expired", false ] ] * 2, data["requests"].map { _1.values_at("kind", "status", "canAnswer") }
+
+    [ soon, gone ].each do |req|
+      answer req, "accept", @sara
+      assert_response :conflict
+      assert_equal [ "expired", "booked" ], [ req.reload.status, req.booking.reload.status ]
+    end
+    assert_equal 1, client_notes(@client).count # only about the one whose session is still on
+  end
+
+  test "the coach cancels or moves the session themself: the request closes without its own message" do
+    cancelled = make_move
+    moved = make_move(orig_start: 4.days.from_now.change(usec: 0))
+    ProviderApp::SessionCancellation.call(provider: @academy, slot: cancelled.booking.slot, cancelled_by: @owner,
+                                          proposal: { startsAt: 6.days.from_now.iso8601 })
+    ProviderApp::SessionReschedule.call(provider: @academy, slot: moved.booking.slot, moved_by: @owner, starts_at: 8.days.from_now.iso8601)
+    assert_equal %w[declined declined], [ cancelled.reload.status, moved.reload.status ]
+    assert_empty client_notes(@client, "session_replacement_declined")
+    assert_equal "booked", moved.booking.reload.status
   end
 
   test "signed-out is 401" do
