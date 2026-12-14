@@ -2461,7 +2461,7 @@ CREATE TABLE public.session_replacement_requests (
     CONSTRAINT session_replacement_requests_requested_by_type_valid CHECK ((requested_by_type = ANY (ARRAY['client'::text, 'staff'::text]))),
     CONSTRAINT session_replacement_requests_note_length CHECK (((note IS NULL) OR (char_length(note) <= 300))),
     CONSTRAINT session_replacement_requests_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'accepted'::text, 'declined'::text, 'expired'::text, 'withdrawn'::text]))),
-    CONSTRAINT session_replacement_requests_cancel_kind_valid CHECK ((cancel_kind = ANY (ARRAY['client'::text, 'staff'::text])))
+    CONSTRAINT session_replacement_requests_cancel_kind_valid CHECK ((cancel_kind = ANY (ARRAY['client'::text, 'staff'::text, 'move'::text])))
 );
 
 ALTER TABLE ONLY public.session_replacement_requests ADD CONSTRAINT session_replacement_requests_pkey PRIMARY KEY (id);

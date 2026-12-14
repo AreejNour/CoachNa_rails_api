@@ -12,6 +12,10 @@ module ProviderApp
   #    stays pending;
   #  - not accepted: client cancel + early -> package gets a session back (no extension; ended -> active)
   #    or a single payment is flagged; client + late -> nothing; staff cancel -> CancelSettlement rules.
+  # A request with cancel_kind "move" is about a session that is still booked: accepting moves the booking
+  # (to the coach's open slot at that time when there is one, else to a one-off session), anything else
+  # changes nothing. It can be accepted until MIN_LEAD before the earlier of the two sessions, and lapses
+  # when its session is cancelled or moved.
   # Lock order: request, per-coach advisory lock (SessionCreate.lock_coach!), original slot, subscription.
   module Replacement
     MIN_LEAD = ProviderApp::SessionReschedule::MIN_LEAD
@@ -40,7 +44,7 @@ module ProviderApp
       live = live?(req, now)
       lapsed = req.status == "pending" && !live
       {
-        id: req.id, status: lapsed ? "expired" : req.status, clientName: req.client.full_name, clientId: req.client_id,
+        id: req.id, kind: req.move? ? "move" : "cancelled", answerBy: answer_by(req).iso8601, status: lapsed ? "expired" : req.status, clientName: req.client.full_name, clientId: req.client_id,
         childName: req.booking.child&.first_name,
         oldStartsAt: req.booking.slot.starts_at.iso8601, startsAt: req.starts_at.iso8601, endsAt: req.ends_at.iso8601,
         note: req.note, requestedBy: req.requested_by_type,
@@ -56,9 +60,20 @@ module ProviderApp
       { kind: "package", left: [ sub.sessions_total.to_i - sub.sessions_used.to_i, 0 ].max, total: sub.sessions_total.to_i }
     end
 
-    # Pending and still answerable (at least MIN_LEAD before the proposed start); anything else reads as expired.
+    # Pending and still answerable; anything else reads as expired.
     def self.live?(req, now)
-      req.status == "pending" && req.starts_at - now >= MIN_LEAD
+      req.status == "pending" && now <= answer_by(req) && standing?(req)
+    end
+
+    # The last moment it can be accepted: MIN_LEAD before the proposed start; for a move also before the
+    # session it would replace, so the client knows which one to go to.
+    def self.answer_by(req)
+      (req.move? ? [ req.starts_at, req.booking.slot.starts_at ].min : req.starts_at) - MIN_LEAD
+    end
+
+    # False for a move whose session is no longer on (cancelled by anyone); true for every other request.
+    def self.standing?(req)
+      !req.move? || (req.booking.status == "booked" && req.booking.slot.status == "open")
     end
 
     # The slot's coach, the owner when the slot has no coach, and the owner always.
@@ -118,11 +133,14 @@ module ProviderApp
         end
 
         # Too late to accept (started, or under an hour away): it lapses (and settles) instead.
-        final = outcome == "accepted" && req.starts_at - now < MIN_LEAD ? "expired" : outcome
+        final = outcome == "accepted" && !live?(req, now) ? "expired" : outcome
+        gone = !standing?(req) # a move whose session went away ends without a word: that change was told already
         new_booking_id = nil
         outcome_info = nil # what a staff cancel's settlement gave back, told to the client
         if final == "accepted"
-          new_booking_id = create_session!(req, now).id
+          new_booking_id = (req.move? ? move_session!(req, now) : create_session!(req, now)).id
+        elsif req.move?
+          # Nothing was cancelled, so there is nothing to give back.
         elsif req.cancel_kind == "client"
           settle_client_cancel!(req.booking, req.early, now)
         else
@@ -131,7 +149,7 @@ module ProviderApp
 
         req.update!(status: final, new_booking_id: new_booking_id, decided_at: now, decided_by_type: actor&.dig(:type),
                     decided_by_id: actor&.dig(:id))
-        ProviderApp::ReplacementNotify.call(final, req, settlement: outcome_info)
+        ProviderApp::ReplacementNotify.call(final, req, settlement: outcome_info) unless gone
         result = { status: final, new_booking_id: new_booking_id, changed: true }
       end
       result
@@ -161,6 +179,59 @@ module ProviderApp
       %w[cancelled payment_failed checkout_open].include?(status) || status.to_s.start_with?("pending")
     end
 
+    # The coach said yes to a move: the client leaves the old session (its slot opens again) and takes the
+    # coach's open slot at the new time, or a one-off session when that slot is gone and the coach is free.
+    # sessions_used and the payment are untouched.
+    def self.move_session!(req, now)
+      booking = req.booking
+      orig = SessionSlot.find(booking.slot_id)
+      ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id)
+      orig.lock!
+      booking.lock!
+      raise ApiError.new(409, "not pending") unless booking.status == "booked" && orig.status == "open" && orig.starts_at > now
+
+      check_time!(req, booking, now)
+      booking.update!(status: "cancelled", cancelled_by: "client", cancelled_at: now)
+      orig.update!(booked_count: [ orig.booked_count - 1, 0 ].max)
+
+      target = ProviderApp::SessionReschedule.coach_slots(orig)
+                                             .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at)
+                                             .where("booked_count < capacity").order(:id).lock.first
+      return create_session!(req, now) unless target
+
+      target.update!(booked_count: target.booked_count + 1)
+      book!(req, target)
+    end
+
+    # The proposed time is in the window, inside the package, and the subscription can take a session.
+    def self.check_time!(req, booking, now)
+      lead = req.starts_at - now
+      raise ApiError.new(409, "invalid time") if lead < MIN_LEAD || lead > WINDOW
+
+      sub = Subscription.find_by(id: booking.subscription_id)
+      raise ApiError.new(409, "subscription not active") if sub && inactive_status?(sub.status)
+      raise ApiError.new(409, "after package ends") if sub&.provider_package_id && req.starts_at > sub.ends_at
+    end
+
+    def self.book!(req, slot)
+      Booking.create!(client_id: req.client_id, child_id: req.booking.child_id, slot: slot, subscription_id: req.booking.subscription_id,
+                      provider_id: req.provider_id, party_size: 1, status: "booked")
+    end
+
+    # The session is being cancelled or moved by staff, who tell the client themselves: their open request to
+    # move it ends. `lock_moves!` goes before the slot's lock (the order accepting uses), `close_moves!` after.
+    def self.lock_moves!(slot) = open_moves(slot).lock.pluck(:id)
+
+    def self.close_moves!(slot, actor:, now:)
+      open_moves(slot).update_all(status: "declined", decided_at: now, decided_by_type: "staff",
+                                  decided_by_id: (actor.id if actor.is_a?(GymUser)))
+    end
+
+    def self.open_moves(slot)
+      SessionReplacementRequest.pending.moves.where(booking_id: Booking.where(slot_id: slot.id).select(:id))
+    end
+    private_class_method :open_moves
+
     # Makes the one-off private slot + booking on the cancelled booking's subscription. Takes the same
     # per-coach advisory lock as SessionCreate.lock_coach!, then the original slot's row lock, then rechecks
     # the window, the package end and the coach clash (SessionReschedule.coach_slots scoping). The cancelled
@@ -172,12 +243,7 @@ module ProviderApp
       ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id)
       orig.lock!
 
-      lead = req.starts_at - now
-      raise ApiError.new(409, "invalid time") if lead < MIN_LEAD || lead > WINDOW
-
-      sub = Subscription.find_by(id: booking.subscription_id)
-      raise ApiError.new(409, "subscription not active") if sub && inactive_status?(sub.status)
-      raise ApiError.new(409, "after package ends") if sub&.provider_package_id && req.starts_at > sub.ends_at
+      check_time!(req, booking, now)
 
       overlap = "starts_at < ? AND ends_at > ?"
       clash = ProviderApp::SessionReschedule.coach_slots(orig).where(overlap, req.ends_at, req.starts_at).includes(:branch).order(:starts_at).first
@@ -193,8 +259,7 @@ module ProviderApp
       slot = SessionSlot.create!(provider_id: req.provider_id, branch_id: orig.branch_id, coach_id: orig.coach_id, rule_id: nil,
                                  kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, capacity: 1, booked_count: 1,
                                  status: "open", audience: orig.audience)
-      Booking.create!(client_id: req.client_id, child_id: booking.child_id, slot: slot, subscription_id: booking.subscription_id, provider_id: req.provider_id,
-                      party_size: 1, status: "booked")
+      book!(req, slot)
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "coach busy")
     end

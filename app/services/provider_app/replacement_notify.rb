@@ -25,7 +25,7 @@ module ProviderApp
       handler = slot.coach_id ? provider.gym_users.find_by(id: slot.coach_id) : provider.gym_users.find_by(is_owner: true)
       facts = {
         who: handler&.name.to_s.split.first.presence || provider.name, first: client.full_name.to_s.split.first.to_s,
-        place: slot.branch ? " · #{slot.branch.name}" : "", old: times(slot.starts_at), new: times(request.starts_at),
+        place: place(event, request, slot), move: request.move?, old: times(slot.starts_at), new: times(request.starts_at),
         note: request.note
       }
       requester = request.requested_by_type
@@ -66,6 +66,12 @@ module ProviderApp
       CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email", payload: payload)
     end
 
+    # The branch: the new session's once accepted (a coach may work in several).
+    def self.place(event, request, slot)
+      slot = Booking.find(request.new_booking_id).slot if event == "accepted" && request.new_booking_id
+      slot.branch ? " · #{slot.branch.name}" : ""
+    end
+
     def self.times(time)
       { ar: ProviderApp::SessionTimeText.format(time, :ar), en: ProviderApp::SessionTimeText.format(time, :en) }
     end
@@ -82,6 +88,13 @@ module ProviderApp
       return "" if facts[:note].blank?
 
       lang == :ar ? " ملاحظة: #{facts[:note]}" : " Note: #{facts[:note]}"
+    end
+
+    # Where a request that was not accepted leaves the session.
+    def self.still(facts, lang)
+      return lang == :ar ? "حصتك باقية في موعدها: #{facts[:old][:ar]}." : "Your session stays on #{facts[:old][:en]}." if facts[:move]
+
+      lang == :ar ? "تم إلغاء الحصة." : "The session stays cancelled."
     end
 
     def self.to_staff(event, f)
@@ -115,13 +128,13 @@ module ProviderApp
           body: { ar: "#{who} قبل موعدك الجديد: #{f[:new][:ar]}#{f[:place]}.", en: "#{who} accepted your new time: #{f[:new][:en]}#{f[:place]}." } }
       when "declined"
         { title: { ar: "تم رفض الموعد الجديد", en: "New time declined" },
-          body: { ar: "#{who} لم يستطع #{f[:new][:ar]}. تم إلغاء الحصة.", en: "#{who} couldn't do #{f[:new][:en]}. The session stays cancelled." } }
+          body: { ar: "#{who} لم يستطع #{f[:new][:ar]}. #{still(f, :ar)}", en: "#{who} couldn't do #{f[:new][:en]}. #{still(f, :en)}" } }
       when "withdrawn"
         { title: { ar: "تم سحب الموعد المقترح", en: "Proposed time withdrawn" },
           body: { ar: "#{who} سحب الموعد #{f[:new][:ar]}. تم إلغاء الحصة.", en: "#{who} withdrew #{f[:new][:en]}. The session stays cancelled." } }
       when "expired"
         { title: { ar: "انتهت مهلة الموعد المقترح", en: "Proposed time expired" },
-          body: { ar: "لم يتم الرد على الموعد #{f[:new][:ar]}. تم إلغاء الحصة.", en: "Nobody answered #{f[:new][:en]}. The session stays cancelled." } }
+          body: { ar: "لم يتم الرد على الموعد #{f[:new][:ar]}. #{still(f, :ar)}", en: "Nobody answered #{f[:new][:en]}. #{still(f, :en)}" } }
       end
     end
   end
