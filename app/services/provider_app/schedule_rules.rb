@@ -15,7 +15,7 @@ module ProviderApp
     end
 
     def create!(provider, attrs)
-      attrs = force_audience(provider, attrs)
+      attrs = force_audience(provider, { audience: "mixed" }.merge(attrs))
       require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       AvailabilityRule.transaction do
         rule = provider.availability_rules.create!(attrs)
@@ -37,11 +37,12 @@ module ProviderApp
       rule
     end
 
-    # A locked provider audience wins over whatever the request asked for; mixed leaves attrs alone.
+    # A rule's audience must be one the provider offers; anything else becomes its first one.
+    # Without an audience (an update keeping the current one) attrs are left alone.
     def force_audience(provider, attrs)
-      return attrs unless ProviderApp::ProviderAudience.locked?(provider)
+      return attrs unless attrs.key?(:audience)
 
-      attrs.merge(audience: provider.audience)
+      attrs.merge(audience: ProviderApp::ProviderAudience.for_session(provider, attrs[:audience]))
     end
 
     def destroy!(provider, rule)
