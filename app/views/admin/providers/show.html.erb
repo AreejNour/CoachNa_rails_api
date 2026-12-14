@@ -160,16 +160,15 @@
   <div class="mt">
       <h3>👥 Who is this for</h3>
       <% if editable %>
-        <% confirm_js = "var s=this.elements['audience'];if(s.value!==s.dataset.current&&['women','men','kids'].indexOf(s.value)>-1){return confirm(#{'Upcoming sessions without bookings will change. Booked sessions keep theirs.'.to_json})}return true" %>
+        <% confirm_js = "var f=this;if(#{@provider.audiences.to_json}.some(function(a){return !f.querySelector('[name=\"audiences[]\"][value=\"'+a+'\"]').checked})){return confirm(#{'Upcoming sessions of a removed type without bookings will change. Booked sessions keep theirs but take no new bookings.'.to_json})}return true" %>
         <%= form_with url: admin_provider_audience_path(@provider), method: :patch, html: { onsubmit: confirm_js } do %>
-          <div class="hstack">
-            <select name="audience" aria-label="Who is this for" data-current="<%= @provider.audience %>">
-              <% audience_labels.each do |value, label| %>
-                <option value="<%= value %>" <%= "selected" if @provider.audience == value %>><%= label %></option>
-              <% end %>
-            </select>
+          <input type="hidden" name="audiences[]" value="">
+          <div class="hstack" role="group" aria-label="Who is this for" style="flex-wrap:wrap">
+            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
+              <label class="check"><input type="checkbox" name="audiences[]" value="<%= value %>" <%= "checked" if @provider.audiences.include?(value) %>> <%= label %></label>
+            <% end %>
           </div>
-          <small class="muted">Women only, Men only or Kids applies to every session.</small>
+          <small class="muted">Tick one or more. Each session is for one of them; with only one ticked, every session gets it.</small>
           <div class="mt">
             <input type="hidden" name="people_of_determination" value="0">
             <label class="check"><input type="checkbox" name="people_of_determination" value="1" <%= "checked" if @provider.people_of_determination %>> ♿ Trains people of determination</label>
@@ -186,7 +185,7 @@
           <div class="mt"><button type="submit" class="btn primary">💾 Save</button></div>
         <% end %>
       <% else %>
-        <p><%= audience_labels.fetch(@provider.audience, @provider.audience.to_s.humanize) %></p>
+        <p><%= @provider.audiences.map { audience_labels.fetch(_1, _1.humanize) }.join(", ") %></p>
         <p>♿ Trains people of determination: <%= @provider.people_of_determination ? "Yes" : "No" %></p>
         <p>🧒 Children's ages: <%= @provider.child_ages ? "#{@provider.child_min_age} to #{@provider.child_max_age}" : "Not set" %></p>
       <% end %>

@@ -33,7 +33,7 @@
       <% end %>
       <% section[:rules].each do |rule| %>
         <% text = "#{weekday_label(rule.weekday)} #{rule.start_time.strftime('%H:%M')}–#{rule.end_time.strftime('%H:%M')} · " \
-                  "#{kind_label(rule.kind)}#{" (#{rule.capacity})" if rule.kind == 'group' && rule.capacity} · " \
+                  "#{kind_label(rule.kind)}#{" (#{rule.capacity}#{" + #{rule.member_seats} for own members" if rule.member_seats.positive?})" if rule.kind == 'group' && rule.capacity} · " \
                   "#{audience_label(rule.audience)} · #{rule.branch.name}#{' (hidden)' if @provider.kind == 'academy' && rule.branch.status != 'active'} · #{rule.published ? 'Published' : 'Draft'}" %>
         <p class="schedule-slot"><strong><%= text %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
         <div class="schedule-actions">

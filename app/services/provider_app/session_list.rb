@@ -14,7 +14,7 @@ module ProviderApp
       # Also listed: any slot with a cancelled-by booking (a client cancel is shown even on an open, bookable slot).
       moved = base.where(id: Booking.where.not(cancelled_by: nil).select(:slot_id))
       slots = base.where(id: Booking.active.select(:slot_id)).or(moved)
-                  .includes(:branch, :coach, bookings: [ :client, :child, :replacement_requests ])
+                  .includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests ])
                   .order(:starts_at, :id)
       slots = filter_by_coach(slots, coach_id, owner) if coach_id.present?
 
@@ -54,6 +54,8 @@ module ProviderApp
         status: slot.status,
         audience: slot.audience,
         capacity: slot.capacity,
+        # Seats the weekly group keeps for the coach's own members, outside `capacity`.
+        memberSeats: slot.rule&.member_seats.to_i,
         bookedCount: slot.booked_count,
         branch: { id: slot.branch.id, name: slot.branch.name },
         coach: coach && { id: coach.id, name: coach.name, removed: coach.status == "removed" },

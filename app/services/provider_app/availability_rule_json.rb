@@ -1,7 +1,8 @@
 module ProviderApp
   # Serialises an AvailabilityRule to a camelCase hash for the API response.
   module AvailabilityRuleJson
-    def self.call(rule)
+    # `next_booked`: places booked in the rule's next session (the weekly list passes it).
+    def self.call(rule, next_booked: nil)
       {
         id:        rule.id,
         branchId:  rule.branch_id,
@@ -12,6 +13,8 @@ module ProviderApp
         endTime:   rule.end_time.strftime("%H:%M"),
         audience:  rule.audience,
         capacity:  rule.capacity,
+        memberSeats: rule.member_seats,
+        nextBooked: next_booked.to_i,
         note:      rule.note,
         published: rule.published
       }

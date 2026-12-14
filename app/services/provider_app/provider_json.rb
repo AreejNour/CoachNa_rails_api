@@ -15,7 +15,7 @@ module ProviderApp
         email: owner&.email,
         status: provider.status,
         sports: provider.sports,
-        audience: provider.audience,
+        audience: provider.audience, audiences: provider.audiences,
         peopleOfDetermination: provider.people_of_determination,
         childAges: provider.child_ages,
         singlePrices: single_prices(provider),
@@ -36,7 +36,7 @@ module ProviderApp
       return call(provider) if user.is_owner || provider.kind != "academy"
 
       { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sports,
-        audience: provider.audience, peopleOfDetermination: provider.people_of_determination,
+        audience: provider.audience, audiences: provider.audiences, peopleOfDetermination: provider.people_of_determination,
         childAges: provider.child_ages }
     end
 

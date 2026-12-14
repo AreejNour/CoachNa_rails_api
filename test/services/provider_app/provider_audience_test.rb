@@ -96,11 +96,51 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     assert_equal "mixed", @provider.reload.audience
   end
 
-  test "for_session forces a locked audience only" do
+  test "for_session forces the only type, else takes the one asked for" do
     @provider.update!(audience: "kids")
     assert_equal "kids", ProviderApp::ProviderAudience.for_session(@provider, "mixed")
     @provider.update!(audience: "mixed")
     assert_equal "women", ProviderApp::ProviderAudience.for_session(@provider, "women")
+  end
+
+  test "several types: for_session refuses one that is not offered" do
+    @provider.update!(audiences: %w[women kids])
+    assert_equal "kids", ProviderApp::ProviderAudience.for_session(@provider, "kids")
+    error = assert_raises(ApiError) { ProviderApp::ProviderAudience.for_session(@provider, "mixed") }
+    assert_equal "audience not offered", error.message
+    assert_equal "women", ProviderApp::ProviderAudience.default_for(@provider)
+  end
+
+  test "removing a type moves only its rules and empty sessions, to the first type left" do
+    kids_rule = make_rule(audience: "kids")
+    men_rule = make_rule(weekday: 2, audience: "men")
+    [ kids_rule, men_rule ].each { ProviderApp::SlotGenerator.materialize_rule(_1) }
+    kids_slots = kids_rule.session_slots.order(:starts_at).pluck(:id)
+    men_one_off = make_slot(audience: "men")
+    men_booked = make_slot(kind: "group", capacity: 12, booked_count: 2, audience: "men")
+    kids_booked = make_slot(kind: "group", capacity: 12, booked_count: 2, audience: "kids")
+
+    ProviderApp::ProviderAudience.set!(@provider, %w[kids women])
+
+    assert_equal %w[women kids], @provider.reload.audiences
+    assert_equal %w[kids women], [ kids_rule.reload.audience, men_rule.reload.audience ]
+    assert_equal kids_slots, kids_rule.session_slots.order(:starts_at).pluck(:id)
+    assert_equal [ "women" ], men_rule.session_slots.distinct.pluck(:audience)
+    assert_equal "women", men_one_off.reload.audience
+    assert_equal [ "men", 2 ], [ men_booked.reload.audience, men_booked.capacity ]
+    assert_equal [ "kids", 12 ], [ kids_booked.reload.audience, kids_booked.capacity ]
+  end
+
+  test "adding a type changes no session" do
+    @provider.update!(audiences: %w[women])
+    rule = make_rule(audience: "women")
+    ProviderApp::ProviderAudience.set!(@provider, %w[women mixed])
+    assert_equal "women", rule.reload.audience
+  end
+
+  test "an empty or unknown list is refused" do
+    [ [], %w[women teens], nil ].each { |v| assert_raises(ApiError) { ProviderApp::ProviderAudience.set!(@provider, v) } }
+    assert_equal Provider::AUDIENCES, @provider.reload.audiences
   end
 
   test "set! closes upcoming non-matching booked slots to new bookings" do

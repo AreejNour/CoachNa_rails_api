@@ -173,7 +173,7 @@ module Admin
     def new_form(raw)
       defaults = { branch_id: @provider.branches.order(:created_at).first&.id.to_s, coach_id: "", kind: "group",
                    date: (Time.current + 1.day).in_time_zone(ZONE).strftime("%Y-%m-%d"), start: "18:00", end: "19:00",
-                   capacity: "10", audience: "mixed", client_id: "" }
+                   capacity: "10", audience: ProviderApp::ProviderAudience.default_for(@provider), client_id: "" }
       return defaults unless raw.is_a?(ActionController::Parameters)
 
       permitted = raw.permit(*NEW_KEYS)
@@ -196,9 +196,8 @@ module Admin
       @owner = @provider.gym_users.find_by(is_owner: true)
       @coaches = @provider.kind == "academy" ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : []
       kind = ProviderApp::SlotParams::KINDS.include?(@form[:kind]) ? @form[:kind] : "group"
-      audience = SessionSlot::AUDIENCES.include?(@form[:audience]) ? @form[:audience] : "mixed"
-      @audience_locked = ProviderApp::ProviderAudience.locked?(@provider)
-      @audience = ProviderApp::ProviderAudience.for_session(@provider, audience)
+      @audience_locked = ProviderApp::ProviderAudience.only(@provider).present?
+      @audience = @provider.audiences.include?(@form[:audience]) ? @form[:audience] : ProviderApp::ProviderAudience.default_for(@provider)
       @kind = kind
       @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience)
       @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience)

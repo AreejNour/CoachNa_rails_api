@@ -27,9 +27,13 @@ module ProviderApp
       CoachApp::Input.invalid!(:end_time) unless end_time.is_a?(String) && end_time.match?(TIME)
       CoachApp::Input.invalid!(:end_time) unless start_time < end_time
 
+      # capacity = seats clients can book; it may be 0 only when the coach's own members fill the group.
       capacity = params[:capacity]
+      members = params[:memberSeats]
+      CoachApp::Input.invalid!(:member_seats) unless members.nil? || (kind == "group" && members.is_a?(Integer) && members >= 0)
       if kind == "group"
-        CoachApp::Input.invalid!(:capacity) unless capacity.is_a?(Integer) && capacity.between?(1, CAPACITY_MAX)
+        CoachApp::Input.invalid!(:capacity) unless capacity.is_a?(Integer) && capacity >= (members.to_i.positive? ? 0 : 1) &&
+                                                   capacity + members.to_i <= CAPACITY_MAX
       else
         CoachApp::Input.invalid!(:capacity) unless capacity.nil?
       end
@@ -44,6 +48,8 @@ module ProviderApp
         capacity:   capacity
       }
 
+      attrs[:member_seats] = members if members
+      attrs[:member_seats] = 0 if kind == "private"
       attrs[:note] = note(params[:note]) if params.key?(:note)
       attrs[:published] = !!params[:published] if params.key?(:published)
       attrs[:audience] = audience(params[:audience]) if params.key?(:audience)

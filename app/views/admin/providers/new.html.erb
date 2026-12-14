@@ -72,13 +72,14 @@
       <div class="card-head"><h2>👥 Who is this for</h2></div>
       <div class="card-body pad">
         <div class="form-row">
-          <label for="provider_audience">Who is this for</label>
-          <select id="provider_audience" name="provider[audience]">
+          <label>Session types</label>
+          <input type="hidden" name="provider[audiences][]" value="">
+          <div class="hstack" role="group" aria-label="Who is this for" style="flex-wrap:wrap">
             <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
-              <option value="<%= value %>" <%= "selected" if (f[:audience].presence || "mixed") == value %>><%= label %></option>
+              <label class="check"><input type="checkbox" name="provider[audiences][]" value="<%= value %>" <%= "checked" if (f[:audiences].presence || Provider::AUDIENCES).include?(value) %>> <%= label %></label>
             <% end %>
-          </select>
-          <small class="muted">Women only, Men only or Kids applies to every session.</small>
+          </div>
+          <small class="muted">Tick one or more. Each session is for one of them; with only one ticked, every session gets it.</small>
         </div>
         <div class="form-row">
           <input type="hidden" name="provider[people_of_determination]" value="0">

@@ -64,7 +64,7 @@ module ProviderApp
 
     def kind_and_audience(kind: params[:kind])
       CoachApp::Input.invalid! unless ProviderApp::SlotParams::KINDS.include?(kind)
-      audience = params[:audience].presence || "mixed"
+      audience = params[:audience].presence || ProviderApp::ProviderAudience.default_for(current_provider)
       CoachApp::Input.invalid! unless SessionSlot::AUDIENCES.include?(audience)
       [ kind, ProviderApp::ProviderAudience.for_session(current_provider, audience) ]
     end

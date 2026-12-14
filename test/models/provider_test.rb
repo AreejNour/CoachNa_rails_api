@@ -14,6 +14,22 @@ class ProviderTest < ActiveSupport::TestCase
       provider.audience = value
       assert provider.valid?, "#{value} should be valid"
     end
-    assert_equal %w[women men kids], Provider::LOCKED_AUDIENCES
+  end
+
+  test "audiences keep their order and the single audience follows" do
+    provider = Provider.create!(name: "Types", kind: "academy", status: "approved")
+    assert_equal Provider::AUDIENCES, provider.audiences
+    provider.update!(audiences: %w[kids women kids])
+    assert_equal [ %w[women kids], "mixed" ], [ provider.reload.audiences, provider.audience ]
+    provider.update!(audiences: %w[men])
+    assert_equal "men", provider.reload.audience
+    provider.update!(audience: "kids")
+    assert_equal %w[kids], provider.reload.audiences
+    provider.update!(audience: "mixed")
+    assert_equal Provider::AUDIENCES, provider.reload.audiences
+    provider.audiences = []
+    assert_not provider.valid?
+    provider.audiences = %w[women teens]
+    assert_not provider.valid?
   end
 end

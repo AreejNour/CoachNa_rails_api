@@ -1,8 +1,9 @@
 module ProviderApp
   class AvailabilityRulesController < BaseController
     def index
-      rules = own_rows(current_provider.availability_rules).order(:created_at)
-      render_success({ rules: rules.map { ProviderApp::AvailabilityRuleJson.call(_1) } })
+      rules = own_rows(current_provider.availability_rules).order(:created_at).to_a
+      booked = next_booked(rules)
+      render_success({ rules: rules.map { ProviderApp::AvailabilityRuleJson.call(_1, next_booked: booked[_1.id]) } })
     end
 
     def create
@@ -24,6 +25,16 @@ module ProviderApp
       require_assigned!(attrs[:coach_id], branch.id)
       result = ProviderApp::WeekSave.call(provider: current_provider, attrs: attrs)
       render_success({ rules: result[:rules].map { ProviderApp::AvailabilityRuleJson.call(_1) }, keptBooked: result[:kept_booked] })
+    end
+
+    # Saves one weekly group on its days atomically (see ProviderApp::GroupSave).
+    def group
+      require_schedulable!
+      input = ProviderApp::GroupSave.parse(params, provider: current_provider)
+      ([ input[:branch] ] + input[:existing].map(&:branch)).uniq.each { authorize!("schedule.manage", branch: _1) }
+      result = ProviderApp::GroupSave.call(provider: current_provider, existing: input[:existing], days: input[:days])
+      render_success({ rules: result[:rules].map { ProviderApp::AvailabilityRuleJson.call(_1) }, keptBooked: result[:kept_booked],
+                       closedPrivate: result[:closed_private], bookedPrivate: result[:booked_private] })
     end
 
     def update
@@ -52,6 +63,13 @@ module ProviderApp
     end
 
     private
+
+    # { rule id => places booked in its next session }, one query.
+    def next_booked(rules)
+      SessionSlot.upcoming.open.where(rule_id: rules.select { _1.kind == "group" }.map(&:id))
+                 .select("DISTINCT ON (rule_id) rule_id, booked_count").order(:rule_id, :starts_at)
+                 .to_h { [ _1.rule_id, _1.booked_count ] }
+    end
 
     def require_schedulable!
       return if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)

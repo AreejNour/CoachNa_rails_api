@@ -3,9 +3,9 @@
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
-  # Who a trainer / academy is for, declared once on the provider. Locked = anything but mixed.
-  AUDIENCES        = %w[mixed women men kids].freeze
-  LOCKED_AUDIENCES = %w[women men kids].freeze
+  # The session types a trainer / academy can offer. `audiences` holds the ones they do, in this order;
+  # `audience` is kept beside it for older readers: the type when there is one, else mixed.
+  AUDIENCES = %w[mixed women men kids].freeze
   EDITABLE_STATUSES     = %w[incomplete].freeze
   SCHEDULABLE_STATUSES  = %w[incomplete approved].freeze
   # Sports stay editable after approval with no re-review (same rule as the schedule).
@@ -29,7 +29,21 @@ class Provider < ApplicationRecord
   CHILD_AGES = (1..17)
 
   validates :audience, inclusion: { in: AUDIENCES }
+  validate :audiences_are_known
   validate :child_ages_make_a_range
+
+  # The list in the order of AUDIENCES, with `audience` following it.
+  def audiences=(value)
+    list = Array(value)
+    super((list - AUDIENCES).empty? ? AUDIENCES & list : list)
+    self[:audience] = audiences.one? ? audiences.first : "mixed"
+  end
+
+  # Setting only `audience` still works: one type, or mixed for all of them.
+  def audience=(value)
+    super
+    self[:audiences] = value == "mixed" ? AUDIENCES : [ value ]
+  end
 
   # { min:, max: } or nil.
   def child_ages
@@ -57,6 +71,12 @@ class Provider < ApplicationRecord
   end
 
   private
+
+  def audiences_are_known
+    return if audiences.present? && (audiences - AUDIENCES).empty?
+
+    errors.add(:audiences, "must be one or more of #{AUDIENCES.join(', ')}")
+  end
 
   def child_ages_make_a_range
     return if child_min_age.nil? && child_max_age.nil?

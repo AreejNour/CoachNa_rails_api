@@ -49,6 +49,33 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
     assert rule_at(0, "17:00").session_slots.count.positive?
   end
 
+  test "each range can be for other people, and changing it keeps the session and its booked slot" do
+    days = ->(evening) { [ { weekday: 0, ranges: [ { start: "09:00", end: "11:00", audience: "women" }, { start: "17:00", end: "18:00", audience: evening } ] } ] }
+    put_week(body(days: days.("men"), busy: []))
+    assert_response :ok
+    assert_equal %w[women women men], private_rules.order(:start_time).pluck(:audience)
+    evening = rule_at(0, "17:00")
+    booked = evening.session_slots.order(:starts_at).first
+    book(booked)
+    booked.update!(booked_count: 1)
+
+    put_week(body(days: days.("kids"), busy: []))
+    assert_equal "kids", evening.reload.audience
+    assert_equal "men", booked.reload.audience
+    assert_equal [ "kids" ], evening.session_slots.upcoming.where.not(id: booked.id).distinct.pluck(:audience)
+
+    put_week(body(days: days.("teens"), busy: []))
+    assert_response :bad_request
+  end
+
+  test "private time under the coach's group is saved closed" do
+    ProviderApp::ScheduleRules.create!(@provider, { branch_id: @branch.id, coach_id: nil, kind: "group", weekday: 0, start_time: "18:00",
+                                                   end_time: "19:00", capacity: 5, audience: "mixed", published: true })
+    put_week(body(busy: []))
+    assert_response :ok
+    assert_equal [ true, false, true, true ], %w[17:00 18:00 19:00 20:00].map { rule_at(0, _1).published }
+  end
+
   test "re-saving the identical body keeps ids, notes and audience" do
     put_week(body)
     kept = rule_at(0, "17:00")

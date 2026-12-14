@@ -15,7 +15,7 @@ module ProviderApp
     end
 
     def create!(provider, attrs)
-      attrs = force_audience(provider, attrs)
+      attrs = force_audience(provider, attrs, creating: true)
       require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       AvailabilityRule.transaction do
         rule = provider.availability_rules.create!(attrs)
@@ -33,15 +33,59 @@ module ProviderApp
         ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
         rule.update!(attrs)
         ProviderApp::SlotGenerator.materialize_rule(rule)
+        sync_booked_seats!(rule)
       end
       rule
     end
 
-    # A locked provider audience wins over whatever the request asked for; mixed leaves attrs alone.
-    def force_audience(provider, attrs)
-      return attrs unless ProviderApp::ProviderAudience.locked?(provider)
+    # The weekly group's seats also apply to its upcoming sessions that already have bookings, never under what
+    # is booked. Sessions left at an old time, and those closed for another audience, stay as they are.
+    def sync_booked_seats!(rule)
+      return unless rule.kind == "group" && rule.published
 
-      attrs.merge(audience: provider.audience)
+      rule.session_slots.upcoming.open.where("booked_count > 0").where(audience: rule.audience).order(:id).lock.each do |slot|
+        local = slot.starts_at.in_time_zone(ProviderApp::ScheduleTime::ZONE)
+        on_time = local.wday == rule.weekday && (local.hour * 60) + local.min == seconds(rule.start_time) / 60
+        next unless on_time || slot.rescheduled_at
+
+        seats = [ rule.capacity, slot.booked_count ].max
+        slot.update!(capacity: seats) if slot.capacity != seats
+      end
+    end
+
+    # A coach can't have private time and a group at the same hour: the private weekly sessions under these
+    # groups stop being offered (booked ones stay). Returns how many closed and how many booked ones remain.
+    def close_private_under!(provider, groups, coach_ids)
+      private_rules = provider.availability_rules.where(kind: "private", published: true, coach_id: coach_ids).to_a
+      closing = private_rules.select do |rule|
+        groups.any? do |g|
+          g.weekday == rule.weekday && seconds(g.start_time) < seconds(rule.end_time) && seconds(rule.start_time) < seconds(g.end_time)
+        end
+      end
+      closing.each { |rule| set_published!(provider, rule, false) }
+      { closed: closing.size, booked: booked_future_slots(closing) }
+    end
+
+    # Distinct future sessions of these rules that still hold an active booking.
+    def booked_future_slots(rules)
+      return 0 if rules.empty?
+
+      SessionSlot.upcoming.open.where(rule_id: rules.map(&:id)).where(id: Booking.active.select(:slot_id)).count
+    end
+
+    # The owner is both nil and the owner's gym_user id (as SessionList.filter_by_coach).
+    def same_coach_ids(provider, coach_id)
+      owner_id = provider.owner&.id
+      coach_id.nil? || coach_id == owner_id ? [ nil, owner_id ].uniq : [ coach_id ]
+    end
+
+    # One type offered: every rule gets it. Several: the one asked for, which must be offered; a new rule
+    # without one starts as the default, and an edited rule keeps its own.
+    def force_audience(provider, attrs, creating: false)
+      return attrs if attrs[:audience].nil? && !creating && ProviderApp::ProviderAudience.only(provider).nil?
+
+      asked = attrs[:audience] || ProviderApp::ProviderAudience.default_for(provider)
+      attrs.merge(audience: ProviderApp::ProviderAudience.for_session(provider, asked))
     end
 
     def destroy!(provider, rule)
