@@ -13,6 +13,7 @@ module ProviderApp
         sessionCount:   package.session_count,
         bookingType:    package.booking_type,
         partySize:      package.party_size,
+        sport:          package.sport,
         archived:       package.archived_at.present?,
         fit:            fit_json(fit)
       }
@@ -23,7 +24,7 @@ module ProviderApp
 
       ProviderApp::PackageFit.call(provider: provider, session_count: package.session_count,
                                    booking_type: package.booking_type, duration_days: package.duration_days,
-                                   context: context)
+                                   sport: package.sport, context: context)
     end
     private_class_method :fit_for
 

@@ -53,6 +53,7 @@ module ProviderApp
         kind: slot.kind,
         status: slot.status,
         audience: slot.audience,
+        sport: slot.sport,
         capacity: slot.capacity,
         # Seats the weekly group keeps for the coach's own members, outside `capacity`.
         memberSeats: slot.rule&.member_seats.to_i,

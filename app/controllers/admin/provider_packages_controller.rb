@@ -14,8 +14,12 @@ module Admin
       booking_type: "Choose group or private.",
       party_size: "A private package is for 1, 2 or 3 people.",
       duration: "Duration must be 1-#{ProviderApp::PackageParams::DURATION_MAX} days.",
+      sport: "Choose a sport from the list.",
       price: "Price must be between EGP 0.01 and EGP 1,000,000."
     }.freeze
+
+    SPORT_ERRORS = { "sport required" => "Choose the sport of this package: it books only that sport.",
+                     "sport not taught" => "Nobody here teaches that sport." }.freeze
 
     SUBSCRIBERS = "This package has active subscribers, so its type can't change. Archive it and add a new one.".freeze
 
@@ -44,7 +48,7 @@ module Admin
       pk = @package
       @form = { name: pk.name, session_count: pk.session_count, booking_type: pk.booking_type,
                 party_size: pk.party_size, duration_days: pk.duration_days,
-                price_egp: piastres_to_egp(pk.price_piastres) }
+                sport: pk.sport, price_egp: piastres_to_egp(pk.price_piastres) }
     end
 
     def update
@@ -89,7 +93,7 @@ module Admin
     def form_params
       raw = params[:package]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:name, :session_count, :booking_type, :party_size, :duration_days, :price_egp)
+        .permit(:name, :session_count, :booking_type, :party_size, :duration_days, :price_egp, :sport)
     end
 
     def limits(branches)
@@ -121,7 +125,7 @@ module Admin
 
     def render_invalid(template, error = nil)
       @form = form_params.to_h.symbolize_keys
-      @error = FIELD_ERRORS.fetch(error&.field, INVALID)
+      @error = SPORT_ERRORS[error&.message] || FIELD_ERRORS.fetch(error&.field, INVALID)
       render template, status: :unprocessable_entity
     end
 
@@ -135,9 +139,11 @@ module Admin
         bookingType: p[:booking_type].to_s,
         partySize: private_booking ? integer(p[:party_size]) : nil,
         durationDays: integer(p[:duration_days]),
+        sport: p[:sport].presence,
         pricePiastres: egp_to_piastres(p[:price_egp])
       }
-      ProviderApp::PackageParams.create(hash.with_indifferent_access, kind: @provider.kind)
+      attrs = ProviderApp::PackageParams.create(hash.with_indifferent_access, kind: @provider.kind)
+      ProviderApp::SessionSport.package_attrs(@provider, attrs, package: @package)
     end
   end
 end

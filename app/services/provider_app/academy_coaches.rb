@@ -22,7 +22,7 @@ module ProviderApp
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
         coach ||= provider.gym_users.new(phone: phone)
-        GymUser.transaction do
+        SessionSport.changing!(provider) do
           # The number may belong to someone else by now: the old email must not reset their password, nor
           # the old details describe them.
           coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: []) if coach.status == "removed"
@@ -45,10 +45,11 @@ module ProviderApp
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
         CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
 
-        GymUser.transaction do
+        save = proc do
           coach.update!(attrs) if attrs.any?
           CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
         end
+        attrs.key?(:sports) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
         coach
       end
 

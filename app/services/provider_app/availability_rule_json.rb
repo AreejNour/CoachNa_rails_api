@@ -12,6 +12,7 @@ module ProviderApp
         startTime: rule.start_time.strftime("%H:%M"),
         endTime:   rule.end_time.strftime("%H:%M"),
         audience:  rule.audience,
+        sport:     rule.sport,
         capacity:  rule.capacity,
         memberSeats: rule.member_seats,
         nextBooked: next_booked.to_i,

@@ -53,6 +53,7 @@ module ProviderApp
       attrs[:note] = note(params[:note]) if params.key?(:note)
       attrs[:published] = !!params[:published] if params.key?(:published)
       attrs[:audience] = audience(params[:audience]) if params.key?(:audience)
+      attrs[:sport] = SessionSport.parse(params[:sport]) if params.key?(:sport) # settled by ScheduleRules
 
       attrs
     end

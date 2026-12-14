@@ -38,16 +38,17 @@ module ProviderApp
     end
 
     # => [{client_id:, source: :package | :single}], distinct; :package wins.
-    def self.told(provider:, kind:, audience:, now: Time.current)
+    # `sport`: the session's, when known: only those whose package (or single session) goes with it.
+    def self.told(provider:, kind:, audience:, now: Time.current, sport: nil)
       kind = kind.to_s
-      package_ids = package_rows(provider, kind, audience, now).map { |r| r["client_id"] }.uniq
-      single_ids = single_price(provider, kind) ? single_rows(provider, audience).map { |r| r["client_id"] }.uniq - package_ids : []
+      package_ids = package_rows(provider, kind, audience, now, sport).map { |r| r["client_id"] }.uniq
+      single_ids = single_price(provider, kind) ? single_rows(provider, audience, sport).map { |r| r["client_id"] }.uniq - package_ids : []
       package_ids.map { |id| { client_id: id, source: :package } } + single_ids.map { |id| { client_id: id, source: :single } }
     end
 
     # => {total:, package:, single:}
-    def self.preview(provider:, kind:, audience:)
-      list = told(provider: provider, kind: kind, audience: audience)
+    def self.preview(provider:, kind:, audience:, sport: nil)
+      list = told(provider: provider, kind: kind, audience: audience, sport: sport)
       package = list.count { |r| r[:source] == :package }
       { total: list.size, package: package, single: list.size - package }
     end
@@ -55,7 +56,7 @@ module ProviderApp
     # => [{id:, name:, sessions_left:, ends_at:}] sorted by name, one per person (a client and each child they
     # bought for; a child's id is "client:child"). sessions_left is summed over the
     # person's active private packages; ends_at is the earliest (the one booking will draw from).
-    def self.private_clients(provider:, audience:, now: Time.current)
+    def self.private_clients(provider:, audience:, now: Time.current, sport: nil)
       rows = connection.select_all(<<~SQL.squish, "private_clients", [ provider.id, now ]).to_a
         SELECT c.id, c.full_name, ch.id AS child_id, ch.first_name AS child_name,
                SUM(s.sessions_total - s.sessions_used) AS sessions_left,
@@ -65,7 +66,7 @@ module ProviderApp
         JOIN clients c ON c.id = s.client_id
         LEFT JOIN client_health_profiles h ON h.client_id = c.id
         LEFT JOIN client_children ch ON ch.id = s.child_id
-        WHERE #{package_where} AND pp.booking_type = 'private' AND #{person_sql(provider, audience)}
+        WHERE #{package_where} AND pp.booking_type = 'private' AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
         GROUP BY c.id, c.full_name, ch.id, ch.first_name
         ORDER BY c.full_name, c.id, ch.first_name NULLS FIRST, ch.id
       SQL
@@ -82,18 +83,18 @@ module ProviderApp
         "AND s.sessions_used < s.sessions_total"
     end
 
-    def self.package_rows(provider, kind, audience, now)
+    def self.package_rows(provider, kind, audience, now, sport)
       connection.select_all(<<~SQL.squish, "told_package", [ provider.id, now, kind ]).to_a
         SELECT DISTINCT s.client_id
         FROM subscriptions s
         JOIN provider_packages pp ON pp.id = s.provider_package_id
         LEFT JOIN client_health_profiles h ON h.client_id = s.client_id
         LEFT JOIN client_children ch ON ch.id = s.child_id
-        WHERE #{package_where} AND pp.booking_type = $3 AND #{person_sql(provider, audience)}
+        WHERE #{package_where} AND pp.booking_type = $3 AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
       SQL
     end
 
-    def self.single_rows(provider, audience)
+    def self.single_rows(provider, audience, sport)
       connection.select_all(<<~SQL.squish, "told_single", [ provider.id ]).to_a
         SELECT DISTINCT s.client_id
         FROM subscriptions s
@@ -102,8 +103,13 @@ module ProviderApp
         WHERE s.partner_type = 'training' AND s.provider_id = $1 AND s.provider_package_id IS NULL
           AND EXISTS (SELECT 1 FROM payments p WHERE p.subscription_id = s.id
                       AND p.purpose = 'subscription' AND p.status IN ('paid', 'refunded'))
-          AND #{person_sql(provider, audience)}
+          AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
       SQL
+    end
+
+    # SessionSport.same? for the subscription `s`.
+    def self.sport_sql(sport)
+      sport ? "(s.sport IS NULL OR s.sport = #{connection.quote(sport)})" : "TRUE"
     end
 
     # Reads the live price (the provider object may be stale).
@@ -138,6 +144,6 @@ module ProviderApp
 
     def self.connection = ActiveRecord::Base.connection
 
-    private_class_method :package_where, :package_rows, :single_rows, :single_price, :person_sql, :child_sql, :audience_sql, :connection
+    private_class_method :package_where, :package_rows, :single_rows, :single_price, :sport_sql, :person_sql, :child_sql, :audience_sql, :connection
   end
 end

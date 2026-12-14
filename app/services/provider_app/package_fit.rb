@@ -21,7 +21,7 @@ module ProviderApp
 
     # What a fit check reads from the database, loaded once per provider (two queries) and shared by
     # every package checked: active branches as [id, name] by name, and published rules at them as
-    # [branch_id, kind, weekday, audience].
+    # [branch_id, kind, weekday, audience, sport].
     Context = Struct.new(:branches, :rules)
 
     def self.context(provider)
@@ -29,7 +29,7 @@ module ProviderApp
       Context.new(
         active.order(:name, :id).pluck(:id, :name),
         provider.availability_rules.where(published: true, branch_id: active.select(:id))
-                .pluck(:branch_id, :kind, :weekday, :audience)
+                .pluck(:branch_id, :kind, :weekday, :audience, :sport)
       )
     end
 
@@ -46,11 +46,11 @@ module ProviderApp
     end
     private_class_method :best_for_a_client
 
-    def self.call(provider:, session_count:, booking_type:, duration_days:, context: nil)
+    def self.call(provider:, session_count:, booking_type:, duration_days:, sport: nil, context: nil)
       context ||= context(provider)
       weekdays = Hash.new { |h, k| h[k] = [] }
-      context.rules.each do |branch_id, kind, weekday, audience|
-        weekdays[branch_id] << [ weekday, audience ] if kind == booking_type
+      context.rules.each do |branch_id, kind, weekday, audience, rule_sport|
+        weekdays[branch_id] << [ weekday, audience ] if kind == booking_type && SessionSport.same?(rule_sport, sport)
       end
 
       branches = []
@@ -70,18 +70,25 @@ module ProviderApp
     end
 
     # The fit check of a package about to be saved. attrs are PackageParams' output. Gyms and edits
-    # that leave session_count, duration_days and booking_type unchanged are not checked (nil).
+    # that leave session_count, duration_days, booking_type and sport unchanged are not checked (nil).
     # Raises a 422 carrying the branches when the package fits at none of them.
     def self.check!(provider:, attrs:, package: nil)
       return nil if provider.kind == "gym"
-      return nil if package && %i[session_count duration_days booking_type].all? { package[_1] == attrs[_1] }
+      return nil if package && !sport_chosen?(provider, package, attrs) &&
+                    %i[session_count duration_days booking_type].all? { package[_1] == attrs[_1] }
 
       result = call(provider: provider, session_count: attrs[:session_count],
-                    booking_type: attrs[:booking_type], duration_days: attrs[:duration_days])
+                    booking_type: attrs[:booking_type], duration_days: attrs[:duration_days], sport: attrs[:sport])
       raise ApiError.new(422, "package does not fit", fit: result.branches) if result.status == :none
 
       result
     end
+
+    # Someone chose another sport; an empty one filled in with the only sport taught here is no change.
+    def self.sport_chosen?(provider, package, attrs)
+      package.sport != attrs[:sport] && (package.sport.present? || SessionSport.package_choices(provider).many?)
+    end
+    private_class_method :sport_chosen?
 
     # True when a non-gym provider has an active session package that fits at no branch.
     def self.any_none?(provider)
@@ -93,7 +100,7 @@ module ProviderApp
       context = context(provider)
       packages.any? do |pk|
         call(provider: provider, session_count: pk.session_count, booking_type: pk.booking_type,
-             duration_days: pk.duration_days, context: context).status == :none
+             duration_days: pk.duration_days, sport: pk.sport, context: context).status == :none
       end
     end
 

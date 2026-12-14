@@ -1,5 +1,6 @@
 module ProviderApp
   # The sports a private coach or academy teaches. Editable while incomplete or approved (no re-review).
+  # 409 "sport in use" (with counts) when clients have booked or hold a package of a sport it would drop.
   class SportsController < BaseController
     def update
       unless Provider::SPORTS_EDITABLE_STATUSES.include?(current_provider.status)
@@ -8,8 +9,10 @@ module ProviderApp
 
       authorize!("branch.edit", branch: current_provider.branch)
       sports = Sports.parse(params[:sports], kind: current_provider.kind)
-      switch_academy_mode(sports) if current_provider.kind == "academy"
-      current_provider.update!(sports: sports)
+      ProviderApp::SessionSport.changing!(current_provider) do
+        switch_academy_mode(sports) if current_provider.kind == "academy"
+        current_provider.update!(sports: sports)
+      end
       render_success({ provider: ProviderJson.call(current_provider.reload) })
     end
 

@@ -37,13 +37,13 @@ module ProviderApp
     # How many clients a new session of this kind and audience would tell.
     def preview
       kind, audience = kind_and_audience
-      render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience))
+      render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience, sport: asked_sport))
     end
 
     # Clients a private session can be booked for (an active private package with sessions left).
     def private_clients
       _, audience = kind_and_audience(kind: "private")
-      list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience)
+      list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience, sport: asked_sport)
       render_success({ clients: list.map { { id: _1[:id], name: _1[:name], sessionsLeft: _1[:sessions_left] } } })
     end
 
@@ -61,6 +61,15 @@ module ProviderApp
     end
 
     private
+
+    # The sport the session will get: the one chosen, or the only one its coach can give. Nil when neither is known.
+    def asked_sport
+      sport = ProviderApp::SessionSport.parse(params[:sport])
+      return sport if sport || !(academy_coach? || params.key?(:coachId) || current_provider.kind == "trainer")
+
+      taught = ProviderApp::SessionSport.choices(current_provider, academy_coach? ? current_gym_user.id : params[:coachId].presence)
+      taught.first if taught.one?
+    end
 
     def kind_and_audience(kind: params[:kind])
       CoachApp::Input.invalid! unless ProviderApp::SlotParams::KINDS.include?(kind)

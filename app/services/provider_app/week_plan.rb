@@ -12,7 +12,8 @@ module ProviderApp
     module_function
 
     # Validates the request and returns { branch:, coach_id:, session_minutes:, audience:, days:, busy:,
-    # range_audiences: }. The last is [[weekday, start, end, audience]] for the ranges that say who they are for.
+    # range_audiences:, range_sports: }. The last two are [[weekday, start, end, value]] for the ranges that say
+    # who they are for, and which sport they are.
     def parse(params, provider:)
       branch = provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "branch not found"))
 
@@ -30,7 +31,9 @@ module ProviderApp
       CoachApp::Input.invalid!(:audience) unless AvailabilityRule::AUDIENCES.include?(audience)
 
       { branch: branch, coach_id: coach_id, session_minutes: session_minutes, audience: audience,
-        days: parse_days(params[:days]), busy: parse_busy(params[:busy]), range_audiences: parse_range_audiences(params[:days]) }
+        days: parse_days(params[:days]), busy: parse_busy(params[:busy]),
+        range_audiences: parse_range_values(params[:days], :audience, AvailabilityRule::AUDIENCES),
+        range_sports: parse_range_values(params[:days], :sport, Sports::KEYS) }
     end
 
     # { weekday => [[start, end], ...] } -> sorted [[weekday, start, end], ...] of whole sessions.
@@ -95,13 +98,13 @@ module ProviderApp
     end
 
     # Runs after parse_days, so the shape is already checked.
-    def parse_range_audiences(raw)
+    def parse_range_values(raw, key, allowed)
       raw.flat_map do |day|
         day[:ranges].filter_map do |range|
-          next if range[:audience].nil?
+          next if range[key].nil?
 
-          CoachApp::Input.invalid!(:audience) unless AvailabilityRule::AUDIENCES.include?(range[:audience])
-          [ day[:weekday], minutes(range[:start]), minutes(range[:end]), range[:audience] ]
+          CoachApp::Input.invalid!(key) unless allowed.include?(range[key])
+          [ day[:weekday], minutes(range[:start]), minutes(range[:end]), range[key] ]
         end
       end
     end
@@ -130,6 +133,6 @@ module ProviderApp
       [ rule.weekday, (rule.start_time.hour * 60) + rule.start_time.min, (rule.end_time.hour * 60) + rule.end_time.min ]
     end
 
-    private_class_method :parse_days, :parse_ranges, :parse_range_audiences, :parse_busy, :minutes, :rule_key
+    private_class_method :parse_days, :parse_ranges, :parse_range_values, :parse_busy, :minutes, :rule_key
   end
 end

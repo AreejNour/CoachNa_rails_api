@@ -12,6 +12,10 @@ module Admin
                                           "Remove those slots first."
     }.freeze
 
+    # Filled with the counts a "sport in use" refusal carries.
+    SPORT_IN_USE = "Clients still use a sport you are removing: %<sessions>d booked upcoming sessions and " \
+                   "%<packages>d active packages. Keep the sport until they are done.".freeze
+
     FIELD_ERRORS = {
       name: "The coach name must be 1-100 characters.",
       phone: "Enter a valid phone number.",
@@ -138,7 +142,9 @@ module Admin
 
     def render_invalid(template, error)
       @form = form_params.to_h.symbolize_keys
-      @error = ERRORS.fetch(error.message) { FIELD_ERRORS.fetch(error.field, INVALID) }
+      @error = if error.message == "sport in use" then format(SPORT_IN_USE, **error.extra)
+      else ERRORS.fetch(error.message) { FIELD_ERRORS.fetch(error.field, INVALID) }
+      end
       render template, status: :unprocessable_entity
     end
   end
