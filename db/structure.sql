@@ -2330,6 +2330,7 @@ CREATE TABLE public.training_reviews (
     status text DEFAULT 'visible'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     coach_id uuid,
+    tags jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT training_reviews_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 1000)))),
     CONSTRAINT training_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
     CONSTRAINT training_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
@@ -2339,7 +2340,7 @@ ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_pkey PRIMARY KEY 
 ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_pkey PRIMARY KEY (id);
 CREATE INDEX gym_reviews_provider_status_idx ON public.gym_reviews USING btree (provider_id, status);
 CREATE UNIQUE INDEX gym_reviews_subscription_unique ON public.gym_reviews USING btree (subscription_id) WHERE ((subscription_id IS NOT NULL) AND (status <> 'hidden'::text));
-CREATE UNIQUE INDEX training_reviews_client_provider_unique ON public.training_reviews USING btree (client_id, provider_id) WHERE (status <> 'hidden'::text);
+CREATE UNIQUE INDEX training_reviews_client_coach_unique ON public.training_reviews USING btree (client_id, provider_id, COALESCE(coach_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (status <> 'hidden'::text);
 CREATE INDEX training_reviews_coach_idx ON public.training_reviews USING btree (coach_id) WHERE (coach_id IS NOT NULL);
 CREATE INDEX training_reviews_provider_status_idx ON public.training_reviews USING btree (provider_id, status);
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id);
@@ -2363,6 +2364,7 @@ CREATE TABLE public.bookings (
     coming text,
     coming_answered_at timestamp with time zone,
     confirm_reminded_at timestamp with time zone,
+    rate_asked_at timestamp with time zone,
     confirm_first_reminded_at timestamp with time zone,
     confirm_day_reminded_at timestamp with time zone,
     child_id uuid,

@@ -3,4 +3,6 @@
 class TrainingReview < ApplicationRecord
   belongs_to :client
   belongs_to :provider
+  # The academy coach it is about; nil for a private coach (the provider is the coach).
+  belongs_to :coach, class_name: "GymUser", optional: true
 end
