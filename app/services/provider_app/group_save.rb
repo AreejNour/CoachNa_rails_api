@@ -7,7 +7,7 @@ module ProviderApp
 
     module_function
 
-    # Returns { branch:, coach_id:, existing:, weekdays:, attrs: }.
+    # Returns { branch:, coach_id:, existing:, days: }; `days` is empty when the group is removed.
     def parse(params, provider:)
       ids = params[:ruleIds] || []
       CoachApp::Input.invalid!(:rule_ids) unless ids.is_a?(Array) && ids.all?(String)
@@ -29,7 +29,7 @@ module ProviderApp
                                        startTime: params[:startTime], endTime: params[:endTime], audience: params[:audience],
                                        capacity: seats - members, memberSeats: members, sport: params[:sport] }.with_indifferent_access, provider: provider)
       end
-      { branch: provider.branches.find(days.first[:branch_id]), existing: existing, days: weekdays.empty? ? [] : days }
+      { branch: provider.branches.find(days.first[:branch_id]), coach_id: days.first[:coach_id], existing: existing, days: weekdays.empty? ? [] : days }
     end
 
     def call(provider:, existing:, days:)

@@ -87,6 +87,22 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
     assert_empty @provider.availability_rules
   end
 
+  test "an academy owner saves private time and groups together for another coach, but not for two coaches at once" do
+    @provider.update!(kind: "academy", sports: %w[swimming])
+    sara, omar = [ [ "Sara", "+201099880041" ], [ "Omar", "+201099880042" ] ].map do |name, phone|
+      GymUser.create!(provider: @provider, name: name, phone: phone, password_hash: HASH, status: "active").tap { CoachBranch.create!(gym_user: _1, branch: @branch) }
+    end
+    save(week: week([ 5, "10:00", "12:00" ], coachId: sara.id), groups: [ group(coachId: sara.id) ])
+    assert_response :ok
+    assert_equal [ sara.id ], @provider.availability_rules.distinct.pluck(:coach_id)
+    assert_equal 4, data["rules"].size
+
+    assert_no_difference -> { AvailabilityRule.count } do
+      save(groups: [ group(coachId: sara.id, startTime: "19:00", endTime: "20:00"), group(coachId: omar.id) ])
+      assert_response :bad_request
+    end
+  end
+
   test "an academy: the owner may save where the coach works, a coach may not save at all" do
     academy = Provider.create!(name: "Academy", kind: "academy", status: "approved", sports: %w[swimming])
     main, zayed = %w[Main Zayed].map { Branch.create!(provider: academy, name: _1, status: "active") }
