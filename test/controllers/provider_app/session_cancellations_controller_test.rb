@@ -171,7 +171,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     assert_nil item["cancelledAt"]
     assert_nil item["cancelReason"]
 
-    cancel soon, reason: "Sick coach"
+    cancel_leaving soon, reason: "Sick coach"
     get "/provider/sessions", headers: @headers, as: :json
     item = response.parsed_body["data"]["sessions"].find { _1["slotId"] == soon.id }
     assert_equal "Sick coach", item["cancelReason"]
