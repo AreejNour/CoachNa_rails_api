@@ -216,7 +216,7 @@ module ProviderApp
 
     def self.book!(req, slot)
       Booking.create!(client_id: req.client_id, child_id: req.booking.child_id, slot: slot, subscription_id: req.booking.subscription_id,
-                      provider_id: req.provider_id, party_size: 1, status: "booked")
+                      provider_id: req.provider_id, party_size: 1, status: "booked", **ProviderApp::CancelRules.copy(req.booking))
     end
 
     # The session is being cancelled or moved by staff, who tell the client themselves: their open request to

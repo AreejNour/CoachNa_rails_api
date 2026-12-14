@@ -1956,6 +1956,9 @@ CREATE TABLE public.providers (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     kind character varying DEFAULT 'gym'::character varying NOT NULL,
     name character varying NOT NULL,
+    cancel_free_hours integer DEFAULT 24 NOT NULL CONSTRAINT providers_cancel_free_hours_valid CHECK ((cancel_free_hours = ANY (ARRAY[6, 12, 24]))),
+    late_switch boolean DEFAULT true NOT NULL,
+    late_cancel_returns boolean DEFAULT false NOT NULL,
     status character varying DEFAULT 'incomplete'::character varying NOT NULL,
     commission_percent numeric(5,2),
     rejection_reason text,
@@ -2381,6 +2384,9 @@ CREATE TABLE public.bookings (
     cancelled_at timestamp with time zone,
     left_session jsonb,
     switched_from uuid,
+    cancel_free_hours integer DEFAULT 24 NOT NULL,
+    late_switch boolean DEFAULT true NOT NULL,
+    late_cancel_returns boolean DEFAULT false NOT NULL,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
     CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );

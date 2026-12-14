@@ -19,6 +19,7 @@ module ProviderApp
         peopleOfDetermination: provider.people_of_determination,
         childAges: provider.child_ages,
         singlePrices: single_prices(provider),
+        cancelRules: CancelRules.json(provider),
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),
