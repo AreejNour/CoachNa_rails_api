@@ -45,9 +45,10 @@ module ProviderApp
       { session: ProviderApp::SessionList.json(slot, owner), notified: notified }
     end
 
-    # Current, coaching members assigned to the slot's branch, minus the current coach.
+    # Current, coaching members assigned to the slot's branch who teach its sport, minus the current coach.
     def self.candidate_scope(provider, slot, old)
       scope = provider.gym_users.coaching.where(id: CoachBranch.where(branch_id: slot.branch_id).select(:gym_user_id))
+      scope = scope.where("gym_users.sports @> ?::jsonb", [ slot.sport ].to_json) if slot.sport && provider.sports.empty?
       old ? scope.where.not(id: old.id) : scope
     end
 

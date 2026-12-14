@@ -23,6 +23,7 @@
           </select>
         </div>
       </div>
+      <%= render "admin/shared/sport_select", provider: @provider, scope: "package", value: f[:sport] %>
       <div class="form-row">
         <label for="package_party_size">Party size</label>
         <input type="number" id="package_party_size" name="package[party_size]" value="<%= f[:party_size] %>" min="1" max="3" step="1">

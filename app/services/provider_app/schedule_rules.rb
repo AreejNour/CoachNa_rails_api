@@ -14,9 +14,13 @@ module ProviderApp
       raise ApiError.new(409, "coach not at this branch")
     end
 
-    def create!(provider, attrs)
+    # `sport_now`: the sport of the time this one continues, used when none was asked for; with
+    # `sport_required: false` it may stay undecided.
+    def create!(provider, attrs, sport_now: nil, sport_required: true)
       attrs = force_audience(provider, attrs, creating: true)
       require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
+      attrs = attrs.merge(sport: ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport],
+                                                                           current: sport_now, required: sport_required))
       AvailabilityRule.transaction do
         rule = provider.availability_rules.create!(attrs)
         ProviderApp::SlotGenerator.materialize_rule(rule)
@@ -29,10 +33,12 @@ module ProviderApp
       if attrs[:branch_id] != rule.branch_id || attrs[:coach_id] != rule.coach_id
         require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       end
+      attrs = attrs.merge(sport: ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport], current: rule.sport))
       AvailabilityRule.transaction do
         ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
         rule.update!(attrs)
         ProviderApp::SlotGenerator.materialize_rule(rule)
+        ProviderApp::SessionSport.apply_to_slots!(rule)
         sync_booked_seats!(rule)
       end
       rule

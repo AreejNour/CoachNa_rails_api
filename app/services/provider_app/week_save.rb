@@ -10,6 +10,8 @@ module ProviderApp
       branch = attrs[:branch]
       coach_ids = ProviderApp::ScheduleRules.same_coach_ids(provider, attrs[:coach_id])
       ranges = attrs[:range_audiences] || []
+      sports = attrs[:range_sports] || []
+      taught = ProviderApp::SessionSport.choices(provider, attrs[:coach_id])
       kept_booked = 0
 
       AvailabilityRule.transaction do
@@ -24,19 +26,21 @@ module ProviderApp
         losing = plan[:destroy] + plan[:keep].filter_map { |rule, published| rule if rule.published && !published }
         kept_booked = ProviderApp::ScheduleRules.booked_future_slots(losing)
 
-        legacy = plan[:destroy].map { |rule| [ rule.weekday, minutes(rule.start_time), minutes(rule.end_time), rule.audience ] }
+        legacy = plan[:destroy].map { |rule| [ rule.weekday, minutes(rule.start_time), minutes(rule.end_time), rule.audience, rule.sport ] }
         plan[:destroy].each { |rule| ProviderApp::ScheduleRules.destroy!(provider, rule) }
         plan[:keep].each do |rule, published|
-          change_audience!(provider, rule, audience_in(ranges, rule.weekday, minutes(rule.start_time)))
+          change_audience!(provider, rule, value_in(ranges, rule.weekday, minutes(rule.start_time)))
+          change_sport!(rule, taught, value_in(sports, rule.weekday, minutes(rule.start_time)))
           ProviderApp::ScheduleRules.set_published!(provider, rule, published) if rule.published != published
         end
         plan[:create].each do |weekday, start_min, end_min, published|
-          audience = audience_in(ranges, weekday, start_min) ||
-                     legacy.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last || attrs[:audience]
+          was = legacy.find { |w, s, e| w == weekday && s <= start_min && start_min < e } || []
+          audience = value_in(ranges, weekday, start_min) || was[3] || attrs[:audience]
           ProviderApp::ScheduleRules.create!(provider, {
             branch_id: branch.id, coach_id: attrs[:coach_id], kind: "private", weekday: weekday,
-            start_time: clock(start_min), end_time: clock(end_min), audience: audience, published: published
-          })
+            start_time: clock(start_min), end_time: clock(end_min), audience: audience,
+            sport: value_in(sports, weekday, start_min), published: published
+          }, sport_now: was[4], sport_required: was.empty?)
         end
         cancel_slots_over_booked(provider, existing_rule_ids(provider, branch, coach_ids), coach_ids)
       end
@@ -45,8 +49,8 @@ module ProviderApp
       { rules: rules, kept_booked: kept_booked }
     end
 
-    # Who the range holding this start is for; nil when it doesn't say (older apps: the piece keeps its own).
-    def audience_in(ranges, weekday, start_min)
+    # What the range holding this start says (who it is for, its sport); nil when it doesn't say, and the piece keeps its own.
+    def value_in(ranges, weekday, start_min)
       ranges.find { |w, s, e, _| w == weekday && s <= start_min && start_min < e }&.last
     end
 
@@ -57,6 +61,15 @@ module ProviderApp
       ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
       rule.update!(audience: ProviderApp::ProviderAudience.for_session(provider, audience))
       ProviderApp::SlotGenerator.materialize_rule(rule)
+    end
+
+    # A kept session's empty slots follow its new sport; booked ones keep theirs, and get one if they had none.
+    def change_sport!(rule, taught, asked)
+      sport = ProviderApp::SessionSport.pick(taught, asked, current: rule.sport, required: false)
+      return if sport == rule.sport
+
+      rule.update!(sport: sport)
+      ProviderApp::SessionSport.apply_to_slots!(rule)
     end
 
     # A new or kept open slot must never overlap a booked session of the same coach (any branch):
@@ -90,6 +103,6 @@ module ProviderApp
 
     def clock(total) = format("%02d:%02d", total / 60, total % 60)
 
-    private_class_method :cancel_slots_over_booked, :existing_rule_ids, :audience_in, :change_audience!, :clashes, :minutes, :clock
+    private_class_method :cancel_slots_over_booked, :existing_rule_ids, :value_in, :change_audience!, :change_sport!, :clashes, :minutes, :clock
   end
 end

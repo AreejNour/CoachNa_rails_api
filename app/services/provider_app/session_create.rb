@@ -21,6 +21,7 @@ module ProviderApp
         raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
       end
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
+      attrs[:sport] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport])
 
       slot = nil
       notified = 0
@@ -47,7 +48,7 @@ module ProviderApp
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
         elsif provider.status == "approved" # clients only see approved providers, so only they are told
-          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: now)
+          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: now, sport: slot.sport)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size
         end
@@ -89,7 +90,7 @@ module ProviderApp
       raise ApiError.new(409, "client cannot be booked") unless suits
 
       slot.lock!
-      subs = eligible(provider, client.id, child&.id, now).order(:ends_at, :id).to_a
+      subs = eligible(provider, client.id, child&.id, now, slot.sport).order(:ends_at, :id).to_a
       sub = subs.first || raise(ApiError.new(409, "client cannot be booked"))
       sub.lock!
       raise ApiError.new(409, "client cannot be booked") if sub.sessions_used >= sub.sessions_total
@@ -98,15 +99,16 @@ module ProviderApp
                                 provider_id: provider.id, party_size: 1, status: "booked")
       slot.update!(booked_count: slot.booked_count + 1)
       sub.update!(sessions_used: sub.sessions_used + 1)
-      left = eligible(provider, client.id, child&.id, now).sum("subscriptions.sessions_total - subscriptions.sessions_used")
+      left = eligible(provider, client.id, child&.id, now, slot.sport).sum("subscriptions.sessions_total - subscriptions.sessions_used")
       [ booking, left ]
     end
 
-    def self.eligible(provider, client_id, child_id, now)
-      Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
+    def self.eligible(provider, client_id, child_id, now, sport)
+      subs = Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
                   .where(client_id: client_id, child_id: child_id, partner_type: "training", provider_id: provider.id, status: "active")
                   .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", now)
                   .where("pp.booking_type = 'private'")
+      sport ? subs.where(sport: [ nil, sport ]) : subs
     end
 
     def self.push_open!(provider, slot, client_id)

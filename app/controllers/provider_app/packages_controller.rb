@@ -10,6 +10,7 @@ module ProviderApp
     def create
       authorize!("packages.manage")
       attrs = ProviderApp::PackageParams.create(params, kind: current_provider.kind)
+      attrs = ProviderApp::SessionSport.package_attrs(current_provider, attrs)
       fit   = ProviderApp::PackageFit.check!(provider: current_provider, attrs: attrs)
       pkg   = current_provider.provider_packages.create!(attrs)
       render_success({ package: ProviderApp::PackageJson.call(pkg, provider: current_provider, fit: fit) }, status: :created)
@@ -19,6 +20,7 @@ module ProviderApp
       authorize!("packages.manage")
       pkg   = find_package!
       attrs = ProviderApp::PackageParams.create(params, kind: current_provider.kind)
+      attrs = ProviderApp::SessionSport.package_attrs(current_provider, attrs, package: pkg)
       fit   = ProviderApp::PackageFit.check!(provider: current_provider, attrs: attrs, package: pkg)
       pkg.update!(attrs)
       render_success({ package: ProviderApp::PackageJson.call(pkg, provider: current_provider, fit: fit) })

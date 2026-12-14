@@ -356,6 +356,8 @@
         <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
         <% if pk.session_count %>
           <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
+          <% if pk.sport %><dt>Sport</dt><dd><%= pk.sport.humanize %></dd>
+          <% elsif ProviderApp::SessionSport.package_choices(@provider).many? %><dt>Sport</dt><dd><span class="pill warn">Not chosen</span> Clients can use it for any sport.</dd><% end %>
         <% end %>
         <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
         <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>

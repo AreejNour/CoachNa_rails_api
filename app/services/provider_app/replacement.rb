@@ -196,7 +196,8 @@ module ProviderApp
 
       target = ProviderApp::SessionReschedule.coach_slots(orig)
                                              .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at)
-                                             .where("booked_count < capacity").order(:id).lock.first
+                                             .where("booked_count < capacity").where(orig.sport ? { sport: [ nil, orig.sport ] } : {})
+                                             .order(:id).lock.first
       return create_session!(req, now) unless target
 
       target.update!(booked_count: target.booked_count + 1)
@@ -258,7 +259,7 @@ module ProviderApp
 
       slot = SessionSlot.create!(provider_id: req.provider_id, branch_id: orig.branch_id, coach_id: orig.coach_id, rule_id: nil,
                                  kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, capacity: 1, booked_count: 1,
-                                 status: "open", audience: orig.audience)
+                                 status: "open", audience: orig.audience, sport: orig.sport)
       book!(req, slot)
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "coach busy")

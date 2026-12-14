@@ -50,6 +50,7 @@
               </select>
             <% end %>
           </div>
+          <%= render "admin/shared/sport_select", provider: @provider, scope: "session", value: @form[:sport] %>
           <div class="form-row">
             <label for="session_date"><%= render "admin/provider_sessions/icon", name: "calendar" %> Date (Cairo)</label>
             <input type="date" id="session_date" name="session[date]" value="<%= @form[:date] %>" required>

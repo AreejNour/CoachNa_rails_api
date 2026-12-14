@@ -20,9 +20,12 @@ module Admin
       capacity: "Group capacity must be a whole number from 1 to #{ProviderApp::AvailabilityRuleParams::CAPACITY_MAX}; a private slot has none.",
       member_seats: "Kept seats must be a whole number, 0 or more.",
       audience: "Choose who the slot is for.",
+      sport: "Choose a sport from the list.",
       note: "The note can be up to #{ProviderApp::AvailabilityRuleParams::NOTE_MAX} characters."
     }.freeze
     NOT_AT_BRANCH = "This coach doesn't work at that branch. Tick the branch under Coaches first.".freeze
+    SPORT_REQUIRED = "This coach teaches several sports. Choose the sport of this slot.".freeze
+    SPORT_NOT_TAUGHT = "This coach doesn't teach that sport.".freeze
     NOT_OWNED = "Choose one of this provider's branches and coaches.".freeze
 
     before_action :load_provider
@@ -56,7 +59,7 @@ module Admin
       r = @rule
       @form = { branch_id: r.branch_id, coach_id: r.coach_id.to_s, weekday: r.weekday.to_s,
                 start_time: r.start_time.strftime("%H:%M"), end_time: r.end_time.strftime("%H:%M"), kind: r.kind,
-                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, note: r.note, published: r.published ? "1" : "0" }
+                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, sport: r.sport, note: r.note, published: r.published ? "1" : "0" }
     end
 
     def update
@@ -102,7 +105,7 @@ module Admin
     def form_params
       raw = params[:rule]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :note, :published)
+        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :sport, :note, :published)
     end
 
     # Runs the app's AvailabilityRuleParams validation on the form converted to its camelCase hash.
@@ -117,6 +120,7 @@ module Admin
       }
       # With one session type the form sends no audience; the service gives the rule that type.
       attrs[:audience] = p[:audience].to_s if p[:audience].present?
+      attrs[:sport] = p[:sport].to_s if p[:sport].present?
       ProviderApp::AvailabilityRuleParams.parse(attrs.with_indifferent_access, provider: @provider)
     end
 
@@ -138,6 +142,8 @@ module Admin
       @form = form_params.to_h.symbolize_keys
       @error = if error.status == 409 then NOT_AT_BRANCH
       elsif error.status == 404 then NOT_OWNED
+      elsif error.message == "sport required" then SPORT_REQUIRED
+      elsif error.message == "sport not taught" then SPORT_NOT_TAUGHT
       else FIELD_ERRORS.fetch(error.field, INVALID)
       end
       render template, status: :unprocessable_entity

@@ -168,12 +168,12 @@ module Admin
       end
     end
 
-    NEW_KEYS = %i[branch_id coach_id kind date start end capacity audience client_id].freeze
+    NEW_KEYS = %i[branch_id coach_id kind date start end capacity audience sport client_id].freeze
 
     def new_form(raw)
       defaults = { branch_id: @provider.branches.order(:created_at).first&.id.to_s, coach_id: "", kind: "group",
                    date: (Time.current + 1.day).in_time_zone(ZONE).strftime("%Y-%m-%d"), start: "18:00", end: "19:00",
-                   capacity: "10", audience: ProviderApp::ProviderAudience.default_for(@provider), client_id: "" }
+                   capacity: "10", audience: ProviderApp::ProviderAudience.default_for(@provider), sport: "", client_id: "" }
       return defaults unless raw.is_a?(ActionController::Parameters)
 
       permitted = raw.permit(*NEW_KEYS)
@@ -187,7 +187,7 @@ module Admin
       attrs = ProviderApp::SlotParams.parse(
         { branchId: form[:branch_id], coachId: (@provider.kind == "academy" ? form[:coach_id] : nil), kind: form[:kind],
           startsAt: starts_at_from(date: form[:date], time: form[:start]), endsAt: starts_at_from(date: form[:date], time: form[:end]),
-          capacity: capacity, audience: form[:audience] }, provider: @provider)
+          capacity: capacity, audience: form[:audience], sport: form[:sport] }, provider: @provider)
       attrs.merge(audience: ProviderApp::ProviderAudience.for_session(@provider, attrs[:audience]))
     end
 
@@ -199,8 +199,10 @@ module Admin
       @audience_locked = ProviderApp::ProviderAudience.only(@provider).present?
       @audience = @provider.audiences.include?(@form[:audience]) ? @form[:audience] : ProviderApp::ProviderAudience.default_for(@provider)
       @kind = kind
-      @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience)
-      @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience)
+      taught = ProviderApp::SessionSport.choices(@provider, (@form[:coach_id].presence if @provider.kind == "academy"))
+      sport = taught.include?(@form[:sport]) ? @form[:sport] : (taught.first if taught.one?)
+      @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience, sport: sport)
+      @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience, sport: sport)
     end
 
     def require_changeable
@@ -258,6 +260,8 @@ module Admin
       when "session must start in the future" then "The session must start in the future."
       when "session too soon" then "A session must start at least 1 hour from now."
       when "session too far" then "You can add sessions up to 30 days ahead."
+      when "sport required" then "#{coach_name.presence || 'This coach'} teaches several sports. Choose the sport of this session."
+      when "sport not taught" then "#{coach_name.presence || 'This coach'} doesn't teach that sport."
       when "branch not found" then "Choose one of the listed branches."
       when "coach not at this branch" then "That coach is not assigned to this branch."
       when "coach not found" then "Choose one of the listed coaches."

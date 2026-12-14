@@ -765,7 +765,8 @@ CREATE TABLE public.subscriptions (
     sessions_total integer,
     sessions_used integer DEFAULT 0 NOT NULL,
     schedule_hold boolean DEFAULT false NOT NULL,
-    child_id uuid
+    child_id uuid,
+    sport text
 );
 
 
@@ -2018,6 +2019,7 @@ CREATE TABLE public.availability_rules (
     note text,
     published boolean DEFAULT false NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
+    sport text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -2058,7 +2060,8 @@ CREATE TABLE public.session_slots (
     coach_changed_by uuid,
     cancelled_by_admin boolean DEFAULT false NOT NULL,
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
-    coach_changed_by_admin boolean DEFAULT false NOT NULL
+    coach_changed_by_admin boolean DEFAULT false NOT NULL,
+    sport text
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
@@ -2234,7 +2237,8 @@ CREATE TABLE public.provider_packages (
     updated_at timestamp(6) without time zone NOT NULL,
     session_count integer,
     booking_type character varying,
-    party_size integer
+    party_size integer,
+    sport text
 );
 
 CREATE TABLE public.documents (

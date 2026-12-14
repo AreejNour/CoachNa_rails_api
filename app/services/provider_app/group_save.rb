@@ -27,7 +27,7 @@ module ProviderApp
       days = (weekdays.presence || [ 0 ]).map do |weekday|
         AvailabilityRuleParams.parse({ branchId: params[:branchId], coachId: params[:coachId], kind: "group", weekday: weekday,
                                        startTime: params[:startTime], endTime: params[:endTime], audience: params[:audience],
-                                       capacity: seats - members, memberSeats: members }.with_indifferent_access, provider: provider)
+                                       capacity: seats - members, memberSeats: members, sport: params[:sport] }.with_indifferent_access, provider: provider)
       end
       { branch: provider.branches.find(days.first[:branch_id]), existing: existing, days: weekdays.empty? ? [] : days }
     end
@@ -42,7 +42,7 @@ module ProviderApp
             moved << rule.id if time_changes?(rule, attrs)
             ProviderApp::ScheduleRules.update!(provider, rule, attrs)
           else
-            ProviderApp::ScheduleRules.create!(provider, attrs.merge(published: true))
+            ProviderApp::ScheduleRules.create!(provider, attrs.merge(published: true), sport_now: existing.first&.sport)
           end
         end
         removed = left.values.flatten

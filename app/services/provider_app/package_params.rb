@@ -50,7 +50,8 @@ module ProviderApp
         CoachApp::Input.invalid!(:party_size) unless party_size.nil?
       end
 
-      { session_count: count, booking_type: booking_type, party_size: party_size }
+      { session_count: count, booking_type: booking_type, party_size: party_size,
+        sport: SessionSport.parse(params[:sport]) } # settled by SessionSport.package_attrs
     end
     private_class_method :session_fields
   end

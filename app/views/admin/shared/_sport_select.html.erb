@@ -1,0 +1,14 @@
+<%# Asked only where there is a real choice. With several coaches the blank answer is fine for one who teaches a single sport. %>
+<% sports = ProviderApp::SessionSport.package_choices(provider) %>
+<% if sports.many? %>
+  <div class="form-row">
+    <label for="<%= scope %>_sport"><%= render "admin/provider_sessions/icon", name: "tag" %> Sport</label>
+    <select id="<%= scope %>_sport" name="<%= scope %>[sport]">
+      <option value=""><%= scope == "package" ? "Choose the sport" : "The coach's sport" %></option>
+      <% sports.each do |key| %>
+        <option value="<%= key %>" <%= "selected" if value.to_s == key %>><%= key.humanize %></option>
+      <% end %>
+    </select>
+    <small class="muted"><%= scope == "package" ? "The package books only sessions of this sport." : "Needed when the coach teaches several sports." %></small>
+  </div>
+<% end %>
