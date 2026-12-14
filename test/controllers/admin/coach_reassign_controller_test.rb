@@ -47,7 +47,7 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Layla"
     assert_not_includes response.body, "Past Person"
     assert_includes response.body, admin_provider_session_coach_path(@academy, mine.id, return_to: admin_provider_coach_reassign_path(@academy, @sara.id))
-    assert_includes response.body, admin_provider_session_cancel_path(@academy, mine.id, return_to: admin_provider_coach_reassign_path(@academy, @sara.id))
+    assert_includes response.body, CGI.escapeHTML(admin_provider_session_cancel_path(@academy, mine.id, leaving: @sara.id, return_to: admin_provider_coach_reassign_path(@academy, @sara.id)))
     assert_match(/disabled[^>]*>.*Remove Sara · 1 session left/m, response.body)
   end
 
@@ -58,8 +58,9 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
     sign_in
     post admin_provider_session_coach_path(@academy, a.id), params: { return_to: back, session: { coach_id: @lina.id } }
     assert_redirected_to back
-    post admin_provider_session_cancel_path(@academy, b.id), params: { return_to: back, session: { reason: "" } }
+    post admin_provider_session_cancel_path(@academy, b.id), params: { return_to: back, leaving: @sara.id, session: { reason: "" } }
     assert_redirected_to back
+    assert b.reload.cancelled_coach_leaving
     get back
     assert_includes response.body, "2 of 2 done, 0 left"
     assert_includes response.body, "Now with Lina"

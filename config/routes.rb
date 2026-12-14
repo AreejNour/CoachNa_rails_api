@@ -221,6 +221,7 @@ Rails.application.routes.draw do
     post "providers/:id/documents", to: "providers#add_document", as: :provider_documents
     patch "providers/:id/audience", to: "providers#update_audience", as: :provider_audience
     patch "providers/:id/coach-details", to: "providers#update_coach_details", as: :provider_coach_details
+    patch "providers/:id/cancel-rules", to: "providers#update_cancel_rules", as: :provider_cancel_rules
     patch "providers/:id/single-prices", to: "providers#update_single_prices", as: :provider_single_prices
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider

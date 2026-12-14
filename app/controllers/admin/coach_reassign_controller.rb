@@ -1,6 +1,6 @@
 module Admin
   # Before an academy coach is removed, an admin gives each of their booked upcoming sessions to another coach
-  # or cancels it. The rows are the same query the removal guard uses. Every rule and client notification lives
+  # or cancels it, with no new time (the one place where a booked session can be cancelled). The rows are the same query the removal guard uses. Every rule and client notification lives
   # in ProviderApp::SessionCoachChange / SessionCancellation (reached through the Sessions forms, with return_to).
   class CoachReassignController < BaseController
     ZONE = ProviderApp::ScheduleTime::ZONE
@@ -78,7 +78,7 @@ module Admin
     def reason_for(error, target)
       case error.message
       when "coach busy" then "#{target.name} is busy then"
-      when "invalid coach" then "#{target.name} doesn't work at that branch"
+      when "invalid coach" then "#{target.name} doesn't teach that sport"
       when "session already started" then "already started"
       when "session not open" then "no longer open"
       else error.message

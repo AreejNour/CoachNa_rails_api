@@ -33,13 +33,13 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
 
   def recipients(type_title) = pushes.select { _1.dig("title", "en") == type_title }.map { _1.dig("recipient", "id") }
 
-  def cancel(actor, target = @slot) = ProviderApp::SessionCancellation.call(provider: @academy, slot: target, cancelled_by: actor, reason: "x")
+  def cancel(actor, target = @slot, **how) = ProviderApp::SessionCancellation.call(provider: @academy, slot: target, cancelled_by: actor, reason: "x", **how)
   def move(actor, target = @slot) = ProviderApp::SessionReschedule.call(provider: @academy, slot: target, moved_by: actor, starts_at: "2030-12-16T15:00:00Z")
   def recoach(actor, to, target = @slot) = ProviderApp::SessionCoachChange.call(provider: @academy, slot: target, changed_by: actor, coach_id: to.id)
 
   test "admin cancels: flag + admin id, clients notified as usual, owner and coach pushed once each" do
     assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "email").count } ], 1 do
-      result = cancel(@admin)
+      result = cancel(@admin, coach_leaving: true)
       assert_equal 1, result[:notified]
       assert_equal true, result[:session][:cancelledByAdmin]
     end
@@ -55,6 +55,15 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_match(/\APrivate · .+ · Main\z/, push.dig("body", "en"))
   end
 
+  test "an admin can't cancel with clients booked, unless the coach is leaving or the provider is deactivated" do
+    error = assert_raises(ApiError) { cancel(@admin) }
+    assert_equal [ 422, "new time required" ], [ error.status, error.message ]
+    assert_equal "open", @slot.reload.status
+    @academy.update!(status: "deactivated")
+    assert_equal 1, cancel(@admin)[:notified]
+    assert_not @slot.reload.cancelled_coach_leaving
+  end
+
   test "owner as the coach gets a single admin push (NULL coach and private coach)" do
     own = slot(coach: nil, kind: "group")
     own.update_columns(starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)
@@ -66,7 +75,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
 
   test "removed coach is skipped" do
     @sara.update!(status: "removed")
-    cancel(@admin)
+    cancel(@admin, coach_leaving: true)
     assert_equal [ @owner.id ], recipients("CoachNa admin cancelled your session")
   end
 

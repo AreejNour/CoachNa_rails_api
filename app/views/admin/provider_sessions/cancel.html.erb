@@ -4,14 +4,29 @@
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't cancel the session:</strong> <%= @error %></div>
 <% end %>
-<% @coach_name = (@slot.coach || @provider.gym_users.find_by(is_owner: true))&.name %>
 <%= render "admin/provider_sessions/summary" %>
 
-<%= form_with url: admin_provider_session_cancel_path(@provider, @slot.id), method: :post, scope: :session do %>
-  <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
+<% if @new_time_required %>
   <div class="card">
     <div class="card-body pad">
-      <p class="muted">Booked clients are told. Payments and credits are not changed.</p>
+      <p><strong>Clients are booked, so this session needs a new time.</strong></p>
+      <p class="muted">They move with it and are told. Anyone who can't come then is asked to choose another time.</p>
+      <div class="hstack">
+        <%= link_to admin_provider_session_time_path(@provider, @slot.id, return_to: return_to_param), class: "btn primary" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Choose a new time<% end %>
+        <% if @provider.kind == "academy" %>
+          <%= link_to admin_provider_session_coach_path(@provider, @slot.id, return_to: return_to_param), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Give it to another coach<% end %>
+        <% end %>
+        <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Keep it<% end %>
+      </div>
+    </div>
+  </div>
+<% else %>
+<%= form_with url: admin_provider_session_cancel_path(@provider, @slot.id), method: :post, scope: :session do %>
+  <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
+  <% if leaving_param %><input type="hidden" name="leaving" value="<%= leaving_param %>"><% end %>
+  <div class="card">
+    <div class="card-body pad">
+      <p class="muted"><%= @booked ? "Booked clients are told. A package session goes back to the package; a single paid session is sent for a refund review." : "Nobody is booked, so no client is told." %></p>
       <div class="form-row">
         <label for="session_reason">Reason for clients (optional)</label>
         <textarea id="session_reason" name="session[reason]" maxlength="<%= ProviderApp::SessionCancellation::MAX_REASON %>"><%= @form[:reason] %></textarea>
@@ -22,4 +37,5 @@
       </div>
     </div>
   </div>
+<% end %>
 <% end %>

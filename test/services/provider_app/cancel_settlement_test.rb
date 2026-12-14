@@ -8,7 +8,8 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     @provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
     @branch = Branch.create!(provider: @provider, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @provider, name: "Owner", phone: "+201012370099", password_hash: HASH, is_owner: true, status: "active")
-    @slot = SessionSlot.create!(provider: @provider, branch: @branch, kind: "private", starts_at: 3.days.from_now,
+    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, status: "active")
+    @slot = SessionSlot.create!(provider: @provider, branch: @branch, coach_id: coach.id, kind: "private", starts_at: 3.days.from_now,
                                 ends_at: 3.days.from_now + 1.hour, capacity: 3)
     @seq = 0
     @admin = AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123")
@@ -40,8 +41,9 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     Booking.create!(client: client, slot: @slot, provider: @provider, subscription_id: sub.id, party_size: 1, status: status)
   end
 
+  # With clients booked, only the sessions of a coach who is leaving are cancelled without a new time.
   def cancel(by: @admin, reason: "Sick coach")
-    ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: by, reason: reason)
+    ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: by, reason: reason, coach_leaving: true)
   end
 
   def push_body_en(client) = Notification.where(recipient_id: client.id, type: "session_cancelled").last.body_en

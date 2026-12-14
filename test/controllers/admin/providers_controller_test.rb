@@ -549,6 +549,13 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     get admin_provider_path(provider)
     assert_includes response.body, admin_provider_single_prices_path(provider)
+    patch admin_provider_cancel_rules_path(provider), params: { free_hours: "24", late_switch: "0", late_returns: "1" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal({ freeHours: 24, lateSwitch: false, lateReturns: true }, ProviderApp::CancelRules.json(provider.reload))
+    patch admin_provider_cancel_rules_path(provider), params: { free_hours: "48", late_switch: "0", late_returns: "1" }
+    assert_match(/Choose one of the listed options/, flash[:alert])
+    assert_equal 24, provider.reload.cancel_free_hours
+
     patch admin_provider_single_prices_path(provider), params: { single_group_egp: "120", single_private_egp: "300" }
     assert_redirected_to admin_provider_path(provider)
     assert_equal [ 12_000, 30_000 ], provider.reload.then { [ _1.single_group_price_piastres, _1.single_private_price_piastres ] }

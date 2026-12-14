@@ -1,6 +1,7 @@
 module Admin
-  # An admin manages a provider's sessions: lists them with their clients and can cancel one, move it to
-  # another time, or (academies) give it to another coach. Every rule and client notification lives in
+  # An admin manages a provider's sessions: lists them with their clients and can move one to another time
+  # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
+  # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
   # ProviderApp::SessionCancellation / SessionReschedule / SessionCoachChange (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
@@ -16,7 +17,7 @@ module Admin
     before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
     before_action :require_academy, only: %i[coach update_coach]
 
-    helper_method :cairo, :slot_when, :return_to_param, :can_add?
+    helper_method :cairo, :slot_when, :return_to_param, :leaving_param, :can_add?
 
     def index
       @recent = params[:range] == "recent"
@@ -71,18 +72,31 @@ module Admin
     end
 
     def time
-      @form = { date: cairo(@slot.starts_at).strftime("%Y-%m-%d"), time: cairo(@slot.starts_at).strftime("%H:%M"), note: "" }
-      load_busy
+      @form = { date: cairo(@slot.starts_at).strftime("%Y-%m-%d"), time: cairo(@slot.starts_at).strftime("%H:%M"), note: "",
+                coach_id: current_coach&.id.to_s, branch_id: @slot.branch_id }
+      load_time
     end
 
+    # Moves the session. When some clients can't come then, the page says so first and asks again.
     def update_time
-      @form = form_params(:date, :time, :note)
-      result = ProviderApp::SessionReschedule.call(provider: @provider, slot: @slot, moved_by: current_admin,
-                                                   starts_at: starts_at_from(@form), note: @form[:note])
-      redirect_to return_path, notice: "Session moved. #{clients_told(result[:notified])}"
+      @form = form_params(:date, :time, :note, :coach_id, :branch_id, :confirm)
+      to = { starts_at: starts_at_from(@form), coach_id: @form[:coach_id].presence || ProviderApp::SessionReschedule::KEEP,
+             branch_id: @form[:branch_id].presence || ProviderApp::SessionReschedule::KEEP }
+      check = ProviderApp::SessionReschedule.check(provider: @provider, slot: @slot, **to)
+      # What was agreed to: this time, coach and branch, with this many clients left out.
+      agreed = [ *to.values, check[:packageEnds], check[:busy] ].join("|")
+      if check[:packageEnds] + check[:busy] > 0 && @form[:confirm] != agreed
+        @cant_come = check
+        @agree = agreed
+        load_time
+        return render(:time, status: :unprocessable_entity)
+      end
+
+      result = ProviderApp::SessionReschedule.call(provider: @provider, slot: @slot, moved_by: current_admin, note: @form[:note], **to)
+      redirect_to return_path, notice: "Session moved. #{clients_told(result[:notified])}#{asked_to_choose(result[:clients])}"
     rescue ApiError => e
-      @error = message_for(e, coach_name: current_coach&.name)
-      load_busy
+      load_time
+      @error = message_for(e, coach_name: @busy_name)
       render :time, status: :unprocessable_entity
     end
 
@@ -105,15 +119,17 @@ module Admin
 
     def cancel
       @form = { reason: "" }
+      load_cancel
     end
 
     def confirm_cancel
       @form = form_params(:reason)
       result = ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: current_admin,
-                                                     reason: @form[:reason])
+                                                     reason: @form[:reason], coach_leaving: leaving_param.present?)
       redirect_to return_path, notice: "Session cancelled. #{clients_told(result[:notified])}"
     rescue ApiError => e
       @error = message_for(e)
+      load_cancel
       render :cancel, status: :unprocessable_entity
     end
 
@@ -156,6 +172,11 @@ module Admin
 
     # Where to go after an action (and the hidden field the forms carry): the page it came from, if in /admin.
     def return_to_param = safe_admin_return_to(params[:return_to])
+
+    # The coach being removed, when this is one of their sessions (the link on the Reassign page carries it).
+    def leaving_param
+      params[:leaving] if @provider.kind == "academy" && @provider.status != "deactivated" && @slot&.coach_id && params[:leaving] == @slot.coach_id
+    end
 
     def return_path = return_to_param || admin_provider_sessions_path(@provider)
 
@@ -220,9 +241,24 @@ module Admin
       @slot.coach || owner
     end
 
-    def load_busy
+    # The change-time form: who can run it, where, and when the chosen coach isn't free.
+    def load_time
+      current = current_coach
+      @coach_name = current&.name
+      @booked = ProviderApp::MoveClients.bookings(@slot).exists?
+      others = @provider.kind == "academy" ? ProviderApp::SessionCoachChange.candidate_scope(@provider, @slot, current).order(:name).to_a : []
+      @coaches = [ current, *others ].compact
+      @branches = [ @slot.branch, *@provider.branches.active.where.not(id: @slot.branch_id).order(:created_at) ]
+      chosen = @coaches.find { |c| c.id == @form[:coach_id] } || current
+      @busy_name = chosen&.name
+      @busy = ProviderApp::SessionReschedule.busy(slot: @slot, coach_id: chosen&.id || ProviderApp::SessionReschedule::KEEP)
+    end
+
+    def load_cancel
       @coach_name = current_coach&.name
-      @busy = ProviderApp::SessionReschedule.busy(slot: @slot)
+      @booked = ProviderApp::MoveClients.bookings(@slot).exists?
+      @new_time_required = leaving_param.nil? &&
+                           ProviderApp::SessionCancellation.new_time_required?(provider: @provider, slot: @slot, by: current_admin)
     end
 
     def load_candidates
@@ -249,10 +285,18 @@ module Admin
       count.zero? ? "No clients were booked." : "#{count} #{'client'.pluralize(count)} notified."
     end
 
+    # " 2 can't come then and were asked to choose another time.", or nothing.
+    def asked_to_choose(clients)
+      left = clients.count { |c| !c[:moved] }
+      " #{left} can't come then and #{left == 1 ? 'was' : 'were'} asked to choose another time." if left.positive?
+    end
+
     def message_for(error, coach_name: nil)
       case error.message
       when "session already started" then "This session has already started."
       when "session not open" then "This session is no longer open."
+      when "new time required" then "Clients are booked. Choose a new time for the session instead."
+      when "not a leaving coach" then "Only the sessions of a coach being removed can be cancelled without a new time."
       when "note too long" then "The note is too long (#{ProviderApp::SessionReschedule::MAX_NOTE} characters at most)."
       when "reason too long" then "The reason is too long (#{ProviderApp::SessionCancellation::MAX_REASON} characters at most)."
       when "invalid time" then "Pick a different time, up to 30 days from now: at least 24 hours ahead when clients are booked, otherwise 1 hour."

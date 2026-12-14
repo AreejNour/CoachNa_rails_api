@@ -138,6 +138,20 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     end
 
+    # The academy's or private coach's cancellation rules: for new bookings only (each booking keeps its own copy).
+    def update_cancel_rules
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      yes_no = { "1" => true, "0" => false }
+      provider.update!(ProviderApp::CancelRules.parse(freeHours: Integer(params[:free_hours].to_s, 10, exception: false),
+                                                      lateSwitch: yes_no[params[:late_switch]], lateReturns: yes_no[params[:late_returns]]))
+      redirect_to admin_provider_path(provider), notice: "Cancellation rules saved. They apply to new bookings."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ApiError
+      redirect_to admin_provider_path(provider), alert: "Choose one of the listed options for each cancellation rule."
+    end
+
     def approve
       provider = Provider.find(params[:id])
       decision(provider, "#{helpers.provider_kind_label(provider)} approved.") { Admin::ProviderDecision.approve!(provider: provider, admin: current_admin, commission: params[:commission]) }
