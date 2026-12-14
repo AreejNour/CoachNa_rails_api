@@ -458,7 +458,7 @@ CREATE TABLE public.outbox_messages (
     attempts integer DEFAULT 0 NOT NULL,
     last_error text,
     failed_at timestamp with time zone,
-    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text])))
+    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text, 'whatsapp'::text])))
 );
 
 

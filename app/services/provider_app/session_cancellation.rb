@@ -1,7 +1,7 @@
 module ProviderApp
   # The owner cancels one open, not-yet-started session. Its bookings keep their status (payments and
-  # credits are untouched); each booked client gets a push + in-app notification, and an email when
-  # they have one. `cancelled_by` is the provider's GymUser or a CoachNa AdminUser (then the admin id is
+  # credits are untouched); each booked client gets a push + in-app notification, a WhatsApp message, and an
+  # email when they have one. `cancelled_by` is the provider's GymUser or a CoachNa AdminUser (then the admin id is
   # stored, `cancelled_by_admin` is set and the owner + coach get the admin push). Everything runs in one transaction: the notifications exist only if the cancel did.
   #
   # `proposal: { startsAt:, note: }` (a private session with one booked client, cancelled by a GymUser) is
@@ -88,12 +88,13 @@ module ProviderApp
                    body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings" } },
         type: "session_cancelled"
       )
-      return if client.email.blank?
-
       data = { kind: slot.kind == "group" ? "group" : "private", whenAr: when_ar, whenEn: when_en,
                branchName: slot.branch.name, providerName: provider.name }
       data[:reason] = reason if reason
       data[:outcome] = email_outcome(outcome) if outcome
+      ProviderApp::SessionWhatsApp.notify!(client, template: "session_cancelled", slot: slot, data: data)
+      return if client.email.blank?
+
       payload = { to: client.email, template: "session_cancelled", data: data }
       first = client.full_name.to_s.split.first
       payload[:firstName] = first if first

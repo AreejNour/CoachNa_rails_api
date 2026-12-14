@@ -1,7 +1,7 @@
 module ProviderApp
   # The academy owner gives one open, not-yet-started session to another coach (same time, branch,
-  # capacity and bookings). Booked and pending-payment clients get a push + in-app notification, and an
-  # email when they have one; the new and the old coach get a push. Everything runs in one transaction.
+  # capacity and bookings). Booked and pending-payment clients get a push + in-app notification, a WhatsApp
+  # message, and an email when they have one; the new and the old coach get a push. Everything runs in one transaction.
   # The slot keeps its rule; `coach_changed_at` makes weekly-schedule edits leave it alone.
   # `changed_by` is the provider's GymUser or a CoachNa AdminUser (then `coach_changed_by_admin` is set and
   # the owner also gets an admin push unless they are the new or old coach, who get their usual push).
@@ -100,11 +100,12 @@ module ProviderApp
                    body: { ar: body_ar, en: body_en }, data: { screen: "training_bookings" } },
         type: "session_coach_changed"
       )
-      return if client.email.blank?
-
       data = { kind: kind_en, whenAr: when_ar, whenEn: when_en, branchName: slot.branch.name, providerName: provider.name,
                newCoachName: new_coach.name, oldCoachName: old&.name.to_s }
       data[:note] = note if note
+      ProviderApp::SessionWhatsApp.notify!(client, template: "session_coach_changed", slot: slot, data: data)
+      return if client.email.blank?
+
       payload = { to: client.email, template: "session_coach_changed", data: data }
       first = client.full_name.to_s.split.first
       payload[:firstName] = first if first
