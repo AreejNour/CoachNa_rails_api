@@ -100,12 +100,12 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal [ @omar.id, @sara.id ].sort, pushes.map { _1.payload["recipient"]["id"] }.sort
     new_push = pushes.find { _1.payload["recipient"]["id"] == @omar.id }.payload
     assert_equal({ "ar" => "تم إسناد حصة إليك", "en" => "Session assigned to you" }, new_push["title"])
-    assert_equal "provider_sessions", new_push["data"]["screen"]
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, new_push["data"])
     assert_equal "Private · Sun 15 Dec, 5:00 PM · Main", new_push["body"]["en"]
     old_push = pushes.find { _1.payload["recipient"]["id"] == @sara.id }.payload
     assert_equal({ "ar" => "تم نقل حصتك لمدرب آخر", "en" => "Session moved to another coach" }, old_push["title"])
     assert_equal "Private · Sun 15 Dec, 5:00 PM · Main · now with Omar", old_push["body"]["en"]
-    assert_equal "provider_sessions", old_push["data"]["screen"]
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, old_push["data"])
   end
 
   test "owner hands their own session to a coach: no push to the owner, only the coach; owner's id stored as NULL" do

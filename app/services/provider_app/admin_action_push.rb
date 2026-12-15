@@ -22,7 +22,7 @@ module ProviderApp
         CoachApp::Outbox.push!(
           payload: { recipient: { type: "provider", id: gym_user.id }, title: text[:title],
                      body: { ar: SessionCoachPush.line(slot, :ar), en: SessionCoachPush.line(slot, :en) },
-                     data: { screen: "provider_sessions" } },
+                     data: { screen: "provider_sessions", slotId: slot.id } },
           type: text[:type]
         )
       end

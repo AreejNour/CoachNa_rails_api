@@ -134,6 +134,7 @@ Rails.application.routes.draw do
     post   "sessions/:slot_id/reschedule", to: "session_reschedules#create"
     get    "sessions/:slot_id/coaches", to: "session_coaches#index"
     post   "sessions/:slot_id/coach", to: "session_coaches#create"
+    get    "sessions/:slot_id",      to: "booked_sessions#show"
     get    "replacements", to: "replacements#index"
     post   "replacements/:id/accept", to: "replacements#accept"
     post   "replacements/:id/decline", to: "replacements#decline"

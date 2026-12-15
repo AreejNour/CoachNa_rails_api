@@ -189,7 +189,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     push = OutboxMessage.where(kind: "push").last.payload
     assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
     assert_equal({ "ar" => "تم إلغاء الحصة", "en" => "Session cancelled" }, push["title"])
-    assert_equal "provider_sessions", push["data"]["screen"]
+    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id }, push["data"])
 
 
     assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
