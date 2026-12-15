@@ -45,6 +45,11 @@ module ProviderApp
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
         CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
+        # Starting to coach in a one-branch academy needs no choice: that branch, unless the member already has one.
+        if attrs[:coaches] == true && branch_ids == KEEP && !coach.coach_branches.exists?
+          only = default_branch_ids(provider)
+          branch_ids = only if only.any?
+        end
         # Whoever coaches at an academy teaches at least one sport.
         if attrs.fetch(:coaches, coach.coaches) && attrs.fetch(:sports, coach.sports).empty?
           CoachApp::Input.field(:sports) { CoachApp::Input.invalid! }
