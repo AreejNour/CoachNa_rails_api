@@ -37,7 +37,10 @@ module Admin
     def create
       attrs = parse_form(require_name: true, clear_description: false)
       ProviderApp::BranchParams.check_unique_name!(@provider, attrs[:name])
-      @provider.branches.create!(attrs.merge(status: "active"))
+      Branch.transaction do
+        @provider.branches.create!(attrs.merge(status: "active"))
+        ProviderApp::CoachBranches.assign_only!(@provider)
+      end
       redirect_to admin_provider_path(@provider), notice: "Branch added."
     rescue ApiError => e
       @branch = @provider.branches.new
@@ -90,6 +93,7 @@ module Admin
       Branch.transaction do
         ProviderApp::SlotGenerator.lock_upcoming!(@provider)
         @branch.update!(status: "hidden")
+        ProviderApp::CoachBranches.assign_only!(@provider)
         rules = @provider.availability_rules.where(branch_id: @branch.id)
         unpublished = rules.where(published: true).exists?
         rules.find_each { |rule| ProviderApp::SlotGenerator.purge_future_open(rule) }

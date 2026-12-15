@@ -21,6 +21,7 @@ class ProviderApp::SignupTest < ActiveSupport::TestCase
       prov = gu.provider
       Role.where(provider: prov).delete_all
       gu.user_branch_roles.delete_all
+      gu.coach_branches.delete_all
       gu.delete
       Branch.where(provider: prov).delete_all
       prov.delete
