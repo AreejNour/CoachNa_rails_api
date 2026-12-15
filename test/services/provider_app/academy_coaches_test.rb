@@ -64,11 +64,55 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_nil again.reload.password_hash
   end
 
-  test "add with sports is refused when the academy has a sport" do
-    @academy.update!(sports: %w[tennis])
+  def held_package!(sport)
+    package = ProviderPackage.create!(provider: @academy, name: "#{sport} pack", duration_days: 30, price_piastres: 80_000,
+                                      session_count: 8, booking_type: "group", sport: sport)
+    client = Client.create!(phone: "+201066699001", password_hash: HASH, full_name: "Holder")
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @academy.id, provider_package_id: package.id,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport: sport,
+                         starts_at: 1.day.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 0)
+  end
 
-    assert_api_error(409, "academy sport set") { add }
-    assert_equal "invited", add(sports: []).status
+  test "adding a coach needs a sport" do
+    assert_api_error(400, "validation failed") { add(sports: []) }
+    assert_equal 0, @academy.gym_users.where(is_owner: false).count
+  end
+
+  test "editing a coach keeps them with a sport, even one saved before without" do
+    coach = add
+    assert_api_error(400, "validation failed") { Service.update!(@academy, coach, sports: []) }
+
+    coach.update_columns(sports: [])
+    assert_api_error(400, "validation failed") { Service.update!(@academy, coach, name: "Sarah") }
+    Service.update!(@academy, coach, name: "Sarah", sports: %w[tennis])
+    assert_equal [ "Sarah", %w[tennis] ], [ coach.reload.name, coach.sports ]
+  end
+
+  test "the owner starts coaching only with a sport" do
+    @owner.update!(coaches: false, sports: [])
+
+    assert_api_error(400, "validation failed") { Service.update!(@academy, @owner, coaches: true) }
+    assert_equal false, @owner.reload.coaches
+
+    Service.update!(@academy, @owner, coaches: true, sports: %w[football])
+    assert_equal [ true, %w[football] ], [ @owner.reload.coaches, @owner.sports ]
+  end
+
+  test "the owner can't stop coaching while clients hold a sport only they teach" do
+    @owner.update!(coaches: true, sports: %w[football])
+    held_package!("football")
+
+    assert_api_error(409, "sport in use") { Service.update!(@academy, @owner, coaches: false) }
+    assert_equal true, @owner.reload.coaches
+  end
+
+  test "removing the only coach of a sport clients hold is refused" do
+    @owner.update!(coaches: false)
+    coach = add(sports: %w[tennis])
+    held_package!("tennis")
+
+    assert_api_error(409, "sport in use") { Service.remove!(@academy, coach) }
+    assert_equal "invited", coach.reload.status
   end
 
   test "update changes name, sports and branches" do
@@ -95,6 +139,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   test "coaches flag can be switched on the owner but not on a coach" do
+    @owner.update!(sports: %w[swimming])
     Service.update!(@academy, @owner, coaches: false)
     assert_equal false, @owner.reload.coaches
 

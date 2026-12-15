@@ -38,15 +38,13 @@
 
       <%= render "admin/provider_coaches/details_fields", gender: f[:gender], years: f[:experience_years], languages: Array(f[:languages]) %>
 
-      <% if @provider.sports.empty? %>
-        <div class="form-row">
-          <input type="hidden" name="coach[sports_given]" value="1">
-          <label>Sports <small class="muted">Up to <%= ProviderApp::Sports::MAX %></small></label>
-          <% ProviderApp::Sports::KEYS.each do |key| %>
-            <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
-          <% end %>
-        </div>
-      <% end %>
+      <div class="form-row">
+        <input type="hidden" name="coach[sports_given]" value="1">
+        <label>Sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></label>
+        <% ProviderApp::Sports::KEYS.each do |key| %>
+          <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
+        <% end %>
+      </div>
 
       <div class="form-row">
         <label>Works at</label>

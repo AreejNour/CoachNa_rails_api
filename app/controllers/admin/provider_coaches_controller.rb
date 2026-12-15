@@ -2,12 +2,11 @@ module Admin
   # An admin adds, edits and removes the coaches of an academy. Every data rule lives in
   # ProviderApp::AcademyCoaches; this controller converts the form and turns its ApiErrors into form errors.
   class ProviderCoachesController < BaseController
-    INVALID = "Check the values: name 1-100 characters, a valid phone, up to #{ProviderApp::Sports::MAX} sports, " \
+    INVALID = "Check the values: name 1-100 characters, a valid phone, 1 to #{ProviderApp::Sports::MAX} sports, " \
               "and pick at least one branch.".freeze
 
     ERRORS = {
       "phone already registered" => "Phone already registered.",
-      "academy sport set" => "This academy has one sport for everyone, so coaches can't have their own.",
       "coach has slots at this branch" => "This coach still has weekly slots at a branch you un-ticked. " \
                                           "Remove those slots first."
     }.freeze
@@ -19,7 +18,7 @@ module Admin
     FIELD_ERRORS = {
       name: "The coach name must be 1-100 characters.",
       phone: "Enter a valid phone number.",
-      sports: "Choose up to #{ProviderApp::Sports::MAX} sports from the list.",
+      sports: "Choose at least one sport (up to #{ProviderApp::Sports::MAX}) from the list.",
       branches: "Pick at least one branch of this academy.",
       details: "Years of experience must be a whole number from 0 to #{ProviderApp::CoachDetails::MAX_YEARS}."
     }.freeze
@@ -83,6 +82,7 @@ module Admin
         count = error.extra[:count].to_i
         "This coach still has #{count} booked upcoming #{count == 1 ? 'session' : 'sessions'}. " \
           "Reassign or cancel them first."
+      when "sport in use" then format(SPORT_IN_USE, sessions: error.extra[:sessions].to_i, packages: error.extra[:packages].to_i)
       else "Couldn't remove the coach."
       end
     end

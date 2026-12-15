@@ -96,17 +96,16 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Phone already registered."
   end
 
-  test "academy-wide sport hides coach sports and refuses forged sports" do
-    @academy.update!(sports: [ "padel" ])
+  test "a coach needs at least one sport" do
     sign_in
     get new_admin_provider_coach_path(@academy)
-    assert_not_includes response.body, "coach[sports][]"
+    assert_includes response.body, "coach[sports][]"
 
     assert_no_difference -> { GymUser.count } do
-      post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+      post admin_provider_coaches_path(@academy), params: { coach: coach_params(sports: []) }
     end
     assert_response :unprocessable_entity
-    assert_includes response.body, "This academy has one sport for everyone"
+    assert_includes response.body, "Choose at least one sport"
   end
 
   test "edit name, sports and works at" do
@@ -176,6 +175,21 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "removed", coach.reload.status
   end
 
+  test "remove is refused with the reason when clients hold a sport only this coach teaches" do
+    coach = add_coach
+    @academy.owner.update!(coaches: false)
+    package = ProviderPackage.create!(provider: @academy, name: "Yoga pack", duration_days: 30, price_piastres: 80_000,
+                                      session_count: 8, booking_type: "group", sport: "yoga")
+    client = Client.create!(phone: "+201066699002", password_hash: "h", full_name: "Holder")
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @academy.id, provider_package_id: package.id,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport: "yoga",
+                         starts_at: 1.day.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 0)
+    sign_in
+    post remove_admin_provider_coach_path(@academy, coach)
+    assert_includes flash[:alert], "Clients still use a sport you are removing"
+    assert_not_equal "removed", coach.reload.status
+  end
+
   test "remove refusal for a single booked session uses the singular" do
     coach = add_coach
     book_slot(SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
@@ -212,12 +226,13 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "weekly slots stay published"
   end
 
-  test "sports_given with no sports clears the coach's sports" do
+  test "sports_given with no sports is refused: a coach keeps at least one" do
     coach = add_coach
     sign_in
     patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports_given: "1" } }
-    assert_redirected_to admin_provider_path(@academy)
-    assert_equal [], coach.reload.sports
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose at least one sport"
+    assert_equal %w[yoga], coach.reload.sports
   end
 
   test "update and remove on a deactivated academy are refused" do

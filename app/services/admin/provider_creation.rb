@@ -187,15 +187,19 @@ module Admin
     end
     private_class_method :owner_name
 
-    # A trainer's sport lives on the provider; its owner always coaches with no own sports. An
-    # academy has one sport for everyone or none (sports per coach): then a coaching owner needs 1-5.
+    # A trainer's sport lives on the provider; its owner always coaches with no own sports. An academy has
+    # no sport of its own (an old form's academy sport is ignored): a coaching owner needs 1-5 of their own.
     def self.sports(errors, attrs, params)
-      check(errors, "Choose the sport.") do
-        attrs[:sports] = ProviderApp::Sports.parse(list(params[:sports]), kind: attrs[:kind])
+      if attrs[:kind] == "academy"
+        attrs[:sports] = []
+      else
+        check(errors, "Choose the sport.") do
+          attrs[:sports] = ProviderApp::Sports.parse(list(params[:sports]), kind: attrs[:kind])
+        end
       end
       attrs[:owner_coaches] = attrs[:kind] == "trainer" || params[:owner_coaches].to_s != "0"
       attrs[:owner_sports] = []
-      return unless attrs[:kind] == "academy" && attrs[:owner_coaches] && attrs[:sports] == []
+      return unless attrs[:kind] == "academy" && attrs[:owner_coaches]
 
       check(errors, "Choose at least one sport for the owner.") do
         owner_sports = ProviderApp::Sports.parse_coach(list(params[:owner_sports]))

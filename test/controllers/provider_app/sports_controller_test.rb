@@ -36,38 +36,22 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
     assert_invalid
   end
 
-  test "an academy sets exactly one sport" do
+  test "an academy has no sport of its own: sending one is refused" do
     sign_in_as(kind: "academy")
     put_sports(%w[swimming])
-    assert_response :ok
-    assert_equal %w[swimming], @provider.reload.sports
-
-    put_sports(%w[swimming tennis])
     assert_invalid
+    assert_equal [], @provider.reload.sports
   end
 
-  test "an academy can clear its sport to go per coach, which copies it onto every coach" do
+  test "an academy sending no sports (an older app) changes nothing" do
     sign_in_as(kind: "academy")
-    @provider.update!(sports: %w[swimming])
-    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660001", status: "invited")
-    gone = GymUser.create!(provider: @provider, name: "Gone", phone: "+201066660002", status: "removed")
+    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660003", status: "invited", sports: %w[tennis])
 
     put_sports([])
 
     assert_response :ok
     assert_equal [], @provider.reload.sports
-    assert_equal %w[swimming], coach.reload.sports
-    assert_equal [], gone.reload.sports
-  end
-
-  test "setting an academy sport clears every coach's own sports" do
-    sign_in_as(kind: "academy")
-    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660003", status: "invited", sports: %w[tennis])
-
-    put_sports(%w[swimming])
-
-    assert_response :ok
-    assert_equal [], coach.reload.sports
+    assert_equal %w[tennis], coach.reload.sports
   end
 
   test "a private coach still needs at least one sport" do

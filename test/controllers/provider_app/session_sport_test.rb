@@ -241,19 +241,6 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     assert_equal [ nil, [ nil ] ], [ rule.reload.sport, rule.session_slots.distinct.pluck(:sport) ]
   end
 
-  test "one sport for the whole academy sets everything, unless another sport is still booked" do
-    rule = group_rule(@omar, "football")
-    call(:patch, "/sports", { sports: %w[swimming] })
-    assert_response :ok
-    assert_equal "swimming", rule.reload.sport
-    call(:patch, "/sports", { sports: [] })
-    assert_equal "swimming", rule.reload.sport
-    book!(rule.session_slots.order(:starts_at).first)
-    call(:patch, "/sports", { sports: %w[football] })
-    assert_equal [ 409, "sport in use" ], [ response.status, error ]
-    assert_equal [], @provider.reload.sports
-  end
-
   test "a gym has no sport to say" do
     gym = Provider.create!(name: "Gym", kind: "gym", status: "approved")
     assert_equal [ [], [], nil ], [ ProviderApp::SessionSport.choices(gym, nil), ProviderApp::SessionSport.package_choices(gym),

@@ -313,7 +313,6 @@
     <div class="card-body">
       <% members.each do |member| %>
         <% sports_text = if !member.coaches then "Doesn't coach"
-                         elsif @provider.sports.any? then "Academy sport"
                          else member.sports.map(&:humanize).join(", ").presence || "—" end %>
         <dl class="kv">
           <dt>Coach</dt><dd><%= member.name %> <%= content_tag(:span, "Owner", class: "pill muted") if member.is_owner %></dd>

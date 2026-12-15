@@ -148,10 +148,14 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal "Nile Academy", provider.branches.sole.name
   end
 
-  test "an academy with one sport gives the owner no own sports" do
-    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(sports: [ "tennis" ]))
+  test "creating an academy never sets an academy sport" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(sports: [ "tennis" ], owner_sports: [ "yoga" ]))
 
-    assert_equal [ [ "tennis" ], [] ], [ provider.sports, provider.owner.sports ]
+    assert_equal [ [], [ "yoga" ] ], [ provider.sports, provider.owner.sports ]
+  end
+
+  test "an old academy-sport form still needs the coaching owner's sport" do
+    assert_includes refused(academy_params(sports: [ "tennis" ], owner_sports: [])).errors, "Choose at least one sport for the owner."
   end
 
   test "academy owner who does not coach needs no sports" do
@@ -260,7 +264,6 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
       params(sports: []),
       params(sports: %w[padel tennis]),
       params(sports: [ "chess" ]),
-      academy_params(sports: %w[padel tennis]),
       academy_params(owner_sports: []),
       academy_params(owner_sports: %w[football swimming tennis padel yoga fitness])
     ].each do |bad|
