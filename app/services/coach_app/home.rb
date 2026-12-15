@@ -9,7 +9,7 @@ module CoachApp
                      "active" => "active" }.freeze
 
     def self.summary(coach, now: Time.current)
-      current = Subscriptions.visible_to_coach(coach).where(status: Clients::CURRENT_STATUSES)
+      current = Subscriptions.current(coach)
       {
         plansToWrite: plans_to_write(current),
         unreadChats: unread_chats(coach),

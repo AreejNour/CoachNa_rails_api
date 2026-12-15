@@ -49,7 +49,7 @@ module ProviderApp
       owner = member.is_owner
       rules = provider.availability_rules.where(branch_id: branch_id)
       slots = provider.session_slots.where(branch_id: branch_id)
-                      .where("starts_at > ?", Time.current).where.not(status: "cancelled")
+                      .where("starts_at > ?", Time.current).where.not(status: "cancelled").standing
       [ rules, slots ].any? do |scope|
         scope.where(coach_id: member.id).or(owner ? scope.where(coach_id: nil) : scope.none).exists?
       end

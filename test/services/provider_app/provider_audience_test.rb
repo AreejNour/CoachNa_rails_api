@@ -127,8 +127,8 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
     assert_equal kids_slots, kids_rule.session_slots.order(:starts_at).pluck(:id)
     assert_equal [ "women" ], men_rule.session_slots.distinct.pluck(:audience)
     assert_equal "women", men_one_off.reload.audience
-    assert_equal [ "men", 2 ], [ men_booked.reload.audience, men_booked.capacity ]
-    assert_equal [ "kids", 12 ], [ kids_booked.reload.audience, kids_booked.capacity ]
+    assert_equal [ "men", 12, true ], [ men_booked.reload.audience, men_booked.capacity, men_booked.closed? ]
+    assert_equal [ "kids", 12, false ], [ kids_booked.reload.audience, kids_booked.capacity, kids_booked.closed? ]
   end
 
   test "adding a type changes no session" do
@@ -150,14 +150,14 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
 
     ProviderApp::ProviderAudience.set!(@provider, "women")
 
-    assert_equal [ "mixed", 1 ], [ booked.reload.audience, booked.capacity ]
-    assert_equal 12, matching.reload.capacity
-    assert_equal 12, past.reload.capacity
+    assert_equal [ "mixed", 12, true ], [ booked.reload.audience, booked.capacity, booked.closed? ]
+    assert_equal [ 12, false ], [ matching.reload.capacity, matching.closed? ]
+    assert_equal [ 12, false ], [ past.reload.capacity, past.closed? ]
   end
 
   test "set! to mixed closes nothing" do
     slot = make_slot(kind: "group", capacity: 12, booked_count: 1, audience: "women")
     ProviderApp::ProviderAudience.set!(@provider, "mixed")
-    assert_equal 12, slot.reload.capacity
+    assert_equal [ 12, false ], [ slot.reload.capacity, slot.closed? ]
   end
 end

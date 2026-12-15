@@ -1,10 +1,10 @@
 module Admin
-  # Money overview (M37): CoachNa-wide income/commission/owed totals, a per-coach breakdown, and the
-  # payments someone has to look at (refund needed, possible double payment).
+  # Money overview (M37): CoachNa-wide income/commission/owed totals, breakdowns by nutrition coach and by
+  # training provider, and the payments someone has to look at (refund needed, possible double payment).
   class MoneyController < BaseController
     def index
       @overview = MoneyOverview.call
-      @refund_needed = Payment.where.not(refund_needed_at: nil).includes(:subscription, :refunds).order(refund_needed_at: :desc).to_a
+      @refund_needed = Payment.where.not(refund_needed_at: nil).includes(:refunds, subscription: :coach).order(refund_needed_at: :desc).to_a
       clients = Client.where(id: @refund_needed.map(&:client_id)).index_by(&:id)
       providers = Provider.where(id: @refund_needed.filter_map { _1.subscription&.provider_id }).index_by(&:id)
       @refund_clients = clients
@@ -18,6 +18,7 @@ module Admin
       # A client who cancelled their own private session (the slot may stay open): found through the booking.
       @client_cancelled = Booking.where(cancelled_by: "client", subscription_id: @refund_needed.filter_map(&:subscription_id))
                                  .distinct.pluck(:subscription_id).to_set
+      @refund_reasons = @refund_needed.to_h { [ _1.id, refund_reason(_1) ] }
       load_possible_doubles
     end
 
@@ -28,6 +29,24 @@ module Admin
     end
 
     private
+
+    # Why the money goes back, and what the Refund form suggests: { text:, note:, form: }.
+    def refund_reason(payment)
+      sub = payment.subscription
+      slot = @cancelled_slots[payment.subscription_id]
+      if slot
+        { text: "Session cancelled by #{slot.cancelled_by_admin ? 'admin' : 'coach'}", note: slot.cancel_reason.presence, form: "Session cancelled" }
+      elsif @client_cancelled.include?(payment.subscription_id)
+        { text: "Session cancelled by client", form: "Session cancelled" }
+      elsif sub.nil? || sub.partner_type == "training"
+        sub&.provider_package_id ? { text: "Paid after the package was closed", form: "Paid late" } : { text: "Paid after the seat was gone", form: "Paid after the seat was gone" }
+      elsif Subscription.where(client_id: sub.client_id, partner_type: sub.partner_type, status: [ *Subscription::RUNNING_STATUSES, "ended" ])
+                        .where.not(id: sub.id).where("created_at >= ?", sub.created_at).exists?
+        { text: "The client already had another #{sub.partner_type == 'gym' ? 'membership' : "coach's plan"} when it was paid", form: "Paid late, after another subscription" }
+      else
+        { text: "Paid after the subscription was closed", form: "Paid late" }
+      end
+    end
 
     def load_possible_doubles
       @possible_doubles = Payment.possible_doubles.includes(:subscription, double_of: :subscription).order(paid_at: :desc).to_a

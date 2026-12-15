@@ -105,16 +105,19 @@ module ProviderApp
       end
 
       # A removed coach runs no more sessions: their weekly rules stop publishing and their future
-      # unbooked open slots go. Booked ones stay for the owner to sort out with the client.
+      # unbooked open slots go. Booked ones stay for the owner to sort out with the client, and take nobody new.
       def stop_future_sessions(provider, coach)
         SlotGenerator.lock_upcoming!(provider)
         rules = provider.availability_rules.where(coach_id: coach.id)
         # Slots moved or handed to another coach stay (they are not this coach's any more); the removed
         # coach's own moved/changed empty slots go with the delete below.
-        rules.find_each { |rule| SlotGenerator.purge_future_open(rule, keep_moved: true) }
-        rules.update_all(published: false, updated_at: Time.current)
-        provider.session_slots.upcoming.open.where(coach_id: coach.id, booked_count: 0)
-                .where.not(id: Booking.select(:slot_id)).delete_all
+        SlotGenerator.stop!(rules, keep_moved: true)
+        left = provider.session_slots.upcoming.open.where(coach_id: coach.id)
+        # Dates of a colleague's weekly time they were given: cancelled in their place, or they would be added again.
+        left.where(booked_count: 0, rule_id: provider.availability_rules.where(published: true).select(:id)).where.not(id: left.held.select(:id))
+            .update_all(status: "cancelled", cancelled_at: Time.current, updated_at: Time.current)
+        left.where(booked_count: 0).where.not(id: Booking.select(:slot_id)).delete_all
+        SlotGenerator.retire!(left) unless provider.kind == "gym"
       end
 
       def booked_upcoming_count(provider, coach) = booked_upcoming_slots(provider, coach).count

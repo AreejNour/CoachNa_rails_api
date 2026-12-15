@@ -37,11 +37,26 @@ class Admin::SubscriptionCancellationTest < ActiveSupport::TestCase
     [ past, called_off, other ].each { |b| assert_equal [ "booked", 3 ], [ b.reload.status, b.slot.booked_count ] }
   end
 
-  test "a subscription that already ended keeps its bookings" do
+  test "a package that ran out still frees what was booked after its end" do
     sub = subscription(status: "ended")
+    past = booking(sub, at: 2.days.ago)
     b = booking(sub, at: 2.days.from_now)
-    refute Admin::SubscriptionCancellation.cancel!(sub)
-    assert_equal [ "booked", 3 ], [ b.reload.status, b.slot.booked_count ]
+    assert Admin::SubscriptionCancellation.endable?(sub)
+    assert_equal 1, Admin::SubscriptionCancellation.cancel!(sub)
+    assert_equal [ "cancelled", "staff", 2 ], [ b.reload.status, b.cancelled_by, b.slot.booked_count ]
+    assert_equal [ "booked", "cancelled" ], [ past.reload.status, sub.reload.status ]
+  end
+
+  test "one that ended with nothing ahead, or was never paid, is left as it is" do
+    ended = subscription(status: "ended")
+    booking(ended, at: 2.days.ago)
+    failed = subscription(status: "payment_failed")
+    booking(failed, at: 2.days.from_now)
+    [ ended, failed ].each do |sub|
+      refute Admin::SubscriptionCancellation.endable?(sub)
+      refute Admin::SubscriptionCancellation.cancel!(sub)
+    end
+    assert_equal %w[ended payment_failed], [ ended.reload.status, failed.reload.status ]
   end
 
   test "ending it twice frees the seats once" do

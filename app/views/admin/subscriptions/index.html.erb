@@ -30,7 +30,7 @@
             <td><span class="name"><%= link_to sub.client.full_name, admin_subscription_path(sub) %></span></td>
             <td><%= sub.coach.full_name %></td>
             <td><%= sub.coach_package&.name %></td>
-            <td><%= status_pill(sub.status) %></td>
+            <td><%= status_pill(sub.display_status) %></td>
             <td class="right amount"><%= egp(sub.price_piastres) %></td>
             <td class="right amount"><%= egp(sub.price_piastres - sub.discount_piastres) %></td>
             <td>

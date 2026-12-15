@@ -96,15 +96,18 @@ module CoachApp
         The coach's foods (JSON lines: id, nameEn, nameAr, group, weightBasis, householdUnit):
       TEXT
 
-      # foods: Food records visible to the coach. Returns a Hash (the model's answer, untrusted).
+      # The doubts are shown to the coach as written.
+      DOUBT_LANGUAGE = { "ar" => "\nWrite every doubt in Arabic, including for \"no matching food\".\n", "en" => "" }.freeze
+
+      # foods: Food records visible to the coach; lang: the coach's, "en" or "ar". Returns a Hash (the model's answer, untrusted).
       # Raises Unreadable when there is no usable answer, Unavailable when there is none at all.
-      def self.call(pdf_bytes, foods)
+      def self.call(pdf_bytes, foods, lang = "en")
         ClaudeJson.call(
           system: INSTRUCTIONS + food_lines(foods), schema: SCHEMA, max_tokens: MAX_TOKENS,
           content: [
             { type: "document", source: { type: "base64", media_type: "application/pdf",
                                           data: Base64.strict_encode64(pdf_bytes) } },
-            { type: "text", text: "Read this plan." }
+            { type: "text", text: "Read this plan.#{DOUBT_LANGUAGE.fetch(lang)}" }
           ]
         )
       end

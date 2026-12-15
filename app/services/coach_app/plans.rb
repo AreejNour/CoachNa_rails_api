@@ -1,7 +1,7 @@
 module CoachApp
   # Coach plan authoring against the shared DB. A coach reaches only their own clients' plans
   # (through their subscriptions). `publish!` replicates Node's publishPlan transactionally:
-  # version bump, previous published → replaced, subscription → active, and a `plan_ready`
+  # version bump, previous published → replaced, subscription → active, the chat opened, and a `plan_ready`
   # client notification row — so a Rails-published plan reads back identically through Node.
   module Plans
     PUBLISHABLE = %w[awaiting_plan active].freeze
@@ -36,6 +36,9 @@ module CoachApp
     # is flagged outdated when its content no longer fingerprints to the PDF's.
     def self.save_draft!(coach, subscription_id, attrs, source_pdf_key: nil)
       subscription = find_subscription!(coach, subscription_id)
+      # A former client keeps the plan they had.
+      raise ApiError.new(409, "subscription not ready for a plan") if Subscriptions.former?(subscription)
+
       input = PlanInput.validate(attrs, Foods.visible_by_id(coach))
       fingerprint = PlanFingerprint.call(input[:options])
 
@@ -58,7 +61,7 @@ module CoachApp
         insert_tree!(draft, input[:options])
         draft
       end
-      PlanJson.call(plan)
+      PlanJson.call(plan.reload) # a draft saved before still has its old options loaded (as none)
     end
 
     # Publish a plan for the subscription (mirrors Node's publishPlan).
@@ -90,6 +93,7 @@ module CoachApp
         published.save!
         insert_tree!(published, input[:options], sizes)
         sub.update!(status: "active")
+        Conversation.open_nutrition!(sub)
         notify_plan_ready!(sub, coach, published, version)
         published
       end

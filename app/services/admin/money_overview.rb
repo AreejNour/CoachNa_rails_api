@@ -1,50 +1,75 @@
 module Admin
-  # CoachNa's business-wide money picture (Milestone 37): per-coach income, the commission CoachNa
-  # earned, and what is owed to each coach — read-only, from PAID subscription payments only.
+  # CoachNa's business-wide money picture (Milestone 37): income and the commission CoachNa earned, by nutrition
+  # coach (with what is owed to each) and by training provider — read-only, from PAID subscription payments only.
   # Mirrors the M24 coach-earnings math (CoachApp::Earnings): gross = payments.amount_piastres,
   # commission = the subscription's commission_piastres snapshot, net = gross - commission. A
   # subscription with N paid payments contributes its commission N times (same payment rows as M24).
-  # A payment flagged refund_needed (a single session paid after its seat was gone) is not income.
+  # A payment flagged refund_needed (paid, but nothing could start) is not income.
   # Refunds come out: a partly refunded payment's gross and commission scale to the part kept.
+  # Training payouts are on hold, so a provider's share is never counted as owed.
+  # Admin::OverviewStats takes this month's numbers from the same `payments` and `shares`, so the pages agree.
   module MoneyOverview
     CoachRow = Data.define(:coach_id, :coach_name, :gross_piastres, :commission_piastres,
                            :net_piastres, :subscription_count)
-    Totals = Data.define(:gross_piastres, :commission_piastres, :net_piastres,
-                         :coach_count, :subscription_count)
-    Overview = Data.define(:totals, :coaches)
+    ProviderRow = Data.define(:provider_id, :provider_name, :provider_kind, :gross_piastres, :commission_piastres,
+                              :net_piastres, :subscription_count)
+    # `net` is everyone's share: what is owed to nutrition coaches plus the training share kept on hold.
+    Totals = Data.define(:gross_piastres, :commission_piastres, :net_piastres, :owed_piastres, :training_net_piastres,
+                         :coach_count, :provider_count, :subscription_count)
+    Overview = Data.define(:totals, :coaches, :providers)
 
     def self.call
-      refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
-      rows = Payment.where(purpose: "subscription", status: "paid", refund_needed_at: nil)
-                    .joins(subscription: :coach)
-                    .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
-                    .pluck(Arel.sql("coaches.id"),
-                           Arel.sql("coaches.full_name"),
-                           Arel.sql("payments.amount_piastres"),
-                           Arel.sql("subscriptions.commission_piastres"),
-                           Arel.sql("COALESCE(refunds.refunded_piastres, 0)"))
+      nutrition, training = shares(payments).partition { _1[:coach_id] }
+      coaches = rows(nutrition, :coach_id) do |share, sums|
+        CoachRow.new(coach_id: share[:coach_id], coach_name: share[:coach_name], **sums)
+      end
+      providers = rows(training, :provider_id) do |share, sums|
+        ProviderRow.new(provider_id: share[:provider_id], provider_name: share[:provider_name], provider_kind: share[:provider_kind], **sums)
+      end
 
-      # Per payment first: a partly refunded payment counts net of its refunds (Payment.net_of_refunds).
-      coaches = rows.group_by { |id, name, *| [ id, name ] }.map { |(id, name), payments|
-        shares = payments.map { |*, amount, commission, refunded_sum|
-          Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
-        }
-        gross = shares.sum(&:first)
-        commission = shares.sum(&:last)
-        CoachRow.new(coach_id: id, coach_name: name, gross_piastres: gross,
-                     commission_piastres: commission, net_piastres: gross - commission,
-                     subscription_count: payments.size)
-      }.sort_by { |c| -c.gross_piastres }
-
+      all = coaches + providers
       totals = Totals.new(
-        gross_piastres: coaches.sum(&:gross_piastres),
-        commission_piastres: coaches.sum(&:commission_piastres),
-        net_piastres: coaches.sum(&:net_piastres),
+        gross_piastres: all.sum(&:gross_piastres),
+        commission_piastres: all.sum(&:commission_piastres),
+        net_piastres: all.sum(&:net_piastres),
+        owed_piastres: coaches.sum(&:net_piastres),
+        training_net_piastres: providers.sum(&:net_piastres),
         coach_count: coaches.size,
-        subscription_count: coaches.sum(&:subscription_count),
+        provider_count: providers.size,
+        subscription_count: all.sum(&:subscription_count),
       )
 
-      Overview.new(totals: totals, coaches: coaches)
+      Overview.new(totals: totals, coaches: coaches, providers: providers)
     end
+
+    # The payments that count as income.
+    def self.payments = Payment.where(purpose: "subscription", status: "paid", refund_needed_at: nil)
+
+    # Each payment net of its refunds (Payment.net_of_refunds): { gross:, commission:, coach_id:, ... }.
+    def self.shares(scope)
+      refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
+      scope.left_joins(subscription: :coach)
+           .joins("LEFT JOIN providers ON providers.id = subscriptions.provider_id")
+           .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
+           .pluck(Arel.sql("coaches.id"), Arel.sql("coaches.full_name"), Arel.sql("providers.id"), Arel.sql("providers.name"),
+                  Arel.sql("providers.kind"), Arel.sql("payments.amount_piastres"),
+                  Arel.sql("COALESCE(subscriptions.commission_piastres, 0)"), Arel.sql("COALESCE(refunds.refunded_piastres, 0)"))
+           .map do |coach_id, coach_name, provider_id, provider_name, provider_kind, amount, commission, refunded_sum|
+        gross, kept = Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
+        { coach_id: coach_id, coach_name: coach_name, provider_id: provider_id, provider_name: provider_name,
+          provider_kind: provider_kind, gross: gross, commission: kept }
+      end
+    end
+
+    # One row per partner, the biggest income first.
+    def self.rows(shares, key)
+      shares.group_by { _1[key] }.map { |_, theirs|
+        gross = theirs.sum { _1[:gross] }
+        commission = theirs.sum { _1[:commission] }
+        yield theirs.first, { gross_piastres: gross, commission_piastres: commission, net_piastres: gross - commission,
+                              subscription_count: theirs.size }
+      }.sort_by { |row| -row.gross_piastres }
+    end
+    private_class_method :rows
   end
 end

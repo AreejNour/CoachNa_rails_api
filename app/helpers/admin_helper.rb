@@ -64,7 +64,8 @@ module AdminHelper
     "var b=this.querySelector('[type=submit]');b.disabled=true;b.textContent='Refunding…';return true"
   end
 
-  # Flags a paid single-session payment whose seat was gone: the money goes back by hand.
+  # Flags a paid payment that bought nothing (the seat was gone, the subscription couldn't start...): an admin
+  # refunds it from the Money page.
   def refund_needed_pill
     content_tag(:span, "Refund needed", class: "pill danger")
   end
@@ -116,12 +117,20 @@ module AdminHelper
     # Training bookings have no coach page to open: a single session has no package at all.
     return(sub.provider_package_id.nil? ? "Single session" : "Training package") if sub.partner_type == "training"
 
-    label = if sub.partner_type == "gym"
-      "Gym"
-    else
-      [ sub.coach&.full_name, sub.coach_package&.name ].compact.join(" · ").presence || "Subscription"
-    end
+    return "Gym" if sub.partner_type == "gym"
+
+    label = [ sub.coach&.full_name, sub.coach_package&.name ].compact.join(" · ").presence || "Subscription"
     link_to(label, admin_subscription_path(sub))
+  end
+
+  # What a support ticket is about. Only a coach's subscription has its own page; a training or gym one is on
+  # its client's page, with their payments.
+  def support_subscription_link(sub)
+    return link_to("Subscription", admin_subscription_path(sub)) if sub.partner_type == "coach"
+
+    kind = { "training" => "Training", "gym" => "Gym" }.fetch(sub.partner_type, "Subscription")
+    kind = [ kind, Provider.find_by(id: sub.provider_id)&.name ].compact.join(" · ")
+    safe_join([ kind, " · ", link_to("Client", admin_client_path(sub.client_id)) ])
   end
 
   # Value shown in the "All Paymob data" block. For any non-card payment the source pan (the wallet phone

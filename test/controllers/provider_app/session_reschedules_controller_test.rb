@@ -332,4 +332,19 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
       reschedule @slot # NULL coach = the acting owner
     end
   end
+
+  test "a single session's purchase ends with the session at its new time, a package's end stays" do
+    nour = book(@slot)
+    layla = book(@slot, name: "Layla")
+    pkg = ProviderPackage.create!(provider: @academy, name: "Pack", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private")
+    until_then = @slot.ends_at + 20.days
+    single, package = [ [ nour, nil, @slot.ends_at ], [ layla, pkg.id, until_then ] ].map do |client, package_id, ends_at|
+      Subscription.create!(client: client, partner_type: "training", provider_id: @academy.id, provider_package_id: package_id, status: "active", price_piastres: 1,
+                           commission_percent: 10, commission_piastres: 0, starts_at: Time.current, ends_at: ends_at, sessions_total: 1, sessions_used: 1)
+        .tap { |sub| Booking.where(client_id: client.id).update_all(subscription_id: sub.id) }
+    end
+    reschedule
+    assert_response :ok
+    assert_equal [ @new_start + 1.hour, until_then ], [ single.reload.ends_at, package.reload.ends_at ]
+  end
 end

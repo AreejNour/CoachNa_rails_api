@@ -13,7 +13,9 @@ module ProviderApp
         sport:       slot.sport,
         capacity:    slot.capacity,
         bookedCount: slot.booked_count,
-        status:      slot.status
+        status:      slot.status,
+        # Takes no new bookings (its weekly time, coach or type is gone); whoever is in it stays.
+        closed:      slot.closed?
       }
     end
   end

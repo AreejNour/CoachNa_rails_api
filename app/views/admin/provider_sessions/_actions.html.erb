@@ -1,0 +1,12 @@
+<%# What an admin can do with an open session that hasn't started (`session` is a SessionList row). %>
+<% if session[:status] == "open" && !session[:past] %>
+  <div class="hstack">
+    <% unless @provider.status == "deactivated" %>
+      <%= link_to admin_provider_session_time_path(@provider, session[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Change time<% end %>
+      <% if @provider.kind == "academy" %>
+        <%= link_to admin_provider_session_coach_path(@provider, session[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Change coach<% end %>
+      <% end %>
+    <% end %>
+    <%= link_to admin_provider_session_cancel_path(@provider, session[:slotId]), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
+  </div>
+<% end %>

@@ -87,7 +87,7 @@ module Admin
     private
 
     # A hidden branch takes no bookings: its weekly rules stop publishing and their future unbooked
-    # open slots go (booked ones stay). Restoring does not republish. Returns true when a rule was unpublished.
+    # open slots go (booked ones stay, and take nobody new). Restoring does not republish. Returns true when a rule was unpublished.
     def hide_and_unpublish
       unpublished = false
       Branch.transaction do
@@ -96,8 +96,7 @@ module Admin
         ProviderApp::CoachBranches.assign_only!(@provider)
         rules = @provider.availability_rules.where(branch_id: @branch.id)
         unpublished = rules.where(published: true).exists?
-        rules.find_each { |rule| ProviderApp::SlotGenerator.purge_future_open(rule) }
-        rules.update_all(published: false, updated_at: Time.current)
+        ProviderApp::SlotGenerator.stop!(rules)
       end
       unpublished
     end

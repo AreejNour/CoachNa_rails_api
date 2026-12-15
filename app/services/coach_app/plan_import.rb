@@ -11,8 +11,11 @@ module CoachApp
     Unavailable = ClaudeJson::Unavailable
     UNAVAILABLE = "couldn't reach the plan reader, try again".freeze
 
-    # Returns { plan:, flag_count: }.
-    def self.call(coach, subscription_id, file, replace:)
+    LANGS = %w[en ar].freeze
+
+    # Returns { plan:, flag_count: }. `lang`: the coach's language, for the names and warnings we add ourselves.
+    def self.call(coach, subscription_id, file, replace:, lang: nil)
+      lang = LANGS.include?(lang) ? lang : "en"
       subscription = Subscriptions.visible_to_coach(coach).find_by(id: subscription_id) ||
                      raise(ApiError.new(404, "client not found"))
       bytes = checked_bytes(file)
@@ -23,27 +26,27 @@ module CoachApp
       key = "plan-imports/#{subscription.id}/#{SecureRandom.uuid}.pdf"
       Storage.current.put(key, bytes, mime_type: "application/pdf")
       begin
-        read_and_save(coach, subscription, bytes, key)
+        read_and_save(coach, subscription, bytes, key, lang)
       rescue StandardError
         delete_file(key)
         raise
       end
     end
 
-    def self.read_and_save(coach, subscription, bytes, key)
+    def self.read_and_save(coach, subscription, bytes, key, lang)
       old_key = Plan.find_by(subscription_id: subscription.id, status: "draft")&.source_pdf_key
-      result = read_and_save_draft(coach, subscription, bytes, key)
+      result = read_and_save_draft(coach, subscription, bytes, key, lang)
       # The replaced draft's file goes, unless another plan (the published one) still shows it.
       delete_file(old_key) if old_key && !Plan.exists?(source_pdf_key: old_key)
       result
     end
     private_class_method :read_and_save
 
-    def self.read_and_save_draft(coach, subscription, bytes, key)
+    def self.read_and_save_draft(coach, subscription, bytes, key, lang)
       ClaudeJson.mapping_errors("plan import", unreadable: UNREADABLE, unavailable: UNAVAILABLE) do
         foods = Foods.visible_by_id(coach)
-        raw = Reader.call(bytes, foods.values)
-        normalized = Normalizer.call(raw, foods)
+        raw = Reader.call(bytes, foods.values, lang)
+        normalized = Normalizer.call(raw, foods, lang: lang)
         raise ApiError.new(422, UNREADABLE) if normalized[:options].empty?
 
         attrs = { "notes" => normalized[:notes], "options" => normalized[:options] }

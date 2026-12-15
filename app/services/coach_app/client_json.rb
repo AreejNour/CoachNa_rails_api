@@ -12,12 +12,16 @@ module CoachApp
       }
     end
 
-    def self.detail(subscription, health, answered)
+    # `former`: the coach no longer sees the client's health or answers (the caller passes none).
+    def self.detail(subscription, health, answered, former: false, conversation_id: nil)
       {
         client: {
           fullName: subscription.client.full_name,
-          status: subscription.status,
+          status: subscription.display_status,
           since: subscription.created_at.iso8601,
+          endsAt: subscription.ends_at.iso8601,
+          former: former,
+          conversationId: conversation_id,
           questionnaireSubmitted: !subscription.questionnaire_submitted_at.nil?
         },
         health: health && health_json(health),

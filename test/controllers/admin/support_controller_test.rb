@@ -409,4 +409,20 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, admin_support_ticket_path(coach_ticket)
     assert_not_includes @response.body, "Client issue"
   end
+
+  test "a ticket about a training payment or subscription links to the client, not to a page that doesn't exist" do
+    sign_in
+    provider = Provider.create!(name: "Swim", kind: "academy", status: "approved")
+    sub = Subscription.create!(client_id: @client.id, partner_type: "training", provider_id: provider.id, status: "active", price_piastres: 25_000,
+                               commission_percent: 10, commission_piastres: 2_500, starts_at: 1.day.ago, ends_at: 30.days.from_now)
+    payment = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 25_000, provider: "paymob", status: "paid")
+    [ { payment_id: payment.id }, { subscription_id: sub.id } ].each do |about|
+      get admin_support_ticket_path(make_ticket(**about))
+      assert_response :ok
+      assert_select "a[href='#{admin_subscription_path(sub)}']", 0
+      field = Nokogiri::HTML(@response.body).css(".field").find { _1.at_css(".k")&.text == "About" }
+      assert_equal [ admin_client_path(@client) ], field.css("a").map { _1["href"] }
+      assert_includes field.text, "Swim"
+    end
+  end
 end

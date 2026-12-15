@@ -239,4 +239,23 @@ class CoachApp::PlanImport::NormalizerTest < ActiveSupport::TestCase
     assert_equal [], CoachApp::PlanImport::Normalizer.call(nil, @visible)[:options]
     assert_equal [], CoachApp::PlanImport::Normalizer.call({ "options" => "x" }, @visible)[:options]
   end
+
+  test "what we add ourselves is in the coach's language" do
+    raw = { "options" => [ { "meals" => [ { "items" => [
+      { "kind" => "food", "foodId" => "nope", "quantity" => 5, "unit" => "g", "sourceLine" => "5g mystery" },
+      { "kind" => "food", "foodId" => @potato.id, "quantity" => 5000, "unit" => "g", "sourceLine" => "x" },
+      { "kind" => "food", "foodId" => @potato.id, "quantity" => 1, "unit" => "piece", "sourceLine" => "x" },
+      { "kind" => "food", "foodId" => @potato.id, "quantity" => 1, "unit" => "kg", "sourceLine" => "x" },
+      { "kind" => "weird" } ] } ] } ] }
+    arabic = CoachApp::PlanImport::Normalizer.call(raw, @visible, lang: "ar")
+    option = arabic[:options].first
+    meal = option["meals"].first
+    assert_equal [ "خيار ١", "وجبة ١" ], [ option["label"], meal["title"] ]
+    flags = meal["components"].map { _1["importFlag"] }
+    assert_equal 5, flags.compact.size
+    (flags + [ meal["components"].last["freeText"] ]).each { assert_no_match(/[A-Za-z]/, _1) }
+
+    english = CoachApp::PlanImport::Normalizer.call(raw, @visible)[:options].first
+    assert_equal [ "Option 1", "Meal 1" ], [ english["label"], english["meals"].first["title"] ]
+  end
 end

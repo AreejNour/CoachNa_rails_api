@@ -75,7 +75,7 @@ module Admin
     private
 
     def active_subscribers?
-      Subscription.where(provider_package_id: @package.id, status: "active").exists?
+      Subscription.where(provider_package_id: @package.id, status: "active").not_over.exists?
     end
 
     def load_provider

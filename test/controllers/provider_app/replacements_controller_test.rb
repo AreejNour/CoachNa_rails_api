@@ -522,4 +522,16 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     get "/provider/replacements"
     assert_response :unauthorized
   end
+
+  test "accepting another time for a single session moves the end of its purchase with it" do
+    single = make_sub(@client, package: false)
+    single.update!(ends_at: 1.day.from_now)
+    req = make_request(client: @client, sub: single, coach: @sara)
+    single.update!(status: "ended")
+    ends = @package.reload.ends_at
+    answer req, "accept"
+    assert_response :ok
+    assert_equal [ req.ends_at, "active" ], [ single.reload.ends_at, single.status ]
+    assert_equal ends, @package.reload.ends_at
+  end
 end

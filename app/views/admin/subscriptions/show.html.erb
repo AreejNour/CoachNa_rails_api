@@ -3,7 +3,7 @@
 
 <div class="page-head">
   <div>
-    <div class="hstack"><h1>Subscription</h1> <%= status_pill(sub.status) %></div>
+    <div class="hstack"><h1>Subscription</h1> <%= status_pill(sub.display_status) %></div>
     <div class="sub"><%= sub.client.full_name %></div>
   </div>
   <% if sub.conversation %>
@@ -16,7 +16,7 @@
     <div class="card">
       <div class="card-head"><h2>Overview</h2></div>
       <div class="card-body">
-        <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(sub.status) %></span></div>
+        <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(sub.display_status) %></span></div>
         <div class="field"><span class="k">Price</span><span class="v"><%= number_to_currency(sub.price_piastres / 100.0, unit: "EGP ", precision: 2) %></span></div>
         <div class="field"><span class="k">Promo code</span><span class="v"><%= sub.promo_code ? link_to(sub.promo_code.code, admin_promo_code_path(sub.promo_code)) : "—" %></span></div>
         <div class="field"><span class="k">Discount</span><span class="v"><%= egp(sub.discount_piastres) %></span></div>

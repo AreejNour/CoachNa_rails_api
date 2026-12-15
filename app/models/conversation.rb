@@ -13,4 +13,9 @@ class Conversation < ApplicationRecord
 
   scope :nutrition, -> { where(kind: "nutrition") }
   scope :training, -> { where(kind: "training") }
+
+  # The subscription's nutrition chat, made once (the Node API does the same when the client opens it).
+  def self.open_nutrition!(subscription)
+    insert({ kind: "nutrition", subscription_id: subscription.id }, unique_by: :conversations_subscription_id_unique)
+  end
 end

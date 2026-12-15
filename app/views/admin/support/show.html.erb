@@ -102,11 +102,11 @@
       <% end %>
       <div class="field"><span class="k">About</span><span class="v">
         <% if @ticket.subscription %>
-          <%= link_to "Subscription", admin_subscription_path(@ticket.subscription) %>
+          <%= support_subscription_link(@ticket.subscription) %>
         <% elsif @ticket.payment %>
           Payment <%= egp(@ticket.payment.amount_piastres) %> · <%= status_pill(@ticket.payment.display_status) %>
           <% if @ticket.payment.subscription %>
-            · <%= link_to "Subscription", admin_subscription_path(@ticket.payment.subscription) %>
+            · <%= support_subscription_link(@ticket.payment.subscription) %>
           <% elsif @ticket.payment.client_id %>
             · <%= link_to "Client", admin_client_path(@ticket.payment.client_id) %>
           <% end %>

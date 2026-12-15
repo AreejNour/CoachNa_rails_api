@@ -32,4 +32,15 @@ class ProviderTest < ActiveSupport::TestCase
     provider.audiences = %w[women teens]
     assert_not provider.valid?
   end
+
+  test "branch is the oldest one clients can see; a gym's is its oldest" do
+    provider = Provider.create!(name: "Branches", kind: "trainer", status: "approved")
+    hidden = Branch.create!(provider: provider, name: "First", status: "hidden", created_at: 3.days.ago)
+    assert_equal hidden, provider.branch
+    open_branch = Branch.create!(provider: provider, name: "Second", status: "active", created_at: 2.days.ago)
+    Branch.create!(provider: provider, name: "Third", status: "active")
+    assert_equal open_branch, provider.branch
+    provider.update!(kind: "gym")
+    assert_equal hidden, provider.branch
+  end
 end

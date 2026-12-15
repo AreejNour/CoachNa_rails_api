@@ -237,7 +237,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Branch hidden. Its weekly slots were unpublished.", flash[:notice]
     assert_equal false, rule.reload.published
     assert_not SessionSlot.exists?(open_slot.id)
-    assert SessionSlot.exists?(booked.id)
+    assert booked.reload.closed?, "takes no new bookings"
     assert other_rule.reload.published
     assert SessionSlot.exists?(other_slot.id)
 

@@ -164,4 +164,59 @@ class CoachApp::ClientsControllerTest < ActionDispatch::IntegrationTest
     get "/coach/clients/#{sub.id}/answers/#{q.id}/photo", headers: auth
     assert_response :not_found
   end
+
+  test "the detail carries when the package ends, and the chat once there is one" do
+    sub = make_sub(make_client("Aya"))
+    get "/coach/clients/#{sub.id}", headers: auth
+    assert_nil data["client"]["conversationId"]
+    assert_equal [ false, sub.ends_at.iso8601 ], data["client"].values_at("former", "endsAt")
+
+    chat = Conversation.create!(kind: "nutrition", subscription_id: sub.id)
+    get "/coach/clients/#{sub.id}", headers: auth
+    assert_equal chat.id, data["client"]["conversationId"]
+  end
+
+  test "an active client from before chats opened with the plan gets one when their page is opened" do
+    sub = make_sub(make_client("Aya"))
+    sub.update!(status: "active")
+    2.times { get "/coach/clients/#{sub.id}", headers: auth }
+    assert_equal Conversation.nutrition.find_by!(subscription_id: sub.id).id, data["client"]["conversationId"]
+  end
+
+  { "ended" => { status: "ended" }, "cancelled" => { status: "cancelled" },
+    "run out" => { status: "active", ends_at: 1.hour.ago } }.each do |name, change|
+    test "a former client (#{name}) shows only the name and the past plan" do
+      sub = make_sub(make_client("Aya Former"))
+      ClientHealthProfile.create!(client_id: sub.client_id, gender: "female", weight_kg: 77, allergies: %w[tree_nuts])
+      question = photo_question
+      photo_answer(sub, question)
+      MealLog.create!(client_id: sub.client_id, log_date: Date.current, meal_slot: "lunch", source: "custom", kcal: 1, protein_g: 0, carbs_g: 0, fat_g: 0)
+      sub.update!(change)
+
+      get "/coach/clients/#{sub.id}", headers: auth
+      assert_response :ok
+      assert_equal [ "Aya Former", true, nil ], data["client"].values_at("fullName", "former", "conversationId")
+      assert_not_equal "active", data["client"]["status"]
+      assert_nil data["health"]
+      assert_equal [], data["questionnaire"]["questions"]
+      today = Date.current.iso8601
+      [ "answers/#{question.id}/photo", "meals?from=#{today}&to=#{today}", "meals/summary", "meals/#{SecureRandom.uuid}/photo" ].each do |path|
+        get "/coach/clients/#{sub.id}/#{path}", headers: auth
+        assert_response :not_found, path
+      end
+      get "/coach/subscriptions/#{sub.id}/plan/published", headers: auth
+      assert_response :ok
+    end
+  end
+
+  test "a client whose time ran out is not on the list or the home counts" do
+    gone = make_sub(make_client("Gone"))
+    gone.update!(status: "active", ends_at: 5.days.ago)
+    make_sub(make_client("Late")).update!(ends_at: 1.minute.ago)
+    here = make_sub(make_client("Here"))
+    get "/coach/clients", headers: auth
+    assert_equal [ here.id ], data["clients"].map { _1["subscriptionId"] }
+    home = CoachApp::Home.summary(@coach)
+    assert_equal [ 1, 1, [ here.id ] ], [ home[:activeClients], home[:plansToWrite][:count], home[:newClients].map { _1[:subscriptionId] } ]
+  end
 end

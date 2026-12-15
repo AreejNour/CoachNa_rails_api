@@ -1,6 +1,6 @@
 module CoachApp
   # A coach's read-only view of a subscriber's meal log, in the same shapes the Node client API
-  # serves (DayDto / MealLogDto / Summary). Reached only through a subscription the coach can see.
+  # serves (DayDto / MealLogDto / Summary). Reached only through the subscription of a current client.
   module ClientMeals
     DATE = /\A\d{4}-\d{2}-\d{2}\z/
     CAIRO = "Africa/Cairo".freeze
@@ -49,8 +49,7 @@ module CoachApp
     end
 
     def self.client_id_for(coach, subscription_id)
-      Subscriptions.visible_to_coach(coach).find_by(id: subscription_id)&.client_id ||
-        raise(ApiError.new(404, "client not found"))
+      Subscriptions.current_or_404!(coach, subscription_id).client_id
     end
     private_class_method :client_id_for
 

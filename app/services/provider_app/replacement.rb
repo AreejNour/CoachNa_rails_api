@@ -195,7 +195,7 @@ module ProviderApp
       orig.update!(booked_count: [ orig.booked_count - 1, 0 ].max)
 
       target = ProviderApp::SessionReschedule.coach_slots(orig)
-                                             .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at)
+                                             .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, closed_at: nil)
                                              .where("booked_count < capacity").where(orig.sport ? { sport: [ nil, orig.sport ] } : {})
                                              .order(:id).lock.first
       return create_session!(req, now) unless target
@@ -215,6 +215,7 @@ module ProviderApp
     end
 
     def self.book!(req, slot)
+      ProviderApp::MoveClients.extend_single!(req.booking.subscription_id, slot.ends_at)
       Booking.create!(client_id: req.client_id, child_id: req.booking.child_id, slot: slot, subscription_id: req.booking.subscription_id,
                       provider_id: req.provider_id, party_size: 1, status: "booked", **ProviderApp::CancelRules.copy(req.booking))
     end

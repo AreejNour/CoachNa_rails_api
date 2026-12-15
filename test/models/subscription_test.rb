@@ -86,4 +86,18 @@ class SubscriptionTest < ActiveSupport::TestCase
 
     assert_equal [ payment.id ], sub.payments.pluck(:id)
   end
+
+  test "a subscription past its end counts as ended, not active, in the filters and the status shown" do
+    client = Client.create!(full_name: "Over", phone: "+201000000977", password_hash: "h")
+    coach = Coach.create!(full_name: "Over Coach", phone: "+201000000978", password_hash: "h", status: "approved")
+    over = Subscription.create!(client: client, coach: coach, status: "active", price_piastres: 1, commission_percent: 10, commission_piastres: 0,
+                                starts_at: 40.days.ago, ends_at: 1.day.ago)
+    assert_not_includes Subscription.for_status("active"), over
+    assert_includes Subscription.for_status("ended"), over
+    assert_equal "ended", over.display_status
+    assert_equal "active", over.status
+
+    over.partner_type = "gym"
+    assert_equal "active", over.display_status
+  end
 end

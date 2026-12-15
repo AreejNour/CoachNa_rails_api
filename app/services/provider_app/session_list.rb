@@ -5,17 +5,20 @@ module ProviderApp
   # its booking is no longer `booked`, so it is found through `bookings.cancelled_by`.
   # `scope` is the provider's slots (already narrowed for an academy coach); `coach_id` optionally
   # narrows to one coach, where the owner's id also matches the owner's own (coach_id NULL) slots.
+  # `added: true` (the admin's page) also lists upcoming one-off sessions nobody is in yet, so one added by
+  # mistake can be found and fixed.
   module SessionList
     RECENT_DAYS = 7
 
-    def self.call(provider:, scope:, days:, coach_id: nil)
+    def self.call(provider:, scope:, days:, coach_id: nil, added: false)
       owner = provider.gym_users.find_by(is_owner: true)
       base = scope.where(starts_at: RECENT_DAYS.days.ago..days.days.from_now)
       # Also listed: any slot with a cancelled-by booking (a client cancel is shown even on an open, bookable slot).
       moved = base.where(id: Booking.where.not(cancelled_by: nil).select(:slot_id))
       slots = base.where(id: Booking.active.select(:slot_id)).or(moved)
-                  .includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests, { switched_to: { slot: %i[branch coach] } } ])
-                  .order(:starts_at, :id)
+      slots = slots.or(base.open.upcoming.standing.where(rule_id: nil)) if added
+      slots = slots.includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests, { switched_to: { slot: %i[branch coach] } } ])
+                   .order(:starts_at, :id)
       slots = filter_by_coach(slots, coach_id, owner) if coach_id.present?
 
       { sessions: slots.map { |slot| json(slot, owner) } }
@@ -57,7 +60,8 @@ module ProviderApp
         endsAt: slot.ends_at.iso8601,
         past: slot.starts_at < Time.current,
         kind: slot.kind,
-        status: slot.status,
+        status: slot.shown_status,
+        closed: slot.closed?, # takes no new bookings; whoever is in it stays
         audience: slot.audience,
         sport: slot.sport,
         capacity: slot.capacity,

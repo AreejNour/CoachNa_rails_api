@@ -1,7 +1,7 @@
 module ProviderApp
   # Adds one one-off session and tells the right clients (in-app notification + push). A private
   # session can also be booked straight in for one client, drawing from their earliest-ending private
-  # package exactly as the client booking in the Node API does (slot lock, then subscription lock).
+  # package that covers its date, exactly as the client booking in the Node API does (slot lock, then subscription lock).
   # Everything runs in one transaction, so a failure leaves no slot, booking or notification.
   # `created_by` is the provider's GymUser or a CoachNa AdminUser.
   # `client_id` is an id from SessionAudienceClients.private_clients: a client's, or "client:child" for their child.
@@ -48,7 +48,7 @@ module ProviderApp
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
         elsif provider.status == "approved" # clients only see approved providers, so only they are told
-          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: now, sport: slot.sport)
+          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size
         end
@@ -90,7 +90,8 @@ module ProviderApp
       raise ApiError.new(409, "client cannot be booked") unless suits
 
       slot.lock!
-      subs = eligible(provider, client.id, child&.id, now, slot.sport).order(:ends_at, :id).to_a
+      # A package pays only for a session that starts before it ends.
+      subs = eligible(provider, client.id, child&.id, [ now, slot.starts_at ].max, slot.sport).order(:ends_at, :id).to_a
       sub = subs.first || raise(ApiError.new(409, "client cannot be booked"))
       sub.lock!
       raise ApiError.new(409, "client cannot be booked") if sub.sessions_used >= sub.sessions_total
@@ -103,10 +104,11 @@ module ProviderApp
       [ booking, left ]
     end
 
-    def self.eligible(provider, client_id, child_id, now, sport)
+    # Packages with sessions left that are still running at `at`.
+    def self.eligible(provider, client_id, child_id, at, sport)
       subs = Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
                   .where(client_id: client_id, child_id: child_id, partner_type: "training", provider_id: provider.id, status: "active")
-                  .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", now)
+                  .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", at)
                   .where("pp.booking_type = 'private'")
       sport ? subs.where(sport: [ nil, sport ]) : subs
     end

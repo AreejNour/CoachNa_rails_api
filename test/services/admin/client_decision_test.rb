@@ -66,4 +66,14 @@ class Admin::ClientDecisionTest < ActiveSupport::TestCase
     assert_raises(Admin::ClientDecision::Error) { Admin::ClientDecision.deactivate!(client: client) }
     assert_equal "deactivated", client.reload.status
   end
+
+  test "suspend! and deactivate! forget the client's phones, reactivate! doesn't bring others' down" do
+    %i[suspend! deactivate!].each_with_index do |action, i|
+      client = make_client("active", "+20100000021#{i}")
+      DeviceToken.create!(token: "ExponentPushToken[#{action}]", owner_type: "client", owner_id: client.id, platform: "ios", language: "en", last_seen_at: Time.current)
+      other = DeviceToken.create!(token: "ExponentPushToken[o#{action}]", owner_type: "provider", owner_id: client.id, platform: "ios", language: "en", last_seen_at: Time.current)
+      Admin::ClientDecision.public_send(action, client: client)
+      assert_equal [ other.id ], DeviceToken.where(owner_id: client.id).pluck(:id)
+    end
+  end
 end

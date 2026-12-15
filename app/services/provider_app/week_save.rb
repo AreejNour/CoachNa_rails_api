@@ -15,11 +15,15 @@ module ProviderApp
       kept_booked = 0
 
       AvailabilityRule.transaction do
-        ProviderApp::SlotGenerator.lock_upcoming!(provider) # documented lock order: slots first, then the branch
-        branch.lock! # serialise concurrent saves of the same branch
+        ProviderApp::SlotGenerator.lock_upcoming!(provider) # documented lock order: slots first, then the weekly times, then the branch
+        mine = provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids)
+        mine.order(:id).lock.pluck(:id) # then the weekly times (see SlotGenerator.lock_rule!)
+        # Serialises concurrent saves of the same branch. NO KEY: the Node job that adds weekly sessions holds a
+        # weekly time while it refers to the branch, and a full lock here could deadlock with it.
+        branch.lock!("FOR NO KEY UPDATE")
         branch.update!(session_minutes: attrs[:session_minutes]) if branch.session_minutes != attrs[:session_minutes]
 
-        existing = provider.availability_rules.where(branch_id: branch.id, kind: "private", coach_id: coach_ids).to_a
+        existing = mine.to_a
         plan = WeekPlan.diff(existing, WeekPlan.pieces(attrs[:days], attrs[:session_minutes]),
                              busy: attrs[:busy], clashes: clashes(provider, branch, coach_ids))
 
@@ -60,6 +64,7 @@ module ProviderApp
 
       ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
       rule.update!(audience: ProviderApp::ProviderAudience.for_session(provider, audience))
+      ProviderApp::SlotGenerator.settle_kept!(rule)
       ProviderApp::SlotGenerator.materialize_rule(rule)
     end
 
@@ -72,14 +77,14 @@ module ProviderApp
       ProviderApp::SessionSport.apply_to_slots!(rule)
     end
 
-    # A new or kept open slot must never overlap a booked session of the same coach (any branch):
+    # A new or kept open slot must never overlap a session of the same coach (any branch) that is booked or being paid for:
     # cancel it, as slots#destroy does, so re-materialising does not bring it back.
     def cancel_slots_over_booked(provider, rule_ids, coach_ids)
       overlapping_booked = SessionSlot.sanitize_sql_array([ <<~SQL.squish, provider.id, Time.current, coach_ids.compact, coach_ids.include?(nil) ])
         EXISTS (SELECT 1 FROM session_slots booked
-                WHERE booked.provider_id = ? AND booked.starts_at >= ?
+                WHERE booked.provider_id = ? AND booked.starts_at >= ? AND booked.status = 'open'
                   AND (booked.coach_id IN (?) OR (? AND booked.coach_id IS NULL))
-                  AND booked.id IN (SELECT slot_id FROM bookings WHERE status = 'booked')
+                  AND booked.id IN (SELECT slot_id FROM bookings WHERE status IN ('booked', 'pending_payment'))
                   AND booked.starts_at < session_slots.ends_at AND session_slots.starts_at < booked.ends_at)
       SQL
       provider.session_slots.upcoming.open.where(rule_id: rule_ids).where.not(id: Booking.select(:slot_id))

@@ -41,6 +41,18 @@ module ProviderApp
       )
     end
 
+    # The team rejected one of their documents. The words are the nutrition coach's.
+    def self.document_needs_replacement_push!(provider)
+      owner = provider.gym_users.find_by(is_owner: true)
+      return if owner.nil?
+
+      CoachApp::Outbox.push!(
+        payload: { recipient: { type: "provider", id: owner.id }, **CoachApp::CoachEvents::DOCUMENT_NEEDS_REPLACEMENT,
+                   data: { screen: "provider_documents" } },
+        type: "document_rejected"
+      )
+    end
+
     # Skipped, with a log line naming only the gym user id, when the owner has no email.
     def self.email_owner!(owner, event, reason: nil)
       if owner.email.blank?

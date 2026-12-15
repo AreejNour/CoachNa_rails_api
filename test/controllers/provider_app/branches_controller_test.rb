@@ -534,4 +534,15 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert_equal HOURS, @branch.reload.working_hours
   end
+
+  test "an approved private coach changes a branch's description, a gym doesn't" do
+    @provider.update!(status: "approved", kind: "trainer")
+    do_patch(@branch.id, { description: "Quiet pool" })
+    assert_response :ok
+    assert_equal "Quiet pool", @branch.reload.description
+    @provider.update!(kind: "gym")
+    do_patch(@branch.id, { description: "Other" })
+    assert_response :conflict
+    assert_equal "Quiet pool", @branch.reload.description
+  end
 end

@@ -13,7 +13,7 @@ module Admin
       @status = params[:status].presence_in(Admin::SubscriptionsController::STATUSES)
       scope = Conversation.nutrition.joins(subscription: %i[client coach])
                           .where("EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id)")
-      scope = scope.where(subscriptions: { status: @status }) if @status
+      scope = scope.where(subscription_id: Subscription.for_status(@status).select(:id)) if @status
       scope = scope.merge(search_scope(@q)) if @q.present?
 
       @total = scope.count

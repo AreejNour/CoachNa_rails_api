@@ -34,6 +34,16 @@ module ProviderApp
       "busy" if other.exists?
     end
 
+    # A single session's purchase ends with its session, so it follows the session to a new time: otherwise it
+    # would count as over while the client still has to come. Packages keep their own end.
+    def extend_single!(subscription_ids, ends_at)
+      Subscription.where(id: subscription_ids, partner_type: "training", provider_package_id: nil).order(:id).lock.each do |sub|
+        sub.ends_at = ends_at
+        sub.status = "active" if sub.status == "ended" && ends_at > Time.current
+        sub.save!
+      end
+    end
+
     # Inside the move's transaction, with the slot locked and still at its old time. `was` is what the session
     # was: the client's app keeps showing that to whoever left it.
     def settle!(slot, starts_at, ends_at, was:, now:)

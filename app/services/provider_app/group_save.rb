@@ -1,7 +1,8 @@
 module ProviderApp
   # Saves one weekly group class on several days in one transaction. `rule_ids` are the days it is on now:
   # ticked days are updated or created, the others removed (no day at all removes the group). Booked sessions
-  # survive a removed day or a new time, as everywhere; they are counted so the coach can be told.
+  # survive a removed day or a new time, as everywhere; they are counted so the coach can be told. So are the
+  # coach's booked sessions at the group's hour, which the group leaves out (`booked_private`).
   module GroupSave
     SEATS_MAX = AvailabilityRuleParams::CAPACITY_MAX
 
@@ -40,9 +41,9 @@ module ProviderApp
         saved = days.map do |attrs|
           if (rule = left[attrs[:weekday]]&.shift)
             moved << rule.id if time_changes?(rule, attrs)
-            ProviderApp::ScheduleRules.update!(provider, rule, attrs)
+            ProviderApp::ScheduleRules.update!(provider, rule, attrs, over_held: false)
           else
-            ProviderApp::ScheduleRules.create!(provider, attrs.merge(published: true), sport_now: existing.first&.sport)
+            ProviderApp::ScheduleRules.create!(provider, attrs.merge(published: true), sport_now: existing.first&.sport, over_held: false)
           end
         end
         removed = left.values.flatten
@@ -50,8 +51,9 @@ module ProviderApp
         removed.each { ProviderApp::ScheduleRules.destroy!(provider, _1) }
 
         open_groups = saved.select(&:published)
+        over = ProviderApp::ScheduleRules.cancel_over_held!(provider, open_groups)
         under = ProviderApp::ScheduleRules.close_private_under!(provider, open_groups, coach_ids(provider, open_groups))
-        { rules: saved, kept_booked: kept, closed_private: under[:closed], booked_private: under[:booked] }
+        { rules: saved, kept_booked: kept, closed_private: under[:closed], booked_private: (over | under[:booked]).size }
       end
     end
 

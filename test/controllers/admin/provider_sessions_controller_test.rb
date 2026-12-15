@@ -496,9 +496,9 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @academy.session_slots.count }, 1 do
       post admin_provider_sessions_path(@academy), params: add_params(@academy, @a_branch, future(4), coach_id: @sara.id)
     end
-    assert_redirected_to admin_provider_sessions_path(@academy)
-    assert_equal "Session added. 2 clients told.", flash[:notice]
     slot = @academy.session_slots.order(:created_at).last
+    assert_redirected_to admin_provider_session_path(@academy, slot.id)
+    assert_equal "Session added. 2 clients told.", flash[:notice]
     assert_equal [ "group", 10, @sara.id ], [ slot.kind, slot.capacity, slot.coach_id ]
     assert_equal 18, slot.starts_at.in_time_zone(ZONE).hour
     assert_equal 2, client_pushes.size
@@ -509,9 +509,9 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     client = sub_for(@private, "private", name: "Mona Ali")
     OutboxMessage.delete_all
     post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), kind: "private", capacity: "", client_id: client.id)
-    assert_redirected_to admin_provider_sessions_path(@private)
-    assert_equal "Session added and booked for Mona Ali.", flash[:notice]
     slot = @private.session_slots.order(:created_at).last
+    assert_redirected_to admin_provider_session_path(@private, slot.id)
+    assert_equal "Session added and booked for Mona Ali.", flash[:notice]
     assert_equal [ "private", 1, 1 ], [ slot.kind, slot.capacity, slot.booked_count ]
     assert_nil slot.coach_id
     assert_equal 1, client_pushes.size
@@ -528,7 +528,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/press "Update who will be told" to pick a client/, response.body)
     OutboxMessage.delete_all
     post admin_provider_sessions_path(@private), params: add_params(@private, @p_branch, future(4), kind: "private", capacity: "10", client_id: client.id)
-    assert_redirected_to admin_provider_sessions_path(@private)
+    assert_redirected_to admin_provider_session_path(@private, @private.session_slots.order(:created_at).last.id)
     assert_equal "Session added and booked for Mona Ali.", flash[:notice]
     assert_equal 1, @private.session_slots.order(:created_at).last.booked_count
   end
@@ -652,5 +652,30 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :unprocessable_entity
     assert_includes response.body, "That coach is not assigned to this branch."
+  end
+
+  test "an added session with nobody in it is on the list and can be changed from its own page" do
+    sign_in
+    added = make_slot(@academy, @a_branch, future(3), coach: @sara)
+    weekly = ProviderApp::ScheduleRules.create!(@academy, { branch_id: @a_branch.id, coach_id: @sara.id, kind: "group", weekday: 1, start_time: "07:00",
+                                                            end_time: "08:00", capacity: 5, audience: "mixed", published: true })
+    removed = make_slot(@academy, @a_branch, future(4), coach: @sara, status: "cancelled")
+    past = make_slot(@academy, @a_branch, 2.days.ago, coach: @sara)
+
+    get admin_provider_sessions_path(@academy)
+    assert_select "a[href='#{admin_provider_session_path(@academy, added.id)}']"
+    [ removed, past, weekly.session_slots.first ].each { |s| assert_select "a[href='#{admin_provider_session_path(@academy, s.id)}']", 0 }
+    get admin_provider_sessions_path(@academy, range: "recent")
+    assert_select "a[href='#{admin_provider_session_path(@academy, past.id)}']", 0
+
+    get admin_provider_session_path(@academy, added.id)
+    [ admin_provider_session_time_path(@academy, added.id), admin_provider_session_coach_path(@academy, added.id),
+      admin_provider_session_cancel_path(@academy, added.id) ].each { |path| assert_select "a[href='#{path}'] svg" }
+    get admin_provider_session_path(@academy, past.id)
+    assert_select "a[href='#{admin_provider_session_cancel_path(@academy, past.id)}']", 0
+
+    # The coach app's list keeps to sessions with clients.
+    get "/provider/sessions", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.tap { _1.update!(status: "active") }.id)}" }
+    assert_not_includes response.parsed_body["data"]["sessions"].map { _1["slotId"] }, added.id
   end
 end

@@ -322,4 +322,23 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     end
     assert_equal 2, SessionSlot.where(provider_id: gym.id).count
   end
+
+  test "a package pays only for a session that starts before it ends" do
+    c = client
+    short = sub(c, package("private"), ends_at: @start)
+    error = assert_raises(ApiError) { create(client_id: c.id, kind: "private", capacity: 1) }
+    assert_equal [ 409, "client cannot be booked" ], [ error.status, error.message ]
+    assert_equal 0, short.reload.sessions_used
+
+    long = sub(c, package("private"), ends_at: @start + 1.minute)
+    longest = sub(c, package("private"), ends_at: @start + 9.days)
+    create(client_id: c.id, kind: "private", capacity: 1)
+    assert_equal [ 0, 1, 0 ], [ short, long, longest ].map { _1.reload.sessions_used }
+  end
+
+  test "a client whose package ends before the session is not told about it" do
+    sub(client, package("group"), ends_at: 1.day.from_now)
+    sub(client, package("group"))
+    assert_equal 1, create[:notified]
+  end
 end

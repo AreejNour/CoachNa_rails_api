@@ -29,6 +29,7 @@ module ProviderApp
         new_coach = candidate_scope(provider, slot, old).find_by(id: target&.id) || raise(ApiError.new(400, "invalid coach"))
         CoachCalendar.claim!(provider, target_id, slot, slot.starts_at, slot.ends_at, now: Time.current)
 
+        slot.reopen_if_offered
         slot.update!(coach_id: target_id, coach_changed_at: Time.current,
                      coach_changed_from_name: old&.name, coach_change_note: note, coach_changed_by: changed_by.id,
                      coach_changed_by_admin: changed_by.is_a?(AdminUser))

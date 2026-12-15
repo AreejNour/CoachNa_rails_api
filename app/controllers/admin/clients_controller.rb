@@ -22,7 +22,7 @@ module Admin
       @devices = DeviceToken.where(owner_type: "client", owner_id: @client.id).order(last_seen_at: :desc).to_a
       # Approximate: the latest time the app renewed this patient's sign-in.
       @last_sign_in = @client.client_refresh_tokens.maximum(:created_at)
-      @current_subscription = @subscriptions.find { |s| s.status == "active" }
+      @current_subscription = @subscriptions.find { |s| s.display_status == "active" }
       @support_tickets = SupportTicket.opened_by("client", @client.id).order(last_activity_at: :desc).to_a
     end
 

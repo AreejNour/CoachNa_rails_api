@@ -145,4 +145,13 @@ class Admin::OverviewStatsTest < ActiveSupport::TestCase
                  waiting.map { |w| w.record.respond_to?(:full_name) ? w.record.full_name : w.record.name }
     assert_equal %i[provider coach coach provider coach], waiting.map(&:kind)
   end
+
+  test "a subscription past its end is not counted as active; a gym's is, as before" do
+    sub = make_sub(make_coach("Coach", "approved"), make_client, starts_at: CAIRO.local(2026, 12, 2))
+    sub.update!(ends_at: NOW - 1.day)
+    month = Admin::OverviewStats.call(now: NOW).month
+    assert_equal [ 0, 0 ], [ month.active_subscriptions, month.started_this_month ]
+    sub.update_columns(partner_type: "gym")
+    assert_equal 1, Admin::OverviewStats.call(now: NOW).month.active_subscriptions
+  end
 end

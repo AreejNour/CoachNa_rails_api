@@ -11,6 +11,8 @@ module CoachApp
         client: { id: subscription.client_id, fullName: subscription.client.full_name },
         lastMessageAt: conversation.last_message_at&.iso8601,
         lastMessagePreview: preview(last),
+        # A photo is named by the app, in its own language (the text above stays for older apps).
+        previewKind: last && (last.body.blank? && last.photo? ? "photo" : "text"),
         lastMessageSenderType: last&.sender_type,
         unreadCount: unread_count,
         state: Chat.open?(subscription) ? "open" : "closed"

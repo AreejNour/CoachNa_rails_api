@@ -203,6 +203,16 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Renamed", pk.reload.name
   end
 
+  test "a subscriber whose package ran out doesn't lock its type" do
+    sign_in
+    pk = make_package
+    client = Client.create!(full_name: "Cl", phone: "+201000000778", password_hash: "h", status: "active")
+    Subscription.create!(client: client, provider_id: @provider.id, provider_package_id: pk.id, partner_type: "training", status: "active",
+                         price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500, starts_at: 40.days.ago, ends_at: 1.day.ago)
+    patch admin_provider_package_path(@provider, pk), params: { package: valid(booking_type: "private", party_size: "2") }
+    assert_equal "private", pk.reload.booking_type
+  end
+
   test "a huge session count is a form error, not a 500" do
     sign_in
     assert_no_difference -> { ProviderPackage.count } do
