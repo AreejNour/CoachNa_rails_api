@@ -63,43 +63,21 @@ module Admin
     end
 
     def hide
-      if @branch.status != "hidden"
-        if @provider.branches.active.where.not(id: @branch.id).none?
-          return redirect_to admin_provider_path(@provider), alert: "Can't hide the only active branch."
-        end
-
-        unpublished = hide_and_unpublish
-      end
+      unpublished = ProviderApp::BranchHiding.hide!(@provider, @branch) unless @branch.status == "hidden"
       redirect_to admin_provider_path(@provider),
                   notice: unpublished ? "Branch hidden. Its weekly slots were unpublished." : "Branch hidden."
+    rescue ApiError
+      redirect_to admin_provider_path(@provider), alert: "Can't hide the only active branch."
     end
 
     def restore
-      begin
-        ProviderApp::BranchParams.check_unique_name!(@provider, @branch.name, except: @branch)
-      rescue ApiError
-        return redirect_to admin_provider_path(@provider), alert: FIELD_ERRORS[:duplicate_name]
-      end
-      @branch.update!(status: "active")
+      ProviderApp::BranchHiding.open!(@provider, @branch)
       redirect_to admin_provider_path(@provider), notice: "Branch restored."
+    rescue ApiError
+      redirect_to admin_provider_path(@provider), alert: FIELD_ERRORS[:duplicate_name]
     end
 
     private
-
-    # A hidden branch takes no bookings: its weekly rules stop publishing and their future unbooked
-    # open slots go (booked ones stay, and take nobody new). Restoring does not republish. Returns true when a rule was unpublished.
-    def hide_and_unpublish
-      unpublished = false
-      Branch.transaction do
-        ProviderApp::SlotGenerator.lock_upcoming!(@provider)
-        @branch.update!(status: "hidden")
-        ProviderApp::CoachBranches.assign_only!(@provider)
-        rules = @provider.availability_rules.where(branch_id: @branch.id)
-        unpublished = rules.where(published: true).exists?
-        ProviderApp::SlotGenerator.stop!(rules)
-      end
-      unpublished
-    end
 
     def load_provider
       @provider = Provider.find(params[:provider_id])

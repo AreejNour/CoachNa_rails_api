@@ -17,6 +17,7 @@ module ProviderApp
     # `sport_now`: the sport of the time this one continues, used when none was asked for; with
     # `sport_required: false` it may stay undecided. With `over_held: false` the caller runs cancel_over_held!.
     def create!(provider, attrs, sport_now: nil, sport_required: true, over_held: true)
+      BranchHiding.require_open!(provider, provider.branches.find_by(id: attrs[:branch_id])) if attrs[:published]
       attrs = force_audience(provider, attrs, creating: true)
       require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       attrs = attrs.merge(sport: ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport],
@@ -30,6 +31,7 @@ module ProviderApp
     end
 
     def update!(provider, rule, attrs, over_held: true)
+      BranchHiding.require_open!(provider, provider.branches.find_by(id: attrs[:branch_id] || rule.branch_id)) if attrs.fetch(:published, rule.published)
       attrs = force_audience(provider, attrs)
       if attrs[:branch_id] != rule.branch_id || attrs[:coach_id] != rule.coach_id
         require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
@@ -146,6 +148,7 @@ module ProviderApp
 
     def set_published!(provider, rule, value)
       CoachApp::Input.invalid! unless value == true || value == false
+      BranchHiding.require_open!(provider, rule.branch) if value
 
       AvailabilityRule.transaction do
         ProviderApp::SlotGenerator.lock_rule!(rule)

@@ -87,7 +87,7 @@ module ProviderApp
     end
 
     def require_schedulable!
-      return if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)
+      return if current_provider.week_editable?
 
       raise ApiError.new(409, "schedule not editable in current state")
     end

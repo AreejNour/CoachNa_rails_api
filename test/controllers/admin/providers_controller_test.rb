@@ -88,12 +88,12 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     provider = Provider.create!(name: "Coach Nada", kind: "trainer", status: "pending_review", profile_submitted_at: Time.current)
     get admin_provider_path(provider)
     assert_response :success
-    assert_includes response.body, "no published schedule"
+    assert_match(/Still needs .*a published weekly slot on an active branch/, response.body)
     branch = Branch.create!(provider: provider, name: "Main", area: "Maadi")
     AvailabilityRule.create!(provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
                              end_time: "19:00", capacity: 12, published: true)
     get admin_provider_path(provider)
-    assert_not_includes response.body, "no published schedule"
+    assert_no_match(/Still needs .*a published weekly slot/, response.body)
   end
 
   test "show has no incomplete warning for an approved provider" do
@@ -708,6 +708,15 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "data-go-live-warning"
     assert_includes response.body, "an active package and a published weekly slot on an active branch"
     assert_includes response.body, "<dt>Kind</dt><dd>Private coach</dd>"
+  end
+
+  test "one under review says the same, as weekly times can wait until after approval" do
+    sign_in
+    provider = created_provider
+    provider.update!(status: "pending_review")
+    get admin_provider_path(provider)
+    assert_includes response.body, "data-go-live-warning"
+    assert_includes response.body, "Approving alone won"
   end
 
   test "the admin can add a document after creation" do

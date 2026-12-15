@@ -39,7 +39,7 @@ class ProviderApp::ReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "averageRating" => 4.5, "reviewCount" => 2 }, data["summary"])
     assert_equal [], data["branchScores"]
     assert_equal [ newer.id, older.id ], data["reviews"].map { _1["id"] }
-    assert_equal %w[id rating body tags coachName branchName branchRating reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
+    assert_equal %w[id rating body tags coachId coachName branchId branchName branchRating reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
     assert_equal "Nour", data["reviews"].first["reviewerFirstName"]
   end
 
@@ -55,6 +55,25 @@ class ProviderApp::ReviewsControllerTest < ActionDispatch::IntegrationTest
 
     reviews = ProviderApp::ReviewList.call(academy)[:reviews]
     assert_equal [ [ "Owner", [] ], [ "Sara Coach", %w[on_time kind] ] ], reviews.map { _1.values_at(:coachName, :tags) }
+  end
+
+  test "what the filters need: whose review it is, where, and the ratings of a branch alone" do
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    owner = owner_for(academy)
+    main = Branch.create!(provider: academy, name: "Main", status: "active")
+    nour = client
+    mona = client("Mona Ali")
+    both = SecureRandom.uuid
+    TrainingReview.create!(provider: academy, client: nour, coach: owner, rating: 5, booking_id: both)
+    BranchReview.create!(provider: academy, client: nour, branch: main, booking_id: both, rating: 4)
+    alone = BranchReview.create!(provider: academy, client: mona, branch: main, booking_id: SecureRandom.uuid, rating: 2, created_at: 1.hour.ago)
+    BranchReview.create!(provider: academy, client: client("Omar"), branch: main, booking_id: SecureRandom.uuid, rating: 1, status: "hidden")
+
+    get "/provider/reviews", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }, as: :json
+
+    assert_equal [ [ owner.id, main.id, 4 ] ], data["reviews"].map { _1.values_at("coachId", "branchId", "branchRating") }
+    assert_equal [ { "id" => alone.id, "branchId" => main.id, "branchName" => "Main", "branchRating" => 2, "reviewerFirstName" => "Mona", "createdAt" => alone.created_at.iso8601 } ],
+                 data["branchOnly"]
   end
 
   test "average rounds to one decimal" do

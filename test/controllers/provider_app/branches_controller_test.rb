@@ -398,8 +398,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Second door", @branch.directions
   end
 
-  test "PATCH location on an approved provider returns 409" do
-    @provider.update!(status: "approved")
+  test "PATCH location on an approved gym returns 409" do
+    @provider.update!(status: "approved", kind: "gym")
     do_patch(@branch.id, { location: { lat: 30.1, lng: 31.2 }, landmark: "x" })
 
     assert_response :conflict
@@ -407,8 +407,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @branch.landmark
   end
 
-  test "PATCH name on an approved provider returns 409" do
-    @provider.update!(status: "approved")
+  test "PATCH name on an approved gym returns 409" do
+    @provider.update!(status: "approved", kind: "gym")
 
     do_patch(@branch.id, { name: "X" })
 
@@ -416,8 +416,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Primary Branch", @branch.reload.name
   end
 
-  test "PATCH name plus area on an approved provider returns 409 and saves nothing" do
-    @provider.update!(status: "approved")
+  test "PATCH name plus area on an approved gym returns 409 and saves nothing" do
+    @provider.update!(status: "approved", kind: "gym")
 
     do_patch(@branch.id, { name: "X", governorate: "cairo", area: "maadi" })
 
@@ -435,8 +435,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @branch.reload.area
   end
 
-  test "PATCH with name in the query string plus area body on an approved provider returns 409" do
-    @provider.update!(status: "approved")
+  test "PATCH with name in the query string plus area body on an approved gym returns 409" do
+    @provider.update!(status: "approved", kind: "gym")
 
     patch "/provider/branches/#{@branch.id}?name=X",
           params: { governorate: "cairo", area: "maadi" }, headers: auth_headers, as: :json
@@ -445,6 +445,72 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     @branch.reload
     assert_equal "Primary Branch", @branch.name
     assert_nil @branch.area
+  end
+
+  # --- a private coach or academy changes its branches once approved, with no new review ---
+
+  test "an approved private coach or academy adds, changes and hides a branch; a gym can't" do
+    %w[trainer academy].each do |kind|
+      @provider.update!(status: "approved", kind: kind)
+      do_post({ name: "Zayed #{kind}", governorate: "giza", area: "sheikh_zayed" })
+      assert_response :created
+      id = data["branch"]["id"]
+      do_patch(id, { name: "Zayed Pool #{kind}", location: { lat: 30.1, lng: 31.2 } })
+      assert_response :ok
+      do_delete(id)
+      assert_response :ok
+      assert_equal "hidden", Branch.find(id).status
+    end
+    @provider.update!(kind: "gym")
+    do_post({ name: "Another" })
+    assert_failure :conflict, "branches not editable in current state"
+  end
+
+  test "once approved the session length is changed with the weekly times, not here" do
+    @provider.update!(status: "approved")
+    do_patch(@branch.id, { name: "Same length", sessionMinutes: @branch.session_minutes })
+    assert_response :ok
+    do_patch(@branch.id, { sessionMinutes: 90 })
+    assert_failure :conflict, "branches not editable in current state"
+  end
+
+  test "hiding a branch stops its weekly times and keeps the sessions clients are in; opening it again doesn't start them" do
+    @provider.update!(status: "approved")
+    second = Branch.create!(provider: @provider, name: "Second", status: "active")
+    rule = AvailabilityRule.create!(provider: @provider, branch: second, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    ProviderApp::SlotGenerator.materialize_rule(rule)
+    kept = rule.session_slots.order(:starts_at).first
+    client = Client.create!(phone: "+201099770001", password_hash: "h", full_name: "Mona")
+    Booking.create!(client: client, slot: kept, provider: @provider, subscription_id: SecureRandom.uuid, status: "booked")
+    kept.update!(booked_count: 1)
+
+    do_delete(second.id)
+
+    assert_response :ok
+    assert_not rule.reload.published
+    assert_equal [ kept.id ], second.reload.then { SessionSlot.where(branch_id: second.id).pluck(:id) }
+    post "/provider/branches/#{second.id}/open", headers: auth_headers
+    assert_response :ok
+    assert_equal "active", data["branch"]["status"]
+    assert_not rule.reload.published
+  end
+
+  test "opening a branch again needs its name free, and an editable provider" do
+    hidden = Branch.create!(provider: @provider, name: "Primary Branch ", status: "hidden")
+    post "/provider/branches/#{hidden.id}/open", headers: auth_headers
+    assert_response :conflict
+    @provider.update!(status: "pending_review")
+    hidden.update!(name: "Free")
+    post "/provider/branches/#{hidden.id}/open", headers: auth_headers
+    assert_failure :conflict, "branches not editable in current state"
+  end
+
+  test "the owner's list says which photos each branch has" do
+    second = Branch.create!(provider: @provider, name: "Second", status: "active")
+    photo = ->(branch, position) { ProviderPhoto.create!(provider: @provider, branch: branch, image_key: "k", image_mime: "image/jpeg", position: position) }
+    last, cover, old = photo.(second, 2), photo.(second, 1), photo.(nil, 5)
+    get "/provider/branches", headers: auth_headers
+    assert_equal({ @branch.id => [ old.id ], second.id => [ cover.id, last.id ] }, data["branches"].to_h { [ _1["id"], _1["photoIds"] ] })
   end
 
   # --- academy coaches list only the branches they are assigned to ---

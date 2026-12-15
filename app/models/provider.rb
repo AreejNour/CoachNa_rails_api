@@ -13,6 +13,11 @@ class Provider < ApplicationRecord
   # The academy's coaches list follows the same rule.
   COACHES_EDITABLE_STATUSES = SCHEDULABLE_STATUSES
 
+  # A private coach's or academy's weekly times: also while CoachNa reviews them, the best time to add them.
+  def week_editable?
+    SCHEDULABLE_STATUSES.include?(status) || (status == "pending_review" && kind != "gym")
+  end
+
   has_many :provider_status_changes
   has_many :photos, class_name: "ProviderPhoto", dependent: :destroy
   has_many :branches

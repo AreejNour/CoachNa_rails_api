@@ -1,5 +1,5 @@
 module ProviderApp
-  # Push (only, no in-app row) telling a provider that a CoachNa admin cancelled / moved / re-coached one
+  # Tells a provider that a CoachNa admin cancelled / moved / re-coached one
   # of its sessions: to the provider owner and to the session's coach (the owner when coach_id is NULL).
   # One push per gym user; removed users and ids in `already_pushed` are skipped.
   module AdminActionPush
@@ -22,7 +22,7 @@ module ProviderApp
         CoachApp::Outbox.push!(
           payload: { recipient: { type: "provider", id: gym_user.id }, title: text[:title],
                      body: { ar: SessionCoachPush.line(slot, :ar), en: SessionCoachPush.line(slot, :en) },
-                     data: { screen: "provider_sessions", slotId: slot.id } },
+                     data: { screen: "provider_sessions", slotId: slot.id, coachId: SessionCoachPush.coach_of(slot, provider)&.id }.compact },
           type: text[:type]
         )
       end

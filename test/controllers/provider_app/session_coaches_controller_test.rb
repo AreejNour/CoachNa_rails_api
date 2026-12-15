@@ -57,7 +57,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     pending = book(@slot, name: "Layla Hassan", status: "pending_payment")
     lapsed = book(@slot, name: "Omar Said", email: "omar@example.com", status: "cancelled")
 
-    assert_difference -> { Notification.count }, 2 do
+    assert_difference -> { Notification.where(recipient_type: "client").count }, 2 do
       assert_difference -> { OutboxMessage.where(kind: "push").count }, 4 do
         assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
           change note: "  Sara is unwell  "
@@ -100,12 +100,12 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal [ @omar.id, @sara.id ].sort, pushes.map { _1.payload["recipient"]["id"] }.sort
     new_push = pushes.find { _1.payload["recipient"]["id"] == @omar.id }.payload
     assert_equal({ "ar" => "تم إسناد حصة إليك", "en" => "Session assigned to you" }, new_push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, new_push["data"])
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @omar.id }, new_push["data"])
     assert_equal "Private · Sun 15 Dec, 5:00 PM · Main", new_push["body"]["en"]
     old_push = pushes.find { _1.payload["recipient"]["id"] == @sara.id }.payload
     assert_equal({ "ar" => "تم نقل حصتك لمدرب آخر", "en" => "Session moved to another coach" }, old_push["title"])
     assert_equal "Private · Sun 15 Dec, 5:00 PM · Main · now with Omar", old_push["body"]["en"]
-    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, old_push["data"])
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @sara.id }, old_push["data"])
   end
 
   test "owner hands their own session to a coach: no push to the owner, only the coach; owner's id stored as NULL" do
@@ -170,7 +170,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
 
   test "busy: overlap is 409 with the conflict, touching ends are fine" do
     slot_at(@start + 30.minutes, branch: @other_branch, coach: @omar, kind: "group")
-    assert_no_difference -> { Notification.count } do
+    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
       change
     end
     assert_response :conflict
@@ -231,14 +231,14 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     book(@slot)
     travel_to @start + 1.minute
     @headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
-    assert_no_difference([ -> { Notification.count }, -> { OutboxMessage.count } ]) { change }
+    assert_no_difference([ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ]) { change }
     assert_response :conflict
     assert_equal "session already started", response.parsed_body["error"]
     travel_back
     travel_to Time.utc(2030, 12, 1, 10, 0)
     @headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
     @slot.update!(status: "cancelled")
-    assert_no_difference([ -> { Notification.count }, -> { OutboxMessage.count } ]) { change }
+    assert_no_difference([ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ]) { change }
     assert_response :conflict
     assert_equal "session not open", response.parsed_body["error"]
   end

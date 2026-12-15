@@ -12,7 +12,12 @@ module CoachApp
     end
 
     def self.list(coach, lang: nil, before: nil)
-      scope = visible(coach).order(created_at: :desc, id: :desc)
+      page(visible(coach), lang: lang, before: before)
+    end
+
+    # One page of any list of notifications, newest first (also a provider's, see ProviderApp::Notifications).
+    def self.page(scope, lang: nil, before: nil)
+      scope = scope.order(created_at: :desc, id: :desc)
       if before.present?
         at, id = parse_cursor(before)
         scope = scope.where("(notifications.created_at, notifications.id) < (?, ?)", at, id)
@@ -23,8 +28,10 @@ module CoachApp
         nextBefore: rows.size > PAGE_SIZE ? cursor(page.last) : nil }
     end
 
-    def self.mark_read!(coach, id, lang: nil)
-      row = (UUID.match?(id.to_s) && mine(coach).find_by(id: id)) || raise(ApiError.new(404, "not found"))
+    def self.mark_read!(coach, id, lang: nil) = read!(mine(coach), id, lang: lang)
+
+    def self.read!(scope, id, lang: nil)
+      row = (UUID.match?(id.to_s) && scope.find_by(id: id)) || raise(ApiError.new(404, "not found"))
       row.update!(read_at: Time.current) unless row.read_at
       dto(row, lang)
     end

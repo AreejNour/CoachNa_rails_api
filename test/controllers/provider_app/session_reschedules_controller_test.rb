@@ -64,7 +64,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     pending = book(@slot, name: "Layla Hassan", status: "pending_payment")
     lapsed = book(@slot, name: "Omar Said", email: "omar@example.com", status: "cancelled")
 
-    assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
+    assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
       assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
         reschedule note: "  Pool is closed  "
       end
@@ -145,7 +145,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   test "coach busy: overlap at another branch is 409 with the conflict" do
     slot_at(@new_start + 30.minutes, branch: @other_branch, kind: "group")
-    assert_no_difference -> { Notification.count } do
+    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
       reschedule
     end
     assert_response :conflict
@@ -250,7 +250,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     cancelled = slot_at(Time.utc(2030, 12, 18, 9, 0))
     book(cancelled)
     cancelled.update!(status: "cancelled")
-    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+    assert_no_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ] do
       reschedule started
       assert_response :conflict
       assert_equal "session already started", response.parsed_body["error"]
@@ -318,7 +318,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   test "the slot's coach is pushed on a move, not when they are the actor" do
     coached = slot_at(Time.utc(2030, 12, 17, 15, 0), coach: @sara)
-    assert_no_difference -> { Notification.count } do
+    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
       assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
         reschedule coached, at: Time.utc(2030, 12, 18, 15, 0)
       end
@@ -326,7 +326,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     push = OutboxMessage.where(kind: "push").last.payload
     assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
     assert_equal({ "ar" => "تم تغيير موعد الحصة", "en" => "Session time changed" }, push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id }, push["data"])
+    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id, "coachId" => @sara.id }, push["data"])
 
     assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
       reschedule @slot # NULL coach = the acting owner

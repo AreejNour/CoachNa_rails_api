@@ -95,6 +95,29 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_equal [ nil ], sessions.last["bookings"].map { _1["attendance"] }
   end
 
+  test "a range of dates: past and future, its end left out" do
+    from = Time.utc(2026, 11, 28, 22)
+    old = slot_for(nil, at: from)
+    book(old, name: "Nour Ali")
+    book(slot_for(nil, at: from - 1.second), name: "Too Early")
+    book(slot_for(nil, at: from + 35.days), name: "Too Late")
+    last = slot_for(nil, at: from + 35.days - 1.second)
+    book(last, name: "Layla Hassan")
+
+    get "/provider/sessions?from=#{from.iso8601}&to=#{(from + 35.days).iso8601}", headers: @headers, as: :json
+
+    assert_response :ok
+    assert_equal [ old.id, last.id ], sessions.map { _1["slotId"] }
+  end
+
+  test "a range that makes no sense, or longer than a month's page, is a 400" do
+    [ "from=2026-12-01T00:00:00Z", "from=x&to=y", "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z",
+      "from=2026-12-01T00:00:00Z&to=2027-02-01T00:00:00Z" ].each do |query|
+      get "/provider/sessions?#{query}", headers: @headers, as: :json
+      assert_response :bad_request, query
+    end
+  end
+
   test "beyond-window slots are excluded" do
     far = slot_for(nil, at: 20.days.from_now)
     book(far, name: "Layla Hassan")

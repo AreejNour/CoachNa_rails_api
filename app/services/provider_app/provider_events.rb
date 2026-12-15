@@ -22,20 +22,27 @@ module ProviderApp
       deactivated: "provider_deactivated"
     }.freeze
 
+    # Approved, and still hidden: clients see a private coach or academy from the first weekly time.
+    HIDDEN = {
+      times: { "ar" => "لا يراك العملاء بعد. أضف مواعيدك الأسبوعية.", "en" => "Clients can't see you yet. Add your weekly times." },
+      several: { "ar" => "لا يراك العملاء بعد. افتح التطبيق لمعرفة ما ينقص.", "en" => "Clients can't see you yet. Open the app to see what is missing." }
+    }.freeze
+
     def self.notify_owner!(provider, event, reason: nil)
       owner = provider.gym_users.find_by(is_owner: true)
       return if owner.nil?
 
-      push_owner!(owner, event)
-      email_owner!(owner, event, reason: reason)
+      gaps = event == :approved && provider.kind != "gym" ? Admin::ProviderGoLive.missing(provider) : []
+      push_owner!(owner, event, body: gaps.any? ? HIDDEN[gaps == [ "schedule" ] ? :times : :several] : nil)
+      email_owner!(owner, event, reason: reason, hidden: gaps.any?)
     end
 
     # The notification type "coach_status" is reused: it is the Node/Rails NotificationType for account
-    # status pushes, and no notification row is written for a provider recipient (only the device push).
-    def self.push_owner!(owner, event)
+    # status pushes.
+    def self.push_owner!(owner, event, body: nil)
       spec = PUSH.fetch(event)
       CoachApp::Outbox.push!(
-        payload: { recipient: { type: "provider", id: owner.id }, title: spec[:title], body: spec[:body],
+        payload: { recipient: { type: "provider", id: owner.id }, title: spec[:title], body: body || spec[:body],
                    data: { screen: spec[:screen] } },
         type: "coach_status"
       )
@@ -54,7 +61,7 @@ module ProviderApp
     end
 
     # Skipped, with a log line naming only the gym user id, when the owner has no email.
-    def self.email_owner!(owner, event, reason: nil)
+    def self.email_owner!(owner, event, reason: nil, hidden: false)
       if owner.email.blank?
         Rails.logger.info("[provider_events] no email for gym user #{owner.id}; skipped #{EMAIL.fetch(event)}")
         return nil
@@ -62,6 +69,7 @@ module ProviderApp
 
       data = { firstName: owner.name.to_s.split.first }
       data[:reason] = reason if reason
+      data[:hidden] = true if hidden
       CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email",
                                                         payload: { to: owner.email, template: EMAIL.fetch(event), data: data })
     end

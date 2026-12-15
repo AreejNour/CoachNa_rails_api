@@ -45,7 +45,8 @@ class HomeBanner < ApplicationRecord
 
   scope :ordered, -> { order(:position, :created_at) }
   # What the app shows: switched on, inside its dates and, for one coach or provider, that one is
-  # still approved. Same rule as the Node API (home-banners.service.ts).
+  # still approved (and, for a private coach or academy, one clients can find: Admin::ProviderGoLive).
+  # Same rule as the Node API (home-banners.service.ts).
   scope :live, lambda { |now = Time.current, audience: nil|
     (audience ? where(audience: audience) : all)
       .where(active: true)
@@ -56,7 +57,10 @@ class HomeBanner < ApplicationRecord
         OR (home_banners.target = 'coach' AND EXISTS (
           SELECT 1 FROM coaches c WHERE c.id = home_banners.target_id AND c.status = 'approved'))
         OR (home_banners.target = 'provider' AND EXISTS (
-          SELECT 1 FROM providers p WHERE p.id = home_banners.target_id AND p.status = 'approved'))
+          SELECT 1 FROM providers p WHERE p.id = home_banners.target_id AND p.status = 'approved' AND (p.kind = 'gym' OR (
+            EXISTS (SELECT 1 FROM availability_rules r JOIN branches b ON b.id = r.branch_id AND b.status = 'active'
+                    WHERE r.provider_id = p.id AND r.published)
+            AND EXISTS (SELECT 1 FROM provider_packages k WHERE k.provider_id = p.id AND k.archived_at IS NULL AND k.session_count IS NOT NULL)))))
       SQL
   }
 
@@ -69,10 +73,17 @@ class HomeBanner < ApplicationRecord
     return "off" unless active
     return "scheduled" if starts_at && starts_at > now
     return "ended" if ends_at && ends_at <= now
-    # Its coach or provider stopped being approved: the app leaves it out.
-    return "hidden" if %w[coach provider].include?(target) && target_record&.status != "approved"
+    # Its coach or provider isn't approved, or clients can't find them: the app leaves it out.
+    return "hidden" if %w[coach provider].include?(target) && !target_shown?
 
     "live"
+  end
+
+  def target_shown?
+    record = target_record
+    return false unless record&.status == "approved"
+
+    !record.is_a?(Provider) || record.kind == "gym" || Admin::ProviderGoLive.missing(record).empty?
   end
 
   def target_record

@@ -4,6 +4,8 @@ module ProviderApp
       render_success({
         status:            current_provider.status,
         missing:           ProviderApp::ReviewStatus.missing(current_provider),
+        # What still keeps clients from finding them, once approved.
+        goLive:            current_provider.kind == "gym" ? nil : Admin::ProviderGoLive.missing(current_provider),
         details:           ProviderApp::ReviewDetails.call(current_provider),
         rejectionReason:   current_provider.rejection_reason,
         commissionPercent: current_provider.commission_percent&.to_f

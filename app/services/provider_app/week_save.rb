@@ -12,6 +12,7 @@ module ProviderApp
       ranges = attrs[:range_audiences] || []
       sports = attrs[:range_sports] || []
       taught = ProviderApp::SessionSport.choices(provider, attrs[:coach_id])
+      BranchHiding.require_open!(provider, branch)
       kept_booked = 0
 
       AvailabilityRule.transaction do

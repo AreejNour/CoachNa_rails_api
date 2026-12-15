@@ -1470,6 +1470,13 @@ CREATE INDEX subscriptions_coach_idx ON public.subscriptions USING btree (coach_
 
 
 --
+-- Name: subscriptions_training_provider_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX subscriptions_training_provider_idx ON public.subscriptions USING btree (provider_id) WHERE ((partner_type)::text = 'training'::text);
+
+
+--
 -- Name: subscriptions_one_current; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2426,6 +2433,7 @@ CREATE INDEX bookings_hold_expires_idx ON public.bookings USING btree (hold_expi
 CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
 CREATE INDEX bookings_child_idx ON public.bookings USING btree (child_id) WHERE (child_id IS NOT NULL);
 CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
+CREATE INDEX bookings_subscription_idx ON public.bookings USING btree (subscription_id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_child_id_client_children_id_fk FOREIGN KEY (child_id) REFERENCES public.client_children(id);
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
@@ -2437,9 +2445,11 @@ CREATE TABLE public.provider_photos (
     image_mime text NOT NULL,
     "position" integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    branch_id uuid,
     CONSTRAINT provider_photos_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text])))
 );
 CREATE INDEX provider_photos_provider_idx ON public.provider_photos USING btree (provider_id, "position");
+CREATE INDEX provider_photos_branch_idx ON public.provider_photos USING btree (branch_id, "position");
 
 -- One photo per sport for the client app's Find training screen (Node-owned, migration 0078).
 CREATE TABLE public.sport_photos (

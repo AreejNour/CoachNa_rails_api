@@ -161,7 +161,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, @package.reload.sessions_used # early package: one session returned
     assert_equal 1, client_notes(@client, "session_replacement_expired").count
     assert_equal 1, staff_pushes.size
-    assert_equal "provider_sessions", staff_pushes.first.payload.dig("data", "screen")
+    assert_equal({ "screen" => "provider_sessions", "slotId" => req.booking.slot_id }, staff_pushes.first.payload["data"].slice("screen", "slotId"))
 
     assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
       answer req, "accept", @sara

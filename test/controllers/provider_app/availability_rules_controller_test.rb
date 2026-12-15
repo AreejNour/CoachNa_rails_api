@@ -129,6 +129,15 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
     assert_failure :conflict, "schedule not editable in current state"
   end
 
+  test "while CoachNa reviews them, a private coach or academy may; a gym not" do
+    @provider.update!(status: "pending_review")
+    do_post(valid_params)
+    assert_response :created
+    @provider.update!(kind: "gym")
+    do_post(valid_params(weekday: 2))
+    assert_failure :conflict, "schedule not editable in current state"
+  end
+
   test "create when provider status is approved is allowed" do
     @provider.update!(status: "approved")
     do_post(valid_params)

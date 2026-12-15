@@ -16,6 +16,7 @@ module ProviderApp
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
       attrs[:audience] = ProviderApp::ProviderAudience.for_session(current_provider, attrs[:audience]) if attrs.key?(:audience)
       branch = current_provider.branches.find_by(id: attrs[:branch_id]) || raise(ApiError.new(404, "branch not found"))
+      BranchHiding.require_open!(current_provider, branch)
       if academy_coach?
         # A coach adds sessions for themself only, at a branch they are assigned to.
         attrs[:coach_id] = current_gym_user.id

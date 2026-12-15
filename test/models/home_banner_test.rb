@@ -86,6 +86,22 @@ class HomeBannerTest < ActiveSupport::TestCase
     assert_not_includes HomeBanner.live.to_a, banner
   end
 
+  test "one for a private coach or academy clients can't find yet is hidden; a gym's only needs approval" do
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    banner = build(target: "provider", target_id: academy.id).tap(&:save!)
+    assert_equal "hidden", banner.status
+    assert_not_includes HomeBanner.live.to_a, banner
+    branch = Branch.create!(provider: academy, name: "Main", status: "active")
+    ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 10_000, session_count: 8, booking_type: "group")
+    AvailabilityRule.create!(provider: academy, branch: branch, kind: "group", capacity: 5, weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    assert_equal "live", banner.status
+    assert_includes HomeBanner.live.to_a, banner
+
+    gym = build(target: "provider", target_id: Provider.create!(name: "Gym", kind: "gym", status: "approved").id).tap(&:save!)
+    assert_equal "live", gym.status
+    assert_includes HomeBanner.live.to_a, gym
+  end
+
   test "live lists switched-on banners inside their dates, in order" do
     now = Time.current
     b = build(position: 2).tap(&:save!)

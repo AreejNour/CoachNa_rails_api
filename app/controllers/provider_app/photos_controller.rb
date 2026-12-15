@@ -1,16 +1,16 @@
 module ProviderApp
-  # The owner's photos of the place. Editable while incomplete or approved, with no re-review.
+  # The owner's photos of a branch (`branchId`; an older app leaves it out and gets the first open one's). Editable while incomplete or approved, with no re-review.
   class PhotosController < BaseController
     before_action :require_owner!
     before_action :require_editable!, only: %i[create destroy cover]
 
     def index
-      render_list
+      render_list(branch)
     end
 
     def create
-      ProviderPhotos.add!(current_provider, params[:file])
-      render_list(status: :created)
+      ProviderPhotos.add!(current_provider, params[:file], branch: branch)
+      render_list(branch, status: :created)
     rescue ProviderPhotos::Full
       raise ApiError.new(409, "too many photos")
     rescue Admin::BannerImage::Invalid
@@ -18,13 +18,15 @@ module ProviderApp
     end
 
     def destroy
-      ProviderPhotos.remove!(owned!)
-      render_list
+      photo = owned!
+      ProviderPhotos.remove!(photo)
+      render_list(photo.branch)
     end
 
     def cover
-      ProviderPhotos.make_cover!(owned!)
-      render_list
+      photo = owned!
+      ProviderPhotos.make_cover!(photo)
+      render_list(photo.branch)
     end
 
     def file
@@ -36,8 +38,14 @@ module ProviderApp
 
     private
 
-    def render_list(status: :ok)
-      render_success({ photos: current_provider.photos.ordered.map { { id: _1.id } }, max: ProviderPhotos::MAX }, status: status)
+    def render_list(branch, status: :ok)
+      render_success({ photos: ProviderPhotos.of(current_provider, branch).map { { id: _1.id } }, max: ProviderPhotos::MAX }, status: status)
+    end
+
+    def branch
+      return nil if params[:branchId].blank?
+
+      current_provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "not found"))
     end
 
     def require_owner!

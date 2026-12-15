@@ -38,7 +38,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   def recoach(actor, to, target = @slot) = ProviderApp::SessionCoachChange.call(provider: @academy, slot: target, changed_by: actor, coach_id: to.id)
 
   test "admin cancels: flag + admin id, clients notified as usual, owner and coach pushed once each" do
-    assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "email").count } ], 1 do
+    assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "email").count } ], 1 do
       result = cancel(@admin, coach_leaving: true)
       assert_equal 1, result[:notified]
       assert_equal true, result[:session][:cancelledByAdmin]
@@ -51,7 +51,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_equal 2, pushes.size
     push = pushes.first
     assert_equal "ألغى فريق كوتشنا حصتك", push.dig("title", "ar")
-    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, push["data"])
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @sara.id }, push["data"])
     assert_match(/\APrivate · .+ · Main\z/, push.dig("body", "en"))
   end
 
@@ -80,7 +80,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   end
 
   test "admin moves: flag + admin id, owner and coach pushed once each" do
-    assert_difference -> { Notification.count }, 1 do
+    assert_difference -> { Notification.where(recipient_type: "client").count }, 1 do
       result = move(@admin)
       assert_equal true, result[:session][:rescheduledByAdmin]
     end
@@ -93,7 +93,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   end
 
   test "admin changes coach: old and new coach keep their push, owner gets the admin one, nobody twice" do
-    assert_difference -> { Notification.count }, 1 do
+    assert_difference -> { Notification.where(recipient_type: "client").count }, 1 do
       result = recoach(@admin, @omar)
       assert_equal true, result[:session][:coachChangedByAdmin]
     end

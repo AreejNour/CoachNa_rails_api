@@ -22,6 +22,7 @@ module ProviderApp
       Otp.verify_and_consume(e164, normalized) do
         user = find_invited!(e164)
         user.update!(password_hash: password, phone_verified_at: Time.current, status: "active")
+        tell_owner!(user)
       end
 
       {
@@ -38,6 +39,19 @@ module ProviderApp
 
       user
     end
-    private_class_method :find_invited!
+
+    def self.tell_owner!(coach)
+      owner = coach.provider.gym_users.find_by(is_owner: true)
+      return if owner.nil? || owner.id == coach.id
+
+      CoachApp::Outbox.push!(
+        payload: { recipient: { type: "provider", id: owner.id },
+                   title: { ar: "انضم #{coach.name} إلى فريقك", en: "#{coach.name} joined your team" },
+                   body: { ar: "يمكنه الآن رؤية حصصه ومراسلة عملائه.", en: "They can now see their sessions and message their clients." },
+                   data: { screen: "provider_coaches", coachId: coach.id } },
+        type: "coach_joined"
+      )
+    end
+    private_class_method :find_invited!, :tell_owner!
   end
 end

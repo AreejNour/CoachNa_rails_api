@@ -7,14 +7,14 @@ module CoachApp
     end
 
     # A push plus the in-app notification it announces, written together (same as Node's
-    # enqueuePush): Arabic in title/body, English in title_en/body_en. Only client and coach
-    # recipients get a row; the push then carries its id as notificationId. Returns the outbox id.
+    # enqueuePush): Arabic in title/body, English in title_en/body_en. Clients, coaches and
+    # the people of private coaches and academies get a row (a gym's don't); the push then carries its id as notificationId. Returns the outbox id.
     def self.push!(payload:, type:)
       data = payload.with_indifferent_access
       recipient = data[:recipient]
       # Its own transaction (nests inside the caller's): the row and the outbox row commit together.
       OutboxMessage.transaction do
-        if %w[client coach].include?(recipient[:type])
+        if %w[client coach].include?(recipient[:type]) || ProviderApp::Notifications.kept?(recipient)
           row = Notification.create!(
             recipient_type: recipient[:type], recipient_id: recipient[:id], type: type,
             title: data.dig(:title, :ar), title_en: data.dig(:title, :en),
