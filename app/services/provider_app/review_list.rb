@@ -11,20 +11,30 @@ module ProviderApp
       with = provider.kind == "gym" ? :client : %i[client coach]
       reviews = scope.where(status: "visible").includes(*with).order(created_at: :desc, id: :desc).to_a
       academy = provider.kind == "academy"
-      stars = academy ? provider.branch_reviews.where(status: "visible").includes(:branch).to_a : []
-      coaches = average(reviews)
-      branches = average(stars)
+      stars = academy ? provider.branch_reviews.where(status: "visible").includes(:branch, :client).order(created_at: :desc, id: :desc).to_a : []
       given = stars.select(&:booking_id).index_by { |star| [ star.client_id, star.booking_id ] }
 
       {
-        summary: {
-          averageRating: one_decimal(coaches && branches ? (coaches + branches) / 2 : coaches),
-          reviewCount: reviews.size,
-          # The two parts, for an academy only.
-          **(academy ? { coaches: rating(reviews), branches: rating(stars) } : {})
-        },
+        summary: summary(provider, reviews, stars),
         branchScores: academy ? branch_scores(provider, stars) : [],
-        reviews: reviews.map { |review| json(review, given[[ review.client_id, review.try(:booking_id) ]]) }
+        reviews: reviews.map { |review| json(review, given[[ review.client_id, review.try(:booking_id) ]]) },
+        # Clients who rated the branch and not the coach.
+        branchOnly: (stars - reviews.filter_map { |review| given[[ review.client_id, review.try(:booking_id) ]] }).map { |star| branch_json(star) }
+      }
+    end
+
+    # The score clients see. Without the lists, only the stars are read.
+    def self.summary(provider, reviews = nil, stars = nil)
+      academy = provider.kind == "academy"
+      reviews ||= (provider.kind == "gym" ? provider.gym_reviews : provider.training_reviews).where(status: "visible").select(:id, :rating).to_a
+      stars ||= academy ? provider.branch_reviews.where(status: "visible").select(:id, :rating).to_a : []
+      coaches = average(reviews)
+      branches = average(stars)
+      {
+        averageRating: one_decimal(coaches && branches ? (coaches + branches) / 2 : coaches),
+        reviewCount: reviews.size,
+        # The two parts, for an academy only.
+        **(academy ? { coaches: rating(reviews), branches: rating(stars) } : {})
       }
     end
 
@@ -36,12 +46,19 @@ module ProviderApp
         body: review.body,
         # Training only: what the client ticked (keys) and the academy coach it is about.
         tags: review.try(:tags) || [],
+        coachId: review.try(:coach_id),
         coachName: review.try(:coach)&.name,
+        branchId: star&.branch_id,
         branchName: star&.branch&.name,
         branchRating: star&.rating,
         reviewerFirstName: review.client.full_name.to_s.split.first || "",
         createdAt: review.created_at.iso8601
       }
+    end
+
+    def self.branch_json(star)
+      { id: star.id, branchId: star.branch_id, branchName: star.branch&.name, branchRating: star.rating,
+        reviewerFirstName: star.client.full_name.to_s.split.first || "", createdAt: star.created_at.iso8601 }
     end
 
     # Every open branch with its own stars, rated or not.
@@ -59,6 +76,6 @@ module ProviderApp
 
     # Rounds like the API's Math.round(n * 10) / 10.
     def self.one_decimal(number) = number && (number * 10).round / 10.0
-    private_class_method :branch_scores, :rating, :average, :one_decimal
+    private_class_method :branch_json, :branch_scores, :rating, :average, :one_decimal
   end
 end

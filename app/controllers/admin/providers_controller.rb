@@ -38,7 +38,7 @@ module Admin
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
       @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
-      @go_live_gaps = @provider.status == "approved" && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
+      @go_live_gaps = %w[pending_review approved].include?(@provider.status) && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
     end
 
     # Fixes the owner's name/phone while they are still invited.

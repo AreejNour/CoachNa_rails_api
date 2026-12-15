@@ -7,7 +7,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   test "bare trainer is missing sports, package, documents and area (not gender_policy)" do
-    assert_equal %w[sports package documents area schedule], ProviderApp::ReviewStatus.missing(@provider)
+    assert_equal %w[sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
   end
 
   test "trainer with gender_policy + sport + 1 active package + all 3 docs has nothing missing" do
@@ -29,7 +29,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   test "trainer with gender_policy but no package still missing package and documents" do
     @branch.update!(gender_policy: "women")
 
-    assert_equal %w[sports package documents area schedule], ProviderApp::ReviewStatus.missing(@provider)
+    assert_equal %w[sports package documents area], ProviderApp::ReviewStatus.missing(@provider)
   end
 
   test "trainer with gender_policy + package but only 2 docs still missing documents" do
@@ -136,28 +136,10 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
   end
 
-  test "schedule is a gap for a trainer until a published rule exists on an active branch" do
-    assert_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
-
-    rule = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 1,
-                                    start_time: "09:00", end_time: "10:00", published: false)
-    assert_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
-
-    rule.update!(published: true)
-    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
-  end
-
-  test "a published rule on a hidden branch does not count toward schedule" do
-    hidden = Branch.create!(provider: @provider, name: "Hidden", status: "hidden")
-    AvailabilityRule.create!(provider: @provider, branch: hidden, kind: "private", weekday: 1,
-                             start_time: "09:00", end_time: "10:00", published: true)
-
-    assert_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
-  end
-
-  test "schedule is never a gap for a gym" do
-    @provider.update!(kind: "gym")
-    assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "schedule"
+  test "weekly times aren't part of the review: they can wait until after it" do
+    academy = complete_academy(docs: %w[id_front id_back commercial_registration])
+    academy.availability_rules.delete_all
+    assert_equal [], ProviderApp::ReviewStatus.missing(academy)
   end
 
   test "a package that fits no branch is a package_fit gap, a partial fit or no times is not" do

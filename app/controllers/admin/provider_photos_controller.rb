@@ -4,10 +4,11 @@ module Admin
     before_action :load_provider
 
     def create
-      ProviderApp::ProviderPhotos.add!(@provider, params.dig(:photo, :image).presence)
+      branch = @provider.branches.find_by(id: params.dig(:photo, :branch_id))
+      ProviderApp::ProviderPhotos.add!(@provider, params.dig(:photo, :image).presence, branch: branch)
       back notice: "Photo added."
     rescue ProviderApp::ProviderPhotos::Full
-      back alert: "This page already has #{ProviderApp::ProviderPhotos::MAX} photos. Remove one first."
+      back alert: "This branch already has #{ProviderApp::ProviderPhotos::MAX} photos. Remove one first."
     rescue Admin::BannerImage::Invalid => error
       back alert: error.message
     end

@@ -39,6 +39,45 @@ class ProviderApp::PhotosControllerTest < ActionDispatch::IntegrationTest
     assert_raises(Storage::NotFound) { Storage.current.read(key) }
   end
 
+  test "each branch has its own: list, limit and cover" do
+    zayed = Branch.create!(provider: @provider, name: "Zayed", status: "active")
+    add
+    main = ids
+    post "/provider/photos", params: { file: upload(jpeg(800, 600)), branchId: zayed.id }, headers: @headers
+    assert_response :created
+    theirs = ids
+    assert_equal 1, theirs.size
+    assert_not_equal main, theirs
+    post "/provider/photos", params: { file: upload(jpeg(800, 600)), branchId: zayed.id }, headers: @headers
+    second = (ids - theirs).first
+    post "/provider/photos/#{second}/cover", headers: @headers
+    assert_equal [ second, *theirs ], ids
+    get "/provider/photos", headers: @headers
+    assert_equal main, ids, "an older app sees the first branch's"
+    get "/provider/photos", params: { branchId: zayed.id }, headers: @headers
+    assert_equal [ second, *theirs ], ids
+
+    (ProviderApp::ProviderPhotos::MAX - 2).times { |i| @provider.photos.create!(branch: zayed, image_key: "k#{i}", image_mime: "image/jpeg") }
+    post "/provider/photos", params: { file: upload(jpeg(800, 600)), branchId: zayed.id }, headers: @headers
+    assert_response :conflict
+    add
+    assert_response :created, "the first branch still has room"
+
+    other = make_provider.branches.first
+    get "/provider/photos", params: { branchId: other.id }, headers: @headers
+    assert_response :not_found
+  end
+
+  test "before there is a branch a photo waits, and becomes the first branch's" do
+    Branch.where(provider_id: @provider.id).delete_all
+    add
+    assert_response :created
+    waiting = ids
+    branch = Branch.create!(provider: @provider, name: "First", status: "active")
+    get "/provider/photos", params: { branchId: branch.id }, headers: @headers
+    assert_equal waiting, ids
+  end
+
   test "refuses a small photo, a missing file and one past the limit" do
     add(jpeg(300, 300))
     assert_response :bad_request
@@ -77,5 +116,10 @@ class ProviderApp::PhotosControllerTest < ActionDispatch::IntegrationTest
     assert_match(/at least 600 px/, flash[:alert])
     delete admin_provider_photo_path(@provider, photo)
     assert_equal 0, @provider.photos.count
+    zayed = Branch.create!(provider: @provider, name: "Zayed", status: "active")
+    post admin_provider_photos_path(@provider), params: { photo: { image: upload(jpeg(800, 600)), branch_id: zayed.id } }
+    assert_equal zayed.id, @provider.photos.sole.branch_id
+    get admin_provider_path(@provider)
+    assert_select "h3", text: /Zayed/
   end
 end

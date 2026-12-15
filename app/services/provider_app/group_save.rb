@@ -34,6 +34,8 @@ module ProviderApp
     end
 
     def call(provider:, existing:, days:)
+      # Saving a group that was stopped (its branch was hidden) starts it again. A gym's keeps its switch.
+      days = days.map { _1.merge(published: true) } unless provider.kind == "gym"
       AvailabilityRule.transaction do
         ProviderApp::SlotGenerator.lock_upcoming!(provider)
         left = existing.group_by(&:weekday)

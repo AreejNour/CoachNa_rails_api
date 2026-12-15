@@ -41,7 +41,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   test "with clients in it a new time is required, from any app version" do
     book(@slot, name: "Nour Ali")
     [ {}, { proposal: { startsAt: 3.days.from_now.iso8601 } } ].each do |body|
-      assert_no_difference([ -> { Notification.count }, -> { OutboxMessage.count } ]) { cancel(**body) }
+      assert_no_difference([ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ]) { cancel(**body) }
       assert_response :unprocessable_entity
       assert_equal "new time required", response.parsed_body["error"]
     end
@@ -67,7 +67,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     with_mail = book(@slot, name: "Nour Ali", email: "nour@example.com")
     no_mail = book(@slot, name: "Layla Hassan")
 
-    assert_difference [ -> { Notification.count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
+    assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
       assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
         cancel_leaving reason: "  Pool maintenance  "
       end
@@ -103,7 +103,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   end
 
   test "zero booked clients: cancels and notifies nobody" do
-    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+    assert_no_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ] do
       cancel
     end
     assert_response :ok
@@ -130,7 +130,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   test "a started session is 409" do
     started = slot_at(1.hour.ago)
     book(started, name: "Nour Ali")
-    assert_no_difference -> { Notification.count } do
+    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
       cancel started
     end
     assert_response :conflict
@@ -142,7 +142,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     cancel_leaving
     assert_response :ok
 
-    assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
+    assert_no_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ] do
       cancel_leaving
     end
     assert_response :conflict
@@ -178,18 +178,19 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     assert_not_nil item["cancelledAt"]
   end
 
-  test "the slot's coach is pushed (provider push only), unless they are the acting user or the owner's NULL slot" do
+  test "the slot's coach is pushed (and it is kept for their list), unless they are the acting user or the owner's NULL slot" do
     coached = slot_at(Time.utc(2030, 12, 16, 15, 0))
     coached.update!(coach_id: @sara.id)
-    assert_no_difference -> { Notification.count } do
+    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
       assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
         cancel coached
       end
     end
     push = OutboxMessage.where(kind: "push").last.payload
+    assert_equal [ "session_cancelled" ], Notification.where(recipient_type: "provider", recipient_id: @sara.id).pluck(:type)
     assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
     assert_equal({ "ar" => "تم إلغاء الحصة", "en" => "Session cancelled" }, push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id }, push["data"])
+    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id, "coachId" => @sara.id }, push["data"])
 
 
     assert_no_difference -> { OutboxMessage.where(kind: "push").count } do

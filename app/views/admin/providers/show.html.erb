@@ -21,8 +21,7 @@
       <% labels = { "gender_policy" => "no gender policy", "sports" => "no sports chosen",
                     "working_hours" => "no working hours", "package" => "no active package",
                     "package_fit" => "a package doesn't fit the weekly times",
-                    "documents" => "required documents missing", "area" => "no area set",
-                    "schedule" => "no published schedule" } %>
+                    "documents" => "required documents missing", "area" => "no area set" } %>
       <div class="flash alert" data-review-warning>
         Heads up, this provider is incomplete: <%= @review_gaps.map { |g| labels.fetch(g, g) }.join(", ") %>. You can still approve.
       </div>
@@ -83,6 +82,7 @@
                         "schedule" => "a published weekly slot on an active branch" } %>
   <div class="flash alert" role="status" data-go-live-warning>
     🚦 Not visible to clients yet. Still needs <%= @go_live_gaps.map { |g| go_live_labels.fetch(g, g) }.to_sentence %>.
+    <% if @provider.status == "pending_review" %>Approving alone won't show them to clients. They can add these during the review or after it.<% end %>
     <% if editable %>Add them below, under 📍 Branches, 📦 Packages and 🗓 Weekly schedule.<% end %>
   </div>
 <% end %>
@@ -443,32 +443,40 @@
 <% end %>
 
 <% if Admin::ProviderEditing::KINDS.include?(@provider.kind) %>
-  <% photos = @provider.photos.ordered.to_a %>
+  <% branches = @provider.branches.order(Arel.sql("status = 'hidden'"), :created_at, :id).to_a %>
   <div class="card">
-    <div class="card-head"><h2>📷 Photos of the place</h2></div>
+    <div class="card-head"><h2>📷 Branch photos</h2></div>
     <div class="card-body pad">
-      <% if photos.empty? %>
-        <p class="empty">No photos yet. Clients see the page without any.</p>
-      <% else %>
-        <div style="display:flex;flex-wrap:wrap;gap:12px">
-          <% photos.each_with_index do |photo, i| %>
-            <div>
-              <%= image_tag image_admin_provider_photo_path(@provider, photo), alt: "Photo #{i + 1}", width: 160, height: 110, style: "object-fit:cover;border-radius:12px;display:block" %>
-              <div class="hstack" style="margin-top:6px">
-                <% if i.zero? %><span class="pill ok">Cover</span>
-                <% elsif editable %><%= button_to "Make cover", cover_admin_provider_photo_path(@provider, photo), method: :post, class: "btn" %><% end %>
-                <% if editable %><%= button_to "Remove", admin_provider_photo_path(@provider, photo), method: :delete, class: "btn danger", form: { onsubmit: "return confirm('Remove this photo?')" } %><% end %>
+      <% (branches.presence || [ nil ]).each do |branch| %>
+        <% photos = ProviderApp::ProviderPhotos.of(@provider, branch).to_a %>
+        <% next if branch&.status == "hidden" && photos.empty? %>
+        <% if branch %><h3 class="mt"><%= branch.name %><% if branch.status == "hidden" %> <span class="pill">Hidden</span><% end %></h3><% end %>
+        <% if photos.empty? %>
+          <p class="empty">No photos yet. Clients see the branch without any.</p>
+        <% else %>
+          <div style="display:flex;flex-wrap:wrap;gap:12px">
+            <% photos.each_with_index do |photo, i| %>
+              <div>
+                <%= image_tag image_admin_provider_photo_path(@provider, photo), alt: "Photo #{i + 1}", width: 160, height: 110, style: "object-fit:cover;border-radius:12px;display:block" %>
+                <div class="hstack" style="margin-top:6px">
+                  <% if i.zero? %><span class="pill ok">Cover</span>
+                  <% elsif editable %><%= button_to "Make cover", cover_admin_provider_photo_path(@provider, photo), method: :post, class: "btn" %><% end %>
+                  <% if editable %><%= button_to "Remove", admin_provider_photo_path(@provider, photo), method: :delete, class: "btn danger", form: { onsubmit: "return confirm('Remove this photo?')" } %><% end %>
+                </div>
               </div>
-            </div>
-          <% end %>
-        </div>
-      <% end %>
-      <% if editable && photos.size < ProviderApp::ProviderPhotos::MAX %>
-        <%= form_with url: admin_provider_photos_path(@provider), method: :post, scope: :photo, multipart: true, class: "hstack mt" do %>
-          <input type="file" name="photo[image]" accept="image/jpeg,image/png,image/webp" required aria-label="Add a photo">
-          <button type="submit" class="btn">Add photo</button>
+            <% end %>
+          </div>
         <% end %>
-        <small class="muted">JPG, PNG or WebP, up to 5 MB and at least 600 px wide. Up to <%= ProviderApp::ProviderPhotos::MAX %>. The first one is the cover.</small>
+        <% if editable && photos.size < ProviderApp::ProviderPhotos::MAX && branch&.status != "hidden" %>
+          <%= form_with url: admin_provider_photos_path(@provider), method: :post, scope: :photo, multipart: true, class: "hstack mt" do %>
+            <% if branch %><input type="hidden" name="photo[branch_id]" value="<%= branch.id %>"><% end %>
+            <input type="file" name="photo[image]" accept="image/jpeg,image/png,image/webp" required aria-label="Add a photo<%= " of #{branch.name}" if branch %>">
+            <button type="submit" class="btn">Add photo</button>
+          <% end %>
+        <% end %>
+      <% end %>
+      <% if editable %>
+        <small class="muted">JPG, PNG or WebP, up to 5 MB and at least 600 px wide. Up to <%= ProviderApp::ProviderPhotos::MAX %> for each branch. The first one is its cover.</small>
       <% end %>
     </div>
   </div>

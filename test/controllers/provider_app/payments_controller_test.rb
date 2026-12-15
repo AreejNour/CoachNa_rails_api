@@ -1,0 +1,138 @@
+require "test_helper"
+
+# What clients paid a private coach or academy, CoachNa's commission and the share: the owner's only.
+class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
+  HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+
+  setup do
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: [])
+    @owner = member(@academy, "Owner", "+201012364099", is_owner: true)
+    @sara = member(@academy, "Sara", "+201012364001")
+    @package = ProviderPackage.create!(provider: @academy, name: "Group swim", duration_days: 30, price_piastres: 120_000, session_count: 8, booking_type: "group")
+    @seq = 0
+  end
+
+  def member(provider, name, phone, **more) = GymUser.create!(provider: provider, name: name, phone: phone, password_hash: HASH, status: "active", **more)
+  def auth(user) = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(user.id)}" }
+  def data = response.parsed_body["data"]
+  def summary = data["summary"]
+
+  def pay(amount: 120_000, commission: 18_000, at: 1.day.ago, package: @package, name: "Mona Ali", sub: {}, **more)
+    @seq += 1
+    client = Client.create!(phone: format("+2010996%05d", @seq), password_hash: HASH, full_name: name)
+    subscription = Subscription.create!({ client_id: client.id, partner_type: "training", provider_id: @academy.id, provider_package_id: package&.id,
+                                          status: "active", price_piastres: amount, commission_percent: 15, commission_piastres: commission,
+                                          starts_at: at, ends_at: at + 30.days, sessions_total: package ? 8 : 1 }.merge(sub))
+    Payment.create!({ client_id: client.id, purpose: "subscription", subscription_id: subscription.id, amount_piastres: amount,
+                      provider: "paymob", status: "paid", paid_at: at }.merge(more))
+  end
+
+  def refund(payment, amount)
+    admin = AdminUser.find_or_create_by!(email: "money@coachna.app") { _1.assign_attributes(name: "Money", password: "Secret123") }
+    PaymentRefund.create!(payment: payment, amount_piastres: amount, reason: "x", admin_user: admin)
+    payment.update!(status: "refunded") if amount == payment.amount_piastres
+  end
+
+  def list(query = {}, as_user: @owner)
+    get "/provider/payments", params: query, headers: auth(as_user)
+    (data || {})["payments"]&.map { _1["id"] }
+  end
+
+  test "what clients paid, the commission and the share, newest first" do
+    old = pay(at: 40.days.ago)
+    new = pay(at: 1.day.ago, amount: 160_000, commission: 24_000)
+    pay(status: "pending", paid_at: nil)
+    pay(status: "failed", paid_at: nil)
+
+    assert_equal [ new.id, old.id ], list
+    assert_equal({ "paidPiastres" => 280_000, "commissionPiastres" => 42_000, "sharePiastres" => 238_000, "counted" => 2, "notCounted" => 0 }, summary)
+    item = data["payments"].first
+    assert_equal [ "Mona", "Group swim", 8, 30, "package", "paid", 160_000, 24_000, 136_000, 15.0 ],
+                 item.values_at("clientFirstName", "packageName", "sessions", "days", "kind", "status", "paidPiastres", "commissionPiastres", "sharePiastres", "commissionPercent")
+  end
+
+  test "a discount: CoachNa's own leaves everything as without it, the academy's own lowers it" do
+    admin = AdminUser.create!(email: "promo@coachna.app", name: "Promo", password: "Secret123")
+    ours = PromoCode.create!(created_by_admin_id: admin.id, code: "OURS", kind: "percent", value: 20, funded_by: "platform")
+    theirs = PromoCode.new(created_by_admin_id: admin.id, code: "THEIRS", kind: "percent", value: 20, funded_by: "coach").tap { _1.save!(validate: false) } # codes made before only CoachNa could fund one
+    pay(amount: 100_000, commission: -2_000, sub: { promo_code_id: ours.id, discount_piastres: 20_000 })
+    list
+    assert_equal [ 120_000, 18_000, 102_000 ], summary.values_at("paidPiastres", "commissionPiastres", "sharePiastres")
+    pay(amount: 100_000, commission: 18_000, sub: { promo_code_id: theirs.id, discount_piastres: 20_000 })
+    list
+    assert_equal [ 220_000, 36_000, 184_000 ], summary.values_at("paidPiastres", "commissionPiastres", "sharePiastres")
+  end
+
+  test "refunds: part of one counts what was kept, a whole one and one waiting are listed but not counted" do
+    part = pay(at: 1.day.ago)
+    whole = pay(at: 2.days.ago)
+    waiting = pay(at: 3.days.ago, refund_needed_at: Time.current)
+    refund(part, 60_000)
+    refund(whole, 120_000)
+
+    assert_equal [ part.id, whole.id, waiting.id ], list
+    assert_equal({ "paidPiastres" => 60_000, "commissionPiastres" => 9_000, "sharePiastres" => 51_000, "counted" => 1, "notCounted" => 2 }, summary)
+    assert_equal [ [ "partly_refunded", 51_000, 60_000 ], [ "refunded", 102_000, 120_000 ], [ "being_refunded", 102_000, 0 ] ],
+                 data["payments"].map { _1.values_at("status", "sharePiastres", "refundedPiastres") }
+  end
+
+  test "filters: dates, package or one session, paid or refunded" do
+    a = pay(at: 1.day.ago)
+    b = pay(at: 10.days.ago, package: nil)
+    c = pay(at: 20.days.ago)
+    refund(c, 120_000)
+    { { kind: "package" } => [ a, c ], { kind: "single" } => [ b ], { status: "paid" } => [ a, b ], { status: "refunded" } => [ c ],
+      { from: 5.days.ago.iso8601 } => [ a ], { to: 5.days.ago.iso8601 } => [ b, c ] }.each do |query, want|
+      assert_equal want.map(&:id), list(query), query.inspect
+    end
+    [ { kind: "x" }, { status: "x" }, { from: "x" }, { before: "x" } ].each do |query|
+      list(query)
+      assert_response :bad_request, query.inspect
+    end
+  end
+
+  test "pages (two paid at the same moment too), with the whole period's sum on the first" do
+    at = 2.days.ago.change(usec: 123_456)
+    made = [ pay(at: 1.day.ago), *[ pay(at: at), pay(at: at) ].sort_by(&:id).reverse ]
+    size = ProviderApp::Payments::PAGE_SIZE
+    silence_warnings { ProviderApp::Payments.const_set(:PAGE_SIZE, 2) }
+    assert_equal made.first(2).map(&:id), list
+    assert_equal 3, summary["counted"]
+    assert_equal [ made.last.id ], list({ before: data["nextBefore"] })
+    assert_nil data["nextBefore"]
+    assert_nil summary
+  ensure
+    silence_warnings { ProviderApp::Payments.const_set(:PAGE_SIZE, size) }
+  end
+
+  test "one bill: a single session says which, and how it was paid" do
+    branch = Branch.create!(provider: @academy, name: "Main", status: "active")
+    payment = pay(package: nil, method: "card", card_brand: "Visa", card_last4: "1234")
+    slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: @sara.id, kind: "group", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 5)
+    Booking.create!(client_id: payment.client_id, slot: slot, provider: @academy, subscription_id: payment.subscription_id, status: "booked")
+
+    get "/provider/payments/#{payment.id}", headers: auth(@owner)
+
+    assert_response :ok
+    bill = data["payment"]
+    assert_equal [ "single", nil, 1, "card" ], bill.values_at("kind", "packageName", "sessions", "method")
+    assert_equal [ slot.id, "Main", "Sara" ], bill["session"].values_at("slotId", "branchName", "coachName")
+    assert_not_includes response.body, "1234"
+  end
+
+  test "nobody else's: another provider, an academy coach, a gym" do
+    payment = pay
+    other = Provider.create!(name: "Other", kind: "trainer", status: "approved", sports: %w[tennis])
+    boss = member(other, "Boss", "+201012364050", is_owner: true)
+    assert_equal [], list(as_user: boss)
+    get "/provider/payments/#{payment.id}", headers: auth(boss)
+    assert_response :not_found
+    [ "/provider/payments", "/provider/payments/#{payment.id}" ].each do |path|
+      get path, headers: auth(@sara)
+      assert_response :forbidden
+    end
+    gym = Provider.create!(name: "Gym", kind: "gym", status: "approved")
+    get "/provider/payments", headers: auth(member(gym, "Gym", "+201012364051", is_owner: true))
+    assert_response :forbidden
+  end
+end

@@ -20,6 +20,33 @@ class Admin::ProviderDecisionTest < ActiveSupport::TestCase
     assert_not_nil @provider.reviewed_at
   end
 
+  test "approve! tells a private coach or academy with no weekly times to add them, in the push and the email" do
+    @provider.update!(kind: "academy")
+    owner = @provider.gym_users.first
+    owner.update!(email: "owner@example.com", status: "active")
+    branch = Branch.create!(provider: @provider, name: "Main", status: "active")
+    sent = lambda do
+      @provider.update!(status: "pending_review")
+      OutboxMessage.delete_all
+      Admin::ProviderDecision.approve!(provider: @provider, admin: @admin, commission: "20")
+      OutboxMessage.all.map(&:payload).partition { _1.key?("recipient") }.map(&:first)
+    end
+
+    push, email = sent.call
+    assert_equal "Clients can't see you yet. Open the app to see what is missing.", push.dig("body", "en")
+    assert_equal true, email.dig("data", "hidden")
+    assert_nil email.dig("data", "reason")
+
+    ProviderPackage.create!(provider: @provider, name: "Eight", duration_days: 30, price_piastres: 10_000, session_count: 8, booking_type: "group")
+    push, = sent.call
+    assert_equal "Clients can't see you yet. Add your weekly times.", push.dig("body", "en")
+
+    AvailabilityRule.create!(provider: @provider, branch: branch, kind: "group", capacity: 5, weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    push, email = sent.call
+    assert_equal "You can now start taking clients.", push.dig("body", "en")
+    assert_nil email.dig("data", "hidden")
+  end
+
   test "approve! creates one ProviderStatusChange with correct fields" do
     assert_difference "ProviderStatusChange.count", 1 do
       Admin::ProviderDecision.approve!(provider: @provider, admin: @admin, commission: "15")

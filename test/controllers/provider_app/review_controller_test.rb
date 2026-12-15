@@ -43,9 +43,20 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     get "/provider/profile/status", headers: auth_headers
 
     assert_response :ok
-    assert_equal %w[sports package documents area schedule], data["missing"]
+    assert_equal %w[sports package documents area], data["missing"]
     assert_equal "incomplete", data["status"]
     assert_nil data["rejectionReason"]
+  end
+
+  test "what keeps clients from finding them, for the card on Home; not for a gym" do
+    get "/provider/profile/status", headers: auth_headers
+    assert_equal %w[package schedule], data["goLive"]
+    make_fully_satisfied
+    get "/provider/profile/status", headers: auth_headers
+    assert_equal [], data["goLive"]
+    @provider.update!(kind: "gym")
+    get "/provider/profile/status", headers: auth_headers
+    assert_nil data["goLive"]
   end
 
   test "GET status returns required fields" do
@@ -95,7 +106,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal false, body["success"]
     assert_equal "missing requirements", body["error"]
-    assert_equal %w[sports package documents area schedule], body["missing"]
+    assert_equal %w[sports package documents area], body["missing"]
     assert_equal "incomplete", @provider.reload.status
   end
 

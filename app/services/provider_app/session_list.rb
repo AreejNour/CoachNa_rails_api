@@ -10,9 +10,10 @@ module ProviderApp
   module SessionList
     RECENT_DAYS = 7
 
-    def self.call(provider:, scope:, days:, coach_id: nil, added: false)
+    # `range` (start...end) replaces the usual window, for the calendar's months.
+    def self.call(provider:, scope:, days: nil, coach_id: nil, range: nil, added: false)
       owner = provider.gym_users.find_by(is_owner: true)
-      base = scope.where(starts_at: RECENT_DAYS.days.ago..days.days.from_now)
+      base = scope.where(starts_at: range || (RECENT_DAYS.days.ago..days.days.from_now))
       # Also listed: any slot with a cancelled-by booking (a client cancel is shown even on an open, bookable slot).
       moved = base.where(id: Booking.where.not(cancelled_by: nil).select(:slot_id))
       slots = base.where(id: Booking.active.select(:slot_id)).or(moved)

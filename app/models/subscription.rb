@@ -7,6 +7,8 @@ class Subscription < ApplicationRecord
   belongs_to :child, class_name: "ClientChild", optional: true # training bought for a child; nil = the client
   belongs_to :coach_package, foreign_key: :package_id, optional: true, inverse_of: false
   belongs_to :promo_code, optional: true
+  # A private coach's or academy's package; nil for one session bought on its own.
+  belongs_to :provider_package, optional: true
 
   # Coach subscriptions only — gym memberships get their own admin view later.
   scope :coaches_only, -> { where(partner_type: "coach") }

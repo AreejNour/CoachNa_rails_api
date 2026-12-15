@@ -1,7 +1,7 @@
 module ProviderApp
   # The pushes for a replacement request's events. Same payloads and copy as the Node API's
   # `replacementNotify` (src/training/replacement.ts) so both apps show the same thing; the time text is
-  # SessionTimeText's Cairo time with Arabic digits. Staff get a push only ({screen: "provider_sessions"});
+  # SessionTimeText's Cairo time with Arabic digits. Staff get {screen: "provider_sessions"} (a gym's the push only);
   # the client gets an in-app row plus the push ({screen: "training_bookings"}). Written through
   # CoachApp::Outbox.push!, which publishes after the outermost commit.
   #  - accepted / declined: the side that asked; withdrawn: the side that was
@@ -34,8 +34,10 @@ module ProviderApp
                     (event == "declined" && requester == "client") || (event == "withdrawn" && requester == "staff")
 
       if tell_staff && (text = to_staff(event, facts))
+        # Nothing waits for an answer any more: it opens the session, the new one once accepted.
+        slot_id = event == "accepted" && request.new_booking_id ? Booking.find(request.new_booking_id).slot_id : slot.id
         staff_recipients(slot, provider, requester == "staff" ? request.requested_by_id : nil).each do |gym_user_id|
-          CoachApp::Outbox.push!(payload: { recipient: { type: "provider", id: gym_user_id }, **text, data: { screen: "provider_sessions" } },
+          CoachApp::Outbox.push!(payload: { recipient: { type: "provider", id: gym_user_id }, **text, data: { screen: "provider_sessions", slotId: slot_id, coachId: handler&.id }.compact },
                                  type: TYPES.fetch(event))
         end
       end
