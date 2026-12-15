@@ -129,4 +129,36 @@ class Admin::PromoLossCheckTest < ActiveSupport::TestCase
     # 90000 package: 1000 < 18000, no loss. 1500 package: 1500 - 1000 < 1000, code refused there.
     assert_equal 0, result[:affected_count]
   end
+
+  def make_academy
+    academy = Provider.create!(name: "Academy", kind: "academy", status: "approved", commission_percent: 10,
+                               single_group_price_piastres: 25_000)
+    ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 160_000,
+                            session_count: 8, booking_type: "group")
+    academy
+  end
+
+  test "a training code is checked against training packages and single sessions only" do
+    make_academy
+    # 20% of 160,000 is 32,000 against 16,000 commission; 20% of 25,000 is 5,000 against 2,500.
+    result = Admin::PromoLossCheck.call(code(applies_to: "training", value: 20))
+
+    assert_equal 2, result[:affected_count]
+    assert_equal 16_000, result[:worst_loss_piastres]
+  end
+
+  test "a duration rule leaves single sessions out, as the API refuses them" do
+    make_academy
+    result = Admin::PromoLossCheck.call(code(applies_to: "training", value: 20, min_duration_days: 7))
+
+    assert_equal 1, result[:affected_count]
+  end
+
+  test "a nutrition code ignores training prices" do
+    make_academy
+    # 20% equals the low coach's commission and is under the high one's.
+    result = Admin::PromoLossCheck.call(code(applies_to: "nutrition", value: 20))
+
+    assert_equal 0, result[:affected_count]
+  end
 end

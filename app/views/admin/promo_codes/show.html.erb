@@ -22,6 +22,7 @@
     <div class="card-head"><h2>Rules</h2></div>
     <div class="card-body">
       <div class="field"><span class="k">Discount</span><span class="v"><%= promo_discount_label(code) %></span></div>
+      <div class="field"><span class="k">Works on</span><span class="v"><%= promo_service_label(code) %></span></div>
       <div class="field"><span class="k">Dates (Cairo time)</span><span class="v"><%= promo_dates(code) %></span></div>
       <div class="field"><span class="k">Uses (paid) / limit</span><span class="v"><%= @uses %> / <%= code.max_uses || "∞" %></span></div>
       <div class="field"><span class="k">Uses per patient</span><span class="v"><%= code.max_uses_per_client || "∞" %></span></div>

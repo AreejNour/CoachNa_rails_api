@@ -88,6 +88,15 @@ module AdminHelper
     label
   end
 
+  PROMO_SERVICE_LABELS = { "nutrition" => "Nutrition plans",
+                           "training" => "Training (academies and private coaches)",
+                           "all" => "Both" }.freeze
+
+  # What a promo code works on.
+  def promo_service_label(code)
+    PROMO_SERVICE_LABELS[code.applies_to]
+  end
+
   # "Dec 01, 2026 00:00 – Jan 01, 2027 00:00" in Cairo time, with "now" / "no end" for an open end.
   def promo_dates(code)
     fmt = ->(t) { t&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%b %d, %Y %H:%M") }
@@ -205,6 +214,16 @@ module AdminHelper
   # "Payment & refunds" for a support ticket's topic.
   def support_topic_label(topic)
     SUPPORT_TOPICS[topic.to_s] || topic.to_s.humanize
+  end
+
+  # A branch's opening hours in words: "Sat 08:00 – 22:00, Sun 10:00 – 02:00". Older rows may hold other shapes.
+  def opening_hours_label(hours)
+    return hours.to_s unless hours.is_a?(Hash)
+
+    %w[sat sun mon tue wed thu fri].filter_map do |day|
+      open, close = hours[day].is_a?(Hash) ? hours[day].values_at("open", "close") : nil
+      "#{day.humanize} #{open} – #{close}" if open && close
+    end.join(", ").presence || hours.to_json
   end
 
   # Items waiting in each admin queue ({ coaches:, providers:, reviews:, support: }), counted once per

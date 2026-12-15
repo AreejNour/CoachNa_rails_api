@@ -25,7 +25,12 @@ module ProviderApp
       [ lat, lng ]
     end
 
-    def self.working_hours(value)
+    # { "sat" => { "open" => "08:00", "close" => "22:00" } }; a day left out is closed, and closing before
+    # opening means after midnight. Private coaches and academies (+clearable+) can also clear them with null,
+    # and can't send the same time twice. Gyms are left as they were.
+    def self.working_hours(value, clearable: false)
+      return nil if value.nil? && clearable
+
       hash = plain_hash(value)
       CoachApp::Input.invalid! if hash.empty?
       hash.each do |day, hours|
@@ -34,7 +39,8 @@ module ProviderApp
         open  = hours["open"]
         close = hours["close"]
         CoachApp::Input.invalid! unless open.is_a?(String) && close.is_a?(String) &&
-                                        open.match?(TIME) && close.match?(TIME)
+                                        open.match?(TIME) && close.match?(TIME) &&
+                                        (!clearable || open != close)
       end
       hash
     end

@@ -23,6 +23,7 @@ class Provider < ApplicationRecord
   has_many :availability_rules, dependent: :destroy
   has_many :session_slots, dependent: :destroy
   has_many :training_reviews
+  has_many :branch_reviews
   has_many :gym_reviews
 
   # Ages of the children a trainer / academy takes: both set, or both nil (not said).

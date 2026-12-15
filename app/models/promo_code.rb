@@ -3,6 +3,8 @@
 # codes come in a later step. Money is integer piastres.
 class PromoCode < ApplicationRecord
   KINDS = %w[percent fixed].freeze
+  # What a code works on: nutrition plans, training (academies and private coaches, never gyms), or both.
+  SERVICES = %w[nutrition training all].freeze
   MIN_PAYABLE_PIASTRES = 1000
   MIN_FIXED_PIASTRES = 100
   # Largest money amount (EGP 1,000,000) and count the form accepts; the columns are 32-bit integers.
@@ -27,6 +29,7 @@ class PromoCode < ApplicationRecord
   validates :code, presence: true, uniqueness: { case_sensitive: false }
   validates :code, format: { with: /\A[A-Z0-9]{3,20}\z/, message: "must be 3-20 letters or digits" }, allow_blank: true
   validates :kind, inclusion: { in: KINDS }
+  validates :applies_to, inclusion: { in: SERVICES }
   validates :value, numericality: { only_integer: true, less_than_or_equal_to: MAX_PIASTRES }
   validates :funded_by, inclusion: { in: %w[platform], message: "must be platform" }
   validates :created_by_admin_id, presence: true
@@ -42,6 +45,7 @@ class PromoCode < ApplicationRecord
   validate :date_range
   validate :package_matches_coach
   validate :restrictions_exist
+  validate :restrictions_only_for_nutrition
 
   scope :expired_now, -> { where(ends_at: ..Time.current) }
   scope :for_filter, lambda { |filter|
@@ -65,9 +69,23 @@ class PromoCode < ApplicationRecord
     CoachPackage.where(is_active: true).joins(:coach).where(coaches: { status: "approved" })
   end
 
-  def self.max_active_package_price
-    sellable_packages.maximum(:price_piastres)
+  # Training packages the API can sell: of approved academies and private coaches.
+  def self.sellable_training_packages
+    ProviderPackage.active.where.not(session_count: nil).joins(:provider)
+                   .where(providers: { status: "approved", kind: %w[trainer academy] })
   end
+
+  # The dearest active package among what a code for this service can be used on.
+  def self.max_active_package_price(applies_to = "nutrition")
+    [
+      (sellable_packages.maximum(:price_piastres) unless applies_to == "training"),
+      (sellable_training_packages.maximum(:price_piastres) unless applies_to == "nutrition")
+    ].compact.max
+  end
+
+  # Both are true for a code that works on both.
+  def nutrition? = applies_to != "training"
+  def training? = applies_to != "nutrition"
 
   def percent? = kind == "percent"
   def fixed? = kind == "fixed"
@@ -91,7 +109,7 @@ class PromoCode < ApplicationRecord
     elsif fixed?
       if value < MIN_FIXED_PIASTRES
         errors.add(:value, "must be at least EGP 1")
-      elsif (max = self.class.max_active_package_price) && value > max - MIN_PAYABLE_PIASTRES
+      elsif (max = self.class.max_active_package_price(applies_to)) && value > max - MIN_PAYABLE_PIASTRES
         errors.add(:value, "must leave at least EGP 10 on the most expensive active package " \
                            "(at most EGP #{(max - MIN_PAYABLE_PIASTRES) / 100.0})")
       end
@@ -111,6 +129,15 @@ class PromoCode < ApplicationRecord
   def restrictions_exist
     errors.add(:restrict_coach_id, "is not a known coach") if restrict_coach_id.present? && restrict_coach.nil?
     errors.add(:restrict_package_id, "is not a known package") if restrict_package_id.present? && restrict_package.nil?
+  end
+
+  # Coaches and packages here are nutrition ones: such a code could never be used on training.
+  def restrictions_only_for_nutrition
+    return if applies_to == "nutrition"
+
+    message = "can only be chosen for a nutrition code"
+    errors.add(:restrict_coach_id, message) if restrict_coach_id.present?
+    errors.add(:restrict_package_id, message) if restrict_package_id.present?
   end
 
   def package_matches_coach

@@ -96,6 +96,7 @@ Rails.application.routes.draw do
     patch "me/password",            to: "me#update_password"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
+    patch "about",                  to: "abouts#update"
     patch "audience",               to: "audiences#update"
     patch "single-prices",          to: "single_prices#update"
     patch "cancel-rules",           to: "cancel_rules#update"

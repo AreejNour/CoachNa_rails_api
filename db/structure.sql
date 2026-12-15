@@ -646,6 +646,8 @@ CREATE TABLE public.promo_codes (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     max_uses_per_client integer DEFAULT 1,
+    applies_to text DEFAULT 'nutrition'::text NOT NULL,
+    CONSTRAINT promo_codes_applies_to_valid CHECK ((applies_to = ANY (ARRAY['nutrition'::text, 'training'::text, 'all'::text]))),
     CONSTRAINT promo_codes_code_format CHECK ((code ~ '^[A-Z0-9]{3,20}$'::text)),
     CONSTRAINT promo_codes_fixed_min CHECK (((kind <> 'fixed'::text) OR (value >= 100))),
     CONSTRAINT promo_codes_funded_by_valid CHECK ((funded_by = ANY (ARRAY['platform'::text, 'coach'::text]))),
@@ -1974,6 +1976,8 @@ CREATE TABLE public.providers (
     single_private_price_piastres integer,
     child_min_age integer,
     child_max_age integer,
+    about text,
+    CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
     CONSTRAINT providers_child_ages_check CHECK ((((child_min_age IS NULL) AND (child_max_age IS NULL)) OR ((child_min_age IS NOT NULL) AND (child_max_age IS NOT NULL) AND (child_min_age >= 1) AND (child_max_age <= 17) AND (child_min_age <= child_max_age)))),
     CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),
@@ -2346,6 +2350,26 @@ CREATE TABLE public.training_reviews (
     CONSTRAINT training_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
     CONSTRAINT training_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
 );
+
+-- branch_reviews: Node migration 0098 (a client's stars for an academy branch).
+CREATE TABLE public.branch_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    booking_id uuid,
+    rating integer NOT NULL,
+    status text DEFAULT 'visible'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT branch_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
+    CONSTRAINT branch_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
+);
+
+ALTER TABLE ONLY public.branch_reviews ADD CONSTRAINT branch_reviews_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX branch_reviews_client_branch_unique ON public.branch_reviews USING btree (client_id, branch_id) WHERE (status <> 'hidden'::text);
+CREATE INDEX branch_reviews_provider_status_idx ON public.branch_reviews USING btree (provider_id, status);
+CREATE INDEX branch_reviews_branch_status_idx ON public.branch_reviews USING btree (branch_id, status);
+ALTER TABLE ONLY public.branch_reviews ADD CONSTRAINT branch_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_pkey PRIMARY KEY (id);
