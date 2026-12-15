@@ -216,6 +216,16 @@ module AdminHelper
     SUPPORT_TOPICS[topic.to_s] || topic.to_s.humanize
   end
 
+  # A branch's opening hours in words: "Sat 08:00 – 22:00, Sun 10:00 – 02:00". Older rows may hold other shapes.
+  def opening_hours_label(hours)
+    return hours.to_s unless hours.is_a?(Hash)
+
+    %w[sat sun mon tue wed thu fri].filter_map do |day|
+      open, close = hours[day].is_a?(Hash) ? hours[day].values_at("open", "close") : nil
+      "#{day.humanize} #{open} – #{close}" if open && close
+    end.join(", ").presence || hours.to_json
+  end
+
   # Items waiting in each admin queue ({ coaches:, providers:, reviews:, support: }), counted once per
   # request; the sidebar badges and the Overview cards share it.
   def admin_attention_counts

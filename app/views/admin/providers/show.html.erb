@@ -103,6 +103,7 @@
       <dt>Phone</dt><dd><%= @provider.owner&.phone || "—" %></dd>
       <dt>Email</dt><dd><%= @provider.owner&.email.presence || "—" %></dd>
       <dt>Kind</dt><dd><%= provider_kind_label(@provider) %></dd>
+      <% if @provider.about.present? %><dt>About</dt><dd><%= simple_format(h(@provider.about), {}, sanitize: false) %></dd><% end %>
       <dt>Commission</dt><dd><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></dd>
     </dl>
 
@@ -268,7 +269,7 @@
         <% end %>
         <% if branch.gender_policy.present? %><dt>Gender policy</dt><dd><%= branch.gender_policy %></dd><% end %>
         <% if branch.latitude || branch.longitude %><dt>Location</dt><dd><%= [branch.latitude, branch.longitude].compact.join(", ") %></dd><% end %>
-        <% if branch.working_hours.present? %><dt>Working hours</dt><dd><%= branch.working_hours %></dd><% end %>
+        <% if branch.working_hours.present? %><dt>Opening hours</dt><dd><%= opening_hours_label(branch.working_hours) %></dd><% end %>
       </dl>
       <% if editable %>
         <div class="hstack mt">

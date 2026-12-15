@@ -42,7 +42,7 @@ module ProviderApp
       end
       attrs[:directions] = CoachApp::Input.field(:directions) { optional_text(params[:directions], max: DIRECTIONS_MAX) } if params.key?(:directions)
       attrs[:what_to_bring] = CoachApp::Input.field(:what_to_bring) { optional_text(params[:whatToBring], max: BRING_MAX) } if params.key?(:whatToBring)
-      attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours]) if params.key?(:workingHours)
+      attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours], clearable: kind != "gym") if params.key?(:workingHours)
 
       if params.key?(:sessionMinutes)
         value = params[:sessionMinutes]

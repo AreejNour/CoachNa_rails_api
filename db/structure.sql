@@ -1976,6 +1976,8 @@ CREATE TABLE public.providers (
     single_private_price_piastres integer,
     child_min_age integer,
     child_max_age integer,
+    about text,
+    CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
     CONSTRAINT providers_child_ages_check CHECK ((((child_min_age IS NULL) AND (child_max_age IS NULL)) OR ((child_min_age IS NOT NULL) AND (child_max_age IS NOT NULL) AND (child_min_age >= 1) AND (child_max_age <= 17) AND (child_min_age <= child_max_age)))),
     CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),

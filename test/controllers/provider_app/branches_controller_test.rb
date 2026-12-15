@@ -467,4 +467,47 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
          headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@sara.id)}" }, as: :json
     assert_response :forbidden
   end
+
+  HOURS = { "sat" => { "open" => "08:00", "close" => "22:00" }, "sun" => { "open" => "10:00", "close" => "02:00" } }.freeze
+
+  test "opening hours are saved and cleared, also by an approved provider" do
+    %w[incomplete approved].each do |status|
+      @provider.update!(status: status)
+      do_patch(@branch.id, { workingHours: HOURS })
+      assert_response :ok
+      assert_equal HOURS, data["branch"]["workingHours"]
+
+      do_patch(@branch.id, { workingHours: nil })
+      assert_response :ok
+      assert_nil @branch.reload.working_hours
+    end
+  end
+
+  test "opening and closing can't be the same time" do
+    do_patch(@branch.id, { workingHours: { "sat" => { "open" => "08:00", "close" => "08:00" } } })
+    assert_failure :bad_request, "validation failed"
+    assert_nil @branch.reload.working_hours
+  end
+
+  test "a gym open around the clock keeps the hours it could always send" do
+    @provider.update!(kind: "gym")
+    do_patch(@branch.id, { workingHours: { sat: { open: "00:00", close: "00:00" } } })
+    assert_response :success
+    assert_equal({ "sat" => { "open" => "00:00", "close" => "00:00" } }, @branch.reload.working_hours)
+  end
+
+  test "an approved gym still can't change its hours without a review" do
+    @provider.update!(kind: "gym", status: "approved")
+    do_patch(@branch.id, { workingHours: HOURS })
+    assert_failure :conflict, "branches not editable in current state"
+    assert_nil @branch.reload.working_hours
+  end
+
+  test "a gym can't clear its hours" do
+    @provider.update!(kind: "gym")
+    @branch.update!(working_hours: HOURS)
+    do_patch(@branch.id, { workingHours: nil })
+    assert_response :bad_request
+    assert_equal HOURS, @branch.reload.working_hours
+  end
 end

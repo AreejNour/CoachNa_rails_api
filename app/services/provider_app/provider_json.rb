@@ -20,6 +20,8 @@ module ProviderApp
         childAges: provider.child_ages,
         singlePrices: single_prices(provider),
         cancelRules: CancelRules.json(provider),
+        # The academy's own words; `description` below is its first branch's.
+        about: provider.about,
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),
