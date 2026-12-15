@@ -659,7 +659,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     texts = capture_texts do
       post admin_providers_path, params: { provider: {
         kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", phone: "1001234567", country: "EG",
-        commission: "15", sports: [ "swimming" ], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
+        commission: "15", owner_sports: [ "swimming" ], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
       } }
     end
     provider = Provider.find_by!(name: "Nile Academy")

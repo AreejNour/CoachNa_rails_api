@@ -57,20 +57,11 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "phone already registered", response.parsed_body["error"]
   end
 
-  test "per-coach sports are refused while the academy has one sport" do
-    @academy.update!(sports: %w[swimming])
-    add_coach(sports: %w[tennis])
-
-    assert_response :conflict
-    assert_equal "academy sport set", response.parsed_body["error"]
-  end
-
-  test "a coach can be added with no sports while the academy has one sport" do
-    @academy.update!(sports: %w[swimming])
+  test "a coach can't be added without a sport" do
     add_coach(sports: [])
 
-    assert_response :created
-    assert_equal [], data["coach"]["sports"]
+    assert_response :bad_request
+    assert_nil GymUser.find_by(phone: "+201011112222")
   end
 
   test "junk sports or a missing name are refused" do
@@ -220,7 +211,8 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   def patch_coach(coach, body) = patch("/provider/coaches/#{coach.id}", params: body, headers: headers, as: :json)
 
   def make_coach(branches: [])
-    coach = GymUser.create!(provider: @academy, name: "Sara", phone: "+2010#{rand(10**8).to_s.rjust(8, '0')}", status: "invited")
+    coach = GymUser.create!(provider: @academy, name: "Sara", phone: "+2010#{rand(10**8).to_s.rjust(8, '0')}", status: "invited",
+                            sports: %w[swimming])
     branches.each { coach.coach_branches.create!(branch: _1) }
     coach
   end
@@ -238,7 +230,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "create with branchIds assigns them" do
     two_branches
-    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", branchIds: [ @zayed.id ] },
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", sports: %w[swimming], branchIds: [ @zayed.id ] },
                               headers: headers, as: :json
 
     assert_response :created
@@ -328,6 +320,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "owner can set their own branchIds" do
     two_branches
+    @owner.update!(sports: %w[swimming])
 
     patch_coach(@owner, { branchIds: [ @main.id, @zayed.id ] })
 
@@ -344,7 +337,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
     assert_response :ok
 
-    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", branchIds: [ @zayed.id ] },
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", sports: %w[swimming], branchIds: [ @zayed.id ] },
                               headers: headers, as: :json
 
     assert_response :created
@@ -376,7 +369,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   DETAILS = { gender: "female", experienceYears: 8, languages: %w[english arabic] }.freeze
 
   test "a coach's details are saved, kept when not sent, and cleared with null" do
-    post "/provider/coaches", params: { name: "Hana", phone: "01011113333", country: "EG", sports: [] }.merge(DETAILS),
+    post "/provider/coaches", params: { name: "Hana", phone: "01011113333", country: "EG", sports: %w[yoga] }.merge(DETAILS),
                               headers: headers, as: :json
     assert_response :created
     coach = data["coach"]

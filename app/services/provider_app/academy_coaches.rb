@@ -12,6 +12,7 @@ module ProviderApp
       def add!(provider, name:, phone:, sports:, branch_ids: nil, details: {})
         name   = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) }
         sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) }
+        CoachApp::Input.field(:sports) { CoachApp::Input.invalid! } if sports.empty?
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids.nil?
         details = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
 
@@ -44,12 +45,16 @@ module ProviderApp
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
         CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
+        # Whoever coaches at an academy teaches at least one sport.
+        if attrs.fetch(:coaches, coach.coaches) && attrs.fetch(:sports, coach.sports).empty?
+          CoachApp::Input.field(:sports) { CoachApp::Input.invalid! }
+        end
 
         save = proc do
           coach.update!(attrs) if attrs.any?
           CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
         end
-        attrs.key?(:sports) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
+        attrs.key?(:sports) || attrs.key?(:coaches) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
         coach
       end
 
@@ -59,7 +64,8 @@ module ProviderApp
         booked = booked_upcoming_count(provider, coach)
         raise ApiError.new(409, "coach has booked sessions", count: booked) if booked.positive?
 
-        GymUser.transaction do
+        # Refused (409 "sport in use") when clients would be left with a sport nobody here teaches.
+        SessionSport.changing!(provider) do
           coach.update!(status: "removed", sports: [])
           RefreshTokens.revoke_all(coach.id)
           stop_future_sessions(provider, coach)
@@ -114,13 +120,8 @@ module ProviderApp
         ids.size == 1 ? ids : []
       end
 
-      # Coaches get their own sports only while the academy has no single academy sport.
-      def coach_sports(provider, value)
-        sports = Sports.parse_coach(value)
-        raise ApiError.new(409, "academy sport set") if sports.any? && provider.sports.any?
-
-        sports
-      end
+      # A coach's own sports: 1-5 known keys (an empty list is refused by the callers).
+      def coach_sports(_provider, value) = Sports.parse_coach(value)
 
       # Only the owner's "I also coach" can be switched; a coach is always a coach.
       def coaches_flag(coach, value)

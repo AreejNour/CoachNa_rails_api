@@ -75,7 +75,9 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   def complete_academy(docs:)
-    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete", sports: %w[swimming])
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete", sports: [])
+    GymUser.create!(provider: academy, name: "Owner", phone: "+201055500#{rand(100..999)}", is_owner: true, status: "active",
+                    coaches: true, sports: %w[swimming])
     Branch.create!(provider: academy, name: "Main", status: "active", gender_policy: "mixed", governorate: "giza", area: "october")
     ProviderPackage.create!(provider: academy, name: "Group", duration_days: 30, price_piastres: 10_000,
                             session_count: 8, booking_type: "group", party_size: nil)
@@ -94,9 +96,9 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
     assert_equal [], ProviderApp::ReviewStatus.missing(academy)
   end
 
-  test "an academy must have exactly one sport" do
+  test "an academy needs a sport for every coaching member" do
     academy = complete_academy(docs: %w[id_front id_back commercial_registration])
-    academy.update!(sports: [])
+    academy.gym_users.first.update!(sports: [])
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
   end
 
@@ -129,8 +131,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
 
   test "a per-coach academy with nobody coaching has a sports gap" do
     academy = complete_academy(docs: %w[id_front id_back commercial_registration])
-    academy.update!(sports: [])
-    GymUser.create!(provider: academy, name: "Owner", phone: "+201055550003", is_owner: true, status: "active", coaches: false)
+    academy.gym_users.update_all(coaches: false)
 
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
   end

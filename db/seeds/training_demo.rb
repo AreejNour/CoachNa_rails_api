@@ -245,8 +245,10 @@ module TrainingDemoSeed
 
   def self.create_provider(spec, password_hash)
     now = Time.current
+    academy = spec[:kind] == "academy"
+    # An academy has no sport of its own: the one listed here is what its owner and coaches teach unless they list theirs.
     provider = Provider.create!(
-      name: spec[:name], kind: spec[:kind], status: "approved", sports: spec[:sports],
+      name: spec[:name], kind: spec[:kind], status: "approved", sports: academy ? [] : spec[:sports],
       audience: spec[:audience], people_of_determination: spec[:determination],
       commission_percent: COMMISSION, reviewed_at: now, profile_submitted_at: now
     )
@@ -258,10 +260,10 @@ module TrainingDemoSeed
     end
     owner_coaches = spec[:kind] == "trainer" || spec[:owner_coaches]
     owner = member(provider, spec[:name], spec[:phone], password_hash, owner: true,
-                   coaches: owner_coaches, sports: spec[:owner_sports] || [])
+                   coaches: owner_coaches, sports: spec[:owner_sports] || (academy ? spec[:sports] : []))
     branches.each { |b| owner.coach_branches.create!(branch: b) } if spec[:kind] == "academy" && owner_coaches
     coaches = (spec[:coaches] || []).map do |c|
-      m = member(provider, c[:name], c[:phone], password_hash, owner: false, coaches: true, sports: c[:sports] || [])
+      m = member(provider, c[:name], c[:phone], password_hash, owner: false, coaches: true, sports: c[:sports] || spec[:sports])
       c[:branches].each { |i| m.coach_branches.create!(branch: branches[i]) }
       m
     end
@@ -278,7 +280,7 @@ module TrainingDemoSeed
       branch = branches[r[:branch]]
       start  = Time.zone.parse("2000-01-01 #{r[:start]}")
       # A locked provider forces every session to its audience; a mixed one may vary per session.
-      audience = Provider::LOCKED_AUDIENCES.include?(spec[:audience]) ? spec[:audience] : (r[:audience] || "mixed")
+      audience = spec[:audience] == "mixed" ? (r[:audience] || "mixed") : spec[:audience]
       r[:days].each do |day|
         provider.availability_rules.create!(
           branch: branch, # No coach = the owner (a trainer, or an academy's coaching owner).
