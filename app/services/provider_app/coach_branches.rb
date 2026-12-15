@@ -15,6 +15,18 @@ module ProviderApp
       active # normalised (lowercase) ids
     end
 
+    # An academy with one open branch leaves no choice: everyone who coaches and has no open branch works there.
+    # Called whenever that can become true: sign-up, a branch added or restored, another one hidden.
+    def assign_only!(provider)
+      return unless provider.kind == "academy"
+
+      ids = provider.branches.active.pluck(:id)
+      return unless ids.one?
+
+      placed = CoachBranch.where(branch_id: ids).select(:gym_user_id)
+      provider.gym_users.coaching.where.not(id: placed).find_each { _1.coach_branches.create!(branch_id: ids.first) }
+    end
+
     # Replaces the member's assignments among active branches (hidden-branch ones are kept).
     # keep_busy: never un-assign (and never 409 on) a branch where the member still has slots; used
     # when a removed member is re-added, whose old rules are invisible to the owner.

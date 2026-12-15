@@ -74,4 +74,38 @@ class ProviderApp::CoachBranchesTest < ActiveSupport::TestCase
     assert CB.assigned?(nil, @main.id, provider: @provider)
     assert_not CB.assigned?(nil, @zayed.id, provider: @provider)
   end
+
+  def only_branch_academy(kind: "academy")
+    provider = Provider.create!(name: "Late #{kind}", kind: kind, status: "approved")
+    phone = -> { format("+2010777%05d", SecureRandom.random_number(100_000)) }
+    owner = GymUser.create!(provider: provider, name: "Owner", phone: phone.call, is_owner: true, status: "active", coaches: true, sports: %w[football])
+    coach = GymUser.create!(provider: provider, name: "Sara", phone: phone.call, status: "invited", sports: %w[padel])
+    [ provider, owner, coach ]
+  end
+
+  test "assign_only! links everyone who coaches and has no open branch to the only one" do
+    provider, owner, coach = only_branch_academy
+    hidden = Branch.create!(provider: provider, name: "Old", status: "hidden")
+    coach.coach_branches.create!(branch: hidden)
+    idle = GymUser.create!(provider: provider, name: "Gone", phone: "+201077799999", status: "removed")
+    only = Branch.create!(provider: provider, name: "First", status: "active")
+
+    2.times { ProviderApp::CoachBranches.assign_only!(provider) }
+
+    assert_equal [ only.id ], owner.coach_branches.pluck(:branch_id)
+    assert_equal [ hidden.id, only.id ].sort, coach.coach_branches.pluck(:branch_id).sort
+    assert_empty idle.coach_branches
+  end
+
+  test "assign_only! leaves the choice with several branches, and leaves gyms alone" do
+    provider, owner, = only_branch_academy
+    2.times { |i| Branch.create!(provider: provider, name: "B#{i}", status: "active") }
+    ProviderApp::CoachBranches.assign_only!(provider)
+    assert_empty owner.coach_branches
+
+    gym, gym_owner, = only_branch_academy(kind: "gym")
+    Branch.create!(provider: gym, name: "Gym", status: "active")
+    ProviderApp::CoachBranches.assign_only!(gym)
+    assert_empty gym_owner.coach_branches
+  end
 end

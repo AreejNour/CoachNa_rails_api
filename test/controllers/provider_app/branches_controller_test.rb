@@ -72,6 +72,30 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
 
   ADDRESS = { street: "12 Nile St", building: "Tower B", floor: "3", landmark: "Next to the bank", directions: "Enter from the side gate" }.freeze
 
+  test "an academy's first branch, added after its coaches, is where they all coach" do
+    @branch.destroy!
+    @provider.update!(kind: "academy")
+    Role.seed_system!(@provider)
+    @gym_user.update!(coaches: true, sports: %w[football])
+
+    do_post({ name: "First" })
+
+    assert_response :created
+    assert_equal [ data["branch"]["id"] ], @gym_user.coach_branches.pluck(:branch_id)
+  end
+
+  test "hiding a branch links whoever is left without one to the only one still open" do
+    @provider.update!(kind: "academy")
+    @gym_user.update!(coaches: true, sports: %w[football])
+    second = Branch.create!(provider: @provider, name: "Second", status: "active")
+    @gym_user.coach_branches.create!(branch: second)
+
+    delete "/provider/branches/#{second.id}", headers: auth_headers, as: :json
+
+    assert_response :ok
+    assert_includes @gym_user.coach_branches.pluck(:branch_id), @branch.id
+  end
+
   test "POST create saves the address details and returns them" do
     do_post({ name: "Addr Branch" }.merge(ADDRESS))
 

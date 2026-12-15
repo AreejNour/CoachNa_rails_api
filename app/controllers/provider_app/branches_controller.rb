@@ -12,7 +12,9 @@ module ProviderApp
       authorize!("branches.manage")
       attrs  = ProviderApp::BranchParams.parse(params, require_name: true, kind: current_provider.kind).merge(status: "active")
       ProviderApp::BranchParams.check_unique_name!(current_provider, attrs[:name])
-      branch = current_provider.branches.create!(attrs)
+      branch = Branch.transaction do
+        current_provider.branches.create!(attrs).tap { ProviderApp::CoachBranches.assign_only!(current_provider) }
+      end
       render_success({ branch: ProviderApp::BranchJson.call(branch) }, status: :created)
     end
 
@@ -36,7 +38,10 @@ module ProviderApp
         raise ApiError.new(409, "cannot hide the only active branch")
       end
 
-      branch.update!(status: "hidden")
+      Branch.transaction do
+        branch.update!(status: "hidden")
+        ProviderApp::CoachBranches.assign_only!(current_provider)
+      end
       render_success({})
     end
 
