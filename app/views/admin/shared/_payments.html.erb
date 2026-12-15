@@ -76,7 +76,8 @@
         <% end %>
         <% if p.refundable? %>
           <% remaining = p.refundable_piastres %>
-          <% ends = p.subscription && Admin::SubscriptionCancellation::CURRENT_STATUSES.include?(p.subscription.status) %>
+          <% ends = p.subscription && Admin::SubscriptionCancellation.endable?(p.subscription) %>
+          <% going = ends ? Admin::SubscriptionCancellation.upcoming_count(p.subscription) : 0 %>
           <details class="refund-form mt">
             <summary class="btn danger">Refund</summary>
             <%= form_with url: admin_payment_refunds_path(p), method: :post,
@@ -91,7 +92,7 @@
                 <%= label_tag "refund-reason-#{p.id}", "Reason" %>
                 <%= text_area_tag :reason, nil, id: "refund-reason-#{p.id}", required: true, maxlength: 500, rows: 3 %>
                 <% if ends %>
-                  <label class="check"><%= check_box_tag :end_subscription, "1", true, id: "refund-end-#{p.id}" %> Also end the subscription</label>
+                  <label class="check"><%= check_box_tag :end_subscription, "1", true, id: "refund-end-#{p.id}" %> Also end the subscription<%= " and cancel its #{pluralize(going, 'upcoming session')}" if going.positive? %></label>
                 <% end %>
               </div>
               <%= hidden_field_tag :return_to, return_to, id: nil %>

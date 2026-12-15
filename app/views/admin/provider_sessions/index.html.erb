@@ -19,7 +19,7 @@
 
 <div class="card table-card">
   <% if @sessions.empty? %>
-    <p class="empty"><%= @recent ? "No sessions with clients in the last 7 days." : "No upcoming sessions with clients." %></p>
+    <p class="empty"><%= @recent ? "No sessions with clients in the last 7 days." : "No upcoming sessions with clients, and none added by hand." %></p>
   <% else %>
     <table>
       <thead>
@@ -29,7 +29,6 @@
         <% @sessions.each do |s| %>
           <% starts = Time.iso8601(s[:startsAt]) %>
           <% ends = Time.iso8601(s[:endsAt]) %>
-          <% open_upcoming = s[:status] == "open" && !s[:past] %>
           <% who = ->(admin) { admin ? "admin" : "coach" } %>
           <tr>
             <td>
@@ -39,7 +38,7 @@
             </td>
             <td><%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></td>
             <td>
-              <%= s[:bookings].map { |b| b[:clientFirstName] }.to_sentence %>
+              <%= s[:bookings].map { |b| b[:clientFirstName] }.to_sentence.presence || "Nobody booked" %>
               <small>(<%= s[:bookedCount] %>/<%= s[:capacity] %>)</small>
               <% s[:clientCancels].each do |c| %>
                 <% r = c[:replacement] %>
@@ -50,7 +49,7 @@
                 <br><small><%= c[:clientFirstName] %>: Cancelled by client<%= ", #{outcome}" if outcome %></small>
               <% end %>
               <%= render "admin/provider_sessions/changes", session: s %>
-              <% if !s[:past] && s[:status] == "open" %>
+              <% if !s[:past] && s[:status] == "open" && s[:bookings].any? %>
                 <% coming = s[:bookings].count { |b| b[:coming] == "yes" } %>
                 <% cant = s[:bookings].count { |b| b[:coming] == "no" } %>
                 <% none = s[:bookings].count { |b| b[:coming].nil? } %>
@@ -62,6 +61,7 @@
                 <span class="pill danger">Cancelled by <%= s[:clientCancels].any? ? "client" : who.(s[:cancelledByAdmin]) %></span>
               <% else %>
                 <span class="pill ok">Open</span>
+                <% if s[:closed] && !s[:past] %><br><small>Takes no new bookings</small><% end %>
               <% end %>
               <% if s[:rescheduledFrom] %>
                 <br><small>Moved from <%= cairo(Time.iso8601(s[:rescheduledFrom])).strftime("%a %-d %b, %H:%M") %> by <%= who.(s[:rescheduledByAdmin]) %></small>
@@ -71,17 +71,7 @@
               <% end %>
             </td>
             <td>
-              <% if open_upcoming %>
-                <div class="hstack">
-                  <% unless @provider.status == "deactivated" %>
-                  <%= link_to admin_provider_session_time_path(@provider, s[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Change time<% end %>
-                  <% if @provider.kind == "academy" %>
-                    <%= link_to admin_provider_session_coach_path(@provider, s[:slotId]), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Change coach<% end %>
-                  <% end %>
-                  <% end %>
-                  <%= link_to admin_provider_session_cancel_path(@provider, s[:slotId]), class: "btn danger" do %><%= render "admin/provider_sessions/icon", name: "x" %> Cancel<% end %>
-                </div>
-              <% end %>
+              <%= render "admin/provider_sessions/actions", session: s %>
             </td>
           </tr>
         <% end %>

@@ -557,8 +557,7 @@ CREATE TABLE public.plan_meal_components (
     CONSTRAINT plan_meal_components_portion_count_range CHECK (((portion_count IS NULL) OR ((portion_count > (0)::numeric) AND (portion_count <= (20)::numeric)))),
     CONSTRAINT plan_meal_components_portion_group_valid CHECK (((portion_group IS NULL) OR (portion_group = ANY (ARRAY['carb'::text, 'protein'::text, 'fat'::text, 'fruit'::text, 'dairy'::text, 'vegetable'::text])))),
     CONSTRAINT plan_meal_components_quantity_positive CHECK (((quantity IS NULL) OR (quantity > (0)::numeric))),
-    CONSTRAINT plan_meal_components_shape CHECK ((((kind = 'food'::text) AND (food_id IS NOT NULL) AND (quantity IS NOT NULL) AND (unit IS NOT NULL) AND (macro IS NULL) AND (macro_grams IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL) AND (free_text IS NULL)) OR ((kind = 'macro'::text) AND (macro IS NOT NULL) AND (macro_grams IS NOT NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL) AND (free_text IS NULL)) OR ((kind = 'portion'::text) AND (portion_group IS NOT NULL) AND (portion_count IS NOT NULL) AND (macro IS NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (free_text IS NULL)) OR ((kind = 'text'::text) AND (free_text IS NOT NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (macro IS NULL) AND (macro_grams IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL)))),
-    CONSTRAINT plan_meal_components_unit_valid CHECK (((unit IS NULL) OR (unit = ANY (ARRAY['g'::text, 'ml'::text, 'piece'::text, 'tbsp'::text, 'tsp'::text, 'cup'::text]))))
+    CONSTRAINT plan_meal_components_shape CHECK ((((kind = 'food'::text) AND (food_id IS NOT NULL) AND (quantity IS NOT NULL) AND (unit IS NOT NULL) AND (macro IS NULL) AND (macro_grams IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL) AND (free_text IS NULL)) OR ((kind = 'macro'::text) AND (macro IS NOT NULL) AND (macro_grams IS NOT NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL) AND (free_text IS NULL)) OR ((kind = 'portion'::text) AND (portion_group IS NOT NULL) AND (portion_count IS NOT NULL) AND (macro IS NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (free_text IS NULL)) OR ((kind = 'text'::text) AND (free_text IS NOT NULL) AND (food_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (preparation IS NULL) AND (macro IS NULL) AND (macro_grams IS NULL) AND (portion_group IS NULL) AND (portion_count IS NULL))))
 );
 
 
@@ -2069,7 +2068,8 @@ CREATE TABLE public.session_slots (
     cancelled_coach_leaving boolean DEFAULT false NOT NULL,
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
     coach_changed_by_admin boolean DEFAULT false NOT NULL,
-    sport text
+    sport text,
+    closed_at timestamp with time zone
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
@@ -2412,6 +2412,9 @@ CREATE TABLE public.bookings (
     cancel_free_hours integer DEFAULT 24 NOT NULL,
     late_switch boolean DEFAULT true NOT NULL,
     late_cancel_returns boolean DEFAULT false NOT NULL,
+    cancelled_starts_at timestamp with time zone,
+    cancelled_ends_at timestamp with time zone,
+    cancelled_early boolean,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
     CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );

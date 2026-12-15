@@ -4,7 +4,7 @@ module ProviderApp
       from = (ProviderApp::ScheduleTime::ZONE.parse(params[:from].to_s) rescue nil)
       to   = (ProviderApp::ScheduleTime::ZONE.parse(params[:to].to_s) rescue nil)
 
-      slots = own_rows(current_provider.session_slots).open.upcoming.order(:starts_at)
+      slots = own_rows(current_provider.session_slots).open.upcoming.standing.order(:starts_at)
       slots = slots.where("starts_at >= ?", from) if from
       slots = slots.where("starts_at <= ?", to)   if to
 
@@ -34,16 +34,17 @@ module ProviderApp
                        bookedClientId: result[:booked_client_id] }, status: :created)
     end
 
-    # How many clients a new session of this kind and audience would tell.
+    # How many clients a new session of this kind and audience would tell. `startsAt` (optional, here and below):
+    # when it starts, so that packages ending before it are left out.
     def preview
       kind, audience = kind_and_audience
-      render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience, sport: asked_sport))
+      render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience, now: covering, sport: asked_sport))
     end
 
     # Clients a private session can be booked for (an active private package with sessions left).
     def private_clients
       _, audience = kind_and_audience(kind: "private")
-      list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience, sport: asked_sport)
+      list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience, now: covering, sport: asked_sport)
       render_success({ clients: list.map { { id: _1[:id], name: _1[:name], sessionsLeft: _1[:sessions_left] } } })
     end
 
@@ -53,7 +54,9 @@ module ProviderApp
       require_schedulable!
       slot.with_lock do
         # Booked clients must be told: that is POST /provider/sessions/:slot_id/cancel.
-        raise ApiError.new(409, "slot has booked clients; use cancel session to notify clients") if slot.bookings.active.exists?
+        # So must a client who is paying for it right now (a gym's rule stays: booked ones only).
+        taken = current_provider.kind == "gym" ? slot.bookings.active : ProviderApp::MoveClients.bookings(slot)
+        raise ApiError.new(409, "slot has booked clients; use cancel session to notify clients") if taken.exists?
 
         slot.update!(status: "cancelled")
       end
@@ -69,6 +72,10 @@ module ProviderApp
 
       taught = ProviderApp::SessionSport.choices(current_provider, academy_coach? ? current_gym_user.id : params[:coachId].presence)
       taught.first if taught.one?
+    end
+
+    def covering
+      [ Time.current, (ProviderApp::ScheduleTime::ZONE.parse(params[:startsAt].to_s) rescue nil) ].compact.max
     end
 
     def kind_and_audience(kind: params[:kind])

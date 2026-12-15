@@ -1,6 +1,7 @@
 module Admin
   # Three state-machine actions for client account status (M37b), each executed atomically
-  # (guard + clients.status update + refresh-token revocation in one transaction). Clients have
+  # (guard + clients.status update + refresh-token revocation in one transaction; a blocked client's phones are
+  # forgotten too, so they get no more private messages: the app registers again at the next sign-in). Clients have
   # no audit table and no reason column (unlike coaches), so nothing else is persisted; the Node
   # API already blocks login/refresh for a non-active client.
   module ClientDecision
@@ -29,7 +30,10 @@ module Admin
 
       Client.transaction do
         client.update!(status: to)
-        ClientRefreshToken.where(client_id: client.id).delete_all if revoke_tokens
+        if revoke_tokens
+          ClientRefreshToken.where(client_id: client.id).delete_all
+          DeviceToken.where(owner_type: "client", owner_id: client.id).delete_all
+        end
       end
 
       client.reload

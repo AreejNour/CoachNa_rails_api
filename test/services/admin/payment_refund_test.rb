@@ -257,6 +257,69 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     assert_equal "active", @sub.reload.status
     assert_empty emails
   end
+
+  # ---- ending a training purchase: who is told that its sessions are gone
+
+  def academy
+    @academy ||= Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming]).tap do |provider|
+      @branch = Branch.create!(provider: provider, name: "Main", status: "active")
+      @owner, @sara, @lina = [ [ "Omar", true ], [ "Sara", false ], [ "Lina", false ] ].each_with_index.map do |(name, owner), i|
+        GymUser.create!(provider: provider, name: name, phone: "+20101237009#{i}", is_owner: owner, status: "active")
+      end
+    end
+  end
+
+  def training_payment(package:, coaches:)
+    pkg = ProviderPackage.create!(provider: academy, name: "Pack", duration_days: 30, price_piastres: 15_000, session_count: 8, booking_type: "private") if package
+    sub = Subscription.create!(client: @client, partner_type: "training", provider_id: academy.id, provider_package_id: pkg&.id, status: "active", price_piastres: 15_000,
+                               commission_percent: 10, commission_piastres: 1_500, starts_at: Time.current, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 1)
+    coaches.each_with_index do |coach, i|
+      at = Time.utc(2030, 1, 7 + i, 16, 0)
+      slot = SessionSlot.create!(provider: academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, booked_count: 1)
+      Booking.create!(client: @client, slot: slot, provider: academy, subscription_id: sub.id, party_size: 1, status: "booked")
+    end
+    Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000, provider: "paymob", status: "paid",
+                    provider_ref: "774412", paid_at: Time.current)
+  end
+
+  def sent_to(type) = OutboxMessage.where(kind: "push").map(&:payload).select { _1.dig("recipient", "type") == type }
+
+  test "ending a package tells each session's coach and the owner once" do
+    travel_to Time.utc(2030, 1, 1, 10, 0)
+    academy
+    pay = training_payment(package: true, coaches: [ @sara, @sara, @lina, nil ])
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
+    told = sent_to("provider").to_h { [ _1.dig("recipient", "id"), _1 ] }
+    assert_equal 3, sent_to("provider").size
+    assert_equal [ @owner.id, @sara.id, @lina.id ].sort, told.keys.sort
+    assert_equal "Nour Hassan's 4 upcoming sessions are off", told[@owner.id]["title"]["en"]
+    assert_equal "Nour Hassan's 2 upcoming sessions are off", told[@sara.id]["title"]["en"]
+    assert_equal "Nour Hassan's session is off", told[@lina.id]["title"]["en"]
+    assert_includes told[@lina.id]["body"]["en"], "Private · Wed"
+    assert_includes told[@sara.id]["body"]["en"], "First: Private · Mon"
+    assert_equal "provider_sessions", told[@sara.id]["data"]["screen"]
+    assert_no_match(/[0-9]/, told[@owner.id]["title"]["ar"])
+  end
+
+  test "a refunded single session tells its client in the app and by email that it was cancelled" do
+    travel_to Time.utc(2030, 1, 1, 10, 0)
+    academy
+    pay = training_payment(package: false, coaches: [ @sara ])
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
+    push = sent_to("client").sole
+    assert_equal [ "We refunded EGP 150", "Your session with Swim Academy. It was cancelled." ], [ push["title"]["en"], push["body"]["en"] ]
+    assert_equal @client.id, push["recipient"]["id"]
+    assert_equal [ "session", "true", "1" ], emails.last.payload["data"].values_at("kind", "subscriptionEnded", "cancelledSessions")
+    assert_equal [ @owner.id, @sara.id ].sort, sent_to("provider").map { _1.dig("recipient", "id") }.sort
+  end
+
+  test "a refund that cancels no session tells no coach" do
+    academy
+    pay = training_payment(package: false, coaches: [])
+    with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
+    assert_empty sent_to("provider")
+    assert_equal "Your session with Swim Academy.", sent_to("client").sole["body"]["en"]
+  end
 end
 
 # Commits for real so two threads hold separate connections and contend for the payment row lock.

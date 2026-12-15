@@ -95,6 +95,37 @@ class ProviderApp::ProfilesControllerTest < ActionDispatch::IntegrationTest
 
     assert_failure :unauthorized, "unauthorized"
   end
+
+  test "an approved private coach or academy changes the description, and nothing else" do
+    @branch.update!(latitude: 30.0, longitude: 31.0)
+    %w[trainer academy].each do |kind|
+      @provider.update!(status: "approved", kind: kind)
+      do_patch({ description: "About me, #{kind}" })
+      assert_response :ok
+      assert_equal "About me, #{kind}", data["provider"]["description"]
+      [ { description: "X", location: nil }, { location: { lat: 1, lng: 2 } }, { description: "X", genderPolicy: "men" } ].each do |body|
+        do_patch(body)
+        assert_failure :conflict, "profile not editable"
+      end
+    end
+    @branch.reload
+    assert_equal [ "About me, academy", 30.0 ], [ @branch.description, @branch.latitude ]
+
+    @provider.update!(kind: "gym")
+    do_patch({ description: "X" })
+    assert_failure :conflict, "profile not editable"
+    @provider.update!(kind: "trainer", status: "pending_review")
+    do_patch({ description: "X" })
+    assert_failure :conflict, "profile not editable"
+  end
+
+  test "the description goes to the branch clients see when the first one is hidden" do
+    @branch.update!(status: "hidden")
+    open_branch = Branch.create!(provider: @provider, name: "Second", status: "active")
+    do_patch({ description: "About me" })
+    assert_equal [ nil, "About me" ], [ @branch.reload.description, open_branch.reload.description ]
+    assert_equal "About me", data["provider"]["description"]
+  end
 end
 
 class ProviderApp::ProfileLocationClearTest < ActiveSupport::TestCase

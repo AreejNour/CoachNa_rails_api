@@ -39,6 +39,7 @@ module ProviderApp
 
     # => [{client_id:, source: :package | :single}], distinct; :package wins.
     # `sport`: the session's, when known: only those whose package (or single session) goes with it.
+    # `now` can be the session's own start: then only packages that are still running by then count.
     def self.told(provider:, kind:, audience:, now: Time.current, sport: nil)
       kind = kind.to_s
       package_ids = package_rows(provider, kind, audience, now, sport).map { |r| r["client_id"] }.uniq
@@ -47,15 +48,15 @@ module ProviderApp
     end
 
     # => {total:, package:, single:}
-    def self.preview(provider:, kind:, audience:, sport: nil)
-      list = told(provider: provider, kind: kind, audience: audience, sport: sport)
+    def self.preview(provider:, kind:, audience:, now: Time.current, sport: nil)
+      list = told(provider: provider, kind: kind, audience: audience, now: now, sport: sport)
       package = list.count { |r| r[:source] == :package }
       { total: list.size, package: package, single: list.size - package }
     end
 
     # => [{id:, name:, sessions_left:, ends_at:}] sorted by name, one per person (a client and each child they
     # bought for; a child's id is "client:child"). sessions_left is summed over the
-    # person's active private packages; ends_at is the earliest (the one booking will draw from).
+    # person's active private packages; ends_at is the earliest (the one booking will draw from). `now`: as `told`.
     def self.private_clients(provider:, audience:, now: Time.current, sport: nil)
       rows = connection.select_all(<<~SQL.squish, "private_clients", [ provider.id, now ]).to_a
         SELECT c.id, c.full_name, ch.id AS child_id, ch.first_name AS child_name,

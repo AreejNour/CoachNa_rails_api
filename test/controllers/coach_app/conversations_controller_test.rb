@@ -207,4 +207,21 @@ class CoachApp::ConversationsControllerTest < ActionDispatch::IntegrationTest
     get url, headers: token
     assert_response :not_found
   end
+
+  test "a chat nobody wrote in yet comes last, without a preview, and reads as empty" do
+    client = Client.create!(phone: "+201012349777", password_hash: "h", full_name: "New Nour")
+    sub = Subscription.create!(client: client, coach: @coach, status: "active", price_piastres: 1, commission_percent: 10, commission_piastres: 0,
+                               starts_at: Time.current, ends_at: 30.days.from_now)
+    quiet = Conversation.create!(kind: "nutrition", subscription_id: sub.id)
+    Conversation.nutrition.where.not(id: quiet.id).update_all(last_message_at: 1.year.ago)
+    get "/coach/conversations", headers: auth
+    last = data["conversations"].last
+    assert_equal [ quiet.id, nil, nil, nil, nil, 0, "open" ],
+                 last.values_at("id", "lastMessageAt", "lastMessagePreview", "previewKind", "lastMessageSenderType", "unreadCount", "state")
+    assert_equal 0, CoachApp::Home.summary(@coach)[:unreadChats][:names].count("New Nour")
+    get "/coach/conversations/#{quiet.id}/messages", headers: auth
+    assert_equal [ [], false, 0 ], data.values_at("messages", "hasMore", "unreadCount")
+    post "/coach/conversations/#{quiet.id}/messages", params: { body: "Welcome" }, headers: auth, as: :json
+    assert_response :created
+  end
 end

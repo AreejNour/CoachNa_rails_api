@@ -56,9 +56,11 @@ module ProviderApp
           slot.assign_attributes(coach_id: to.coach_id, coach_changed_at: now, coach_changed_from_name: old_coach&.name, coach_change_note: nil,
                                  coach_changed_by: moved_by.id, coach_changed_by_admin: moved_by.is_a?(AdminUser))
         end
+        slot.reopen_if_offered
         slot.update!(starts_at: new_start, ends_at: new_end, branch: to.branch, rescheduled_at: now, rescheduled_from: old_start,
                      rescheduled_by: moved_by.id, rescheduled_by_admin: moved_by.is_a?(AdminUser), reschedule_note: note)
 
+        ProviderApp::MoveClients.extend_single!(people.select(&:moved?).map { _1.booking.subscription_id }, new_end) unless gym
         ProviderApp::Replacement.close_moves!(slot, actor: moved_by, now: now)
 
         # The answers were for the old time: clients are asked again, with all the reminders of the new one.

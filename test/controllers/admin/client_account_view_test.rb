@@ -84,4 +84,40 @@ class Admin::ClientAccountViewTest < ActionDispatch::IntegrationTest
     assert_includes text, "EGP 800"
     assert_includes text, "1 review"
   end
+
+  test "total paid is the same at a glance and on the payments card after a partial and a full refund" do
+    provider = Provider.create!(name: "Swim", kind: "academy", status: "approved")
+    admin = AdminUser.create!(email: "totals@coachna.app", name: "T", password: "Secret123")
+    { "paid" => 30_000, "refunded" => 100_000 }.each do |status, back|
+      sub = Subscription.create!(client: @client, partner_type: "training", provider_id: provider.id, status: "active", price_piastres: 100_000, commission_percent: 10,
+                                 commission_piastres: 10_000, starts_at: Time.current, ends_at: 30.days.from_now)
+      payment = Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 100_000, provider: "paymob", status: status)
+      ::PaymentRefund.create!(payment: payment, admin_user_id: admin.id, amount_piastres: back, reason: "r")
+    end
+    get admin_client_path(@client)
+    assert_equal [ "EGP 700.00" ], response.body.scan(/Total paid\s*(EGP [\d,.]+)/).flatten.uniq
+  end
+
+  test "a package that ran out is not the current coach" do
+    coach = Coach.create!(full_name: "Ebrahim Ali", phone: "+201000000501", password_hash: "h", status: "approved")
+    Subscription.create!(client: @client, coach: coach, status: "active", price_piastres: 1, commission_percent: 10, commission_piastres: 0,
+                         starts_at: 40.days.ago, ends_at: 1.day.ago)
+    get admin_client_path(@client)
+    assert_includes account.text, "No current coach"
+  end
+
+  test "the refund form offers to end an ended package while sessions are still booked ahead" do
+    provider = Provider.create!(name: "Swim", kind: "academy", status: "approved")
+    branch = Branch.create!(provider: provider, name: "Main", status: "active")
+    sub = Subscription.create!(client: @client, partner_type: "training", provider_id: provider.id, status: "ended", price_piastres: 100_000, commission_percent: 10,
+                               commission_piastres: 10_000, starts_at: 40.days.ago, ends_at: 1.day.ago)
+    Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 100_000, provider: "paymob", status: "paid", provider_ref: "E1")
+    get admin_client_path(@client)
+    assert_select "input[name=end_subscription]", 0
+    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    Booking.create!(client: @client, slot: slot, provider: provider, subscription_id: sub.id, party_size: 1, status: "booked")
+    get admin_client_path(@client)
+    assert_select "input[name=end_subscription]", 1
+    assert_select "label.check", /cancel its 1 upcoming session/
+  end
 end

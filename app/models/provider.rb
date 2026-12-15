@@ -67,8 +67,11 @@ class Provider < ApplicationRecord
     @owner ||= gym_users.detect(&:is_owner?)
   end
 
+  # The branch the profile's own text, pin and hours belong to: the oldest one clients can see (they read that
+  # one), else the oldest. A gym's is always its oldest.
   def branch
-    branches.order(:created_at).first
+    all = branches.order(:created_at)
+    (all.active.first unless kind == "gym") || all.first
   end
 
   private

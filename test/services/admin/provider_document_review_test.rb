@@ -40,4 +40,14 @@ class Admin::ProviderDocumentReviewTest < ActiveSupport::TestCase
     assert_equal "Write a reason telling the coach what to fix.", error.message
     assert_equal "pending", document.reload.status
   end
+
+  test "reject! tells the owner, with a push that opens their documents" do
+    owner = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370099", is_owner: true, status: "active")
+    Admin::ProviderDocumentReview.reject!(document: doc, reason: "Blurry")
+    push = OutboxMessage.where(kind: "push").sole.payload
+    assert_equal({ "type" => "provider", "id" => owner.id }, push["recipient"])
+    assert_equal "provider_documents", push["data"]["screen"]
+    assert_equal "A document needs replacing", push["title"]["en"]
+    assert push["title"]["ar"].present?
+  end
 end

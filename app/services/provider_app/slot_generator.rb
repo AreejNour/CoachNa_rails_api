@@ -52,11 +52,73 @@ module ProviderApp
       provider.session_slots.upcoming.order(:id).lock.pluck(:id)
     end
 
-    # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy).
+    # Before changing one weekly time: its upcoming sessions (in id order, as above), then the weekly time itself,
+    # so the Node job that adds missing sessions (coaches_api extend-weekly.ts) can't add one for what it was a
+    # moment ago: it skips a locked weekly time. It takes no lock we could be waiting behind while holding one it
+    # needs: the coach's advisory lock, then the weekly times (skipping locked ones), then only inserts.
+    def self.lock_rule!(rule)
+      rule.session_slots.upcoming.order(:id).lock.pluck(:id)
+      rule.lock!
+    end
+
+    # Stops offering these weekly times: what can go goes, and the rest takes no new bookings (settle_kept!).
+    def self.stop!(rules, keep_moved: false)
+      rules.order(:id).each do |rule|
+        lock_rule!(rule)
+        purge_future_open(rule, keep_moved: keep_moved)
+        rule.update!(published: false)
+        settle_kept!(rule, keep_moved: keep_moved)
+      end
+    end
+
+    # What purge_future_open left, once the weekly time was changed, unpublished or is about to be deleted (`gone`).
+    # A session that is still one of its times goes on (and takes bookings again if it was closed); any other is
+    # retired. An empty one kept for an old booking gives its place to a new one when it no longer matches.
+    # Moved and handed-over sessions are where the owner put them: with `keep_moved` they are left alone when the
+    # time stops. Gyms keep every session as it is.
+    def self.settle_kept!(rule, gone: false, keep_moved: false)
+      return if rule.provider.kind == "gym"
+
+      on = rule.published && !gone
+      retiring = []
+      rule.session_slots.upcoming.open.order(:id).lock.each do |slot|
+        moved = slot.rescheduled_at || slot.coach_changed_at
+        next if moved && !on && keep_moved
+
+        if !on || !(moved || on_time?(rule, slot)) then retiring << slot.id
+        elsif !moved && slot.booked_count.zero? && !same_session?(rule, slot) then retiring << slot.id
+        elsif slot.closed_at && rule.provider.audiences.include?(slot.audience) then slot.update!(closed_at: nil)
+        end
+      end
+      retire!(SessionSlot.where(id: retiring)) if retiring.any?
+    end
+
+    # These upcoming sessions (already locked) are not offered any more: one with a client booked or paying keeps
+    # its clients and seats but takes nobody new; an empty one is cancelled, and leaves its weekly time so the
+    # time can be offered again.
+    def self.retire!(slots)
+      now = Time.current
+      slots.held.where(closed_at: nil).update_all(closed_at: now, updated_at: now)
+      slots.where.not(id: slots.held.select(:id)).update_all(status: "cancelled", cancelled_at: now, rule_id: nil, updated_at: now)
+    end
+
+    # Whether the session starts when the weekly time does.
+    def self.on_time?(rule, slot)
+      local = slot.starts_at.in_time_zone(ProviderApp::ScheduleTime::ZONE)
+      local.wday == rule.weekday && [ local.hour, local.min ] == [ rule.start_time.hour, rule.start_time.min ]
+    end
+
+    def self.same_session?(rule, slot)
+      slot.ends_at - slot.starts_at == session_seconds(rule) &&
+        %i[branch_id coach_id kind audience].all? { slot[_1] == rule[_1] }
+    end
+
+    # Delete the rule's future, unbooked, open slots (used before regenerating on update/destroy). Never delete one
+    # date of a weekly time that stays published: the Node job would add it again. Mark it cancelled.
     # `keep_moved: true` spares slots the owner moved to another time or gave to another coach (so a schedule edit does not undo it).
     def self.purge_future_open(rule, keep_moved: false)
       # A slot with ANY booking row stays: a client-cancelled slot is open and empty, but its cancelled
-      # booking (and replacement request) still points at it.
+      # booking (and replacement request) still points at it. settle_kept! then says what becomes of it.
       scope = rule.session_slots.upcoming.open.where(booked_count: 0).where.not(id: Booking.select(:slot_id))
       scope = scope.where(rescheduled_at: nil, coach_changed_at: nil) if keep_moved
       SessionSlot.transaction do
@@ -72,6 +134,6 @@ module ProviderApp
     def self.session_seconds(rule)
       (rule.end_time.hour * 3600 + rule.end_time.min * 60) - (rule.start_time.hour * 3600 + rule.start_time.min * 60)
     end
-    private_class_method :build_instant, :session_seconds
+    private_class_method :build_instant, :session_seconds, :same_session?
   end
 end

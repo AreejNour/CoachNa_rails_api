@@ -230,4 +230,52 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     get admin_money_path
     refute_includes @response.body, "Possible double payment"
   end
+
+  test "training income has its own table, and is never called owed" do
+    sign_in
+    paid_sub(coach_name: "Mona Coach", gross: 50_000, commission: 5_000)
+    training_payment(subscription_status: "active")
+
+    get admin_money_path
+    doc = Nokogiri::HTML(@response.body)
+    assert_equal [ "EGP 700.00", "EGP 70.00", "EGP 450.00" ], doc.css(".stats .stat .num").map { _1.text.strip }
+    card = doc.at_css("#training-income")
+    assert_equal [ "Padel House", "EGP 200.00", "EGP 20.00", "EGP 180.00" ], card.css("tbody td").first(4).map { _1.text.squish.delete_suffix(" Private coach") }
+    assert_no_match(/owed/i, card.text)
+    assert_match(/on hold/, card.text)
+    assert_not_includes @response.body, "No paid subscriptions yet"
+  end
+
+  test "only training sold: no 'No paid subscriptions yet'" do
+    sign_in
+    training_payment(subscription_status: "active")
+    get admin_money_path
+    assert_not_includes @response.body, "No paid subscriptions yet"
+    assert_includes @response.body, "Padel House"
+  end
+
+  test "every refund-needed payment says why and can be refunded here, also a nutrition one" do
+    sign_in
+    late = training_payment(refund_needed_at: Time.current)
+    late.update!(provider_ref: "tx-late")
+    first = paid_sub(coach_name: "Mona Coach", gross: 50_000, commission: 5_000)
+    first.update!(refund_needed_at: Time.current, provider: "paymob", provider_ref: "tx-first")
+    first.subscription.update!(status: "payment_failed")
+    second = paid_sub(coach_name: "Hana Coach", gross: 40_000, commission: 4_000)
+    second.subscription.update!(client_id: first.client_id)
+    over = paid_sub(coach_name: "Lina Coach", gross: 30_000, commission: 3_000)
+    over.update!(refund_needed_at: Time.current, provider: "paymob", provider_ref: "tx-over")
+    over.subscription.update!(status: "cancelled")
+
+    get admin_money_path
+    rows = Nokogiri::HTML(@response.body).css("#refund-needed tbody tr").to_h { |tr| [ tr.text[/tx-\w+/], tr ] }
+    assert_includes rows["tx-late"].text, "Paid after the seat was gone"
+    assert_includes rows["tx-first"].text, "The client already had another coach's plan when it was paid"
+    assert_includes rows["tx-first"].text, "Mona Coach"
+    assert_includes rows["tx-over"].text, "Paid after the subscription was closed"
+    { "tx-late" => late, "tx-first" => first, "tx-over" => over }.each do |ref, payment|
+      assert rows[ref].at_css("form[action='#{admin_payment_refunds_path(payment)}']"), ref
+    end
+    assert_not_equal "Session cancelled", rows["tx-first"].at_css("textarea[name=reason]").text.strip
+  end
 end

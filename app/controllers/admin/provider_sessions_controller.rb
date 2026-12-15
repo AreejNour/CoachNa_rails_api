@@ -1,5 +1,5 @@
 module Admin
-  # An admin manages a provider's sessions: lists them with their clients and can move one to another time
+  # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
   # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
   # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
   # ProviderApp::SessionCancellation / SessionReschedule / SessionCoachChange (shared with the coach app);
@@ -24,7 +24,7 @@ module Admin
       @coaches = @provider.kind == "academy" ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : []
       @coach = @coaches.find { |c| c.id == params[:coach] }
       result = ProviderApp::SessionList.call(provider: @provider, scope: @provider.session_slots, days: LIST_DAYS,
-                                             coach_id: @coach&.id)
+                                             coach_id: @coach&.id, added: true)
       @sessions = result[:sessions].select { |s| s[:past] == @recent }
       @sessions = @sessions.reverse if @recent
     end
@@ -45,7 +45,7 @@ module Admin
       else
         "Session added. #{result[:notified]} #{'client'.pluralize(result[:notified])} told."
       end
-      redirect_to admin_provider_sessions_path(@provider), notice: notice
+      redirect_to admin_provider_session_path(@provider, result[:slot].id), notice: notice
     rescue ApiError => e
       load_new
       picked = @coaches.find { |c| c.id == @form[:coach_id] } || @owner
@@ -53,7 +53,8 @@ module Admin
       render :new, status: :unprocessable_entity
     end
 
-    # One session: its clients, what they said and the attendance marks (the admin can mark once it started).
+    # One session: its clients, what they said and the attendance marks (the admin can mark once it started), and
+    # how to change it while it is ahead.
     def show
       owner = @provider.gym_users.find_by(is_owner: true)
       slot = @provider.session_slots.includes(:branch, :coach, bookings: %i[client child]).find(@slot.id)
@@ -222,8 +223,10 @@ module Admin
       @kind = kind
       taught = ProviderApp::SessionSport.choices(@provider, (@form[:coach_id].presence if @provider.kind == "academy"))
       sport = taught.include?(@form[:sport]) ? @form[:sport] : (taught.first if taught.one?)
-      @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience, sport: sport)
-      @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience, sport: sport)
+      starts_at = starts_at_from(date: @form[:date], time: @form[:start]).presence
+      covering = [ Time.current, (Time.iso8601(starts_at) if starts_at) ].compact.max
+      @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience, now: covering, sport: sport)
+      @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience, now: covering, sport: sport)
     end
 
     def require_changeable
@@ -310,7 +313,7 @@ module Admin
       when "coach not at this branch" then "That coach is not assigned to this branch."
       when "coach not found" then "Choose one of the listed coaches."
       when "client only for private sessions" then "Only a private session can be booked for a client."
-      when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left, and the session must suit them."
+      when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left that ends after this session, and the session must suit them."
       when "invalid coach" then "Choose one of the listed coaches."
       when "coach busy"
         conflict = error.extra[:conflict]

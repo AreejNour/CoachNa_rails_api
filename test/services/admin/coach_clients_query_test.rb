@@ -88,4 +88,11 @@ class Admin::CoachClientsQueryTest < ActiveSupport::TestCase
     assert_equal 1, result.page
     assert_equal 1, result.rows.length
   end
+
+  test "active filter leaves out a subscription past its end, and 'all' shows it as ended" do
+    coach = make_coach
+    sub(coach, make_client("Over Omar"), status: "active", starts_at: 40.days.ago)
+    assert_equal 0, Admin::CoachClientsQuery.call(coach: coach, filter: "active").total
+    assert_equal [ "ended" ], Admin::CoachClientsQuery.call(coach: coach, filter: "all").rows.map(&:latest_status)
+  end
 end

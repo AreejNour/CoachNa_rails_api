@@ -51,13 +51,13 @@ module ProviderApp
     AREA_ONLY_KEYS = (%i[governorate area] + ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring]).freeze
 
     # Incomplete providers edit anything; approved ones may only set the area, the address details, what to bring and,
-    # gyms excepted, the opening hours (no re-review).
+    # gyms excepted, the opening hours and the description (no re-review).
     def require_editable_or_area_only!
       return if Provider::EDITABLE_STATUSES.include?(current_provider.status)
 
       if Provider::SCHEDULABLE_STATUSES.include?(current_provider.status)
         keys = ProviderApp::BranchParams.parse(params, require_name: false, kind: current_provider.kind).keys
-        allowed = current_provider.kind == "gym" ? AREA_ONLY_KEYS : AREA_ONLY_KEYS + [ :working_hours ]
+        allowed = current_provider.kind == "gym" ? AREA_ONLY_KEYS : AREA_ONLY_KEYS + %i[working_hours description]
         return if keys.any? && (keys - allowed).empty?
       end
 

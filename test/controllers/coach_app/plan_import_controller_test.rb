@@ -39,8 +39,8 @@ class CoachApp::PlanImportControllerTest < ActionDispatch::IntegrationTest
   end
 
   def stubbing_reader(result = nil, raises: nil, &test)
-    reader = lambda do |bytes, foods|
-      @reads << [ bytes, foods ]
+    reader = lambda do |bytes, foods, lang|
+      @reads << [ bytes, foods, lang ]
       raise raises if raises
 
       result
@@ -231,5 +231,19 @@ class CoachApp::PlanImportControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal PDF, @storage.read(old_key).b
     assert_not_equal old_key, Plan.find(data["plan"]["id"]).source_pdf_key
+  end
+
+  test "lang is optional and passed to the reader and to our own words" do
+    stubbing_reader({ "options" => [ { "meals" => [ { "items" => [ { "kind" => "text", "text" => "سلطة" } ] } ] } ] }) do
+      import
+      assert_response :created
+      assert_equal "Meal 1", data["plan"]["options"][0]["meals"][0]["title"]
+      import(lang: "ar", replaceDraft: "true")
+      assert_response :created
+      assert_equal "وجبة ١", data["plan"]["options"][0]["meals"][0]["title"]
+      import(lang: "fr", replaceDraft: "true")
+      assert_response :created
+    end
+    assert_equal %w[en ar en], @reads.map(&:last)
   end
 end

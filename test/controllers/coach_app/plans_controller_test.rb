@@ -47,6 +47,13 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
     post "/coach/subscriptions/#{sub.id}/plan/publish", params: plan_body(over), headers: auth, as: :json
   end
 
+  test "a former client's plan can't be drafted" do
+    @sub.update!(status: "active", ends_at: 1.day.ago)
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: plan_body, headers: auth, as: :json
+    assert_response :conflict
+    assert_equal 0, Plan.where(subscription_id: @sub.id).count
+  end
+
   test "every route needs a token" do
     get "/coach/subscriptions/#{@sub.id}/plan"
     assert_response :unauthorized
@@ -432,5 +439,31 @@ class CoachApp::PlansControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :service_unavailable
     assert_equal "pdf viewer not configured", response.parsed_body["error"]
+  end
+
+  test "a food's own unit is saved, published and read back" do
+    egg = Food.create!(name_ar: "بيض", name_en: "Egg", group: "protein", protein_per_100: 13, carbs_per_100: 1, fat_per_100: 11,
+                       weight_basis: "raw", household_unit: "حبة متوسطة", grams_per_unit: 50)
+    body = { options: [ { label: "Day 1", meals: [ { slot: "breakfast", position: 1, title: "Eggs",
+                                                     components: [ { foodId: egg.id, quantity: 2, unit: "حبة متوسطة" } ] } ] } ] }
+    put "/coach/subscriptions/#{@sub.id}/plan/draft", params: body, headers: auth, as: :json
+    assert_response :ok
+    post "/coach/subscriptions/#{@sub.id}/plan/publish", params: body, headers: auth, as: :json
+    assert_response :ok
+    get "/coach/subscriptions/#{@sub.id}/plan/published", headers: auth
+    assert_equal [ "حبة متوسطة", "2.0" ], data["plan"]["options"][0]["meals"][0]["components"][0].values_at("unit", "quantity")
+  end
+
+  test "saving a draft again answers with what was saved" do
+    2.times { put "/coach/subscriptions/#{@sub.id}/plan/draft", params: plan_body, headers: auth, as: :json }
+    assert_equal [ "Day 1" ], data["plan"]["options"].map { _1["label"] }
+  end
+
+  test "publishing opens the chat, once" do
+    2.times { post "/coach/subscriptions/#{@sub.id}/plan/publish", params: plan_body, headers: auth, as: :json }
+    assert_response :ok
+    chat = Conversation.nutrition.where(subscription_id: @sub.id).sole
+    get "/coach/conversations", headers: auth
+    assert_equal [ [ chat.id, "open", nil, nil ] ], data["conversations"].map { _1.values_at("id", "state", "lastMessagePreview", "previewKind") }
   end
 end

@@ -42,7 +42,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt past kind status audience sport capacity memberSeats bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin clientCancels leftClients switchedClients bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status closed audience sport capacity memberSeats bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin clientCancels leftClients switchedClients bookings], sessions.first.keys
   end
 
   test "booking items carry the client's coming answer or null" do
@@ -171,5 +171,19 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
 
     assert_response :ok
     assert_empty sessions
+  end
+
+  test "a closed session its last client left is not listed as an open time" do
+    gone = slot_for(nil, at: 1.day.from_now)
+    kept = slot_for(nil, at: 2.days.from_now)
+    book(gone, name: "Nour Ali", status: "cancelled").update!(cancelled_by: "client", cancelled_at: Time.current)
+    book(kept, name: "Layla Hassan")
+    gone.update!(closed_at: Time.current, booked_count: 0)
+    kept.update!(closed_at: Time.current, booked_count: 1)
+
+    get "/provider/sessions", headers: @headers, as: :json
+
+    assert_equal [ [ gone.id, "cancelled", "Nour" ], [ kept.id, "open", nil ] ],
+                 sessions.map { [ _1["slotId"], _1["status"], _1["clientCancels"].dig(0, "clientFirstName") ] }
   end
 end

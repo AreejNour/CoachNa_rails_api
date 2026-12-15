@@ -35,6 +35,11 @@ module CoachApp
       }
     }.freeze
 
+    DOCUMENT_NEEDS_REPLACEMENT = {
+      title: { "ar" => "مستند يحتاج إلى استبدال", "en" => "A document needs replacing" },
+      body: { "ar" => "افتح التطبيق لمعرفة المستند والسبب.", "en" => "Open the app to see which one and why." }
+    }.freeze
+
     def self.push_coach!(coach, event)
       spec = PUSH.fetch(event)
       Outbox.push!(
@@ -60,10 +65,7 @@ module CoachApp
     # The team asked for one of the coach's documents again. Always sent (not a preference).
     def self.document_needs_replacement_push!(coach)
       Outbox.push!(
-        payload: { recipient: { type: "coach", id: coach.id },
-                   title: { "ar" => "مستند يحتاج إلى استبدال", "en" => "A document needs replacing" },
-                   body: { "ar" => "افتح التطبيق لمعرفة المستند والسبب.", "en" => "Open the app to see which one and why." },
-                   data: { screen: "coach_documents" } },
+        payload: { recipient: { type: "coach", id: coach.id }, **DOCUMENT_NEEDS_REPLACEMENT, data: { screen: "coach_documents" } },
         type: "document_rejected"
       )
     end

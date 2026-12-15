@@ -34,7 +34,7 @@
             </td>
             <td><%= sub.coach&.full_name %></td>
             <td><%= sub.coach_package&.name %></td>
-            <td><%= status_pill(sub.status) %></td>
+            <td><%= status_pill(sub.display_status) %></td>
             <td>
               <% if last&.photo? && last.body.blank? %>
                 📷 Photo

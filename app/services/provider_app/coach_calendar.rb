@@ -1,7 +1,7 @@
 module ProviderApp
   # When a coach is free for a session. Taken: any group, and a private session somebody holds (booked or
   # being paid for). An empty private time of the weekly schedule is free, and is used up by the session that
-  # takes the hour. Gyms keep their rule: every open session takes its hour. A NULL coach is the owner.
+  # takes the hour; a closed one nobody is left in is as good as gone. Gyms keep their rule: every open session takes its hour. A NULL coach is the owner.
   module CoachCalendar
     module_function
 
@@ -9,7 +9,7 @@ module ProviderApp
     def slots(provider, coach_id, except:)
       owner_id = provider.gym_users.find_by(is_owner: true)&.id
       ids = coach_id.nil? || coach_id == owner_id ? [ nil, owner_id ].uniq : coach_id
-      SessionSlot.where(provider_id: provider.id, status: "open", coach_id: ids).where.not(id: except.id)
+      SessionSlot.standing.where(provider_id: provider.id, status: "open", coach_id: ids).where.not(id: except.id)
     end
 
     def taken(provider, coach_id, except:)

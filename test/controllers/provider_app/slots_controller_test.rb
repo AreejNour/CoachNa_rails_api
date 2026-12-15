@@ -339,4 +339,35 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_equal 2, gym.session_slots.count
   end
+
+  test "destroy a slot a client is paying for returns 409 and leaves it open; a gym still can" do
+    s = slot(booked_count: 1)
+    client = make_client("Paying Client")
+    Booking.create!(client: client, slot: s, provider: @provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "pending_payment",
+                    hold_expires_at: 10.minutes.from_now)
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_failure :conflict, "slot has booked clients; use cancel session to notify clients"
+    assert_equal "open", s.reload.status
+
+    @provider.update!(kind: "gym")
+    delete "/provider/slots/#{s.id}", headers: auth_headers, as: :json
+    assert_response :ok
+  end
+
+  test "index leaves out a closed session nobody is left in, and marks one with clients" do
+    gone = slot(closed_at: Time.current)
+    kept = slot(closed_at: Time.current, booked_count: 1)
+    get "/provider/slots", headers: auth_headers, as: :json
+    ids = data["slots"].to_h { [ _1["id"], _1["closed"] ] }
+    assert_equal({ kept.id => true }, ids.slice(gone.id, kept.id))
+  end
+
+  test "private_clients for a date leaves out a package that ends before it" do
+    a = make_client("Alia")
+    private_package_sub(@provider, a) # ends in 30 days
+    get "/provider/slots/private_clients", params: { audience: "mixed", startsAt: 29.days.from_now.iso8601 }, headers: auth_headers
+    assert_equal [ a.id ], data["clients"].map { _1["id"] }
+    get "/provider/slots/private_clients", params: { audience: "mixed", startsAt: 31.days.from_now.iso8601 }, headers: auth_headers
+    assert_equal [], data["clients"]
+  end
 end

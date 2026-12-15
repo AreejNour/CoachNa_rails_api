@@ -274,4 +274,67 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "fake_kept", doc.reload.file_path
     end
   end
+
+  # --- a rejected document can be replaced in any live status ---
+
+  def rejected(kind, name: nil, path: "fake_rejected")
+    Document.create!(provider: @provider, kind: kind, name: name, issuer: name, file_path: path, status: "rejected", rejection_reason: "Blurry")
+  end
+
+  %w[incomplete pending_review approved].each do |status|
+    test "#{status}: a rejected id is replaced by a pending one, the others stay locked" do
+      old = rejected("id_front")
+      back = Document.create!(provider: @provider, kind: "id_back", file_path: "fake_back", status: "approved")
+      @provider.update!(status: status)
+      post_document(kind: "id_front")
+      assert_response :created
+      assert_equal "pending", track_created.status
+      assert_not Document.exists?(old.id)
+      assert_equal status, @provider.reload.status
+      next if status == "incomplete"
+
+      [ "id_front", "id_back" ].each do |kind| # the new one is pending now, the other one approved
+        post_document(kind: kind)
+        assert_failure :conflict, "documents not editable"
+      end
+      assert Document.exists?(back.id)
+    end
+  end
+
+  test "approved: replacesDocumentId says which certification; without it the only rejected one goes" do
+    cpr, coach = rejected("certification", name: "CPR"), rejected("certification", name: "Coaching")
+    @provider.update!(status: "approved")
+    named = { name: "New", issuer: "ISSA" }
+    post_document(kind: "certification", extra_params: named)
+    assert_failure :unprocessable_entity, "invalid_replacement"
+    post_document(kind: "id_front", extra_params: { replacesDocumentId: cpr.id })
+    assert_failure :unprocessable_entity, "invalid_replacement"
+    other = Provider.create!(name: "Other", kind: "trainer", status: "approved")
+    theirs = Document.create!(provider: other, kind: "certification", name: "CPR", issuer: "x", file_path: "fake_theirs", status: "rejected")
+    post_document(kind: "certification", extra_params: named.merge(replacesDocumentId: theirs.id))
+    assert_failure :unprocessable_entity, "invalid_replacement"
+    assert Document.exists?(theirs.id)
+
+    post_document(kind: "certification", extra_params: named.merge(replacesDocumentId: cpr.id))
+    assert_response :created
+    track_created
+    assert_equal [ false, true ], [ cpr, coach ].map { Document.exists?(_1.id) }
+    post_document(kind: "certification", extra_params: named)
+    assert_response :created
+    track_created
+    assert_not Document.exists?(coach.id)
+    post_document(kind: "certification", extra_params: named)
+    assert_failure :conflict, "documents not editable"
+  end
+
+  test "replacing a document that was not rejected, or at a suspended provider, is refused" do
+    fine = Document.create!(provider: @provider, kind: "certification", name: "CPR", issuer: "x", file_path: "fake_fine", status: "approved")
+    @provider.update!(status: "approved")
+    post_document(kind: "certification", extra_params: { name: "N", issuer: "I", replacesDocumentId: fine.id })
+    assert_failure :unprocessable_entity, "invalid_replacement"
+    rejected("id_front")
+    @provider.update!(status: "suspended")
+    post_document(kind: "id_front")
+    assert_failure :conflict, "documents not editable"
+  end
 end

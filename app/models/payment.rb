@@ -24,8 +24,8 @@ class Payment < ApplicationRecord
       refundable_piastres.positive?
   end
 
-  # A single-session payment that succeeded after its seat was gone: paid, but its subscription is
-  # cancelled and the money must be sent back by hand. Never counts as revenue.
+  # Paid, but nothing came of it (the seat was gone, the session was cancelled, the subscription couldn't
+  # start): an admin sends the money back. Never counts as revenue.
   def refund_needed?
     refund_needed_at.present?
   end

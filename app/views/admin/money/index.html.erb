@@ -6,21 +6,22 @@
     <h1>Money</h1>
     <div class="sub">
       From <%= t.subscription_count %> paid subscription<%= "s" unless t.subscription_count == 1 %>
-      across <%= t.coach_count %> coach<%= "es" unless t.coach_count == 1 %>.
+      across <%= pluralize(t.coach_count, "coach") %> and <%= pluralize(t.provider_count, "training provider") %>.
     </div>
   </div>
 </div>
 
 <div class="stats">
-  <div class="stat"><div class="label">Gross income</div><div class="num"><%= egp.(t.gross_piastres) %></div></div>
+  <div class="stat"><div class="label">Gross income</div><div class="num"><%= egp.(t.gross_piastres) %></div>
+    <% if @overview.providers.any? %><div class="meta">Nutrition <%= egp.(@overview.coaches.sum(&:gross_piastres)) %> · Training <%= egp.(@overview.providers.sum(&:gross_piastres)) %></div><% end %></div>
   <div class="stat"><div class="label">CoachNa commission</div><div class="num"><%= egp.(t.commission_piastres) %></div></div>
-  <div class="stat"><div class="label">Owed to coaches</div><div class="num"><%= egp.(t.net_piastres) %></div></div>
+  <div class="stat"><div class="label">Owed to nutrition coaches</div><div class="num"><%= egp.(t.owed_piastres) %></div></div>
 </div>
 
 <div class="card">
-  <div class="card-head"><h2>By coach</h2></div>
+  <div class="card-head"><h2><%= admin_icon("users") %> Nutrition, by coach</h2></div>
   <% if @overview.coaches.empty? %>
-    <div class="card-body"><p class="empty">No paid subscriptions yet.</p></div>
+    <div class="card-body"><p class="empty"><%= @overview.providers.empty? ? "No paid subscriptions yet." : "No nutrition subscriptions paid yet." %></p></div>
   <% else %>
     <div class="scroll-x">
     <table>
@@ -43,38 +44,56 @@
   <% end %>
 </div>
 
-<% if @refund_needed.any? %>
-  <div class="card">
-    <div class="card-head"><h2>Refund needed</h2></div>
-    <div class="card-body"><p class="muted">These single-session payments need their money sent back: they went through after the seat was taken, or the coach or admin cancelled the session. Send the money back by hand. They are not counted in the totals above.</p></div>
+<% if @overview.providers.any? %>
+  <div class="card" id="training-income">
+    <div class="card-head"><h2><%= admin_icon("dumbbell") %> Training, by provider</h2></div>
+    <div class="card-body"><p class="muted">Packages, single sessions and memberships, net of refunds. Payouts for training are on hold, so the provider's share is only shown here.</p></div>
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Flagged</th><th>Client</th><th>Provider</th><th class="right">Amount</th><th>Why</th><th>Transaction ID</th><th></th></tr>
+        <tr><th>Provider</th><th class="right">Income</th><th class="right">CoachNa commission</th><th class="right">Provider's share</th><th class="right">Payments</th></tr>
+      </thead>
+      <tbody>
+        <% @overview.providers.each do |p| %>
+          <tr>
+            <td class="name"><%= p.provider_id ? link_to(p.provider_name, admin_provider_path(p.provider_id)) : "—" %> <small class="muted"><%= provider_kind_label(Provider.new(kind: p.provider_kind)) %></small></td>
+            <td class="right amount"><%= egp.(p.gross_piastres) %></td>
+            <td class="right amount"><%= egp.(p.commission_piastres) %></td>
+            <td class="right amount"><%= egp.(p.net_piastres) %></td>
+            <td class="right"><%= p.subscription_count %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+<% end %>
+
+<% if @refund_needed.any? %>
+  <div class="card" id="refund-needed">
+    <div class="card-head"><h2>Refund needed</h2></div>
+    <div class="card-body"><p class="muted">These payments went through but bought nothing: the session was cancelled, the seat was gone, or the subscription could not start. Press Refund to send the money back through Paymob. They are not counted in the totals above.</p></div>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Flagged</th><th>Client</th><th>Coach or provider</th><th class="right">Amount</th><th>Why</th><th>Transaction ID</th><th></th></tr>
       </thead>
       <tbody>
         <% @refund_needed.each do |p| %>
           <tr>
             <td><%= cairo_time(p.refund_needed_at) %></td>
             <td class="name"><%= @refund_clients[p.client_id]&.then { |c| link_to c.full_name, admin_client_path(c) } || "—" %></td>
-            <td><%= @refund_providers[p.subscription&.provider_id]&.name || "—" %></td>
+            <td><%= p.subscription&.coach&.full_name || @refund_providers[p.subscription&.provider_id]&.name || "—" %></td>
             <td class="right amount"><%= egp(p.amount_piastres) %></td>
-            <% slot = @cancelled_slots[p.subscription_id] %>
-            <% client_cancelled = !slot && @client_cancelled.include?(p.subscription_id) %>
+            <% why = @refund_reasons[p.id] %>
             <td>
-              <% if slot %>
-                Session cancelled by <%= slot.cancelled_by_admin ? "admin" : "coach" %>
-                <% if slot.cancel_reason.present? %><br><span class="muted"><%= slot.cancel_reason %></span><% end %>
-              <% elsif client_cancelled %>
-                Session cancelled by client
-              <% else %>
-                Paid after the seat was gone
-              <% end %>
+              <%= why[:text] %>
+              <% if why[:note] %><br><span class="muted"><%= why[:note] %></span><% end %>
             </td>
             <td><%= p.provider_ref.presence || "—" %></td>
             <td>
               <%= refund_needed_pill %>
-              <% if (slot || client_cancelled) && p.refundable? %>
+              <% if p.refundable? %>
                 <details class="refund-form mt">
                   <summary class="btn danger">Refund</summary>
                   <%= form_with url: admin_payment_refunds_path(p), method: :post,
@@ -84,7 +103,7 @@
                       <%= number_field_tag :amount_egp, egp_input(p.refundable_piastres), id: "money-refund-amount-#{p.id}", step: "0.01",
                             min: "0.01", max: egp_input(p.refundable_piastres), required: true %>
                       <%= label_tag "money-refund-reason-#{p.id}", "Reason" %>
-                      <%= text_area_tag :reason, "Session cancelled", id: "money-refund-reason-#{p.id}", required: true, maxlength: 500, rows: 2 %>
+                      <%= text_area_tag :reason, why[:form], id: "money-refund-reason-#{p.id}", required: true, maxlength: 500, rows: 2 %>
                     </div>
                     <%= hidden_field_tag :return_to, admin_money_path, id: nil %>
                     <%= hidden_field_tag :remaining_piastres, p.refundable_piastres, id: nil %>

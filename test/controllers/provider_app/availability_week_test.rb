@@ -154,7 +154,7 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
     put_week(body)
     ActiveSupport::Notifications.unsubscribe(sub)
 
-    assert sql.any? { _1.include?('FROM "branches"') && _1.include?("FOR UPDATE") }
+    assert sql.any? { _1.include?('FROM "branches"') && _1.include?("FOR NO KEY UPDATE") }
   end
 
   test "a created piece inherits the audience of the legacy rule covering it" do
@@ -185,7 +185,7 @@ class ProviderApp::AvailabilityWeekTest < ActionDispatch::IntegrationTest
   test "SlotGenerator upcoming lock is taken before the branch lock" do
     put_week(body)
     sql = []
-    sub = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, p| sql << p[:sql] if p[:sql].include?("FOR UPDATE") }
+    sub = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, p| sql << p[:sql] if p[:sql].match?(/FOR (NO KEY )?UPDATE/) }
     put_week(body)
     ActiveSupport::Notifications.unsubscribe(sub)
 

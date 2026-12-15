@@ -39,4 +39,13 @@ class CoachApp::ConversationJsonTest < ActiveSupport::TestCase
   test "lastMessageSenderType is nil when there are no messages" do
     assert_nil CoachApp::ConversationJson.list_item(@conv, 0)[:lastMessageSenderType]
   end
+
+  test "previewKind says what the newest message is; the photo text stays for older apps" do
+    assert_nil CoachApp::ConversationJson.list_item(@conv, 0)[:previewKind]
+    msg("client", "hi", 2.minutes.ago)
+    assert_equal "text", CoachApp::ConversationJson.list_item(@conv, 0)[:previewKind]
+    Message.create!(conversation_id: @conv.id, sender_type: "client", sender_id: @client.id, attachment_key: "chat/x/y.jpg",
+                    attachment_mime: "image/jpeg", sent_at: 1.minute.ago)
+    assert_equal [ "photo", "صورة" ], CoachApp::ConversationJson.list_item(@conv, 0).values_at(:previewKind, :lastMessagePreview)
+  end
 end

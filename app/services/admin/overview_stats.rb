@@ -2,8 +2,9 @@ module Admin
   # The admin home page's numbers: what is waiting for the team, how this Cairo calendar month is
   # going, the latest waiting support tickets and who is waiting for approval.
   #
-  # Revenue follows the Money page (Admin::MoneyOverview): PAID subscription payments, net of their
-  # refunds (Payment.net_of_refunds), here limited to payments whose paid_at falls this month.
+  # Revenue is the Money page's (Admin::MoneyOverview: the same payments, net of their refunds), here
+  # limited to payments whose paid_at falls this month.
+  # Active subscriptions are those still inside their time (Subscription.not_over).
   # "Started this month" counts active subscriptions whose starts_at falls this month.
   module OverviewStats
     Month = Data.define(:starts_at, :revenue_piastres, :commission_piastres, :active_subscriptions,
@@ -39,8 +40,8 @@ module Admin
         starts_at: start,
         revenue_piastres: revenue,
         commission_piastres: commission,
-        active_subscriptions: Subscription.where(status: "active").count,
-        started_this_month: Subscription.where(status: "active", starts_at: range).count,
+        active_subscriptions: Subscription.where(status: "active").not_over(now).count,
+        started_this_month: Subscription.where(status: "active", starts_at: range).not_over(now).count,
         new_clients: Client.where(created_at: range).count,
         approved_coaches: Coach.where(status: "approved").count,
         approved_providers: Provider.where(status: "approved").count
@@ -49,17 +50,8 @@ module Admin
 
     # [gross, commission] of this month's paid subscription payments, each net of its refunds.
     def self.revenue(range)
-      refunded = ::PaymentRefund.group(:payment_id).select("payment_id, SUM(amount_piastres) AS refunded_piastres")
-      rows = Payment.where(purpose: "subscription", status: "paid", paid_at: range, refund_needed_at: nil)
-                    .left_joins(:subscription)
-                    .joins("LEFT JOIN (#{refunded.to_sql}) refunds ON refunds.payment_id = payments.id")
-                    .pluck(Arel.sql("payments.amount_piastres"),
-                           Arel.sql("COALESCE(subscriptions.commission_piastres, 0)"),
-                           Arel.sql("COALESCE(refunds.refunded_piastres, 0)"))
-      shares = rows.map do |amount, commission, refunded_sum|
-        Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
-      end
-      [ shares.sum(&:first), shares.sum(&:last) ]
+      shares = MoneyOverview.shares(MoneyOverview.payments.where(paid_at: range))
+      [ shares.sum { _1[:gross] }, shares.sum { _1[:commission] } ]
     end
 
     def self.latest_tickets

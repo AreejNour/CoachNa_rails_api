@@ -65,7 +65,7 @@ module Admin
           ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
           ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
           enqueue_email(payment, amount_piastres, ended)
-          push_package_refund(payment, amount_piastres, ended)
+          push_training_refund(payment, amount_piastres, ended)
           refund
         rescue StandardError => e
           # Only reached after the gateway confirmed: log everything needed to reconcile by hand.
@@ -101,7 +101,7 @@ module Admin
           firstName: client.full_name.to_s.split.first,
           data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || provider_name, kind: kind,
                   subscriptionEnded: (ended ? "true" : "false"),
-                  cancelledSessions: (ended.to_s if kind == "package" && ended && ended.positive?) }.compact
+                  cancelledSessions: (ended.to_s if kind && ended && ended.positive?) }.compact
         }.compact,
       )
     end
@@ -110,17 +110,20 @@ module Admin
       ::Provider.find_by(id: sub.provider_id) if sub.partner_type == "training"
     end
 
-    # A refunded training package also tells the client in the app: her sessions may have gone with it.
-    def self.push_package_refund(payment, amount_piastres, ended)
+    # Refunded training also tells the client in the app: their sessions may have gone with it.
+    def self.push_training_refund(payment, amount_piastres, ended)
       sub = payment.subscription
-      provider = sub&.provider_package_id && training_provider(sub)
+      provider = sub && training_provider(sub)
       return unless provider
 
       amount = amount_egp(amount_piastres)
-      body = {
-        ar: [ "باقتك مع #{provider.name}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
-        en: [ "Your package with #{provider.name}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ]
-      }
+      body = if sub.provider_package_id
+        { ar: [ "باقتك مع #{provider.name}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
+          en: [ "Your package with #{provider.name}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ] }
+      else
+        off = ended && ended.positive?
+        { ar: [ "حصتك مع #{provider.name}.", ("تم إلغاؤها." if off) ], en: [ "Your session with #{provider.name}.", ("It was cancelled." if off) ] }
+      end
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "client", id: payment.client_id },
                    title: { ar: "أعدنا إليك #{ar_digits(amount)} جنيه", en: "We refunded EGP #{amount}" },
@@ -160,6 +163,6 @@ module Admin
     end
 
     public_class_method :amount_egp
-    private_class_method :enqueue_email, :push_package_refund, :training_provider, :cancelled_ar, :cancelled_en, :ar_digits, :egp
+    private_class_method :enqueue_email, :push_training_refund, :training_provider, :cancelled_ar, :cancelled_en, :ar_digits, :egp
   end
 end

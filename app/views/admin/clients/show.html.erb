@@ -39,7 +39,7 @@
         </span></div>
         <div class="field"><span class="k">At a glance</span><span class="v">
           <% if @current_subscription %>Current coach: <%= @current_subscription.coach&.full_name || "—" %><%= " (#{@current_subscription.coach_package.name})" if @current_subscription.coach_package %>, ends <%= @current_subscription.ends_at&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%-d %b %Y") || "—" %><% else %>No current coach<% end %>
-          · Total paid <%= egp(@payments.select { |p| p.status == "paid" }.sum(&:amount_piastres)) %>
+          · Total paid <%= egp(@payments.select { |p| %w[paid refunded].include?(p.status) }.sum { |p| p.amount_piastres - p.refunded_piastres }) %>
           · <%= pluralize(@reviews_written.size, "review") %>
         </span></div>
       </div>
@@ -77,7 +77,7 @@
           <tbody>
             <% @subscriptions.each do |sub| %>
               <tr class="clickable" data-href="<%= admin_subscription_path(sub) %>">
-                <td><%= link_to status_pill(sub.status), admin_subscription_path(sub) %></td>
+                <td><%= link_to status_pill(sub.display_status), admin_subscription_path(sub) %></td>
                 <td><%= sub.coach&.full_name %></td>
                 <td><%= sub.coach_package&.name || "—" %></td>
                 <td><small><%= sub.starts_at&.strftime("%b %d, %Y") || "—" %></small></td>

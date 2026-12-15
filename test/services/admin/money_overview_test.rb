@@ -149,4 +149,35 @@ class Admin::MoneyOverviewTest < ActiveSupport::TestCase
     assert_equal [ m24[:grossPiastres], m24[:commissionPiastres], m24[:netPiastres] ],
                  [ row.gross_piastres, row.commission_piastres, row.net_piastres ]
   end
+
+  def training_sub(provider, gross:, commission:, **payment)
+    client = Client.create!(full_name: "Client #{@@seq}", phone: uniq_phone, password_hash: "h")
+    sub = Subscription.create!(client: client, partner_type: provider.kind == "gym" ? "gym" : "training", provider_id: provider.id, status: "active", price_piastres: gross,
+                               commission_percent: 10, commission_piastres: commission, starts_at: Time.current, ends_at: 30.days.from_now)
+    Payment.create!({ client_id: client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: gross,
+                      provider: "paymob", status: "paid", paid_at: Time.current }.merge(payment))
+  end
+
+  test "training is counted by provider, net of refunds, and the totals agree with the overview page" do
+    paid_sub(make_coach("Coach A"), gross: 50_000, commission: 5_000)
+    swim = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    gym = Provider.create!(name: "Iron Gym", kind: "gym", status: "approved")
+    partly = training_sub(swim, gross: 60_000, commission: 6_000)
+    training_sub(swim, gross: 20_000, commission: 2_000)
+    training_sub(swim, gross: 99_000, commission: 9_000, refund_needed_at: Time.current)
+    training_sub(gym, gross: 10_000, commission: 1_000)
+    admin = AdminUser.create!(email: "money-training@coachna.app", name: "M", password: "Secret123")
+    PaymentRefund.create!(payment: partly, admin_user_id: admin.id, amount_piastres: 30_000, reason: "r")
+
+    overview = Admin::MoneyOverview.call
+
+    assert_equal [ [ swim.id, "Swim Academy", 50_000, 5_000, 45_000, 2 ], [ gym.id, "Iron Gym", 10_000, 1_000, 9_000, 1 ] ],
+                 overview.providers.map { [ _1.provider_id, _1.provider_name, _1.gross_piastres, _1.commission_piastres, _1.net_piastres, _1.subscription_count ] }
+    totals = overview.totals
+    assert_equal [ 110_000, 11_000, 99_000, 45_000, 54_000 ],
+                 [ totals.gross_piastres, totals.commission_piastres, totals.net_piastres, totals.owed_piastres, totals.training_net_piastres ]
+    assert_equal [ 4, 1, 2 ], [ totals.subscription_count, totals.coach_count, totals.provider_count ]
+    month = Admin::OverviewStats.call.month
+    assert_equal [ totals.gross_piastres, totals.commission_piastres ], [ month.revenue_piastres, month.commission_piastres ]
+  end
 end
