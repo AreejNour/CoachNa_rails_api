@@ -47,6 +47,7 @@ module ProviderApp
             is_owner: true,
             status: "active"
           )
+          CoachBranches.assign_only!(provider)
           Role.seed_system!(provider)
         end
       end
