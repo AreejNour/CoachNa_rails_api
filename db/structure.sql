@@ -2349,6 +2349,26 @@ CREATE TABLE public.training_reviews (
     CONSTRAINT training_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
 );
 
+-- branch_reviews: Node migration 0098 (a client's stars for an academy branch).
+CREATE TABLE public.branch_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    booking_id uuid,
+    rating integer NOT NULL,
+    status text DEFAULT 'visible'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT branch_reviews_rating_range CHECK (((rating >= 1) AND (rating <= 5))),
+    CONSTRAINT branch_reviews_status_valid CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))
+);
+
+ALTER TABLE ONLY public.branch_reviews ADD CONSTRAINT branch_reviews_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX branch_reviews_client_branch_unique ON public.branch_reviews USING btree (client_id, branch_id) WHERE (status <> 'hidden'::text);
+CREATE INDEX branch_reviews_provider_status_idx ON public.branch_reviews USING btree (provider_id, status);
+CREATE INDEX branch_reviews_branch_status_idx ON public.branch_reviews USING btree (branch_id, status);
+ALTER TABLE ONLY public.branch_reviews ADD CONSTRAINT branch_reviews_client_id_clients_id_fk FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY public.gym_reviews ADD CONSTRAINT gym_reviews_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.training_reviews ADD CONSTRAINT training_reviews_pkey PRIMARY KEY (id);
 CREATE INDEX gym_reviews_provider_status_idx ON public.gym_reviews USING btree (provider_id, status);

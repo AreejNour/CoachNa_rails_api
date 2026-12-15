@@ -37,8 +37,9 @@ class ProviderApp::ReviewsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_equal({ "averageRating" => 4.5, "reviewCount" => 2 }, data["summary"])
+    assert_equal [], data["branchScores"]
     assert_equal [ newer.id, older.id ], data["reviews"].map { _1["id"] }
-    assert_equal %w[id rating body tags coachName reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
+    assert_equal %w[id rating body tags coachName branchName branchRating reviewerFirstName createdAt].sort, data["reviews"].first.keys.sort
     assert_equal "Nour", data["reviews"].first["reviewerFirstName"]
   end
 
@@ -116,5 +117,61 @@ class ProviderApp::ReviewsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unauthorized
     assert_equal({ "success" => false, "error" => "unauthorized" }, response.parsed_body)
+  end
+
+  # An academy with a branch, signed in as its owner.
+  def sign_in_academy
+    @academy = Provider.create!(name: "Blue Wave", kind: "academy", status: "approved")
+    @token = ProviderApp::AccessToken.sign(owner_for(@academy).id)
+    @maadi = Branch.create!(provider: @academy, name: "Maadi", gender_policy: "mixed", working_hours: {}, status: "active")
+  end
+
+  def branch_review(rating:, branch: @maadi, status: "visible", by: client, booking_id: nil)
+    BranchReview.create!(provider: @academy, branch: branch, client: by, rating: rating, status: status, booking_id: booking_id)
+  end
+
+  # The same numbers as coaches_api src/training/academy-score.test.ts: both apps must show one score.
+  test "an academy's score is the average of its coaches and its branches" do
+    sign_in_academy
+    training_review(rating: 5, provider: @academy)
+    training_review(rating: 4, provider: @academy)
+    get "/provider/reviews", headers: auth_headers, as: :json
+    assert_equal 4.5, data["summary"]["averageRating"]
+    assert_equal({ "averageRating" => nil, "reviewCount" => 0 }, data["summary"]["branches"])
+
+    branch_review(rating: 5)
+    branch_review(rating: 1, status: "hidden")
+    get "/provider/reviews", headers: auth_headers, as: :json
+    assert_equal 4.8, data["summary"]["averageRating"]
+    assert_equal 2, data["summary"]["reviewCount"]
+    assert_equal({ "averageRating" => 4.5, "reviewCount" => 2 }, data["summary"]["coaches"])
+    assert_equal({ "averageRating" => 5.0, "reviewCount" => 1 }, data["summary"]["branches"])
+  end
+
+  test "each open branch has its own score, rated or not" do
+    sign_in_academy
+    zamalek = Branch.create!(provider: @academy, name: "Zamalek", gender_policy: "mixed", working_hours: {}, status: "active")
+    Branch.create!(provider: @academy, name: "Closed", gender_policy: "mixed", working_hours: {}, status: "hidden")
+    branch_review(rating: 4)
+    branch_review(rating: 5)
+    get "/provider/reviews", headers: auth_headers, as: :json
+
+    assert_equal [
+      { "id" => @maadi.id, "name" => "Maadi", "averageRating" => 4.5, "reviewCount" => 2 },
+      { "id" => zamalek.id, "name" => "Zamalek", "averageRating" => nil, "reviewCount" => 0 }
+    ], data["branchScores"]
+    assert_nil data["summary"]["averageRating"], "no coach review yet"
+  end
+
+  test "a review shows the branch stars given after the same session" do
+    sign_in_academy
+    nour = client
+    booking = SecureRandom.uuid
+    TrainingReview.create!(provider: @academy, client: nour, rating: 5, booking_id: booking, created_at: 1.hour.ago)
+    branch_review(rating: 3, by: nour, booking_id: booking)
+    training_review(rating: 4, provider: @academy)
+    get "/provider/reviews", headers: auth_headers, as: :json
+
+    assert_equal [ [ 4, nil, nil ], [ 5, "Maadi", 3 ] ], data["reviews"].map { _1.values_at("rating", "branchName", "branchRating") }
   end
 end
