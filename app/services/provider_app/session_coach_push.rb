@@ -20,7 +20,7 @@ module ProviderApp
       body = { ar: "#{body[:ar]} · #{suffix[:ar]}", en: "#{body[:en]} · #{suffix[:en]}" } if suffix
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "provider", id: gym_user.id }, title: title, body: body,
-                   data: { screen: "provider_sessions" } },
+                   data: { screen: "provider_sessions", slotId: slot.id } },
         type: type
       )
     end

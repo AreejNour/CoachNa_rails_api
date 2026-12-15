@@ -51,7 +51,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_equal 2, pushes.size
     push = pushes.first
     assert_equal "ألغى فريق كوتشنا حصتك", push.dig("title", "ar")
-    assert_equal "provider_sessions", push.dig("data", "screen")
+    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id }, push["data"])
     assert_match(/\APrivate · .+ · Main\z/, push.dig("body", "en"))
   end
 
