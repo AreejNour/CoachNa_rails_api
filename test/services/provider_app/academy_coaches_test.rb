@@ -88,6 +88,19 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_equal [ "Sarah", %w[tennis] ], [ coach.reload.name, coach.sports ]
   end
 
+  test "the owner who starts coaching in a one-branch academy gets that branch" do
+    @owner.update!(coaches: false, sports: %w[football])
+    Service.update!(@academy, @owner, coaches: true)
+    assert_equal [ @main.id ], @owner.reload.coach_branches.pluck(:branch_id)
+  end
+
+  test "with two branches, starting to coach assigns nothing by itself" do
+    Branch.create!(provider: @academy, name: "Zayed", status: "active")
+    @owner.update!(coaches: false, sports: %w[football])
+    Service.update!(@academy, @owner, coaches: true)
+    assert_equal [], @owner.reload.coach_branches.pluck(:branch_id)
+  end
+
   test "the owner starts coaching only with a sport" do
     @owner.update!(coaches: false, sports: [])
 
