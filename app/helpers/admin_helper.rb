@@ -88,6 +88,15 @@ module AdminHelper
     label
   end
 
+  PROMO_SERVICE_LABELS = { "nutrition" => "Nutrition plans",
+                           "training" => "Training (academies and private coaches)",
+                           "all" => "Both" }.freeze
+
+  # What a promo code works on.
+  def promo_service_label(code)
+    PROMO_SERVICE_LABELS[code.applies_to]
+  end
+
   # "Dec 01, 2026 00:00 – Jan 01, 2027 00:00" in Cairo time, with "now" / "no end" for an open end.
   def promo_dates(code)
     fmt = ->(t) { t&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%b %d, %Y %H:%M") }

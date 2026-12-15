@@ -19,13 +19,14 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Code</th><th>Discount</th><th>Dates</th><th class="right">Uses (paid) / limit</th><th class="right">Per patient</th><th>Status</th><th>Created by</th></tr>
+        <tr><th>Code</th><th>Discount</th><th>Works on</th><th>Dates</th><th class="right">Uses (paid) / limit</th><th class="right">Per patient</th><th>Status</th><th>Created by</th></tr>
       </thead>
       <tbody>
         <% @codes.each do |code| %>
           <tr class="clickable" data-href="<%= admin_promo_code_path(code) %>">
             <td><span class="name"><%= link_to code.code, admin_promo_code_path(code) %></span></td>
             <td><%= promo_discount_label(code) %></td>
+            <td><%= promo_service_label(code) %></td>
             <td><small><%= promo_dates(code) %></small></td>
             <td class="right amount"><%= @uses[code.id].to_i %> / <%= code.max_uses || "∞" %></td>
             <td class="right amount"><%= code.max_uses_per_client || "∞" %></td>

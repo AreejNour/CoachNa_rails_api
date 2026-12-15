@@ -646,6 +646,8 @@ CREATE TABLE public.promo_codes (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     max_uses_per_client integer DEFAULT 1,
+    applies_to text DEFAULT 'nutrition'::text NOT NULL,
+    CONSTRAINT promo_codes_applies_to_valid CHECK ((applies_to = ANY (ARRAY['nutrition'::text, 'training'::text, 'all'::text]))),
     CONSTRAINT promo_codes_code_format CHECK ((code ~ '^[A-Z0-9]{3,20}$'::text)),
     CONSTRAINT promo_codes_fixed_min CHECK (((kind <> 'fixed'::text) OR (value >= 100))),
     CONSTRAINT promo_codes_funded_by_valid CHECK ((funded_by = ANY (ARRAY['platform'::text, 'coach'::text]))),

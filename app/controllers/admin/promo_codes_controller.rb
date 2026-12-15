@@ -93,7 +93,7 @@ module Admin
 
     def form_params
       params.fetch(:promo_code, {}).permit(
-        :code, :kind, :value, :max_discount_egp, :min_price_egp, :restrict_coach_id, :restrict_package_id,
+        :code, :kind, :value, :applies_to, :max_discount_egp, :min_price_egp, :restrict_coach_id, :restrict_package_id,
         :new_patients_only, :starts_at, :ends_at, :max_uses, :max_uses_per_client,
         :active, :client_q, client_ids: []
       )
@@ -105,6 +105,8 @@ module Admin
       p = form_params
       attrs = {
         kind: p[:kind],
+        # A save that doesn't send the field keeps where the code works now (nutrition on create).
+        applies_to: p.key?(:applies_to) ? p[:applies_to] : @code.applies_to,
         value: p[:kind] == "fixed" ? egp_to_piastres(p[:value]) : (Admin::Numbers.plain(p[:value]) || p[:value]).presence,
         max_discount_piastres: money(p[:max_discount_egp]),
         min_price_piastres: money(p[:min_price_egp]),
@@ -183,7 +185,7 @@ module Admin
       c = @code
       piastres_to_egp = method(:piastres_to_egp)
       {
-        code: c.code, kind: c.kind,
+        code: c.code, kind: c.kind, applies_to: c.applies_to,
         value: c.fixed? ? piastres_to_egp.call(c.value) : c.value,
         max_discount_egp: piastres_to_egp.call(c.max_discount_piastres),
         min_price_egp: piastres_to_egp.call(c.min_price_piastres),

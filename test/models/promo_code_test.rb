@@ -158,4 +158,32 @@ class PromoCodeTest < ActiveSupport::TestCase
 
     assert_equal({ code.id => 1 }, PromoCode.paid_use_counts([ code.id ]))
   end
+
+  test "applies to nutrition unless told otherwise" do
+    assert_equal "nutrition", PromoCode.new.applies_to
+    assert build(applies_to: "training").valid?
+    assert build(applies_to: "all").valid?
+    assert_not build(applies_to: "gym").valid?
+  end
+
+  test "a coach or package can only be chosen for a nutrition code" do
+    assert build(applies_to: "nutrition", restrict_coach_id: @coach.id).valid?
+    code = build(applies_to: "training", restrict_coach_id: @coach.id)
+    assert_not code.valid?
+    assert_includes code.errors[:restrict_coach_id], "can only be chosen for a nutrition code"
+    assert_not build(applies_to: "all", restrict_coach_id: @coach.id).valid?
+  end
+
+  test "a fixed training code is checked against training prices, never a gym's" do
+    academy = Provider.create!(name: "Academy", kind: "academy", status: "approved")
+    gym = Provider.create!(name: "Gym", kind: "gym", status: "approved")
+    ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 40_000,
+                            session_count: 8, booking_type: "group")
+    ProviderPackage.create!(provider: gym, name: "Year", duration_days: 365, price_piastres: 900_000)
+
+    assert build(applies_to: "training", kind: "fixed", value: 39_000).valid?
+    assert_not build(applies_to: "training", kind: "fixed", value: 39_001).valid?
+    # Both: the dearest of the two services, here the 90,000 nutrition package.
+    assert build(applies_to: "all", kind: "fixed", value: 89_000).valid?
+  end
 end

@@ -75,6 +75,15 @@
       <div class="card-head"><h2>Who and what it applies to</h2></div>
       <div class="card-body pad">
         <div class="form-row">
+          <label for="promo_code_applies_to">Works on</label>
+          <select id="promo_code_applies_to" name="promo_code[applies_to]">
+            <% AdminHelper::PROMO_SERVICE_LABELS.each do |service, label| %>
+              <option value="<%= service %>" <%= "selected" if (f[:applies_to].presence || "nutrition") == service %>><%= label %></option>
+            <% end %>
+          </select>
+          <small class="muted">Choosing one coach or package is for nutrition codes only.</small>
+        </div>
+        <div class="form-row" data-nutrition-only>
           <label for="promo_code_restrict_coach_id">Coach</label>
           <select id="promo_code_restrict_coach_id" name="promo_code[restrict_coach_id]">
             <option value="">Any coach</option>
@@ -83,7 +92,7 @@
             <% end %>
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row" data-nutrition-only>
           <label for="promo_code_restrict_package_id">Package</label>
           <select id="promo_code_restrict_package_id" name="promo_code[restrict_package_id]">
             <option value="">Any package</option>
@@ -148,6 +157,16 @@
       if (pkg.selectedOptions[0] && pkg.selectedOptions[0].hidden) pkg.value = "";
     }
     coach.addEventListener("change", filterPackages);
+
+    // One coach or package can only be chosen for a nutrition code: hidden, and cleared, for the others.
+    var service = document.getElementById("promo_code_applies_to");
+    function showRestrictions() {
+      var nutrition = service.value === "nutrition";
+      document.querySelectorAll("[data-nutrition-only]").forEach(function (row) { row.style.display = nutrition ? "" : "none"; });
+      if (!nutrition) { coach.value = ""; pkg.value = ""; }
+    }
+    service.addEventListener("change", showRestrictions);
+    showRestrictions();
     filterPackages();
   })();
 </script>

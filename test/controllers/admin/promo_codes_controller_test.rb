@@ -409,4 +409,28 @@ class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
     delete admin_promo_code_path(code)
     assert PromoCode.exists?(code.id)
   end
+
+  test "the admin chooses where a code works, and sees it on the list and the code's page" do
+    sign_in
+    get new_admin_promo_code_path
+    assert_select "select[name='promo_code[applies_to]'] option" do |options|
+      assert_equal [ "Nutrition plans", "Training (academies and private coaches)", "Both" ], options.map(&:text)
+    end
+
+    post admin_promo_codes_path, params: form_params(code: "TRAIN10", value: "10", applies_to: "training")
+    code = PromoCode.find_by!(code: "TRAIN10")
+    assert_equal "training", code.applies_to
+
+    get admin_promo_code_path(code)
+    assert_includes response.body, "Training (academies and private coaches)"
+    get admin_promo_codes_path
+    assert_select "th", text: "Works on"
+  end
+
+  test "a save that doesn't send where it works keeps it" do
+    code = make_code(applies_to: "training")
+    sign_in
+    patch admin_promo_code_path(code), params: form_params(value: "10")
+    assert_equal "training", code.reload.applies_to
+  end
 end
