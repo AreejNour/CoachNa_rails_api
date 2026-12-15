@@ -12,20 +12,20 @@ module ProviderApp
       gaps << "sports" unless Sports.complete?(provider)
       gaps << "working_hours" if provider.kind == "gym" && branch&.working_hours.blank?
       gaps << "package" unless provider.provider_packages.active.exists?
-      if provider.kind != "gym"
-        kinds = provider.documents.pluck(:kind)
-        # A private coach shows a coaching certification; an academy its commercial registration.
-        proof = provider.kind == "academy" ? "commercial_registration" : "certification"
-        unless kinds.include?("id_front") && kinds.include?("id_back") && kinds.include?(proof)
-          gaps << "documents"
-        end
-      end
+      gaps << "documents" if (required_documents(provider) - provider.documents.pluck(:kind)).any?
       gaps << "area" if provider.kind != "gym" && !provider.branches.active.where.not(area: nil).exists?
       if provider.kind != "gym" && !provider.availability_rules.where(published: true, branch_id: provider.branches.active.select(:id)).exists?
         gaps << "schedule"
       end
       gaps << "package_fit" if ProviderApp::PackageFit.any_none?(provider)
       gaps
+    end
+
+    # A private coach shows a coaching certification; an academy its commercial registration. Gyms send none.
+    def self.required_documents(provider)
+      return [] if provider.kind == "gym"
+
+      [ "id_front", "id_back", provider.kind == "academy" ? "commercial_registration" : "certification" ]
     end
   end
 end

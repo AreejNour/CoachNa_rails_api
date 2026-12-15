@@ -56,6 +56,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     assert_includes data.keys, "missing"
     assert_includes data.keys, "rejectionReason"
     assert_includes data.keys, "commissionPercent"
+    assert_equal %w[id_front id_back certification], data["details"]["missingDocuments"]
   end
 
   test "GET status without token returns 401" do

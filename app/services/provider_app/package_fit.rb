@@ -91,14 +91,17 @@ module ProviderApp
     private_class_method :sport_chosen?
 
     # True when a non-gym provider has an active session package that fits at no branch.
-    def self.any_none?(provider)
-      return false if provider.kind == "gym"
+    def self.any_none?(provider) = not_fitting(provider).any?
 
-      packages = provider.provider_packages.active.where.not(session_count: nil).to_a
-      return false if packages.empty?
+    # Those packages, oldest first.
+    def self.not_fitting(provider)
+      return [] if provider.kind == "gym"
+
+      packages = provider.provider_packages.active.where.not(session_count: nil).order(:created_at, :id).to_a
+      return [] if packages.empty?
 
       context = context(provider)
-      packages.any? do |pk|
+      packages.select do |pk|
         call(provider: provider, session_count: pk.session_count, booking_type: pk.booking_type,
              duration_days: pk.duration_days, sport: pk.sport, context: context).status == :none
       end
