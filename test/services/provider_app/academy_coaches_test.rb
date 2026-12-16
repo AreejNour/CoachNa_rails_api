@@ -12,7 +12,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   def add(phone: "+201011112222", sports: %w[swimming], **opts)
-    Service.add!(@academy, name: " Sara ", phone: phone, sports: sports, **opts)
+    Service.add!(@academy, name: " Sara ", phone: phone, sports: sports, **{ details: { gender: "female" } }.merge(opts))
   end
 
   def assert_api_error(status, message = nil)
@@ -235,7 +235,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   test "an invited coach of another provider still gives 409" do
     other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: [])
     Branch.create!(provider: other, name: "B", status: "active")
-    Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming])
+    Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming], details: { gender: "female" })
     texts = capture_sms { assert_api_error(409) { add } }
 
     assert_empty texts

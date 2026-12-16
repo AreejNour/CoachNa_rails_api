@@ -3,10 +3,10 @@ module ProviderApp
   # Owner only, academies only. Editable while incomplete or approved, with no re-review.
   class CoachesController < BaseController
     before_action :require_academy_owner!
-    before_action :require_editable!, except: :index
+    before_action :require_editable!, only: %i[create destroy]
 
     def index
-      coaches = current_provider.gym_users.current.order(is_owner: :desc, created_at: :asc)
+      coaches = current_provider.gym_users.current.includes(:coach_cards, :provider).order(is_owner: :desc, created_at: :asc)
       assigned = CoachBranches.active_ids_by_member(coaches)
       render_success({ coaches: coaches.map { json(_1, assigned[_1.id] || []) } })
     end
@@ -22,6 +22,8 @@ module ProviderApp
 
     def update
       coach = owned!(params[:id])
+      # While CoachNa reviews the academy, only a coach they sent back can be changed.
+      require_editable! unless current_provider.status == "pending_review" && coach.approval_status == "rejected"
       given = ->(key) { params.key?(key) ? params[key] : AcademyCoaches::KEEP }
       coach = AcademyCoaches.update!(
         current_provider, coach, name: given.(:name), sports: given.(:sports),
@@ -62,6 +64,7 @@ module ProviderApp
         coaches: coach.coaches,
         sports: coach.sports,
         branchIds: branch_ids,
+        approval: (CoachApproval.json(coach) if coach.coaches),
         **CoachDetails.json(coach)
       }
     end

@@ -1,0 +1,114 @@
+<div class="crumbs"><%= link_to "Coaches to review", admin_coach_approvals_path %> › <%= @coach.name %></div>
+
+<div class="page-head">
+  <div>
+    <div class="hstack"><h1><%= @coach.name %></h1> <%= coach_approval_pill(@coach) %></div>
+    <div class="sub"><%= link_to @provider.name, admin_provider_path(@provider) %> <%= status_pill(@provider.status) %></div>
+  </div>
+</div>
+
+<% if @coach.approval_status == "rejected" %>
+  <div class="flash alert" role="status"><strong>Reason the owner sees:</strong> <%= @coach.approval_reason %></div>
+<% end %>
+
+<div class="card">
+  <div class="card-head"><h2>About the coach</h2></div>
+  <div class="card-body">
+    <% branches = @provider.branches.active.pluck(:id, :name).to_h %>
+    <dl class="kv">
+      <dt>Phone</dt><dd><%= @coach.phone %></dd>
+      <dt>Man or woman</dt><dd><%= { "female" => "Woman", "male" => "Man" }[@coach.gender] || "Not given" %></dd>
+      <dt>Sports</dt><dd><%= @coach.sports.map(&:humanize).join(", ").presence || "—" %></dd>
+      <dt>Works at</dt><dd><%= (ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || []).filter_map { branches[_1] }.join(", ").presence || "—" %></dd>
+      <dt>Details</dt><dd><%= coach_details_line(@coach) %></dd>
+      <dt>Account</dt><dd><%= @coach.status == "invited" ? "Invited, not activated yet" : @coach.status.humanize %></dd>
+    </dl>
+    <h3 class="mt">Academy's social links</h3>
+    <%= render "admin/providers/social_links", provider: @provider %>
+  </div>
+</div>
+
+<% if @cards.any? %>
+  <div class="card">
+    <div class="card-head"><h2>Swimming cards</h2></div>
+    <div class="card-body">
+      <p class="muted">Clients see an approved card's photo. Check that no ID number or birth date shows.</p>
+      <div class="form-pair">
+        <% @cards.each do |entry| %>
+          <% label = AdminHelper::COACH_CARD_LABELS.fetch(entry[:kind]) %>
+          <div>
+            <h3><%= label %></h3>
+            <% [ entry[:open], entry[:approved] ].compact.each do |card| %>
+              <div class="mt">
+                <%= link_to admin_coach_approval_card_path(@coach, card), target: "_blank", rel: "noopener" do %>
+                  <%= image_tag admin_coach_approval_card_path(@coach, card), alt: "#{label} of #{@coach.name}", style: "width:100%;max-height:260px;object-fit:contain;border-radius:10px;background:#EEF1F0" %>
+                <% end %>
+                <div class="hstack mt"><%= status_pill(card.status == "waiting" ? "pending" : card.status) %>
+                  <% if entry[:open] && entry[:approved] %><small class="muted"><%= card.status == "approved" ? "Clients see this one now" : "New photo" %></small><% end %></div>
+                <% if card.rejection_reason.present? %><p class="muted"><small>Reason: <%= card.rejection_reason %></small></p><% end %>
+                <% if card.status == "waiting" %>
+                  <div class="hstack mt">
+                    <%= button_to "✓ Approve card", admin_approve_coach_approval_card_path(@coach, card), method: :post, class: "btn primary" %>
+                  </div>
+                  <details class="mt">
+                    <summary class="muted">✕ Reject card…</summary>
+                    <%= form_with url: admin_reject_coach_approval_card_path(@coach, card), method: :post do %>
+                      <div class="form-row">
+                        <label for="reason-<%= card.id %>">What is wrong with it?</label>
+                        <input type="text" id="reason-<%= card.id %>" name="reason" required maxlength="<%= Admin::ReasonText::MAX %>">
+                      </div>
+                      <button type="submit" class="btn danger">Reject card</button>
+                    <% end %>
+                  </details>
+                <% end %>
+              </div>
+            <% end %>
+            <% if entry[:open].nil? && entry[:approved].nil? %><p class="empty">Not added yet.</p><% end %>
+          </div>
+        <% end %>
+      </div>
+      <details class="mt">
+        <summary class="muted">Add a card yourself…</summary>
+        <%= form_with url: admin_coach_approval_cards_path(@coach), method: :post, multipart: true do %>
+          <div class="form-pair">
+            <div class="form-row"><label for="card_kind">Card</label>
+              <select id="card_kind" name="kind"><% @cards.each do |entry| %><option value="<%= entry[:kind] %>"><%= AdminHelper::COACH_CARD_LABELS.fetch(entry[:kind]) %></option><% end %></select></div>
+            <div class="form-row"><label for="card_file">Photo (JPG, PNG or WebP, up to 5 MB)</label><input type="file" id="card_file" name="file" accept="image/jpeg,image/png,image/webp" required></div>
+          </div>
+          <p class="muted"><small>It is approved at once, since you have seen it.</small></p>
+          <button type="submit" class="btn">Add card</button>
+        <% end %>
+      </details>
+    </div>
+  </div>
+<% end %>
+
+<div class="card">
+  <div class="card-head"><h2>Your decision</h2></div>
+  <div class="card-body">
+    <% ready = ProviderApp::CoachApproval.cards_approved?(@coach) %>
+    <% if @coach.approval_status != "approved" %>
+      <% unless ready %><div class="flash warn" role="status">Approve both cards first. Then you can approve the coach.</div><% end %>
+      <div class="hstack">
+        <%= button_to "✓ Approve coach", admin_approve_coach_approval_path(@coach), method: :post, class: "btn primary", disabled: !ready %>
+        <small class="muted">The owner gets one notification and one email.</small>
+      </div>
+    <% else %>
+      <p>Approved. Clients can see and book this coach<%= " once the academy is approved" unless @provider.status == "approved" %>.</p>
+      <% unless ready %><div class="flash warn" role="status">Their swimming sessions stay hidden until both cards are approved.</div><% end %>
+    <% end %>
+    <% if @coach.approval_status != "rejected" %>
+      <% taking_back = @coach.approval_status == "approved" %>
+      <% warning = "Take back this approval? Clients can't book this coach any more. #{@booked} booked upcoming #{@booked == 1 ? 'session goes' : 'sessions go'} ahead." %>
+      <%= form_with url: admin_reject_coach_approval_path(@coach), method: :post, class: "mt", html: (taking_back ? { onsubmit: "return confirm(#{warning.to_json})" } : {}) do %>
+        <div class="form-row">
+          <label for="reason">Reason, if you reject (the owner reads it)</label>
+          <textarea id="reason" name="reason" rows="3" required maxlength="<%= Admin::ReasonText::MAX %>"><%= Admin::CoachApprovalDecision.suggested_reason(@coach) %></textarea>
+        </div>
+        <button type="submit" class="btn danger"><%= taking_back ? "Take back approval" : "Reject coach" %></button>
+      <% end %>
+    <% else %>
+      <p class="muted mt">The owner can fix it and send the coach again.</p>
+    <% end %>
+  </div>
+</div>

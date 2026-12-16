@@ -10,6 +10,16 @@ SharedDbGuard.assert_safe!(ActiveRecord::Base.connection_db_config.database)
 
 require "rails/test_help"
 
+# Most tests are about coaches clients can already book, so a member made here directly is approved. What CoachNa has not
+# decided yet is made through ProviderApp::AcademyCoaches, or says "waiting" itself (coach_approval_test.rb).
+GymUser.attribute :approval_status, :string, default: "approved"
+# An approved swimming coach has both cards.
+GymUser.after_create do
+  if provider.kind == "academy" && approval_status == "approved"
+    ProviderApp::CoachApproval.needed_kinds(self).each { |kind| coach_cards.create!(kind: kind, image_key: "test/#{kind}.jpg", image_mime: "image/jpeg", status: "approved") }
+  end
+end
+
 module ActiveSupport
   class TestCase
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.

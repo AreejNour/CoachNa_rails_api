@@ -105,6 +105,10 @@ Rails.application.routes.draw do
     post   "coaches",              to: "coaches#create"
     patch  "coaches/:id",          to: "coaches#update"
     delete "coaches/:id",          to: "coaches#destroy"
+    post   "coaches/:id/cards",    to: "coach_cards#create"
+    get    "coaches/:id/cards/:card_id/file", to: "coach_cards#file"
+    post   "coaches/:id/send",     to: "coach_cards#send_again"
+    patch  "social-links",         to: "social_links#update"
     get  "profile/status",          to: "review#status"
     post "profile/submit",          to: "review#submit"
     get  "packages",                to: "packages#index"
@@ -225,6 +229,14 @@ Rails.application.routes.draw do
     post "clients/:id/suspend", to: "clients#suspend", as: :suspend_client
     post "clients/:id/reactivate", to: "clients#reactivate", as: :reactivate_client
     post "clients/:id/deactivate", to: "clients#deactivate", as: :deactivate_client
+    get "coach-approvals", to: "coach_approvals#index", as: :coach_approvals
+    get "coach-approvals/:id", to: "coach_approvals#show", as: :coach_approval
+    post "coach-approvals/:id/approve", to: "coach_approvals#approve", as: :approve_coach_approval
+    post "coach-approvals/:id/reject", to: "coach_approvals#reject", as: :reject_coach_approval
+    post "coach-approvals/:id/cards", to: "coach_approvals#add_card", as: :coach_approval_cards
+    get "coach-approvals/:id/cards/:card_id", to: "coach_approvals#card", as: :coach_approval_card
+    post "coach-approvals/:id/cards/:card_id/approve", to: "coach_approvals#approve_card", as: :approve_coach_approval_card
+    post "coach-approvals/:id/cards/:card_id/reject", to: "coach_approvals#reject_card", as: :reject_coach_approval_card
     get "providers", to: "providers#index", as: :providers
     get "providers/new", to: "providers#new", as: :new_provider
     post "providers", to: "providers#create"

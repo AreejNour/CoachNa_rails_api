@@ -16,6 +16,8 @@ module ProviderApp
         landmark:     branch.landmark,
         directions:   branch.directions,
         whatToBring:  branch.what_to_bring,
+        poolFeatures: branch.pool_features,
+        poolNote:     branch.pool_note,
         workingHours: branch.working_hours,
         sessionMinutes: branch.session_minutes,
         status:       branch.status

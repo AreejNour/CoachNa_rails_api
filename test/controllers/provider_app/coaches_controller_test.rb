@@ -22,7 +22,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   def data = response.parsed_body["data"]
 
   def add_coach(name: "Sara", phone: "01011112222", sports: %w[swimming], token: @token)
-    post "/provider/coaches", params: { name: name, phone: phone, country: "EG", sports: sports },
+    post "/provider/coaches", params: { name: name, phone: phone, country: "EG", gender: "female", sports: sports },
                               headers: headers(token), as: :json
   end
 
@@ -230,7 +230,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "create with branchIds assigns them" do
     two_branches
-    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", sports: %w[swimming], branchIds: [ @zayed.id ] },
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", gender: "female", sports: %w[swimming], branchIds: [ @zayed.id ] },
                               headers: headers, as: :json
 
     assert_response :created
@@ -337,7 +337,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
     assert_response :ok
 
-    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", sports: %w[swimming], branchIds: [ @zayed.id ] },
+    post "/provider/coaches", params: { name: "Sara", phone: "01011112222", country: "EG", gender: "female", sports: %w[swimming], branchIds: [ @zayed.id ] },
                               headers: headers, as: :json
 
     assert_response :created
@@ -369,7 +369,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   DETAILS = { gender: "female", experienceYears: 8, languages: %w[english arabic] }.freeze
 
   test "a coach's details are saved, kept when not sent, and cleared with null" do
-    post "/provider/coaches", params: { name: "Hana", phone: "01011113333", country: "EG", sports: %w[yoga] }.merge(DETAILS),
+    post "/provider/coaches", params: { name: "Hana", phone: "01011113333", country: "EG", gender: "female", sports: %w[yoga] }.merge(DETAILS),
                               headers: headers, as: :json
     assert_response :created
     coach = data["coach"]
@@ -379,9 +379,9 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     patch "/provider/coaches/#{coach["id"]}", params: { name: "Hana S" }, headers: headers, as: :json
     assert_equal 8, data["coach"]["experienceYears"]
 
-    patch "/provider/coaches/#{coach["id"]}", params: { gender: nil, experienceYears: nil, languages: [] }, headers: headers, as: :json
+    patch "/provider/coaches/#{coach["id"]}", params: { experienceYears: nil, languages: [] }, headers: headers, as: :json
     assert_response :ok
-    assert_equal [ nil, nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
+    assert_equal [ "female", nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
   end
 
   test "malformed details are refused" do
@@ -399,7 +399,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     old = GymUser.find(data["coach"]["id"])
     old.update!(gender: "male", coaching_since: 2010, languages: %w[arabic], status: "removed")
     add_coach(name: "Someone else")
-    assert_equal [ nil, nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
+    assert_equal [ "female", nil, [] ], data["coach"].values_at("gender", "experienceYears", "languages")
   end
 
   test "a private coach sets their own details; an academy owner doesn't" do

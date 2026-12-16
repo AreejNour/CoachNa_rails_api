@@ -7,6 +7,9 @@ module ProviderApp
     ADDRESS_MAX = 120
     DIRECTIONS_MAX = 280
     BRING_MAX = 500
+    POOL_NOTE_MAX = 120
+    # What a swimming branch's pool can have; the apps and the Node API use the same keys.
+    POOL_FEATURES = %w[heated covered children m25 m50 women_only changing_rooms showers step_free].freeze
     ADDRESS_FIELDS = %i[street building floor landmark].freeze
 
     # A provider can't have two active branches with the same name (trimmed, any letter case).
@@ -42,6 +45,8 @@ module ProviderApp
       end
       attrs[:directions] = CoachApp::Input.field(:directions) { optional_text(params[:directions], max: DIRECTIONS_MAX) } if params.key?(:directions)
       attrs[:what_to_bring] = CoachApp::Input.field(:what_to_bring) { optional_text(params[:whatToBring], max: BRING_MAX) } if params.key?(:whatToBring)
+      attrs[:pool_features] = CoachApp::Input.field(:pool_features) { pool_features(params[:poolFeatures]) } if params.key?(:poolFeatures)
+      attrs[:pool_note] = CoachApp::Input.field(:pool_note) { optional_text(params[:poolNote], max: POOL_NOTE_MAX) } if params.key?(:poolNote)
       attrs[:working_hours] = ProfileFieldParams.working_hours(params[:workingHours], clearable: kind != "gym") if params.key?(:workingHours)
 
       if params.key?(:sessionMinutes)
@@ -52,6 +57,12 @@ module ProviderApp
 
       attrs
     end
+
+    def self.pool_features(value)
+      CoachApp::Input.invalid! unless value.is_a?(Array) && (value - POOL_FEATURES).empty?
+      POOL_FEATURES & value
+    end
+    private_class_method :pool_features
 
     # Trimmed text, or nil when the value is null or blank (that clears the field).
     def self.optional_text(value, max:)

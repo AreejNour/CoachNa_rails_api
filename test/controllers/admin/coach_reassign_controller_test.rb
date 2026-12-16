@@ -10,8 +10,8 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
       branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_sports: [ "yoga" ]
     })
     @branch = @academy.branches.sole
-    @sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
-    @lina = ProviderApp::AcademyCoaches.add!(@academy, name: "Lina", phone: "+201011113333", sports: %w[yoga], branch_ids: nil)
+    @sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
+    @lina = ProviderApp::AcademyCoaches.add!(@academy, name: "Lina", phone: "+201011113333", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     @n = 0
   end
 
@@ -70,7 +70,7 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a same-named coach's admin-moved session is pending here, not done" do
-    other = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011114444", sports: %w[yoga], branch_ids: nil)
+    other = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011114444", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     slot = booked_slot(@sara, future(3), "Mona Ali")
     slot.update!(coach_changed_by_admin: true, coach_changed_from_name: other.name, coach_changed_at: Time.current)
     sign_in

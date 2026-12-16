@@ -67,6 +67,19 @@
         <textarea id="branch_what_to_bring" name="branch[what_to_bring]" rows="4" maxlength="<%= ProviderApp::BranchParams::BRING_MAX %>"><%= f[:what_to_bring] %></textarea>
         <span class="hint">One item per line. Clients see it on their session page.</span>
       </div>
+      <% if ProviderApp::SwimmingBranches.ask?(@provider, @branch) %>
+        <div class="form-row">
+          <label>The pool (clients see what is ticked)</label>
+          <input type="hidden" name="branch[pool_features][]" value="">
+          <% ProviderApp::BranchParams::POOL_FEATURES.each do |key| %>
+            <label class="check"><input type="checkbox" name="branch[pool_features][]" value="<%= key %>" <%= "checked" if Array(f[:pool_features]).include?(key) %>> <%= AdminHelper::POOL_FEATURE_LABELS.fetch(key) %></label>
+          <% end %>
+        </div>
+        <div class="form-row">
+          <label for="branch_pool_note">Anything else about the pool (optional)</label>
+          <input type="text" id="branch_pool_note" name="branch[pool_note]" value="<%= f[:pool_note] %>" maxlength="<%= ProviderApp::BranchParams::POOL_NOTE_MAX %>">
+        </div>
+      <% end %>
       <div class="form-row">
         <label for="branch_session_minutes">Session length</label>
         <select id="branch_session_minutes" name="branch[session_minutes]">

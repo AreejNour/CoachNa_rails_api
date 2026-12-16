@@ -23,6 +23,10 @@ module ProviderApp
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
       attrs[:sport] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport])
 
+      # A coach CoachNa hasn't approved can have sessions, but nobody is put in them or told about them.
+      shown = ProviderApp::CoachApproval.takes_clients?(provider, attrs[:coach_id], attrs[:sport])
+      raise ApiError.new(409, "coach not approved") if client_id.present? && !shown
+
       slot = nil
       notified = 0
       booked_client_id = nil
@@ -47,7 +51,7 @@ module ProviderApp
           booked_client_id = client_id
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
-        elsif provider.status == "approved" # clients only see approved providers, so only they are told
+        elsif provider.status == "approved" && shown # clients only see approved providers, so only they are told
           told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size

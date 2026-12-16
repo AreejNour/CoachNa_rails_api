@@ -52,10 +52,15 @@ module ProviderApp
 
     def self.coaches(provider) = provider.gym_users.coaching
 
-    # Everyone who coaches here, at any branch, and teaches the slot's sport, minus the current coach.
+    # Everyone who coaches here, at any branch, and teaches the slot's sport, minus the current coach. For a booked
+    # session, only approved ones.
     def self.candidate_scope(provider, slot, old)
       scope = coaches(provider)
       scope = scope.where("gym_users.sports @> ?::jsonb", [ slot.sport ].to_json) if slot.sport && provider.sports.empty?
+      # Somebody is booked: only a coach clients could have chosen themselves.
+      if slot.bookings.where(status: %w[booked pending_payment]).exists?
+        scope = scope.where("coach_takes_clients(gym_users.provider_id, gym_users.id, CAST(? AS text))", slot.sport)
+      end
       old ? scope.where.not(id: old.id) : scope
     end
 

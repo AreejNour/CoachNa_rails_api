@@ -52,6 +52,26 @@ module AdminHelper
     label
   end
 
+  POOL_FEATURE_LABELS = { "heated" => "Heated", "covered" => "Covered", "children" => "Children's pool", "m25" => "25 metres", "m50" => "50 metres",
+                          "women_only" => "Women-only pool", "changing_rooms" => "Changing rooms", "showers" => "Showers", "step_free" => "Step-free access" }.freeze
+
+  # "Heated, Covered · 29 degrees", or nil when nothing was said.
+  def pool_line(branch)
+    [ branch.pool_features.filter_map { POOL_FEATURE_LABELS[_1] }.join(", ").presence, branch.pool_note ].compact.join(" · ").presence
+  end
+
+  COACH_CARD_LABELS = { "lifeguard" => "Lifeguard card", "swim_instructor" => "Swim instructor card" }.freeze
+
+  # Where an academy's coach stands with the team.
+  def coach_approval_pill(coach)
+    label, kind = case coach.approval_status
+    when "approved" then ProviderApp::CoachApproval.cards_approved?(coach) ? [ "Approved", "ok" ] : [ "Approved, swimming waits for cards", "warn" ]
+    when "rejected" then [ "Rejected", "danger" ]
+    else ProviderApp::CoachApproval.complete?(coach) ? [ "Waiting for you", "warn" ] : [ "Cards missing", "warn" ]
+    end
+    content_tag(:span, label, class: "pill #{kind}")
+  end
+
   # Renders a coloured status badge, e.g. <%= status_pill(coach.status) %>.
   def status_pill(status)
     return "—".html_safe if status.blank?
@@ -256,6 +276,7 @@ module AdminHelper
     [ nil, [ [ :overview, "Overview", :admin_root_path, "home" ] ] ],
     [ "People", [ [ :coaches, "Coaches", :admin_coaches_path, "users" ],
                   [ :providers, "Providers", :admin_providers_path, "dumbbell" ],
+                  [ :coach_approvals, "Coaches to review", :admin_coach_approvals_path, "users" ],
                   [ :clients, "Clients", :admin_clients_path, "user" ] ] ],
     [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
                     [ :chats, "Chats", :admin_chats_path, "chat" ],
