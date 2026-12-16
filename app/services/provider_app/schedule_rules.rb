@@ -149,6 +149,9 @@ module ProviderApp
     def set_published!(provider, rule, value)
       CoachApp::Input.invalid! unless value == true || value == false
       BranchHiding.require_open!(provider, rule.branch) if value
+      if value && provider.kind == "academy" && rule.coach_id && provider.gym_users.find_by(id: rule.coach_id)&.status == "removed"
+        raise ApiError.new(409, "coach removed")
+      end
 
       AvailabilityRule.transaction do
         ProviderApp::SlotGenerator.lock_rule!(rule)

@@ -57,6 +57,40 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal 2, Notification.where(type: "training_session_new").count
   end
 
+  test "at a hidden branch the session is added and nobody is told; a client booked into it is" do
+    c = client
+    sub(c, package("group"))
+    sub(c, package("private"))
+    @branch.update!(status: "hidden")
+    OutboxMessage.delete_all
+    result = create
+    assert_equal "open", result[:slot].status
+    assert_equal 0, result[:notified]
+    assert_empty pushes
+
+    booked = create(client_id: c.id, kind: "private", capacity: 1, starts_at: @start + 2.hours, ends_at: @start + 3.hours)
+    assert_equal [ c.id ], pushes.map { _1.dig("recipient", "id") }
+    assert_equal c.id, booked[:booked_client_id]
+  end
+
+  test "a client who already has a session then, at any provider, can't be booked" do
+    c = client
+    sub(c, package("private"))
+    other = Provider.create!(name: "Padel House", kind: "trainer", status: "approved")
+    place = Branch.create!(provider: other, name: "Main", status: "active")
+    taken = SessionSlot.create!(provider: other, branch: place, kind: "group", capacity: 5, booked_count: 1, starts_at: @start + 30.minutes, ends_at: @start + 90.minutes, status: "open")
+    booking = Booking.create!(client: c, slot: taken, provider: other, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+    ask = -> { create(client_id: c.id, kind: "private", capacity: 1) }
+
+    assert_no_difference -> { SessionSlot.count } do
+      assert_equal "client busy", assert_raises(ApiError, &ask).message
+      booking.update!(status: "pending_payment")
+      assert_equal "client busy", assert_raises(ApiError, &ask).message
+    end
+    taken.update!(starts_at: @start + 1.hour, ends_at: @start + 2.hours) # touching is fine
+    assert_equal c.id, ask.call[:booked_client_id]
+  end
+
   test "booked for a client inserts a booked booking, increments counts, and pushes only that client with the left count" do
     c = client
     other = client

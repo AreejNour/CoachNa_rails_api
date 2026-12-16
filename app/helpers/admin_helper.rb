@@ -276,7 +276,7 @@ module AdminHelper
     [ nil, [ [ :overview, "Overview", :admin_root_path, "home" ] ] ],
     [ "People", [ [ :coaches, "Coaches", :admin_coaches_path, "users" ],
                   [ :providers, "Providers", :admin_providers_path, "dumbbell" ],
-                  [ :coach_approvals, "Coaches to review", :admin_coach_approvals_path, "users" ],
+                  [ :coach_approvals, "Academy coaches to review", :admin_coach_approvals_path, "users" ],
                   [ :clients, "Clients", :admin_clients_path, "user" ] ] ],
     [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
                     [ :chats, "Chats", :admin_chats_path, "chat" ],

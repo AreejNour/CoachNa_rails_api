@@ -30,6 +30,17 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   def pushes = OutboxMessage.where(kind: "push").map { _1.payload["title"]["en"] }
   def emails = OutboxMessage.where(kind: "email").map { _1.payload.slice("to", "template") }
 
+  test "a social link must be a user name or a link to that network" do
+    patch "/provider/social-links", params: { instagram: "@bluewave", facebook: "", tiktok: "https://www.tiktok.com/@bluewave" }, headers: @auth, as: :json
+    assert_response :success
+    [ { instagram: "our page is blue wave" }, { facebook: "https://example.com/bluewave" }, { tiktok: "javascript:alert(1)" } ].each do |links|
+      patch "/provider/social-links", params: links, headers: @auth, as: :json
+      assert_response :bad_request
+      assert_equal "invalid social link", response.parsed_body["error"]
+    end
+    assert_equal "@bluewave", @provider.reload.social_links["instagram"]
+  end
+
   test "both cards, then the coach: only then do clients get them, and the owner hears once" do
     rule!
     assert_equal [ "package", "coach" ], Admin::ProviderGoLive.missing(@provider)
@@ -138,9 +149,9 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   end
 
   test "social links are saved for the owner and turn into links only on their own sites" do
-    patch "/provider/social-links", params: { instagram: " @bluewave.swim ", facebook: "", tiktok: "https://evil.example/x" }, headers: @auth, as: :json
+    patch "/provider/social-links", params: { instagram: " @bluewave.swim ", facebook: "", tiktok: nil }, headers: @auth, as: :json
     assert_response :success
-    assert_equal({ "instagram" => "@bluewave.swim", "facebook" => nil, "tiktok" => "https://evil.example/x" }, response.parsed_body["data"]["provider"]["socialLinks"])
+    assert_equal({ "instagram" => "@bluewave.swim", "facebook" => nil, "tiktok" => nil }, response.parsed_body["data"]["provider"]["socialLinks"])
     links = ProviderApp::SocialLinks
     assert_equal "https://www.instagram.com/bluewave.swim", links.url("instagram", "@bluewave.swim")
     assert_equal "https://m.facebook.com/wave?id=1", links.url("facebook", "m.facebook.com/wave?id=1")

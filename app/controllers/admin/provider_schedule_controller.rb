@@ -24,6 +24,7 @@ module Admin
       note: "The note can be up to #{ProviderApp::AvailabilityRuleParams::NOTE_MAX} characters."
     }.freeze
     NOT_AT_BRANCH = "This coach doesn't work at that branch. Tick the branch under Coaches first.".freeze
+    BRANCH_HIDDEN = "This branch is hidden, so its weekly slots can't be published. Open the branch first, or untick Published to keep this slot as a draft.".freeze
     SPORT_REQUIRED = "This coach teaches several sports. Choose the sport of this slot.".freeze
     SPORT_NOT_TAUGHT = "This coach doesn't teach that sport.".freeze
     NOT_OWNED = "Choose one of this provider's branches and coaches.".freeze
@@ -77,6 +78,12 @@ module Admin
     def publish
       ProviderApp::ScheduleRules.set_published!(@provider, @rule, true)
       redirect_to admin_provider_schedule_path(@provider), notice: "Weekly slot published.#{heads_up(@rule)}"
+    rescue ApiError => e
+      why = { "branch is hidden" => "the branch #{@rule.branch.name} is hidden. Open the branch first, then publish this slot.",
+              "coach removed" => "this slot's coach was removed. Edit the slot and choose another coach first." }[e.message]
+      raise unless why
+
+      redirect_to admin_provider_schedule_path(@provider), alert: "Not published: #{why}"
     end
 
     def unpublish
@@ -140,7 +147,8 @@ module Admin
 
     def render_invalid(template, error)
       @form = form_params.to_h.symbolize_keys
-      @error = if error.status == 409 then NOT_AT_BRANCH
+      @error = if error.message == "branch is hidden" then BRANCH_HIDDEN
+      elsif error.status == 409 then NOT_AT_BRANCH
       elsif error.status == 404 then NOT_OWNED
       elsif error.message == "sport required" then SPORT_REQUIRED
       elsif error.message == "sport not taught" then SPORT_NOT_TAUGHT
