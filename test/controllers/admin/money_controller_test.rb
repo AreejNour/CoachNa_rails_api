@@ -121,6 +121,19 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     assert_nil doc.at_css("form[action='#{admin_payment_refunds_path(late)}']")
   end
 
+  test "why column says the coach changed the session when the client left it or gave it back" do
+    sign_in
+    [ [ true, "The coach changed the session and the client gave it back" ], [ nil, "The coach moved the session to a time the client couldn't come" ] ].each do |returned, text|
+      payment = training_payment(refund_needed_at: Time.current)
+      cancelled_slot_for(payment, by_admin: false, reason: nil)
+      SessionSlot.joins(:bookings).find_by(bookings: { subscription_id: payment.subscription_id }).update!(status: "open", cancelled_at: nil)
+      Booking.find_by(subscription_id: payment.subscription_id)
+             .update!(status: "cancelled", cancelled_by: "staff", cancelled_at: Time.current, left_session: { startsAt: Time.current.iso8601, returned: returned }.compact)
+      get admin_money_path
+      assert_includes Nokogiri::HTML(@response.body).css("td").map { _1.text.squish }, text
+    end
+  end
+
   test "why column says Session cancelled by client for a payment flagged by a client cancel, with the refund form" do
     sign_in
     flagged = training_payment(refund_needed_at: Time.current)

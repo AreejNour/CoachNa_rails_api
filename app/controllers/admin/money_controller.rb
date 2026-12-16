@@ -18,6 +18,9 @@ module Admin
       # A client who cancelled their own private session (the slot may stay open): found through the booking.
       @client_cancelled = Booking.where(cancelled_by: "client", subscription_id: @refund_needed.filter_map(&:subscription_id))
                                  .distinct.pluck(:subscription_id).to_set
+      # The coach changed the session: it didn't suit them, or they gave it back. Only while that is the last thing that happened to it.
+      @left = Booking.where(subscription_id: @refund_needed.filter_map(&:subscription_id)).order(:created_at, :id)
+                     .index_by(&:subscription_id).transform_values(&:left_session).compact
       @refund_reasons = @refund_needed.to_h { [ _1.id, refund_reason(_1) ] }
       load_possible_doubles
     end
@@ -34,7 +37,10 @@ module Admin
     def refund_reason(payment)
       sub = payment.subscription
       slot = @cancelled_slots[payment.subscription_id]
-      if slot
+      if (left = @left[payment.subscription_id]) && sub && !sub.provider_package_id
+        { text: left["returned"] ? "The coach changed the session and the client gave it back" : "The coach moved the session to a time the client couldn't come",
+          form: "Session changed by the coach" }
+      elsif slot
         { text: "Session cancelled by #{slot.cancelled_by_admin ? 'admin' : 'coach'}", note: slot.cancel_reason.presence, form: "Session cancelled" }
       elsif @client_cancelled.include?(payment.subscription_id)
         { text: "Session cancelled by client", form: "Session cancelled" }

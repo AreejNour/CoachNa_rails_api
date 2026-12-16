@@ -627,6 +627,24 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "That coach is not assigned to this branch."
   end
 
+  test "a session can be added at a hidden branch, with a warning before and after" do
+    maadi = @private.branches.create!(name: "Maadi", status: "hidden", governorate: "cairo", area: "maadi")
+    sign_in
+    get admin_provider_new_session_path(@private)
+    assert_select "#hidden_branch_note[hidden]"
+    assert_select "option[value='#{maadi.id}'][data-hidden]", text: "Maadi (hidden)"
+
+    form = { branch_id: maadi.id, kind: "group", date: future(3).in_time_zone(ZONE).strftime("%Y-%m-%d"), start: "18:00", end: "19:00", capacity: "8", audience: "mixed" }
+    get admin_provider_new_session_path(@private), params: { session: form }
+    assert_select "#hidden_branch_note:not([hidden])"
+    assert_select ".preview-total", text: /0 clients/
+
+    assert_difference -> { SessionSlot.where(branch_id: maadi.id).count }, 1 do
+      post admin_provider_sessions_path(@private), params: { session: form }
+    end
+    assert_equal "Session added. The branch Maadi is hidden: clients can't see this session until you open the branch, so nobody was told.", flash[:notice]
+  end
+
   test "suspended and pending providers cannot add sessions and the button is hidden" do
     sign_in
     %w[suspended pending_review].each do |status|

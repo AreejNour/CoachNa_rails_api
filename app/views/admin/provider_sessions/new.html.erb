@@ -15,9 +15,9 @@
         <div class="form-pair">
           <div class="form-row">
             <label for="session_branch_id"><%= render "admin/provider_sessions/icon", name: "pin" %> Branch</label>
-            <select id="session_branch_id" name="session[branch_id]">
+            <select id="session_branch_id" name="session[branch_id]" onchange="document.getElementById('hidden_branch_note').hidden = !this.selectedOptions[0].hasAttribute('data-hidden')">
               <% @branches.each do |b| %>
-                <option value="<%= b.id %>" <%= "selected" if @form[:branch_id] == b.id %>><%= b.name.presence || @provider.name %></option>
+                <option value="<%= b.id %>" <%= "data-hidden" if hidden_branch?(b) %> <%= "selected" if @form[:branch_id] == b.id %>><%= b.name.presence || @provider.name %><%= " (hidden)" if hidden_branch?(b) %></option>
               <% end %>
             </select>
           </div>
@@ -74,6 +74,7 @@
             </div>
           <% end %>
         </div>
+        <div id="hidden_branch_note" class="flash warn" role="status" <%= "hidden" unless @at_hidden %>>⚠️ This branch is hidden. You can still add the session, but clients can't see it until you open the branch, and nobody is told about it. A client you book here is told.</div>
         <div class="form-row">
           <label for="session_client_id"><%= render "admin/provider_sessions/icon", name: "user" %> Private only — book for a client (optional)</label>
           <select id="session_client_id" name="session[client_id]">
@@ -97,6 +98,9 @@
         <% if @form[:client_id].present? && @kind == "private" %>
           <p class="preview-total"><strong>1 client</strong></p>
           <p class="muted">Only the chosen client is told: the session is booked for them.</p>
+        <% elsif @at_hidden %>
+          <p class="preview-total" style="font-size:28px;font-weight:700">0 clients</p>
+          <p class="muted">This branch is hidden, so clients can't see the session yet.</p>
         <% else %>
           <p class="preview-total" style="font-size:28px;font-weight:700"><%= @preview[:total] %> <%= "client".pluralize(@preview[:total]) %></p>
           <p class="muted"><%= @preview[:package] %> with a <%= @kind %> package here and sessions left<br>

@@ -12,6 +12,7 @@ module ProviderApp
         next if value.nil? || (value.is_a?(String) && value.strip.empty?)
 
         links[key] = CoachApp::Input.trimmed(value, max: MAX)
+        raise ApiError.new(400, "invalid social link") unless url(key, links[key])
       end
     end
 

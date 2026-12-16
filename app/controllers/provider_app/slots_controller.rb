@@ -39,12 +39,17 @@ module ProviderApp
     # when it starts, so that packages ending before it are left out.
     def preview
       kind, audience = kind_and_audience
+      # Nobody is told about the sessions of a coach CoachNa hasn't approved (SessionCreate).
+      return render_success({ total: 0, package: 0, single: 0, hidden: true }) if coach_waits?
+
       render_success(ProviderApp::SessionAudienceClients.preview(provider: current_provider, kind: kind, audience: audience, now: covering, sport: asked_sport))
     end
 
     # Clients a private session can be booked for (an active private package with sessions left).
     def private_clients
       _, audience = kind_and_audience(kind: "private")
+      return render_success({ clients: [] }) if coach_waits?
+
       list = ProviderApp::SessionAudienceClients.private_clients(provider: current_provider, audience: audience, now: covering, sport: asked_sport)
       render_success({ clients: list.map { { id: _1[:id], name: _1[:name], sessionsLeft: _1[:sessions_left] } } })
     end
@@ -74,6 +79,9 @@ module ProviderApp
       taught = ProviderApp::SessionSport.choices(current_provider, academy_coach? ? current_gym_user.id : params[:coachId].presence)
       taught.first if taught.one?
     end
+
+    # An academy's coach looking at their own sessions before CoachNa approved them. The owner's app knows it by itself.
+    def coach_waits? = academy_coach? && !ProviderApp::CoachApproval.takes_clients?(current_provider, current_gym_user.id, asked_sport)
 
     def covering
       [ Time.current, (ProviderApp::ScheduleTime::ZONE.parse(params[:startsAt].to_s) rescue nil) ].compact.max

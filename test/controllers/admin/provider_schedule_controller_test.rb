@@ -141,7 +141,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_provider_rule_path(@provider, rule)
     assert_select "select#rule_branch_id option[selected][value='#{maadi.id}']", text: "Maadi (hidden)"
     patch admin_provider_rule_path(@provider, rule),
-          params: { rule: rule_params(branch_id: maadi.id, start_time: "20:00", end_time: "21:00") }
+          params: { rule: rule_params(branch_id: maadi.id, start_time: "20:00", end_time: "21:00", published: "0") }
     assert_redirected_to admin_provider_schedule_path(@provider)
     rule.reload
     assert_equal maadi.id, rule.branch_id
@@ -177,6 +177,33 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_select "select#rule_coach_id option[selected][value='#{sara.id}']", text: "Sara (removed)"
     rule.reload
     assert_equal [ sara.id, "18:00" ], [ rule.coach_id, rule.start_time.strftime("%H:%M") ]
+  end
+
+  test "publishing a slot at a hidden branch says the branch is hidden, from the list and from the form" do
+    maadi = @provider.branches.create!(name: "Maadi", status: "hidden", governorate: "cairo", area: "maadi")
+    rule = make_rule(@provider, maadi, published: false)
+    sign_in
+    post publish_admin_provider_rule_path(@provider, rule)
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    assert_equal "Not published: the branch Maadi is hidden. Open the branch first, then publish this slot.", flash[:alert]
+    assert_not rule.reload.published
+
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(branch_id: maadi.id) }
+    assert_response :unprocessable_entity
+    assert_includes css_select(".flash.alert").text, "This branch is hidden"
+    assert_not_includes response.body, "Tick the branch under Coaches first"
+    assert_not rule.reload.published
+  end
+
+  test "a removed coach's slot can't be published" do
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" })
+    rule = make_rule(@academy, @a_main, coach_id: sara.id)
+    ProviderApp::AcademyCoaches.remove!(@academy, sara)
+    sign_in
+    post publish_admin_provider_rule_path(@academy, rule)
+    assert_equal "Not published: this slot's coach was removed. Edit the slot and choose another coach first.", flash[:alert]
+    assert_not rule.reload.published
+    assert_empty rule.session_slots
   end
 
   test "academy list marks rules at a hidden branch" do

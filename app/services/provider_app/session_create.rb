@@ -51,7 +51,8 @@ module ProviderApp
           booked_client_id = client_id
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
-        elsif provider.status == "approved" && shown # clients only see approved providers, so only they are told
+        # Clients only see approved providers and open branches, so nobody is told of a session they can't find. Gyms as before.
+        elsif provider.status == "approved" && shown && (provider.kind == "gym" || slot.branch.status == "active")
           told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size
@@ -93,6 +94,12 @@ module ProviderApp
       end
       raise ApiError.new(409, "client cannot be booked") unless suits
 
+      # One person, one place at a time, at any provider (Node overlap.ts; the client is locked before the slot there too).
+      unless provider.kind == "gym"
+        client.lock!("FOR NO KEY UPDATE")
+        raise ApiError.new(409, "client busy") if busy?(slot, client.id, child&.id)
+      end
+
       slot.lock!
       # A package pays only for a session that starts before it ends.
       subs = eligible(provider, client.id, child&.id, [ now, slot.starts_at ].max, slot.sport).order(:ends_at, :id).to_a
@@ -106,6 +113,12 @@ module ProviderApp
       sub.update!(sessions_used: sub.sessions_used + 1)
       left = eligible(provider, client.id, child&.id, now, slot.sport).sum("subscriptions.sessions_total - subscriptions.sessions_used")
       [ booking, left ]
+    end
+
+    def self.busy?(slot, client_id, child_id)
+      Booking.joins(:slot).where(client_id: client_id, child_id: child_id, status: MoveClients::HOLDING)
+             .where.not(slot_id: slot.id).where(session_slots: { status: "open" })
+             .where("session_slots.starts_at < ? AND session_slots.ends_at > ?", slot.ends_at, slot.starts_at).exists?
     end
 
     # Packages with sessions left that are still running at `at`.
@@ -164,6 +177,6 @@ module ProviderApp
       )
     end
 
-    private_class_method :push_coach!, :book!, :eligible, :places_ar, :push_open!, :push_booked!
+    private_class_method :push_coach!, :book!, :busy?, :eligible, :places_ar, :push_open!, :push_booked!
   end
 end

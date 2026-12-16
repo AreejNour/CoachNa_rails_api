@@ -297,6 +297,17 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "total" => 1, "package" => 1, "single" => 0 }, data)
   end
 
+  test "an academy coach CoachNa hasn't approved is told nobody will hear, and has no client to pick" do
+    coach_setup
+    private_package_sub(@acad, make_client("A"))
+    headers = { "Authorization" => "Bearer #{@sara_token}" }
+    @sara.update!(approval_status: "waiting")
+    get "/provider/slots/preview", params: { kind: "private", audience: "mixed" }, headers: headers
+    assert_equal({ "total" => 0, "package" => 0, "single" => 0, "hidden" => true }, data)
+    get "/provider/slots/private_clients", params: { audience: "mixed" }, headers: headers
+    assert_empty data["clients"]
+  end
+
   test "preview with a bad kind returns 400" do
     get "/provider/slots/preview", params: { kind: "x" }, headers: auth_headers
     assert_response :bad_request

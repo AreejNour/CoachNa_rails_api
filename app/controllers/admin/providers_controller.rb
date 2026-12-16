@@ -37,6 +37,8 @@ module Admin
     def show
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
       @documents = @provider.documents.order(:kind, :created_at)
+      @status_changes = @provider.provider_status_changes.order(created_at: :desc, id: :desc).to_a
+      @change_admins = AdminUser.where(id: @status_changes.filter_map(&:admin_id)).pluck(:id, :name).to_h
       @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
       @go_live_gaps = %w[pending_review approved].include?(@provider.status) && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
     end

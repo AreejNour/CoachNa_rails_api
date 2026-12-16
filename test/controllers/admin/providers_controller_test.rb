@@ -24,6 +24,18 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_login_path
   end
 
+  test "the provider page lists every status change, newest first, with who and why" do
+    sign_in
+    provider = make_provider("Blue Wave", "approved")
+    Admin::ProviderDecision.suspend!(provider: provider, admin: @admin, reason: "Two complaints")
+    Admin::ProviderDecision.reactivate!(provider: provider, admin: @admin, reason: "Sorted out")
+    get admin_provider_path(provider)
+    said = css_select("#status_changes dd").map { _1.text.squish }
+    assert_equal 2, said.size
+    assert_match(/Approved by Team Sorted out/, said.first)
+    assert_match(/Suspended by Team Two complaints/, said.last)
+  end
+
   test "index filters by status" do
     sign_in
     pending = make_provider("Pending Gym", "pending_review")

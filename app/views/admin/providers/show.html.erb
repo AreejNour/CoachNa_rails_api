@@ -585,5 +585,20 @@
         <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
       <% end %>
     </dl>
+    <% if @status_changes.any? %>
+      <div class="mt">
+        <h3>🕘 Status changes</h3>
+        <dl class="kv" id="status_changes">
+          <% @status_changes.each do |change| %>
+            <dt><%= change.created_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%-d %b %Y, %H:%M") %></dt>
+            <dd>
+              <%= status_pill(change.to_status) %>
+              <small class="muted">by <%= @change_admins[change.admin_id] || "CoachNa" %></small>
+              <% if change.reason.present? %><div><%= change.reason %></div><% end %>
+            </dd>
+          <% end %>
+        </dl>
+      </div>
+    <% end %>
   </div>
 </div>

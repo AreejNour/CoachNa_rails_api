@@ -17,7 +17,7 @@ module Admin
     before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
     before_action :require_academy, only: %i[coach update_coach]
 
-    helper_method :cairo, :slot_when, :return_to_param, :leaving_param, :can_add?
+    helper_method :cairo, :slot_when, :return_to_param, :leaving_param, :can_add?, :hidden_branch?
 
     def index
       @recent = params[:range] == "recent"
@@ -42,6 +42,8 @@ module Admin
                                                client_id: @form[:client_id].presence)
       notice = if result[:booked_client_id]
         "Session added and booked for #{result[:booked_name]}."
+      elsif hidden_branch?(result[:slot].branch)
+        "Session added. The branch #{result[:slot].branch.name} is hidden: clients can't see this session until you open the branch, so nobody was told."
       else
         "Session added. #{result[:notified]} #{'client'.pluralize(result[:notified])} told."
       end
@@ -213,6 +215,9 @@ module Admin
       attrs.merge(audience: ProviderApp::ProviderAudience.for_session(@provider, attrs[:audience]))
     end
 
+    # A session can be added there, with a warning: clients don't see a hidden branch. Gyms keep the form they had.
+    def hidden_branch?(branch) = @provider.kind != "gym" && branch&.status == "hidden"
+
     def load_new
       @branches = @provider.branches.order(:created_at).to_a
       @owner = @provider.gym_users.find_by(is_owner: true)
@@ -225,6 +230,7 @@ module Admin
       sport = taught.include?(@form[:sport]) ? @form[:sport] : (taught.first if taught.one?)
       starts_at = starts_at_from(date: @form[:date], time: @form[:start]).presence
       covering = [ Time.current, (Time.iso8601(starts_at) if starts_at) ].compact.max
+      @at_hidden = hidden_branch?(@branches.find { |b| b.id == @form[:branch_id] })
       @preview = ProviderApp::SessionAudienceClients.preview(provider: @provider, kind: kind, audience: @audience, now: covering, sport: sport)
       @private_clients = ProviderApp::SessionAudienceClients.private_clients(provider: @provider, audience: @audience, now: covering, sport: sport)
     end
@@ -314,6 +320,7 @@ module Admin
       when "coach not found" then "Choose one of the listed coaches."
       when "coach not approved" then "#{coach_name.presence || 'This coach'} isn't approved yet, so no client can be booked. Add the session without a client, or approve the coach first."
       when "client only for private sessions" then "Only a private session can be booked for a client."
+      when "client busy" then "That client already has a session at this time. Pick another time or another client."
       when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left that ends after this session, and the session must suit them."
       when "invalid coach" then "Choose one of the listed coaches."
       when "coach busy"
