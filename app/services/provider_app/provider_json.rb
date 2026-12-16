@@ -22,6 +22,8 @@ module ProviderApp
         cancelRules: CancelRules.json(provider),
         # The academy's own words; `description` below is its first branch's.
         about: provider.about,
+        # For the owner and CoachNa only.
+        socialLinks: (SocialLinks.json(provider) if provider.kind == "academy"),
         genderPolicy: branch&.gender_policy,
         description: branch&.description,
         location: location(branch),

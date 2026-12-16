@@ -15,6 +15,8 @@ module ProviderApp
         CoachApp::Input.field(:sports) { CoachApp::Input.invalid! } if sports.empty?
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids.nil?
         details = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
+        # Clients choose by it, so a coach is never added without it.
+        CoachApp::Input.field(:gender) { CoachApp::Input.invalid! } if details[:gender].nil?
 
         # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
         # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
@@ -22,15 +24,20 @@ module ProviderApp
         coach = provider.gym_users.find_by(phone: phone, status: %w[removed invited])
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
-        coach ||= provider.gym_users.new(phone: phone)
+        old_photos = []
+        coach ||= provider.gym_users.new(phone: phone, approval_status: "waiting")
         SessionSport.changing!(provider) do
           # The number may belong to someone else by now: the old email must not reset their password, nor
           # the old details describe them.
-          coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: []) if coach.status == "removed"
+          if coach.status == "removed"
+            coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: [])
+            old_photos = CoachApproval.start_over!(coach)
+          end
           coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false,
                         **details)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
+        old_photos.each { Admin::BannerImage.delete(_1) }
         send_invite(provider, coach)
         coach
       rescue ActiveRecord::RecordNotUnique
@@ -40,6 +47,7 @@ module ProviderApp
       # Every argument defaults to :keep ("not given"); at least one must be given.
       def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP, details: {})
         attrs = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
+        CoachApp::Input.field(:gender) { CoachApp::Input.invalid! } if attrs.key?(:gender) && attrs[:gender].nil?
         attrs[:name]    = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) } unless name == KEEP
         attrs[:sports]  = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP

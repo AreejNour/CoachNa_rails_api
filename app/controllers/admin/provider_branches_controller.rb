@@ -20,11 +20,12 @@ module Admin
       floor: "The floor can be up to #{ProviderApp::BranchParams::ADDRESS_MAX} characters.",
       landmark: "The landmark can be up to #{ProviderApp::BranchParams::ADDRESS_MAX} characters.",
       directions: "The directions can be up to #{ProviderApp::BranchParams::DIRECTIONS_MAX} characters.",
-      what_to_bring: "What to bring can be up to #{ProviderApp::BranchParams::BRING_MAX} characters."
+      what_to_bring: "What to bring can be up to #{ProviderApp::BranchParams::BRING_MAX} characters.",
+      pool_note: "The line about the pool can be up to #{ProviderApp::BranchParams::POOL_NOTE_MAX} characters."
     }.freeze
 
     # Optional texts: a blank one is saved as empty.
-    TEXT_FIELDS = (ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring]).freeze
+    TEXT_FIELDS = (ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring pool_note]).freeze
 
     before_action :load_provider
     before_action :load_branch, only: %i[edit update hide restore]
@@ -50,7 +51,7 @@ module Admin
     def edit
       b = @branch
       @form = { name: b.name, description: b.description, governorate: b.governorate, area: b.area,
-                session_minutes: b.session_minutes, **TEXT_FIELDS.index_with { b[_1] } }
+                session_minutes: b.session_minutes, pool_features: b.pool_features, **TEXT_FIELDS.index_with { b[_1] } }
     end
 
     def update
@@ -94,7 +95,7 @@ module Admin
     def form_params
       raw = params[:branch]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:name, :description, :governorate, :area, :session_minutes, *TEXT_FIELDS)
+        .permit(:name, :description, :governorate, :area, :session_minutes, *TEXT_FIELDS, pool_features: [])
     end
 
     def render_invalid(template, error)
@@ -114,6 +115,7 @@ module Admin
       hash[:description] = p[:description].to_s if p[:description].present?
       # Only what the form sent, so a page opened before this field existed clears nothing.
       TEXT_FIELDS.each { |f| hash[f.to_s.camelize(:lower)] = p[f].to_s.gsub("\r\n", "\n") if p.key?(f) }
+      hash[:poolFeatures] = Array(p[:pool_features]).compact_blank if p.key?(:pool_features)
       attrs = ProviderApp::BranchParams.parse(hash.with_indifferent_access, require_name: require_name)
       attrs[:description] = nil if clear_description && p[:description].blank?
       attrs

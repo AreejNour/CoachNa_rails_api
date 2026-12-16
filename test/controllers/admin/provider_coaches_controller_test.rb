@@ -26,11 +26,11 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   end
 
   def coach_params(overrides = {})
-    { name: "Sara", country: "EG", phone: "1011112222", sports: [ "yoga" ] }.merge(overrides)
+    { name: "Sara", country: "EG", phone: "1011112222", gender: "female", sports: [ "yoga" ] }.merge(overrides)
   end
 
   def add_coach(branch_ids: nil)
-    ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: branch_ids)
+    ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: branch_ids, details: { gender: "female" })
   end
 
   def publish_rule(coach, branch)
@@ -51,7 +51,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Works at Stars Academy"
 
     post admin_provider_coaches_path(@academy), params: { coach: coach_params }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
     assert_equal "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”.", flash[:notice]
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
     assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sports, coach.coach_branches.pluck(:branch_id) ]
@@ -66,7 +66,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     ensure
       CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
     end
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
     assert_match(/invite WhatsApp message could not be sent/, flash[:notice])
     assert @academy.gym_users.exists?(phone: "+201011112222")
   end
@@ -82,7 +82,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Sara"
 
     post admin_provider_coaches_path(@academy), params: { coach: coach_params(branch_ids: [ maadi.id ]) }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
     assert_equal [ maadi.id ], @academy.gym_users.find_by!(phone: "+201011112222").coach_branches.pluck(:branch_id)
   end
 

@@ -1,0 +1,9 @@
+<%# An academy's social pages. Locals: provider. %>
+<dl class="kv">
+  <% { "instagram" => "Instagram", "facebook" => "Facebook", "tiktok" => "TikTok" }.each do |key, label| %>
+    <% value = provider.social_links[key] %>
+    <dt><%= label %></dt>
+    <dd><% if value.blank? %>Not given<% elsif (url = ProviderApp::SocialLinks.url(key, value)) %><%= link_to value, url, target: "_blank", rel: "noopener noreferrer" %><% else %><%= value %><% end %></dd>
+  <% end %>
+</dl>
+<small class="muted">🔒 Clients never see these.</small>

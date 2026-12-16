@@ -3,6 +3,7 @@ class GymUser < ApplicationRecord
   # Set by AcademyCoaches.add! (not stored): whether the invite (WhatsApp or SMS) went out.
   attr_accessor :invite_sms_sent
   has_many :user_branch_roles
+  has_many :coach_cards, dependent: :destroy
   has_many :coach_branches, dependent: :destroy
   has_many :assigned_branches, through: :coach_branches, source: :branch
 

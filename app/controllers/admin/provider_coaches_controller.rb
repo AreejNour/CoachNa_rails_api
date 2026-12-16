@@ -20,6 +20,7 @@ module Admin
       phone: "Enter a valid phone number.",
       sports: "Choose at least one sport (up to #{ProviderApp::Sports::MAX}) from the list.",
       branches: "Pick at least one branch of this academy.",
+      gender: "Choose man or woman.",
       details: "Years of experience must be a whole number from 0 to #{ProviderApp::CoachDetails::MAX_YEARS}."
     }.freeze
 
@@ -41,7 +42,8 @@ module Admin
       else
         "Coach added, but the invite WhatsApp message could not be sent. They can still activate in the coach app with “Activate my account”; add them again to resend."
       end
-      redirect_to admin_provider_path(@provider), notice: notice
+      # The decision is still to make, so it is the next page.
+      redirect_to admin_coach_approval_path(coach), notice: notice
     rescue ApiError => e
       render_invalid(:new, e)
     end

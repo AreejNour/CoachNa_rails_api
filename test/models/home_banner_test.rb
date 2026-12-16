@@ -92,6 +92,7 @@ class HomeBannerTest < ActiveSupport::TestCase
     assert_equal "hidden", banner.status
     assert_not_includes HomeBanner.live.to_a, banner
     branch = Branch.create!(provider: academy, name: "Main", status: "active")
+    GymUser.create!(provider: academy, name: "Owner", phone: "+201012379999", is_owner: true, status: "active")
     ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 10_000, session_count: 8, booking_type: "group")
     AvailabilityRule.create!(provider: academy, branch: branch, kind: "group", capacity: 5, weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
     assert_equal "live", banner.status

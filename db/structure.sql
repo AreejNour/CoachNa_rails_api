@@ -1983,6 +1983,7 @@ CREATE TABLE public.providers (
     child_min_age integer,
     child_max_age integer,
     about text,
+    social_links jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
     CONSTRAINT providers_child_ages_check CHECK ((((child_min_age IS NULL) AND (child_max_age IS NULL)) OR ((child_min_age IS NOT NULL) AND (child_max_age IS NOT NULL) AND (child_min_age >= 1) AND (child_max_age <= 17) AND (child_min_age <= child_max_age)))),
@@ -2011,6 +2012,8 @@ CREATE TABLE public.branches (
     landmark character varying(120),
     directions text,
     what_to_bring text,
+    pool_features jsonb DEFAULT '[]'::jsonb NOT NULL,
+    pool_note text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -2103,6 +2106,11 @@ CREATE TABLE public.gym_users (
     gender text,
     coaching_since integer,
     languages jsonb DEFAULT '[]'::jsonb NOT NULL,
+    approval_status text DEFAULT 'waiting'::text NOT NULL CONSTRAINT gym_users_approval_status_valid CHECK ((approval_status = ANY (ARRAY['waiting'::text, 'approved'::text, 'rejected'::text]))),
+    approval_reason text,
+    approval_decided_at timestamp with time zone,
+    approval_decided_by uuid,
+    approval_waiting_since timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
     CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
 );
@@ -2450,6 +2458,41 @@ CREATE TABLE public.provider_photos (
 );
 CREATE INDEX provider_photos_provider_idx ON public.provider_photos USING btree (provider_id, "position");
 CREATE INDEX provider_photos_branch_idx ON public.provider_photos USING btree (branch_id, "position");
+
+-- The cards an academy's coach is asked for, and who takes clients (Node migration 0102). Rails writes the cards.
+CREATE TABLE public.coach_cards (
+    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+    gym_user_id uuid NOT NULL REFERENCES public.gym_users(id) ON DELETE CASCADE,
+    kind text NOT NULL,
+    image_key text NOT NULL,
+    image_mime text NOT NULL,
+    status text DEFAULT 'waiting'::text NOT NULL,
+    rejection_reason text,
+    decided_at timestamp with time zone,
+    decided_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT coach_cards_kind_valid CHECK ((kind = ANY (ARRAY['lifeguard'::text, 'swim_instructor'::text]))),
+    CONSTRAINT coach_cards_status_valid CHECK ((status = ANY (ARRAY['waiting'::text, 'approved'::text, 'rejected'::text])))
+);
+CREATE UNIQUE INDEX coach_cards_one_approved ON public.coach_cards USING btree (gym_user_id, kind) WHERE (status = 'approved'::text);
+CREATE UNIQUE INDEX coach_cards_one_open ON public.coach_cards USING btree (gym_user_id, kind) WHERE (status <> 'approved'::text);
+
+CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT p.kind <> 'academy' OR EXISTS (
+    SELECT 1 FROM public.gym_users m
+    WHERE m.provider_id = p.id
+      AND CASE WHEN of_coach IS NULL THEN m.is_owner ELSE m.id = of_coach END
+      AND m.status <> 'removed' AND m.coaches AND m.approval_status = 'approved'
+      AND (
+        NOT CASE WHEN of_sport IS NOT NULL THEN of_sport = 'swimming'
+                 ELSE (CASE WHEN jsonb_array_length(p.sports) > 0 THEN p.sports ELSE m.sports END) @> '["swimming"]'::jsonb END
+        OR (SELECT count(*) FROM public.coach_cards c WHERE c.gym_user_id = m.id AND c.status = 'approved') = 2
+      )
+  )
+  FROM public.providers p WHERE p.id = of_provider
+$$;
 
 -- One photo per sport for the client app's Find training screen (Node-owned, migration 0078).
 CREATE TABLE public.sport_photos (

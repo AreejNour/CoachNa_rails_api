@@ -10,7 +10,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     @academy = create_provider("Stars Academy", kind: "academy", sports: [])
     @a_branch = @academy.branches.sole
     @owner = @academy.gym_users.owner.sole
-    @sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    @sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
   end
 
   def sign_in
@@ -619,7 +619,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   test "admin cannot add a session for a coach not assigned to the branch" do
     sign_in
     other = Branch.create!(provider: @academy, name: "Other", status: "active")
-    lone = ProviderApp::AcademyCoaches.add!(@academy, name: "Lina", phone: "+201011113333", sports: %w[yoga], branch_ids: [ @a_branch.id ])
+    lone = ProviderApp::AcademyCoaches.add!(@academy, name: "Lina", phone: "+201011113333", sports: %w[yoga], branch_ids: [ @a_branch.id ], details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     assert_no_difference -> { SessionSlot.count } do
       post admin_provider_sessions_path(@academy), params: add_params(@academy, other, future(4), coach_id: lone.id)
     end

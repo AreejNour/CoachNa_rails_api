@@ -77,7 +77,7 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Providers › Champions Academy", doc.at_css(".crumbs").text.squish
     assert_equal "Champions Academy", doc.at_css(".page-head h1").text
     assert doc.at_css(".page-head .pill"), "status pill sits in the header"
-    titles = doc.css(".card-head h2").map { |h| h.text.gsub(/[^[:alnum:] ]/, "").squish }
+    titles = doc.css(".card-head h2").map { |h| h.text.gsub(/[^[:alnum:] ]/, "").squish.sub(/ \d+ of \d+ approved\z/, "") }
     expected = ["Profile", "Branches", "Coaches", "Packages", "Weekly schedule", "Documents", "History"]
     assert_equal expected, titles & expected
     assert_equal expected, titles.select { |t| expected.include?(t) }

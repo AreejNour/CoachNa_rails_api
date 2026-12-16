@@ -1,8 +1,9 @@
-<%# What clients see about the coach. Locals: gender, years, languages. %>
+<%# What clients see about the coach. Locals: gender, years, languages, and gender_required (an academy's coach). %>
+<% required = local_assigns[:gender_required] %>
 <div class="form-pair">
   <div class="form-row">
     <label for="coach_gender">Man or woman</label>
-    <select id="coach_gender" name="coach[gender]">
+    <select id="coach_gender" name="coach[gender]" <%= "required" if required %>>
       <option value="">Not set</option>
       <option value="female" <%= "selected" if gender == "female" %>>Woman</option>
       <option value="male" <%= "selected" if gender == "male" %>>Man</option>
@@ -19,5 +20,5 @@
   <% ProviderApp::CoachDetails::LANGUAGES.each do |key| %>
     <label class="check"><input type="checkbox" name="coach[languages][]" value="<%= key %>" <%= "checked" if languages.include?(key) %>> <%= key.humanize %></label>
   <% end %>
-  <small class="muted">Clients see these when they choose a coach. All of it is optional.</small>
+  <small class="muted">Clients see these when they choose a coach. <%= required ? "Man or woman is required." : "All of it is optional." %></small>
 </div>

@@ -298,10 +298,23 @@ module TrainingDemoSeed
     provider
   end
 
+  FEMALE_NAMES = %w[Hana Dina Rana Laila Mona Sara Lotus Hope Salma].freeze
+
+  # Approved cards for an academy's swimming coach, so the demo shows swimming: a plain drawn picture, plainly not real.
+  def self.cards(coach)
+    ProviderApp::CoachApproval.needed_kinds(coach).each do |kind|
+      key = "#{ProviderApp::CoachApproval::PREFIX}/#{SecureRandom.uuid}.png"
+      Storage.current.put(key, File.binread(Rails.root.join("db/seeds/cards/#{kind}.png")), mime_type: "image/png")
+      coach.coach_cards.create!(kind: kind, image_key: key, image_mime: "image/png", status: "approved", decided_at: Time.current)
+    end
+  end
+
   def self.member(provider, name, phone, password_hash, owner:, coaches:, sports:)
     GymUser.create!(
       provider: provider, name: name, phone: phone, email: nil, password_hash: password_hash,
-      phone_verified_at: Time.current, is_owner: owner, status: "active", coaches: coaches, sports: sports
-    )
+      phone_verified_at: Time.current, is_owner: owner, status: "active", coaches: coaches, sports: sports,
+      gender: FEMALE_NAMES.include?(name.split.first) ? "female" : "male",
+      approval_status: "approved", approval_decided_at: Time.current
+    ).tap { |coach| cards(coach) if provider.kind == "academy" }
   end
 end

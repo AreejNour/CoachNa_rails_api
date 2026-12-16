@@ -53,7 +53,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "academy: coach not at the branch is refused" do
-    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
     sign_in
     assert_no_difference -> { AvailabilityRule.count } do
@@ -120,7 +120,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "edit pre-fills the saved time and the current coach" do
-    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     ProviderApp::CoachBranches.assign!(sara, [ @a_main.id ], provider: @academy)
     sara_rule = make_rule(@academy, @a_main, coach_id: sara.id)
     owner_rule = make_rule(@academy, @a_main, weekday: 2)
@@ -163,7 +163,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "edit of a removed coach's rule shows the removed option and a save is refused" do
-    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     ProviderApp::CoachBranches.assign!(sara, [ @a_main.id ], provider: @academy)
     rule = make_rule(@academy, @a_main, coach_id: sara.id)
     sara.update!(status: "removed")
@@ -271,7 +271,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index for an academy groups by coach with a branch filter" do
-    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil)
+    sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }
     maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
     ProviderApp::CoachBranches.assign!(sara, [ @a_main.id, maadi.id ], provider: @academy)
     make_rule(@academy, @a_main, coach_id: sara.id)

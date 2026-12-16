@@ -312,6 +312,7 @@ module Admin
       when "branch not found" then "Choose one of the listed branches."
       when "coach not at this branch" then "That coach is not assigned to this branch."
       when "coach not found" then "Choose one of the listed coaches."
+      when "coach not approved" then "#{coach_name.presence || 'This coach'} isn't approved yet, so no client can be booked. Add the session without a client, or approve the coach first."
       when "client only for private sessions" then "Only a private session can be booked for a client."
       when "client cannot be booked" then "That client can't be booked: they need an active private package here with sessions left that ends after this session, and the session must suit them."
       when "invalid coach" then "Choose one of the listed coaches."
