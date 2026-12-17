@@ -37,19 +37,11 @@ module ProviderApp
                        closedPrivate: result[:closed_private], bookedPrivate: result[:booked_private] })
     end
 
-    # Saves the private week and several groups of one coach at one branch together (see ProviderApp::SessionsSave).
+    # Saves the private week and several groups of one coach at one branch together.
     def sessions
-      require_schedulable!
-      input = ProviderApp::SessionsSave.parse(params, provider: current_provider)
-      branches = [ input[:branch] ] + input[:groups].flat_map { _1[:existing].map(&:branch) }
-      branches.uniq.each { authorize!("schedule.manage", branch: _1) }
-      if input[:week]
-        authorize!("branch.edit", branch: input[:branch]) if input[:branch].session_minutes != input[:week][:session_minutes]
-        require_assigned!(input[:coach_id], input[:branch].id)
-      end
-      result = ProviderApp::SessionsSave.call(provider: current_provider, input: input)
-      render_success({ rules: result[:rules].map { ProviderApp::AvailabilityRuleJson.call(_1) }, keptBooked: result[:kept_booked],
-                       closedPrivate: result[:closed_private], bookedPrivate: result[:booked_private] })
+      input  = ProviderApp::WeeklyTimesInputValidator.call!(params)
+      result = ProviderApp::SaveWeeklyTimesOrchestrator.call(provider: current_provider, user: current_gym_user, input: input)
+      render_success(ProviderApp::WeeklyTimesResponseDto.new(result).as_json)
     end
 
     def update

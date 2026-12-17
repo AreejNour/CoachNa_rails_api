@@ -1,0 +1,45 @@
+require "test_helper"
+require "support/weekly_times"
+
+class ProviderApp::AcademyAndCoachServiceTest < ActiveSupport::TestCase
+  include WeeklyTimes
+
+  setup do
+    freeze_time
+    make_place
+  end
+
+  def allowed(**) = load_week(**).then { |week| assert_no_trips { ProviderApp::AcademyService.new(week).allowed } }
+  def taken(without: [], **) = load_week(**).then { |week| assert_no_trips { ProviderApp::CoachService.new(week).hours_taken(without: without) } }
+
+  test "the sports are today's choices: the place's, else the coach's, else the owner's" do
+    @owner.update!(sports: %w[tennis])
+    @sara.update!(sports: %w[football])
+    [ %w[swimming], [] ].each do |own|
+      @provider.update!(sports: own)
+      [ @sara, nil, @owner ].each { |coach| assert_equal ProviderApp::SessionSport.choices(@provider, coach&.id), allowed(coach: coach).sports }
+    end
+  end
+
+  test "a sport is filled in, kept, asked for or refused" do
+    one = allowed
+    assert_equal [ "swimming", "swimming" ], [ one.sport(nil), one.sport(nil, current: "tennis") ]
+    @provider.update!(sports: %w[swimming tennis])
+    two = allowed
+    assert_equal [ "tennis", "tennis", nil ], [ two.sport("tennis"), two.sport(nil, current: "tennis"), two.kept_sport(nil, current: nil) ]
+    assert_refused(400, "sport required") { two.sport(nil) }
+    assert_refused(400, "sport not taught") { two.sport("football") }
+    @provider.update!(kind: "gym")
+    assert_nil allowed.sport("tennis")
+  end
+
+  test "hours taken: published times elsewhere, and groups here" do
+    group, there = weekly, weekly(branch: @zayed, kind: "private", weekday: 2, at: "09:00", to: "10:00")
+    weekly(kind: "private", weekday: 3)
+    weekly(branch: @zayed, weekday: 4, published: false)
+    weekly(coach: @omar, weekday: 5)
+    assert_equal [ [ 0, 1020, 1080 ], [ 2, 540, 600 ] ], taken.sort
+    assert_equal [ [ 2, 540, 600 ] ], taken(without: [ group.id ])
+    assert_equal [ [ 0, 1020, 1080 ] ], taken(without: [ there.id ])
+  end
+end
