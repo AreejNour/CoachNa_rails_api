@@ -90,7 +90,7 @@ module ProviderApp
       # guard and the admin reassign page both use this, so they agree.
       def booked_upcoming_slots(provider, coach)
         provider.session_slots.where(status: "open", coach_id: coach.id).where("starts_at > ?", Time.current)
-                .where(id: Booking.where(status: %w[booked pending_payment]).select(:slot_id))
+                .with_booking("booked", "pending_payment")
       end
 
       # One phone = one type: a current (not removed) provider member other than +except_user_id+, or a
@@ -124,7 +124,7 @@ module ProviderApp
         # Dates of a colleague's weekly time they were given: cancelled in their place, or they would be added again.
         left.where(booked_count: 0, rule_id: provider.availability_rules.where(published: true).select(:id)).where.not(id: left.held.select(:id))
             .update_all(status: "cancelled", cancelled_at: Time.current, updated_at: Time.current)
-        left.where(booked_count: 0).where.not(id: Booking.select(:slot_id)).delete_all
+        left.never_booked.where(booked_count: 0).delete_all
         SlotGenerator.retire!(left) unless provider.kind == "gym"
       end
 
