@@ -103,21 +103,11 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
     end
   end
 
-  test "no full scan of sessions or bookings when others have many" do
-    other = Provider.create!(name: "Busy", kind: "trainer", status: "approved")
-    place = Branch.create!(provider: other, name: "B", status: "active")
-    client = Client.create!(phone: "+201088800001", password_hash: "x", full_name: "C")
-    ActiveRecord::Base.lease_connection.execute(<<~SQL)
-      INSERT INTO session_slots (id, provider_id, branch_id, kind, starts_at, ends_at, capacity, booked_count, status, created_at, updated_at)
-        SELECT gen_random_uuid(), '#{other.id}', '#{place.id}', 'private', now() + n * interval '1 minute', now() + n * interval '1 minute' + interval '1 hour', 1, 1, 'open', now(), now()
-        FROM generate_series(1, 50000) n;
-      INSERT INTO bookings (client_id, slot_id, subscription_id, provider_id) SELECT '#{client.id}', id, gen_random_uuid(), provider_id FROM session_slots;
-      ANALYZE session_slots; ANALYZE bookings;
-    SQL
-    book(session)
-    trips { load_list }.each do |sql|
-      plan = ActiveRecord::Base.lease_connection.select_values("EXPLAIN #{sql}").join("\n")
-      assert_no_match(/Seq Scan on (session_slots|bookings)/, plan)
-    end
+  test "no table is read in full, also for a long list" do
+    make_others
+    150.times { |i| session(coach: [ @sara, @omar, nil ][i % 3], at: (i + 2).hours.from_now).tap { |slot| 2.times { book(slot) } } }
+    ActiveRecord::Base.lease_connection.execute("ANALYZE session_slots; ANALYZE bookings")
+    assert_operator load_list.sessions.size, :>=, 150
+    assert_empty full_scans { load_list }
   end
 end

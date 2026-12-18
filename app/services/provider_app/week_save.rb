@@ -85,10 +85,10 @@ module ProviderApp
         EXISTS (SELECT 1 FROM session_slots booked
                 WHERE booked.provider_id = ? AND booked.starts_at >= ? AND booked.status = 'open'
                   AND (booked.coach_id IN (?) OR (? AND booked.coach_id IS NULL))
-                  AND booked.id IN (SELECT slot_id FROM bookings WHERE status IN ('booked', 'pending_payment'))
+                  AND EXISTS (SELECT 1 FROM bookings WHERE slot_id = booked.id AND status IN ('booked', 'pending_payment') OFFSET 0)
                   AND booked.starts_at < session_slots.ends_at AND session_slots.starts_at < booked.ends_at)
       SQL
-      provider.session_slots.upcoming.open.where(rule_id: rule_ids).where.not(id: Booking.select(:slot_id))
+      provider.session_slots.upcoming.open.never_booked.where(rule_id: rule_ids)
               .where(overlapping_booked)
               .update_all(status: "cancelled", updated_at: Time.current)
     end

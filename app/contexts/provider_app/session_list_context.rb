@@ -22,6 +22,8 @@ module ProviderApp
     def self.columns(table, names, prefix = nil) = names.map { "#{table}.#{_1}#{" AS #{prefix}_#{_1}" if prefix}" }.join(", ")
     private_class_method :columns
 
+    # Every joined row is looked up by its id (LATERAL). `OFFSET 0` keeps Postgres from turning that into a plain join,
+    # which reads the whole table once the list is long.
     # Bookings are looked up session by session, so only this provider's are read. A session is listed when somebody is booked,
     # or when a booking was cancelled by the client or the staff (a client's cancel shows even on an open session). `added`:
     # also open one-off sessions ahead that nobody is in. The owner's sessions carry their id or no coach at all.
@@ -43,9 +45,9 @@ module ProviderApp
       SELECT #{columns("l", SESSION)}, #{columns("p", PLACE, "branch")}, #{columns("c", PERSON, "coach")},
              r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}
       FROM listed l
-      JOIN branches p ON p.id = l.branch_id
-      LEFT JOIN gym_users c ON c.id = l.coach_id
-      LEFT JOIN availability_rules r ON r.id = l.rule_id
+      CROSS JOIN LATERAL (SELECT * FROM branches WHERE id = l.branch_id OFFSET 0) p
+      LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE id = l.coach_id OFFSET 0) c ON true
+      LEFT JOIN LATERAL (SELECT * FROM availability_rules WHERE id = l.rule_id OFFSET 0) r ON true
       LEFT JOIN owner o ON true
       ORDER BY l.starts_at, l.id
     SQL
@@ -54,15 +56,15 @@ module ProviderApp
       SELECT #{columns("b", BOOKING)}, cl.full_name AS client_full_name, #{columns("k", CHILD, "child")}, #{columns("q", REQUEST, "request")},
              n.id AS switched_id, #{columns("t", NEW_SESSION, "new")}, #{columns("tp", PLACE, "new_place")}, #{columns("tc", PERSON, "new_coach")}
       FROM bookings b
-      JOIN clients cl ON cl.id = b.client_id
-      LEFT JOIN client_children k ON k.id = b.child_id
+      CROSS JOIN LATERAL (SELECT * FROM clients WHERE id = b.client_id OFFSET 0) cl
+      LEFT JOIN LATERAL (SELECT * FROM client_children WHERE id = b.child_id OFFSET 0) k ON true
       LEFT JOIN LATERAL (
         SELECT * FROM session_replacement_requests WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1
       ) q ON true
-      LEFT JOIN bookings n ON n.switched_from = b.id
-      LEFT JOIN session_slots t ON t.id = n.slot_id
-      LEFT JOIN branches tp ON tp.id = t.branch_id
-      LEFT JOIN gym_users tc ON tc.id = t.coach_id
+      LEFT JOIN LATERAL (SELECT * FROM bookings WHERE switched_from = b.id OFFSET 0) n ON true
+      LEFT JOIN LATERAL (SELECT * FROM session_slots WHERE id = n.slot_id OFFSET 0) t ON true
+      LEFT JOIN LATERAL (SELECT * FROM branches WHERE id = t.branch_id OFFSET 0) tp ON true
+      LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE id = t.coach_id OFFSET 0) tc ON true
       WHERE b.slot_id = ANY (CAST(:session_ids AS uuid[]))
     SQL
 
