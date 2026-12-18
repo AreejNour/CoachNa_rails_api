@@ -100,10 +100,15 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     assert_equal 0, Booking.count
   end
 
+  def listed_booking
+    loaded = ProviderApp::SessionListContext.load(provider_id: @provider.id, window: ProviderApp::SessionListInputValidator.window(30))
+    ProviderApp::SessionListDto.new(loaded).as_json[:sessions].first[:bookings].first
+  end
+
   test "the roster names the child, whose child it is and what the coach should know" do
     sub(child: @youssef)
     create("#{@parent.id}:#{@youssef.id}")
-    row = ProviderApp::SessionList.call(provider: @provider, scope: @provider.session_slots, days: 30)[:sessions].first[:bookings].first
+    row = listed_booking
     assert_equal "Youssef", row[:clientFirstName]
     assert_equal({ firstName: "Youssef", age: 8, gender: "male", parentFirstName: "Sara", allergies: [ "peanuts" ],
                    healthConditions: nil, note: "Inhaler in bag", peopleOfDetermination: false }, row[:child])
@@ -112,7 +117,7 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
   test "an adult's booking has no child" do
     sub
     create(@parent.id, audience: "mixed")
-    row = ProviderApp::SessionList.call(provider: @provider, scope: @provider.session_slots, days: 30)[:sessions].first[:bookings].first
+    row = listed_booking
     assert_equal [ "Sara", nil ], [ row[:clientFirstName], row[:child] ]
   end
 
