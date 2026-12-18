@@ -2111,6 +2111,7 @@ CREATE TABLE public.gym_users (
     approval_decided_at timestamp with time zone,
     approval_decided_by uuid,
     approval_waiting_since timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
     CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
     CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
 );

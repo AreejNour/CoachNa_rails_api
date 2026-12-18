@@ -9,6 +9,12 @@ module ProviderApp
 
     def initialize(week) = @week = week
 
+    # Deleting an account (DeleteAccountDto): the weekly times that stop. An owner or private coach stops every one of the
+    # place, so the worker makes no more sessions for it; an academy coach stops their own.
+    def stop
+      @week.weekly_times.select { _1.published && (@week.owner? || _1.coach_id == @week.user.id) }
+    end
+
     # Deleted groups go first, so private time can take their hours; saved groups last, because they take private time's.
     def plan(input, allowed:, hours_taken:)
       before = @week.times.index_by(&:id)

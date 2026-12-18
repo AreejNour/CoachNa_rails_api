@@ -2,7 +2,8 @@
 # approval; schema in db/structure.sql). The Node API only reads it. Status lifecycle mirrors Coach.
 class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
-  STATUSES = %w[incomplete pending_review approved rejected suspended deactivated].freeze
+  STATUSES = %w[incomplete pending_review approved rejected suspended deactivated deleted].freeze
+  # `deleted`: the owner or private coach deleted the account from the coach app; nothing brings it back.
   # The session types a trainer / academy can offer. `audiences` holds the ones they do, in this order;
   # `audience` is kept beside it for older readers: the type when there is one, else mixed.
   AUDIENCES = %w[mixed women men kids].freeze

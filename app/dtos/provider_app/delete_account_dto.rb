@@ -1,0 +1,66 @@
+module ProviderApp
+  # What was loaded for deleting an account, by name: who deletes, who goes with them, their coming sessions, the place's
+  # weekly times and the packages clients still use.
+  class DeleteAccountDto
+    # `held`: a client is booked in it or paying for it right now. `any_booking`: a booking points at it, even a cancelled one.
+    Session = Data.define(:id, :coach_id, :rule_id, :branch_id, :starts_at, :booked_count, :held, :any_booking) do
+      def taken? = held || booked_count.positive?
+      # Never booked by anyone, so it may be deleted rather than cancelled.
+      def untouched? = !any_booking && booked_count.zero?
+    end
+    WeeklyTime = Data.define(:id, :coach_id, :published, :sport, :version)
+    # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none).
+    Package = Data.define(:id, :client_id, :sport, :payment_id, :version, :payment_version)
+    CatalogPackage = Data.define(:id, :sport, :version)
+    Coach = Data.define(:id, :sports, :is_owner)
+    # The first sessions shown when deleting is refused.
+    SHOWN = 50
+
+    attr_reader :now, :user, :provider, :members, :sessions, :weekly_times, :packages, :catalog, :coaching, :card_keys, :document_paths
+
+    def initialize(loaded)
+      @now, @user, @provider, @members = loaded.now, loaded.user, loaded.provider, loaded.members
+      @versions = loaded.versions
+      @sessions = loaded.sessions.map { session(_1) }.sort_by(&:starts_at)
+      @weekly_times = loaded.rules.map { WeeklyTime.new(**_1.symbolize_keys.slice(:id, :coach_id, :published, :sport), version: version(_1["id"])) }
+      @packages = loaded.packages.map { package(_1) }
+      @catalog = loaded.catalog.map { CatalogPackage.new(id: _1["id"], sport: _1["sport"], version: version(_1["id"])) }
+      @coaching = loaded.coaching.map { Coach.new(id: _1["id"], sports: _1["sports"], is_owner: _1["is_owner"]) }
+      @card_keys = loaded.cards.to_h { [ _1["id"], _1["image_key"] ] }
+      @document_paths = loaded.documents.to_h { [ _1["id"], _1["file_path"] ] }
+    end
+
+    def gym? = provider.kind == "gym"
+    def academy? = provider.kind == "academy"
+    # An owner (an academy's, or a private coach, who is their own owner) takes the whole place with them.
+    def owner? = user.is_owner
+    def deleted? = user.status != "active" || !user.deleted_at.nil?
+    def owner_id = owner? ? user.id : coaching.find(&:is_owner)&.id
+
+    def taken_sessions = sessions.select(&:taken?)
+    def shown_taken = taken_sessions.first(SHOWN)
+    def empty_sessions = sessions.reject(&:taken?)
+
+    # What anyone who coaches here teaches, in the fixed order (SessionSport.package_choices), without +leaving+.
+    def package_sports(leaving: nil)
+      return provider.sports if provider.sports.any?
+
+      Sports::KEYS & coaching.reject { _1.id == leaving }.flat_map(&:sports)
+    end
+
+    # The row's version when it was read (see DeleteAccountContext).
+    def version(id) = @versions.fetch(id)
+
+    private
+
+    def session(row)
+      Session.new(id: row["id"], coach_id: row["coach_id"], rule_id: row["rule_id"], branch_id: row["branch_id"],
+                  starts_at: Time.zone.parse(row["starts_at"]), booked_count: row["booked_count"], held: row["held"], any_booking: row["any_booking"])
+    end
+
+    def package(row)
+      payment = row["payment_id"]
+      Package.new(id: row["id"], client_id: row["client_id"], sport: row["sport"], payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment))
+    end
+  end
+end

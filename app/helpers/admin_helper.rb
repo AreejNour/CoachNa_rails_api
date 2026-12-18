@@ -3,7 +3,7 @@ module AdminHelper
   PILL_KINDS = {
     # coach statuses
     "pending_review" => "warn", "changes_requested" => "warn",
-    "approved" => "ok", "suspended" => "danger", "deactivated" => "muted",
+    "approved" => "ok", "suspended" => "danger", "deactivated" => "muted", "deleted" => "muted",
     # review / subscription / payment statuses
     "pending" => "warn", "pending_payment" => "warn", "trialing" => "warn",
     "awaiting_questionnaire" => "warn", "awaiting_plan" => "warn", "checkout_open" => "muted",
@@ -26,6 +26,7 @@ module AdminHelper
   # Statuses whose humanized name would mislead.
   STATUS_LABELS = {
     "checkout_open" => "Card form opened, not paid",
+    "deleted" => "Deleted by its owner",
     "answered" => "Waiting for user"
   }.freeze
 
