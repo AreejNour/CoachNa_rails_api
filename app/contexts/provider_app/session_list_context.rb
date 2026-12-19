@@ -22,13 +22,26 @@ module ProviderApp
     def self.columns(table, names, prefix = nil) = names.map { "#{table}.#{_1}#{" AS #{prefix}_#{_1}" if prefix}" }.join(", ")
     private_class_method :columns
 
+    OWNER_SQL = "WITH owner AS MATERIALIZED (SELECT id, name, status FROM gym_users WHERE provider_id = :provider_id AND is_owner LIMIT 1),".freeze
+
     # Every joined row is looked up by its id (LATERAL). `OFFSET 0` keeps Postgres from turning that into a plain join,
     # which reads the whole table once the list is long.
+    SHOWN_SQL = <<~SQL.freeze
+      SELECT #{columns("l", SESSION)}, #{columns("p", PLACE, "branch")}, #{columns("c", PERSON, "coach")},
+             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}
+      FROM listed l
+      CROSS JOIN LATERAL (SELECT * FROM branches WHERE id = l.branch_id OFFSET 0) p
+      LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE id = l.coach_id OFFSET 0) c ON true
+      LEFT JOIN LATERAL (SELECT * FROM availability_rules WHERE id = l.rule_id OFFSET 0) r ON true
+      LEFT JOIN owner o ON true
+      ORDER BY l.starts_at, l.id
+    SQL
+
     # Bookings are looked up session by session, so only this provider's are read. A session is listed when somebody is booked,
     # or when a booking was cancelled by the client or the staff (a client's cancel shows even on an open session). `added`:
     # also open one-off sessions ahead that nobody is in. The owner's sessions carry their id or no coach at all.
     SESSIONS_SQL = <<~SQL.freeze
-      WITH owner AS MATERIALIZED (SELECT id, name, status FROM gym_users WHERE provider_id = :provider_id AND is_owner LIMIT 1),
+      #{OWNER_SQL}
       listed AS MATERIALIZED (
         SELECT s.* FROM session_slots s
         CROSS JOIN LATERAL (
@@ -42,14 +55,13 @@ module ProviderApp
           AND (b.had_client OR (:added AND s.status = 'open' AND s.rule_id IS NULL AND s.starts_at >= :now
                                 AND (s.closed_at IS NULL OR s.booked_count > 0)))
       )
-      SELECT #{columns("l", SESSION)}, #{columns("p", PLACE, "branch")}, #{columns("c", PERSON, "coach")},
-             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}
-      FROM listed l
-      CROSS JOIN LATERAL (SELECT * FROM branches WHERE id = l.branch_id OFFSET 0) p
-      LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE id = l.coach_id OFFSET 0) c ON true
-      LEFT JOIN LATERAL (SELECT * FROM availability_rules WHERE id = l.rule_id OFFSET 0) r ON true
-      LEFT JOIN owner o ON true
-      ORDER BY l.starts_at, l.id
+      #{SHOWN_SQL}
+    SQL
+
+    ONE_SQL = <<~SQL.freeze
+      #{OWNER_SQL}
+      listed AS MATERIALIZED (SELECT * FROM session_slots WHERE id = :session_id AND provider_id = :provider_id)
+      #{SHOWN_SQL}
     SQL
 
     BOOKINGS_SQL = <<~SQL.freeze
@@ -75,13 +87,20 @@ module ProviderApp
         found = rows(SESSIONS_SQL, provider_id: provider_id, from: window.begin, to: window.end, to_included: !window.exclude_end?,
                                    own_only: !own_coach_id.nil?, own_coach_id: uuid(own_coach_id),
                                    by_coach: coach_id.present?, coach_id: uuid(coach_id), added: added, now: Time.current)
+        loaded(found)
+      end
+
+      # One session of the provider, whoever is in it.
+      def one(provider_id:, session_id:) = loaded(rows(ONE_SQL, provider_id: provider_id, session_id: uuid(session_id)))
+
+      private
+
+      def loaded(found)
         return Loaded.new(sessions: [], owner: nil) if found.empty?
 
         bookings = rows(BOOKINGS_SQL, session_ids: uuid_list(found.map { _1["id"] })).map { booking(_1) }.group_by(&:slot_id)
         Loaded.new(sessions: found.map { session(_1, bookings.fetch(_1["id"], [])) }, owner: joined(GymUser, found.first, "owner", PERSON))
       end
-
-      private
 
       def session(row, bookings)
         rule = AvailabilityRule.instantiate("id" => row["rule_id"], "member_seats" => row["rule_member_seats"]) if row["rule_id"]

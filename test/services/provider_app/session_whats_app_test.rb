@@ -1,8 +1,11 @@
 require "test_helper"
+require "support/give_session"
 
 # The WhatsApp message beside the push and the email when a booked session changes. Rails only writes
 # the outbox row; the Node worker finds the phone, the language and the template.
 class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
+  include GivesSessions
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -58,7 +61,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   test "another coach: both names and who has it now, and the owner is stored as no coach" do
-    ProviderApp::SessionCoachChange.call(provider: @academy, slot: @slot, changed_by: @owner, coach_id: @omar.id, note: "Sara is away")
+    give_session(@academy, @slot, by: @owner, to: @omar, note: "Sara is away")
     message = messages.first
     assert_equal 2, messages.size
     assert_equal "session_coach_changed", message["template"]
@@ -67,7 +70,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
     assert_equal %w[Omar Sara], message["data"].values_at("newCoachName", "oldCoachName")
 
     OutboxMessage.where(kind: "whatsapp").delete_all
-    ProviderApp::SessionCoachChange.call(provider: @academy, slot: @slot.reload, changed_by: @omar, coach_id: @owner.id)
+    give_session(@academy, @slot.reload, by: @omar, to: @owner)
     assert messages.first.key?("coachId")
     assert_nil messages.first["coachId"]
   end

@@ -1,8 +1,11 @@
 require "test_helper"
+require "support/give_session"
 
 # The sport of weekly times, sessions and packages at an academy whose coaches set their own sports:
 # Hana teaches swimming, Omar football, Sara both swimming and yoga.
 class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
+  include GivesSessions
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -181,7 +184,7 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
   test "a session is handed only to coaches who teach its sport" do
     slot = group_rule(@hana, "swimming").session_slots.order(:starts_at).first
     assert_equal [ "Sara" ], ProviderApp::SessionCoachChange.candidates(provider: @provider, slot: slot).map { _1[:name] }
-    assert_raises(ApiError) { ProviderApp::SessionCoachChange.call(provider: @provider, slot: slot, changed_by: @owner, coach_id: @omar.id) }
+    assert_raises(ApiError) { give_session(@provider, slot, by: @owner, to: @omar) }
     slot.update!(sport: nil)
     assert_equal %w[Omar Sara], ProviderApp::SessionCoachChange.candidates(provider: @provider, slot: slot).map { _1[:name] }
   end

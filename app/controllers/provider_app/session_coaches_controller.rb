@@ -3,21 +3,22 @@ module ProviderApp
   # POST /provider/sessions/:slot_id/coach    the academy owner gives the session to another coach; clients are told
   class SessionCoachesController < BaseController
     def index
-      render_success({ coaches: ProviderApp::SessionCoachChange.candidates(provider: current_provider, slot: find_slot) })
+      academy_owner!
+      slot = current_provider.session_slots.find_by(id: params[:slot_id]) || raise(ApiError.new(404, "not found"))
+      render_success({ coaches: ProviderApp::SessionCoachChange.candidates(provider: current_provider, slot: slot) })
     end
 
     def create
-      slot = find_slot
-      render_success(ProviderApp::SessionCoachChange.call(provider: current_provider, slot: slot, changed_by: current_gym_user,
-                                                          coach_id: params[:coachId], note: params[:note]))
+      academy_owner!
+      input = GiveSessionInputValidator.call!(session_id: params[:slot_id], coach_id: params[:coachId], note: params[:note])
+      result = GiveSessionOrchestrator.call(provider: current_provider, by: current_gym_user, input: input)
+      render_success(SessionChangeResponseDto.new(result).as_json)
     end
 
     private
 
-    def find_slot
+    def academy_owner!
       raise ApiError.new(403, "forbidden") unless current_provider.kind == "academy" && current_gym_user.is_owner
-
-      current_provider.session_slots.find_by(id: params[:slot_id]) || raise(ApiError.new(404, "not found"))
     end
   end
 end

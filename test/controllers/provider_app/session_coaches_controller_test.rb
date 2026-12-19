@@ -1,7 +1,10 @@
 require "test_helper"
+require "support/trips"
 
 # GET /provider/sessions/:slot_id/coaches, POST /provider/sessions/:slot_id/coach, and the removal guard
 class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTest
+  include Trips
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -296,5 +299,22 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal @omar.id, handed.reload.coach_id
     assert_not SessionSlot.exists?(kept.id)
     assert_equal false, rule.reload.published
+  end
+
+  test "20 trips at most, login and sending included, as many for a hundred clients as for one" do
+    @slot.update!(capacity: 200)
+    book(@slot)
+    GymUser.where(provider: @academy).update_all(approval_status: "approved")
+    @academy.update!(sports: %w[football])
+    slot_at(@start, coach: @omar) # an empty time to cancel
+    one = trips { change }.size
+    assert_response :ok
+    99.times { |i| book(@slot, email: ("c#{i}@x.test" if i.even?)) }
+    slot_at(@start, coach: @sara)
+    hundred = trips { change to: @sara }.size
+    assert_equal 100, data["notified"]
+    assert_equal one, hundred
+    assert_operator one, :<=, 20
+    puts "give a session: #{one} trips" if ENV["SHOW"]
   end
 end

@@ -1,7 +1,7 @@
 module Admin
   # Before an academy coach is removed, an admin gives each of their booked upcoming sessions to another coach
   # or cancels it, with no new time (the one place where a booked session can be cancelled). The rows are the same query the removal guard uses. Every rule and client notification lives
-  # in ProviderApp::SessionCoachChange / SessionCancellation (reached through the Sessions forms, with return_to).
+  # in ProviderApp::GiveSessionOrchestrator / SessionCancellation (reached through the Sessions forms, with return_to).
   class CoachReassignController < BaseController
     ZONE = ProviderApp::ScheduleTime::ZONE
     DONE_WINDOW = 12.hours
@@ -26,7 +26,8 @@ module Admin
       moved = 0
       failed = []
       left_slots.includes(:branch).order(:starts_at, :id).each do |slot|
-        ProviderApp::SessionCoachChange.call(provider: @provider, slot: slot, changed_by: current_admin, coach_id: target.id, note: nil)
+        input = ProviderApp::GiveSessionInputValidator.call!(session_id: slot.id, coach_id: target.id)
+        ProviderApp::GiveSessionOrchestrator.call(provider: @provider, by: current_admin, input: input, starts_at: slot.starts_at)
         moved += 1
       rescue ApiError => e
         failed << "#{slot_when(slot.starts_at)} (#{reason_for(e, target)})"
