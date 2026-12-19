@@ -4,6 +4,9 @@ class Provider < ApplicationRecord
   KINDS   = %w[gym trainer academy].freeze
   STATUSES = %w[incomplete pending_review approved rejected suspended deactivated deleted].freeze
   # `deleted`: the owner or private coach deleted the account from the coach app; nothing brings it back.
+  # A private coach's place carries their own name: once deleted, no message to a client says it.
+  def deleted_private_coach? = kind == "trainer" && status == "deleted"
+
   # The session types a trainer / academy can offer. `audiences` holds the ones they do, in this order;
   # `audience` is kept beside it for older readers: the type when there is one, else mixed.
   AUDIENCES = %w[mixed women men kids].freeze

@@ -3,10 +3,10 @@
 module ProviderApp
   # What deleting a coach's account needs: the person and their place, who goes with them (the whole academy for an owner
   # or a private coach), their coming sessions and whether a client holds a seat, the place's weekly times, the packages
-  # clients still use, and the files to delete.
+  # clients still use, the clients booked in what a closing place cancels, and the files to delete.
   class DeleteAccountContext < ApplicationContext
     # `versions`: id => the row's version (xmin) when it was read, for every row the save may change.
-    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :rules, :packages, :catalog, :cards, :documents, :versions)
+    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :seats, :rules, :packages, :catalog, :cards, :documents, :versions)
 
     SQL = <<~SQL.freeze
       WITH me AS MATERIALIZED (
@@ -21,7 +21,7 @@ module ProviderApp
         WHERE m.provider_id = me.provider_id AND m.deleted_at IS NULL AND (me.is_owner OR m.id = me.id)
       ),
       ahead AS MATERIALIZED (
-        SELECT s.id, s.coach_id, s.rule_id, s.branch_id, s.starts_at, s.booked_count,
+        SELECT s.id, s.coach_id, s.rule_id, s.branch_id, s.kind, s.starts_at, s.booked_count, s.xmin::text AS row_version,
                b.held, b.any_booking
         FROM me, session_slots s
         CROSS JOIN LATERAL (
@@ -29,13 +29,22 @@ module ProviderApp
         ) b
         WHERE s.provider_id = me.provider_id AND s.status = 'open' AND s.starts_at > :now AND (me.is_owner OR s.coach_id = me.id)
       ),
+      -- Who is booked in them, only when the place closes: their sessions are cancelled and they are told.
+      seats AS MATERIALIZED (
+        SELECT b.client_id, b.subscription_id, a.id AS slot_id, c.full_name AS client_name, c.email, br.name AS branch_name
+        FROM me, ahead a JOIN bookings b ON b.slot_id = a.id AND b.status = 'booked'
+        JOIN clients c ON c.id = b.client_id JOIN branches br ON br.id = a.branch_id
+        WHERE me.is_owner
+      ),
+      -- With sessions left, or (the place closing) with a session ahead that is cancelled: a package all booked, a single session.
       packages AS MATERIALIZED (
         SELECT s.id, s.client_id, s.sport, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version
         FROM me, subscriptions s
         LEFT JOIN payments pay ON pay.subscription_id = s.id AND pay.purpose = 'subscription' AND pay.status = 'paid' AND pay.refund_needed_at IS NULL
                                AND NOT EXISTS (SELECT 1 FROM payment_refunds r WHERE r.payment_id = pay.id)
-        WHERE s.provider_id = me.provider_id AND s.partner_type = 'training' AND s.status = 'active' AND s.provider_package_id IS NOT NULL
-          AND s.ends_at > :now AND s.sessions_used < s.sessions_total
+        WHERE s.provider_id = me.provider_id AND s.partner_type = 'training'
+          AND ((s.status = 'active' AND s.provider_package_id IS NOT NULL AND s.ends_at > :now AND s.sessions_used < s.sessions_total)
+               OR (s.status IN ('active', 'ended') AND s.id IN (SELECT subscription_id FROM seats)))
       )
       SELECT
         COALESCE((SELECT to_jsonb(me) FROM me), 'null') AS person,
@@ -44,6 +53,7 @@ module ProviderApp
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'sports', c.sports, 'is_owner', c.is_owner)), '[]') FROM gym_users c, me
           WHERE c.provider_id = me.provider_id AND c.status <> 'removed' AND c.coaches) AS coaching,
         (SELECT COALESCE(jsonb_agg(to_jsonb(a)), '[]') FROM ahead a) AS sessions,
+        (SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]') FROM seats t) AS seats,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'coach_id', r.coach_id, 'published', r.published, 'sport', r.sport, 'row_version', r.xmin::text)), '[]')
           FROM availability_rules r, me WHERE r.provider_id = me.provider_id) AS rules,
         (SELECT COALESCE(jsonb_agg(to_jsonb(k)), '[]') FROM packages k) AS packages,
@@ -61,25 +71,24 @@ module ProviderApp
         return nil if found["person"].nil?
 
         user, provider, members = found.values_at("person", "provider", "members")
-        packages, rules, catalog = found.values_at("packages", "rules", "catalog")
+        packages, rules, catalog, sessions = found.values_at("packages", "rules", "catalog", "sessions")
         Loaded.new(
           now: now,
           user: models(GymUser, [ user.except("row_version") ]).first,
           provider: models(Provider, [ provider.except("row_version") ]).first,
           members: models(GymUser, members.map { _1.except("row_version") }),
-          coaching: found["coaching"], sessions: found["sessions"],
+          coaching: found["coaching"], sessions: sessions.map { _1.except("row_version") }, seats: found["seats"],
           rules: rules.map { _1.except("row_version") },
           packages: packages.map { _1.except("row_version", "payment_version") },
           catalog: catalog.map { _1.except("row_version") },
           cards: found["cards"], documents: found["documents"],
-          versions: versions(user, provider, members, rules, catalog, packages)
+          versions: versions(packages, [ user, provider, *members, *rules, *catalog, *packages, *sessions ])
         )
       end
 
       private
 
-      def versions(user, provider, members, rules, catalog, packages)
-        rows = [ user, provider, *members, *rules, *catalog, *packages ]
+      def versions(packages, rows)
         payments = packages.filter_map { [ _1["payment_id"], _1["payment_version"] ] if _1["payment_id"] }
         rows.to_h { [ _1["id"], _1["row_version"] ] }.merge(payments.to_h)
       end

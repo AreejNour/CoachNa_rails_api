@@ -12,7 +12,7 @@ module ProviderApp
 
     private
 
-    # The place closes: every package clients still use ends, and what they paid goes on the admin's "Refund needed" list.
+    # The place closes: every package clients still use, and every single session ahead, ends, and what they paid goes on the admin's "Refund needed" list.
     def close
       Plan.new(packages: @account.packages, payments: @account.packages.select(&:payment_id), catalog: [])
     end

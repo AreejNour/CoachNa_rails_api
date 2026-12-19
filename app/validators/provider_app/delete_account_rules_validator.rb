@@ -17,10 +17,12 @@ module ProviderApp
 
     private
 
-    # Nobody is left with a booked session and no coach: the person moves, gives away or cancels them first.
+    # An academy coach's booked sessions go to a colleague first: only the owner can give them away. A private coach has no
+    # colleague and an owner takes every coach along, so theirs are cancelled with the account, once they have seen which:
+    # `cancel_booked` is the count they saw, and a count that has changed shows the new list.
     def booked_ahead!
       taken = @account.taken_sessions
-      return if taken.empty?
+      return if taken.empty? || (@account.owner? && @input.cancel_booked == taken.size)
 
       shown = @account.shown_taken.map { { id: _1.id, startsAt: _1.starts_at.iso8601, branchId: _1.branch_id, coachId: _1.coach_id } }
       refuse!(409, "booked sessions ahead", count: taken.size, booked: shown)

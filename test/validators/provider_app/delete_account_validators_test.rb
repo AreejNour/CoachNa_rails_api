@@ -10,8 +10,8 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
     with_password(@owner, @sara, @omar)
   end
 
-  def check(user, password = PASSWORD)
-    account, input = account_of(user), ask_delete(password)
+  def check(user, password = PASSWORD, **asked)
+    account, input = account_of(user), ask_delete(password, **asked)
     assert_no_trips { ProviderApp::DeleteAccountRulesValidator.call!(account, input) }
   end
 
@@ -45,6 +45,18 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
     session(coach: @omar).tap { book(_1) }
     assert_nil check(@sara)
     assert_refused(409, "booked sessions ahead") { check(@owner) }
+  end
+
+  test "an owner who saw the booked sessions may go on, with the count they saw" do
+    session.tap { book(_1) }
+    session(coach: @omar, at: 4.days.from_now).tap { book(_1) }
+    assert_nil check(@owner, cancel_booked: 2)
+    assert_refused(409, "booked sessions ahead") { check(@owner, cancel_booked: 1) }
+    assert_refused(409, "booked sessions ahead") { check(@sara, cancel_booked: 1) }
+  end
+
+  test "the count is a whole number" do
+    [ -1, 1.5, "2", true ].each { |bad| assert_refused(400, "validation failed") { ask_delete(cancel_booked: bad) } }
   end
 
   test "the wrong password is told before anything else" do

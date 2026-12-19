@@ -2112,6 +2112,7 @@ CREATE TABLE public.gym_users (
     approval_decided_by uuid,
     approval_waiting_since timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    blocked_phone_mark text,
     CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
     CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
 );
@@ -2589,6 +2590,7 @@ CREATE INDEX subscriptions_provider_package_idx ON public.subscriptions USING bt
 CREATE INDEX payments_possible_double_idx ON public.payments USING btree (possible_double_of) WHERE (possible_double_of IS NOT NULL);
 CREATE INDEX payments_refund_needed_idx ON public.payments USING btree (refund_needed_at) WHERE (refund_needed_at IS NOT NULL);
 CREATE INDEX gym_users_email_lower_idx ON public.gym_users USING btree (lower((email)::text));
+CREATE INDEX gym_users_blocked_phone_mark_idx ON public.gym_users USING btree (blocked_phone_mark) WHERE (blocked_phone_mark IS NOT NULL);
 CREATE INDEX coach_cards_gym_user_idx ON public.coach_cards USING btree (gym_user_id);
 
 -- Foreign keys to tables defined above (kept last so a plain load works).

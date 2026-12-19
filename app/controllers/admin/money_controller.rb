@@ -37,7 +37,9 @@ module Admin
     def refund_reason(payment)
       sub = payment.subscription
       slot = @cancelled_slots[payment.subscription_id]
-      if (left = @left[payment.subscription_id]) && sub && !sub.provider_package_id
+      if sub && @refund_providers[sub.provider_id]&.status == "deleted"
+        { text: "The #{@refund_providers[sub.provider_id].kind == 'trainer' ? 'private coach' : 'academy'} deleted their account", form: "Account deleted" }
+      elsif (left = @left[payment.subscription_id]) && sub && !sub.provider_package_id
         { text: left["returned"] ? "The coach changed the session and the client gave it back" : "The coach moved the session to a time the client couldn't come",
           form: "Session changed by the coach" }
       elsif slot

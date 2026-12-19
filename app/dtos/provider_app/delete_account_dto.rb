@@ -3,11 +3,13 @@ module ProviderApp
   # weekly times and the packages clients still use.
   class DeleteAccountDto
     # `held`: a client is booked in it or paying for it right now. `any_booking`: a booking points at it, even a cancelled one.
-    Session = Data.define(:id, :coach_id, :rule_id, :branch_id, :starts_at, :booked_count, :held, :any_booking) do
+    Session = Data.define(:id, :coach_id, :rule_id, :branch_id, :kind, :starts_at, :booked_count, :held, :any_booking, :version) do
       def taken? = held || booked_count.positive?
       # Never booked by anyone, so it may be deleted rather than cancelled.
       def untouched? = !any_booking && booked_count.zero?
     end
+    # A client booked in a session that goes with the place.
+    Seat = Data.define(:client_id, :client_name, :email, :session, :branch_name)
     WeeklyTime = Data.define(:id, :coach_id, :published, :sport, :version)
     # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none).
     Package = Data.define(:id, :client_id, :sport, :payment_id, :version, :payment_version)
@@ -16,12 +18,14 @@ module ProviderApp
     # The first sessions shown when deleting is refused.
     SHOWN = 50
 
-    attr_reader :now, :user, :provider, :members, :sessions, :weekly_times, :packages, :catalog, :coaching, :card_keys, :document_paths
+    attr_reader :now, :user, :provider, :members, :sessions, :seats, :weekly_times, :packages, :catalog, :coaching, :card_keys, :document_paths
 
     def initialize(loaded)
       @now, @user, @provider, @members = loaded.now, loaded.user, loaded.provider, loaded.members
       @versions = loaded.versions
       @sessions = loaded.sessions.map { session(_1) }.sort_by(&:starts_at)
+      by_id = @sessions.index_by(&:id)
+      @seats = loaded.seats.map { Seat.new(client_id: _1["client_id"], client_name: _1["client_name"], email: _1["email"], session: by_id.fetch(_1["slot_id"]), branch_name: _1["branch_name"]) }
       @weekly_times = loaded.rules.map { WeeklyTime.new(**_1.symbolize_keys.slice(:id, :coach_id, :published, :sport), version: version(_1["id"])) }
       @packages = loaded.packages.map { package(_1) }
       @catalog = loaded.catalog.map { CatalogPackage.new(id: _1["id"], sport: _1["sport"], version: version(_1["id"])) }
@@ -54,7 +58,7 @@ module ProviderApp
     private
 
     def session(row)
-      Session.new(id: row["id"], coach_id: row["coach_id"], rule_id: row["rule_id"], branch_id: row["branch_id"],
+      Session.new(id: row["id"], coach_id: row["coach_id"], rule_id: row["rule_id"], branch_id: row["branch_id"], kind: row["kind"], version: version(row["id"]),
                   starts_at: Time.zone.parse(row["starts_at"]), booked_count: row["booked_count"], held: row["held"], any_booking: row["any_booking"])
     end
 

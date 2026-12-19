@@ -11,7 +11,7 @@ class ProviderApp::DeleteAccountTest < ActionDispatch::IntegrationTest
   end
 
   def bearer(user) = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(user.id)}" }
-  def delete_account(user, password = PASSWORD) = delete("/provider/me", params: { password: password }, headers: bearer(user), as: :json)
+  def delete_account(user, password = PASSWORD, **more) = delete("/provider/me", params: { password: password, **more }, headers: bearer(user), as: :json)
   def body = response.parsed_body
 
   test "an academy coach deletes their account, and every phone is signed out" do
@@ -54,6 +54,17 @@ class ProviderApp::DeleteAccountTest < ActionDispatch::IntegrationTest
     delete_account(@sara)
     assert_response :conflict
     assert_equal [ "booked sessions ahead", 1, slot.id ], [ body["error"], body["count"], body["booked"].sole["id"] ]
+  end
+
+  test "a private coach sees their booked sessions, then goes on and cancels them" do
+    make_place(kind: "trainer")
+    with_password(@owner)
+    slot = session(coach: nil).tap { book(_1) }
+    delete_account(@owner)
+    assert_response :conflict
+    delete_account(@owner, cancelBooked: body["count"])
+    assert_response :ok
+    assert_equal "cancelled", slot.reload.status
   end
 
   test "no password is a 400" do

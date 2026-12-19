@@ -51,6 +51,61 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal note.id, OutboxMessage.where(kind: "push").sole.payload["notificationId"]
   end
 
+  test "booked sessions go with the place: cancelled, the money flagged, and the client told everywhere" do
+    @client.update!(email: "nour@example.com")
+    slot = session
+    sub = package(used: 8)
+    book(slot).update_columns(subscription_id: sub.id)
+    save(rows_for(@owner))
+
+    assert_equal [ "cancelled", @owner.id ], [ slot.reload.status, slot.cancelled_by ]
+    assert_equal "cancelled", sub.reload.status
+    assert_equal Time.current, Payment.find_by(subscription_id: sub.id).refund_needed_at
+    assert_equal "Your coming sessions were cancelled", Notification.where(recipient_id: @client.id).sole.title_en
+    sent = OutboxMessage.all.index_by(&:kind)
+    assert_equal %w[email push whatsapp], sent.keys.sort
+    assert_equal [ "nour@example.com", "Place", "Main", true ], [ sent["email"].payload["to"], *sent["email"].payload["data"].values_at("providerName", "branchName", "closed") ]
+    assert_equal slot.id, sent["whatsapp"].payload["slotId"]
+  end
+
+  test "a private coach's booked clients are told without their name or their branch's" do
+    make_place(kind: "trainer")
+    @provider.update!(name: "Lina Hassan")
+    @main.update!(name: "Lina's pool")
+    @client.update!(email: "nour@example.com")
+    session(coach: nil).tap { book(_1) }
+    save(rows_for(@owner))
+    said = OutboxMessage.all.map { _1.payload.to_json }.join
+    assert_not_includes said, "Lina"
+    assert_equal 3, OutboxMessage.count
+  end
+
+  test "a payment that lands between the read and the save is not lost" do
+    slot = session
+    booking = book(slot, "pending_payment")
+    @sub.update_columns(status: "pending_payment")
+    rows = rows_for(@owner)
+    booking.update_columns(status: "booked")
+    @sub.update_columns(status: "active")
+    assert_raises(ProviderApp::DeleteAccountWriter::Changed) { save(rows) }
+    assert_equal [ "approved", "open" ], [ @provider.reload.status, slot.reload.status ]
+  end
+
+  test "a session the hourly job adds meanwhile stops it, for a coach as for an owner" do
+    rows = rows_for(@sara), rows_for(@owner)
+    session(weekly)
+    rows.each { |each| assert_raises(ProviderApp::DeleteAccountWriter::Changed) { save(each) } }
+    assert_equal "active", @sara.reload.status
+  end
+
+  test "a mark of the phone is kept only for the owner of a place CoachNa had closed" do
+    mark = ProviderApp::PhoneMark.of(@owner.phone)
+    @provider.update!(status: "suspended")
+    save(rows_for(@owner))
+    assert_equal [ mark, nil ], [ @owner.reload.blocked_phone_mark, @sara.reload.blocked_phone_mark ]
+    assert_not_includes mark, @owner.phone.delete("+")
+  end
+
   test "an academy coach goes alone, and the owner hears it" do
     own = session(weekly)
     given = session(weekly(coach: @omar, weekday: 1), coach: @sara, at: 5.days.from_now)
@@ -102,6 +157,20 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_not_includes [ note.title, note.body, note.title_en, note.body_en ].join(" "), "Lina"
     assert_equal "Your package with your private coach has ended", note.title_en
     assert_equal "withdrawn", request.reload.status
+  end
+
+  test "the same number of statements for 1 booked session as for 30" do
+    counts = [ 1, 30 ].map do |booked|
+      @catalog = nil
+      make_place
+      booked.times do |i|
+        @client = Client.create!(phone: phone, password_hash: HASH, full_name: "C#{i}", email: "c#{booked}-#{i}@example.com")
+        sub = package(used: 8)
+        book(session(at: (i + 2).days.from_now)).update_columns(subscription_id: sub.id)
+      end
+      trips { save(rows_for(@owner)) }.size
+    end
+    assert_equal counts.first, counts.last
   end
 
   test "the same phone can sign up again" do

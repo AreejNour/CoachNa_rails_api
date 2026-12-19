@@ -14,6 +14,14 @@
 <% typed_owner = flash[:owner_form] || {} %>
 <% editable = Admin::ProviderEditing.editable?(@provider) %>
 <% ret = request.fullpath %>
+<% if @closed_before.any? %>
+  <div class="flash alert" data-closed-before>
+    ⚠️ This phone had an account before that CoachNa had closed, and its owner deleted it:
+    <% @closed_before.each do |was| %>
+      <%= link_to was.provider.name, admin_provider_path(was.provider) %> (<%= status_label(@closed_status[was.provider_id]) %>, deleted <%= was.deleted_at.strftime("%b %d, %Y") %>)
+    <% end %>
+  </div>
+<% end %>
 <% if @provider.status == "pending_review" %>
   <div class="card">
     <div class="card-head"><h2>Review</h2></div>
@@ -325,7 +333,13 @@
     </div>
     <div class="card-body">
       <% if left.any? %>
-        <p class="muted"><small>🗑️ Deleted their own account: <%= left.map { "#{_1.name} (#{_1.deleted_at.strftime("%b %d, %Y")})" }.join(", ") %></small></p>
+        <%# Coaches who went when the owner deleted the academy have the academy's own moment. %>
+        <% closed_at = (owner&.deleted_at if @provider.status == "deleted") %>
+        <% with_academy, themselves = left.partition { !_1.is_owner && _1.deleted_at == closed_at } %>
+        <% { "Deleted their own account" => themselves, "Deleted with the academy" => with_academy }.each do |label, people| %>
+          <% next if people.empty? %>
+          <p class="muted"><small>🗑️ <%= label %>: <%= people.map { "#{_1.name} (#{_1.deleted_at.strftime("%b %d, %Y")})" }.join(", ") %></small></p>
+        <% end %>
       <% end %>
       <% members.each do |member| %>
         <% sports_text = if !member.coaches then "Doesn't coach"

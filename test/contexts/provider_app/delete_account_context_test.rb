@@ -58,6 +58,18 @@ class ProviderApp::DeleteAccountContextTest < ActiveSupport::TestCase
     assert_nil payments[flagged.id]
   end
 
+  test "the place closing: who is booked ahead, with packages all booked and single sessions" do
+    slot = session
+    full = package(used: 8)
+    book(slot).update_columns(subscription_id: full.id)
+    book(session(coach: @omar, at: 4.days.from_now)) # @sub: a single session
+    loaded = load_account(@owner)
+    assert_equal [ slot.id, "Nour", "Main" ], loaded.seats.find { _1["subscription_id"] == full.id }.values_at("slot_id", "client_name", "branch_name")
+    assert_equal [ full.id, @sub.id ].sort, loaded.packages.map { _1["id"] }.sort
+    assert_empty load_account(@sara).seats
+    assert_empty load_account(@sara).packages
+  end
+
   test "weekly times, the catalog and who coaches here" do
     rule = weekly
     package

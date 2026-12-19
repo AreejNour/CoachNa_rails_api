@@ -41,6 +41,10 @@ module Admin
       @change_admins = AdminUser.where(id: @status_changes.filter_map(&:admin_id)).pluck(:id, :name).to_h
       @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
       @go_live_gaps = %w[pending_review approved].include?(@provider.status) && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
+      # The owner's phone had an account CoachNa closed, deleted since (PhoneMark): the team should know before approving.
+      mark = ProviderApp::PhoneMark.of(@provider.owner&.phone)
+      @closed_before = mark ? GymUser.where(blocked_phone_mark: mark).where.not(provider_id: @provider.id).includes(:provider).order(:deleted_at).to_a : []
+      @closed_status = ProviderStatusChange.where(provider_id: @closed_before.map(&:provider_id), to_status: "deleted").pluck(:provider_id, :from_status).to_h
     end
 
     # Fixes the owner's name/phone while they are still invited.
