@@ -1,9 +1,12 @@
 require "test_helper"
+require "support/trips"
 require_relative "../../support/replacement_fixtures"
 
 # "Can't run this session?": a new time (with another coach or branch if wanted) or another coach, and what
 # happens to each client. Columns, notices and old rules of a plain move are in session_reschedules_controller_test.
 class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
+  include Trips
+
   include ReplacementFixtures
 
   setup do
@@ -225,12 +228,11 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
   end
 
   test "both ways of changing a session hold the new coach's calendar first" do
-    seen = []
-    original = ProviderApp::SessionCreate.method(:lock_coach!)
-    swap_method(ProviderApp::SessionCreate, :lock_coach!, ->(provider, coach_id) { seen << coach_id; original.call(provider, coach_id) }) do
+    sent = trips do
       move coachId: @lina.id
       post "/provider/sessions/#{@slot.id}/coach", params: { coachId: @sara.id }, headers: auth(@owner), as: :json
     end
+    seen = sent.filter_map { _1[/pg_advisory_xact_lock\(hashtext\('#{@academy.id}:([^']+)'/, 1] }
     assert_response :ok
     assert_equal [ @lina.id, @sara.id ], seen
   end

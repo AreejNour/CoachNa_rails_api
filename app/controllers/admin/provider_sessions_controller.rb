@@ -2,7 +2,7 @@ module Admin
   # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
   # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
   # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
-  # ProviderApp::SessionCancellation / SessionReschedule / SessionCoachChange (shared with the coach app);
+  # ProviderApp::SessionCancellation / SessionReschedule / GiveSessionOrchestrator (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
   class ProviderSessionsController < BaseController
@@ -110,10 +110,11 @@ module Admin
 
     def update_coach
       @form = form_params(:coach_id, :note)
-      result = ProviderApp::SessionCoachChange.call(provider: @provider, slot: @slot, changed_by: current_admin,
-                                                    coach_id: @form[:coach_id], note: @form[:note])
-      redirect_to return_path, notice: "Coach changed. #{clients_told(result[:notified])}"
+      input = ProviderApp::GiveSessionInputValidator.call!(session_id: @slot.id, coach_id: @form[:coach_id], note: @form[:note])
+      result = ProviderApp::GiveSessionOrchestrator.call(provider: @provider, by: current_admin, input: input, starts_at: @slot.starts_at)
+      redirect_to return_path, notice: "Coach changed. #{clients_told(result.notified)}"
     rescue ApiError => e
+      @slot.reload # it may have changed since the form was opened
       load_candidates
       picked = @candidates.find { |c| c[:id] == @form[:coach_id] }
       @error = message_for(e, coach_name: picked && picked[:name])

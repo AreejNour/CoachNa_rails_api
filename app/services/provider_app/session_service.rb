@@ -24,6 +24,20 @@ module ProviderApp
                kept_booked: @kept_booked, closed_private: @closed_private, booked_private: @booked_private)
     end
 
+    # A session given to another coach, from a SessionChangeDto: its new values, and the coach's empty private times under its
+    # hour, which nobody may book any more.
+    Given = Data.define(:values, :cancelled)
+
+    def self.give(change, by:, note:)
+      session = change.session
+      Given.new(
+        values: { coach_id: (change.new_coach.id unless change.new_coach.is_owner), coach_changed_at: change.now, coach_changed_from_name: change.coach&.name,
+                  coach_change_note: note, coach_changed_by: by.id, coach_changed_by_admin: by.is_a?(AdminUser),
+                  closed_at: (session.closed_at unless session.reopens?(change.provider)) },
+        cancelled: change.empty_times
+      )
+    end
+
     private
 
     # ---- What can happen to a weekly time

@@ -34,6 +34,30 @@ module CoachApp
       id
     end
 
+    # Many messages at once, one statement for each table, inside the caller's transaction. Rows come complete, with their ids.
+    # After the commit each is published, in order, and all that went out are stamped together.
+    def self.save_all!(notifications:, messages:)
+      Notification.insert_all!(notifications) if notifications.any?
+      return if messages.empty?
+
+      OutboxMessage.insert_all!(messages)
+      ActiveRecord.after_all_transactions_commit { publish_all(messages) }
+    end
+
+    def self.publish_all(messages)
+      sent = messages.filter_map do |message|
+        QueuePublisher.publish(routing_key: message[:kind], body: { outboxId: message[:id] }.to_json)
+        message[:id]
+      rescue StandardError => error
+        Rails.logger.error("[outbox] publish failed for #{message[:id]}: #{error.class}")
+        nil
+      end
+      stamp_unless_locked(sent) if sent.any?
+    rescue StandardError => error
+      Rails.logger.error("[outbox] publish failed: #{error.class}")
+    end
+    private_class_method :publish_all
+
     def self.publish_after_commit(ids)
       OutboxMessage.where(id: Array(ids)).find_each do |row|
         QueuePublisher.publish(routing_key: row.kind, body: { outboxId: row.id }.to_json)
@@ -47,8 +71,8 @@ module CoachApp
 
     # Never wait on the Node worker's row lock (held while it sends): stamp only unlocked,
     # unpublished rows. A locked row is the worker's to stamp.
-    def self.stamp_unless_locked(id)
-      unlocked = OutboxMessage.where(id: id, published_at: nil).lock("FOR UPDATE SKIP LOCKED").select(:id)
+    def self.stamp_unless_locked(ids)
+      unlocked = OutboxMessage.where(id: ids, published_at: nil).lock("FOR UPDATE SKIP LOCKED").select(:id)
       OutboxMessage.where(id: unlocked).update_all(published_at: Time.current)
     end
     private_class_method :stamp_unless_locked

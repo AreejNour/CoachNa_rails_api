@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/trips"
 
 class CoachApp::OutboxTest < ActiveSupport::TestCase
+  include Trips
+
   setup { CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new }
   teardown { CoachApp::QueuePublisher.adapter = nil }
 
@@ -95,5 +98,45 @@ class CoachApp::OutboxTest < ActiveSupport::TestCase
 
     assert_equal 1, publisher.published.size
     assert_not_nil OutboxMessage.find(id).published_at
+  end
+
+  def many(count)
+    notifications = Array.new(count) { { id: SecureRandom.uuid, recipient_type: "client", recipient_id: SecureRandom.uuid, type: "t", title: "ع", title_en: "T", body: "ن", body_en: "B", data: { screen: "x" }, created_at: Time.current } }
+    { notifications: notifications, messages: notifications.map { { id: SecureRandom.uuid, kind: "push", payload: { notificationId: _1[:id] }, created_at: Time.current } } }
+  end
+
+  test "save_all! takes as many trips for a hundred messages as for one" do
+    one, hundred = [ 1, 100 ].map { |count| many(count).then { |rows| trips { OutboxMessage.transaction { CoachApp::Outbox.save_all!(**rows) } }.size } }
+    assert_equal one, hundred
+    assert_operator one, :<=, 5 # begin, two inserts, commit, one stamp
+    assert_equal 101, publisher.published.size
+    assert_equal [ 101, 101, 0 ], [ Notification.count, OutboxMessage.count, OutboxMessage.where(published_at: nil).count ]
+  end
+
+  test "save_all! publishes in order, after the commit" do
+    rows = many(5)
+    OutboxMessage.transaction do
+      CoachApp::Outbox.save_all!(**rows)
+      assert_empty publisher.published
+    end
+    assert_equal rows[:messages].map { { outboxId: _1[:id] }.to_json }, publisher.published.pluck(:body)
+    assert_equal({ "notificationId" => rows[:notifications].first[:id] }, OutboxMessage.find(rows[:messages].first[:id]).payload)
+  end
+
+  test "save_all! saves and publishes nothing on a rollback" do
+    OutboxMessage.transaction do
+      CoachApp::Outbox.save_all!(**many(2))
+      raise ActiveRecord::Rollback
+    end
+    assert_empty publisher.published
+    assert_equal [ 0, 0 ], [ Notification.count, OutboxMessage.count ]
+  end
+
+  test "save_all!: only a message that couldn't be published stays unstamped" do
+    rows = many(3)
+    publisher.fail_with, publisher.fail_times = RuntimeError.new("down"), 1
+    CoachApp::Outbox.save_all!(**rows)
+    assert_equal [ rows[:messages].first[:id] ], OutboxMessage.where(published_at: nil).ids
+    assert_nothing_raised { CoachApp::Outbox.save_all!(notifications: [], messages: []) }
   end
 end
