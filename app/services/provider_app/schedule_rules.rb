@@ -114,7 +114,7 @@ module ProviderApp
     end
 
     def booked_future(rules)
-      SessionSlot.upcoming.open.where(rule_id: rules.map(&:id)).where(id: Booking.active.select(:slot_id))
+      SessionSlot.upcoming.open.where(rule_id: rules.map(&:id)).with_booking("booked")
     end
 
     # The owner is both nil and the owner's gym_user id (as SessionList.filter_by_coach).

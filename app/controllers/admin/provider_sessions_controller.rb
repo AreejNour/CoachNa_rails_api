@@ -23,9 +23,9 @@ module Admin
       @recent = params[:range] == "recent"
       @coaches = @provider.kind == "academy" ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : []
       @coach = @coaches.find { |c| c.id == params[:coach] }
-      result = ProviderApp::SessionList.call(provider: @provider, scope: @provider.session_slots, days: LIST_DAYS,
-                                             coach_id: @coach&.id, added: true)
-      @sessions = result[:sessions].select { |s| s[:past] == @recent }
+      loaded = ProviderApp::SessionListContext.load(provider_id: @provider.id, window: ProviderApp::SessionListInputValidator.window(LIST_DAYS),
+                                                    coach_id: @coach&.id, added: true)
+      @sessions = ProviderApp::SessionListDto.new(loaded).as_json[:sessions].select { |s| s[:past] == @recent }
       @sessions = @sessions.reverse if @recent
     end
 

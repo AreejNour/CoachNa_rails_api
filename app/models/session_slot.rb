@@ -12,10 +12,18 @@ class SessionSlot < ApplicationRecord
 
   scope :open,     -> { where(status: "open") }
   scope :upcoming, -> { where("starts_at >= ?", Time.current) }
+  # Whether the session has a booking like this. Asked session by session, through the index on `bookings.slot_id`:
+  # `id IN (SELECT slot_id FROM bookings)` reads the bookings of every provider. `OFFSET 0` keeps Postgres from turning
+  # it back into that.
+  BOOKING_EXISTS = ->(like) { "EXISTS (SELECT 1 FROM bookings WHERE bookings.slot_id = session_slots.id AND #{like} OFFSET 0)" }
+  private_constant :BOOKING_EXISTS
+
   # Somebody is booked in it, or is paying for it right now.
-  scope :held, lambda {
-    where("session_slots.booked_count > 0 OR session_slots.id IN (SELECT slot_id FROM bookings WHERE status IN ('booked', 'pending_payment'))")
-  }
+  scope :held, -> { where("session_slots.booked_count > 0 OR #{BOOKING_EXISTS["status IN ('booked', 'pending_payment')"]}") }
+  scope :with_booking, ->(*statuses) { where(BOOKING_EXISTS["status IN (?)"], statuses) }
+  # No booking at all, not even a cancelled one.
+  scope :never_booked, -> { where("NOT #{BOOKING_EXISTS["TRUE"]}") }
+  scope :ever_booked, -> { where(BOOKING_EXISTS["TRUE"]) }
   # `closed_at`: takes no new bookings (its weekly time, coach or type is gone); whoever is in it stays. Once the
   # last of them leaves nobody can book it, so it doesn't take the coach's hour either.
   scope :standing, -> { where("session_slots.closed_at IS NULL OR session_slots.booked_count > 0") }

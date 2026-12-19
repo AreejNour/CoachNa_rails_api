@@ -1,7 +1,10 @@
 require "test_helper"
+require "support/trips"
 
 # GET /provider/sessions: upcoming sessions that have clients booked, and who booked them.
 class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTest
+  include Trips
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -208,5 +211,24 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
 
     assert_equal [ [ gone.id, "cancelled", "Nour" ], [ kept.id, "open", nil ] ],
                  sessions.map { [ _1["slotId"], _1["status"], _1["clientCancels"].dig(0, "clientFirstName") ] }
+  end
+
+  test "four trips with signing in, for one session and for a hundred" do
+    ask = -> { trips { get "/provider/sessions?days=60", headers: @headers, as: :json }.size }
+    book(slot_for(nil, at: 1.day.from_now), name: "Nour Ali")
+    assert_operator ask.call, :<=, 4
+    99.times { |i| book(slot_for(@sara.id, at: (i + 2).hours.from_now), name: "Client #{i}") }
+    assert_operator ask.call, :<=, 4
+    assert_equal 100, sessions.size
+  end
+
+  test "an academy coach gets their own sessions, whoever they ask for" do
+    mine = slot_for(@sara.id, at: 1.day.from_now)
+    [ mine, slot_for(@omar.id, at: 1.day.from_now), slot_for(nil, at: 1.day.from_now) ].each { book(_1, name: "Nour Ali") }
+    headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@sara.id)}" }
+    [ "", "?coachId=#{@omar.id}", "?coachId=#{@owner.id}" ].each do |query|
+      get "/provider/sessions#{query}", headers: headers, as: :json
+      assert_equal [ mine.id ], sessions.map { _1["slotId"] }, query
+    end
   end
 end

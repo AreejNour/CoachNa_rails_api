@@ -66,7 +66,7 @@ module ProviderApp
     # After a new time: booked sessions still at the old one.
     def booked_off_time(rules)
       rules.sum do |rule|
-        rule.session_slots.upcoming.open.where(id: Booking.active.select(:slot_id)).count do |slot|
+        rule.session_slots.upcoming.open.with_booking("booked").count do |slot|
           slot.starts_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%H:%M") != rule.start_time.strftime("%H:%M")
         end
       end

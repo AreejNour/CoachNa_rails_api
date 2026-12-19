@@ -119,7 +119,7 @@ module ProviderApp
     def self.purge_future_open(rule, keep_moved: false)
       # A slot with ANY booking row stays: a client-cancelled slot is open and empty, but its cancelled
       # booking (and replacement request) still points at it. settle_kept! then says what becomes of it.
-      scope = rule.session_slots.upcoming.open.where(booked_count: 0).where.not(id: Booking.select(:slot_id))
+      scope = rule.session_slots.upcoming.open.never_booked.where(booked_count: 0)
       scope = scope.where(rescheduled_at: nil, coach_changed_at: nil) if keep_moved
       SessionSlot.transaction do
         scope.order(:id).lock.pluck(:id) # in id order, see lock_upcoming!; the delete re-checks every condition

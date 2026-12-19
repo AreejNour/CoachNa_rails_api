@@ -14,6 +14,13 @@ class ApplicationContext
       end.transform_values { JSON.parse(_1) }
     end
 
+    # Every row of a statement, by column name. Never from the query cache, like `row`.
+    def rows(sql, **binds)
+      ActiveRecord::Base.uncached do
+        ActiveRecord::Base.with_connection { _1.select_all(ActiveRecord::Base.sanitize_sql_array([ sql, binds ]), "Context").to_a }
+      end
+    end
+
     # Rows built by to_jsonb as models, as if they had been found one by one.
     def models(model, rows) = rows.map { |columns| model.instantiate(columns.to_h { |name, value| [ name, from_json(model, name, value) ] }) }
 

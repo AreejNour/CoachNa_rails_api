@@ -68,7 +68,7 @@ module Admin
       cancelled = @provider.session_slots.where(coach_id: @coach.id, status: "cancelled", cancelled_by_admin: true)
                            .where("cancelled_at > ?", since).where("starts_at > ?", Time.current)
       @provider.session_slots.where(id: changed.select(:id)).or(@provider.session_slots.where(id: cancelled.select(:id)))
-               .where(id: Booking.select(:slot_id))
+               .ever_booked
     end
 
     def targets

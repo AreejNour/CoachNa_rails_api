@@ -2438,7 +2438,8 @@ CREATE TABLE public.bookings (
 ALTER TABLE ONLY public.bookings ADD CONSTRAINT bookings_pkey PRIMARY KEY (id);
 CREATE UNIQUE INDEX bookings_client_slot_booked_idx ON public.bookings USING btree (client_id, COALESCE(child_id, '00000000-0000-0000-0000-000000000000'::uuid), slot_id) WHERE (status = ANY (ARRAY['booked'::text, 'pending_payment'::text]));
 CREATE UNIQUE INDEX bookings_switched_from_idx ON public.bookings USING btree (switched_from) WHERE (switched_from IS NOT NULL);
-CREATE INDEX bookings_hold_expires_idx ON public.bookings USING btree (hold_expires_at) WHERE (status = 'pending_payment'::text);
+CREATE INDEX bookings_hold_idx ON public.bookings USING btree (hold_expires_at) WHERE (hold_expires_at IS NOT NULL);
+CREATE INDEX bookings_provider_idx ON public.bookings USING btree (provider_id);
 CREATE INDEX bookings_client_idx ON public.bookings USING btree (client_id);
 CREATE INDEX bookings_child_idx ON public.bookings USING btree (child_id) WHERE (child_id IS NOT NULL);
 CREATE INDEX bookings_slot_idx ON public.bookings USING btree (slot_id);
@@ -2574,6 +2575,21 @@ CREATE INDEX session_replacement_requests_pending_start ON public.session_replac
 CREATE INDEX session_replacement_requests_booking_idx ON public.session_replacement_requests USING btree (booking_id);
 CREATE INDEX session_replacement_requests_provider_idx ON public.session_replacement_requests USING btree (provider_id);
 CREATE INDEX bookings_cancelled_slot_idx ON public.bookings USING btree (slot_id) WHERE (cancelled_by IS NOT NULL);
+
+-- CoachNa_api drizzle/0104_missing_indexes.sql.
+CREATE INDEX conversations_provider_idx ON public.conversations USING btree (provider_id) WHERE (provider_id IS NOT NULL);
+CREATE INDEX session_slots_open_start_idx ON public.session_slots USING btree (starts_at) WHERE ((status)::text = 'open'::text);
+CREATE INDEX session_slots_open_end_idx ON public.session_slots USING btree (ends_at) WHERE ((status)::text = 'open'::text);
+CREATE INDEX outbox_messages_unprocessed_idx ON public.outbox_messages USING btree (published_at) WHERE ((published_at IS NOT NULL) AND (processed_at IS NULL) AND (failed_at IS NULL));
+CREATE INDEX provider_refresh_tokens_token_idx ON public.provider_refresh_tokens USING btree (token);
+CREATE INDEX client_refresh_tokens_client_idx ON public.client_refresh_tokens USING btree (client_id);
+CREATE INDEX client_addresses_client_idx ON public.client_addresses USING btree (client_id);
+-- CoachNa_api drizzle/0106_small_indexes.sql.
+CREATE INDEX subscriptions_provider_package_idx ON public.subscriptions USING btree (provider_package_id) WHERE (provider_package_id IS NOT NULL);
+CREATE INDEX payments_possible_double_idx ON public.payments USING btree (possible_double_of) WHERE (possible_double_of IS NOT NULL);
+CREATE INDEX payments_refund_needed_idx ON public.payments USING btree (refund_needed_at) WHERE (refund_needed_at IS NOT NULL);
+CREATE INDEX gym_users_email_lower_idx ON public.gym_users USING btree (lower((email)::text));
+CREATE INDEX coach_cards_gym_user_idx ON public.coach_cards USING btree (gym_user_id);
 
 -- Foreign keys to tables defined above (kept last so a plain load works).
 ALTER TABLE ONLY public.conversation_staff_reads
