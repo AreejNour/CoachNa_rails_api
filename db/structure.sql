@@ -2583,6 +2583,12 @@ CREATE INDEX outbox_messages_unprocessed_idx ON public.outbox_messages USING btr
 CREATE INDEX provider_refresh_tokens_token_idx ON public.provider_refresh_tokens USING btree (token);
 CREATE INDEX client_refresh_tokens_client_idx ON public.client_refresh_tokens USING btree (client_id);
 CREATE INDEX client_addresses_client_idx ON public.client_addresses USING btree (client_id);
+-- CoachNa_api drizzle/0106_small_indexes.sql.
+CREATE INDEX subscriptions_provider_package_idx ON public.subscriptions USING btree (provider_package_id) WHERE (provider_package_id IS NOT NULL);
+CREATE INDEX payments_possible_double_idx ON public.payments USING btree (possible_double_of) WHERE (possible_double_of IS NOT NULL);
+CREATE INDEX payments_refund_needed_idx ON public.payments USING btree (refund_needed_at) WHERE (refund_needed_at IS NOT NULL);
+CREATE INDEX gym_users_email_lower_idx ON public.gym_users USING btree (lower((email)::text));
+CREATE INDEX coach_cards_gym_user_idx ON public.coach_cards USING btree (gym_user_id);
 
 -- Foreign keys to tables defined above (kept last so a plain load works).
 ALTER TABLE ONLY public.conversation_staff_reads
