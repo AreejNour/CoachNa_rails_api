@@ -42,7 +42,7 @@ class Admin::OverviewStatsTest < ActiveSupport::TestCase
   test "an empty database gives zeros and empty lists" do
     stats = Admin::OverviewStats.call(now: NOW)
 
-    assert_equal({ coaches: 0, providers: 0, coach_approvals: 0, reviews: 0, support: 0 }, stats.attention)
+    assert_equal({ coaches: 0, providers: 0, coach_approvals: 0, reviews: 0, support: 0, reports: 0 }, stats.attention)
     assert_equal 0, stats.attention_total
     m = stats.month
     assert_equal [ 0, 0, 0, 0, 0, 0, 0 ],
@@ -69,7 +69,7 @@ class Admin::OverviewStatsTest < ActiveSupport::TestCase
 
     stats = Admin::OverviewStats.call(now: NOW)
 
-    assert_equal({ coaches: 2, providers: 1, coach_approvals: 0, reviews: 1, support: 2 }, stats.attention)
+    assert_equal({ coaches: 2, providers: 1, coach_approvals: 0, reviews: 1, support: 2, reports: 0 }, stats.attention)
     assert_equal 6, stats.attention_total
   end
 

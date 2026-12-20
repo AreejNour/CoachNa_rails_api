@@ -94,9 +94,9 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     get "/provider/chats", params: { q: "nou" }, headers: auth(@owner)
     assert_equal 1, chats.size
     row = chats.first
-    assert_equal %w[conversationId clientId clientName lastMessage lastMessageAt unread open link], row.keys
+    assert_equal %w[conversationId clientId clientName lastMessage lastMessageAt unread open link blocked], row.keys
     assert_equal conv.id, row["conversationId"]
-    assert_equal({ "body" => "see you", "photo" => false, "fromMe" => false }, row["lastMessage"])
+    assert_equal({ "body" => "see you", "photo" => false, "fromMe" => false, "hidden" => false }, row["lastMessage"])
     assert_equal 1, row["unread"]
     assert row["open"]
     other = chats.find { _1["clientId"] == @layla.id }
@@ -144,7 +144,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, data["hasMore"]
     msgs = data["messages"]
     assert_equal %w[hello welcome see\ you], msgs.map { _1["body"] }
-    assert_equal %w[id senderType body photoUrl sentAt fromMe sender read clientRef], msgs.first.keys
+    assert_equal %w[id senderType body photoUrl sentAt fromMe sender read clientRef hidden], msgs.first.keys
     assert_equal({ "name" => "Nour", "role" => "client" }, msgs[0]["sender"])
     assert_equal({ "name" => "Omar", "role" => "owner" }, msgs[1]["sender"])
     assert_equal({ "name" => "Sara", "role" => "coach" }, msgs[2]["sender"])

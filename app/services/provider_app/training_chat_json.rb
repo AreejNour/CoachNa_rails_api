@@ -18,13 +18,15 @@ module ProviderApp
       {
         id: message.id,
         senderType: staff ? "staff" : "client",
-        body: message.body,
-        photoUrl: message.photo? ? "/provider/chats/#{@client_id}/messages/#{message.id}/photo" : nil,
+        body: (message.body unless message.hidden_at),
+        photoUrl: message.photo? && message.hidden_at.nil? ? "/provider/chats/#{@client_id}/messages/#{message.id}/photo" : nil,
         sentAt: message.sent_at.iso8601,
         fromMe: staff && message.sender_id == @user.id,
         sender: staff ? staff_sender(message.sender_id) : { name: client_first_name, role: "client" },
         read: staff ? !message.read_at.nil? : (!@last_read_at.nil? && @last_read_at >= message.sent_at),
-        clientRef: message.client_ref
+        clientRef: message.client_ref,
+        # Hidden by the team after a report: no text and no photo.
+        hidden: !message.hidden_at.nil?
       }
     end
 

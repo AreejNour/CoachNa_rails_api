@@ -10,7 +10,7 @@ module ProviderApp
                       "branches" => %w[index], "home_banners" => %w[index],
                       "booked_sessions" => %w[index history show],
                       "replacements" => %w[index accept decline withdraw],
-                      "chats" => %w[index messages send_message photo read], "devices" => %w[create destroy],
+                      "chats" => %w[index messages send_message photo read block unblock], "reports" => %w[create], "devices" => %w[create destroy],
                       "notifications" => %w[index read read_all unread_count] }.freeze
 
     private

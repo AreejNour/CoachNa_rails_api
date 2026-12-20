@@ -18,6 +18,7 @@
        [ :providers, "Providers to review", admin_providers_path(status: "pending_review"), "Open queue", "dumbbell" ],
        [ :coach_approvals, "Academy coaches to review", admin_coach_approvals_path, "Open queue", "users" ],
        [ :reviews, "Reviews to moderate", admin_reviews_path, "Open queue", "star" ],
+       [ :reports, "Reported messages and reviews", admin_reports_path, "Open reports", "flag" ],
        [ :support, "Open support tickets", admin_support_tickets_path, "Open tickets", "lifebuoy" ]
      ].each do |key, label, path, go, icon| %>
     <% count = @stats.attention[key] %>
