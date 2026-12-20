@@ -92,7 +92,8 @@ module ProviderApp
       raise busy_error(busy) if busy
 
       people = provider.kind == "gym" ? ProviderApp::MoveClients.bookings(slot).map { ProviderApp::MoveClients::Person.new(booking: _1) } : ProviderApp::MoveClients.look(slot, new_start, new_end)
-      { moving: people.count(&:moved?), packageEnds: people.count { _1.why == "package_ends" }, busy: people.count { _1.why == "busy" } }
+      { moving: people.count(&:moved?), packageEnds: people.count { _1.why == "package_ends" }, busy: people.count { _1.why == "busy" },
+        refunds: people.count { !_1.moved? && _1.single } }
     end
 
     # When the coach (the session's own, or another) isn't free, from now to 30 days ahead, by start.

@@ -60,9 +60,9 @@
           <input type="number" id="promo_code_max_uses" name="promo_code[max_uses]" value="<%= f[:max_uses] %>" min="1" max="1000000" step="1">
         </div>
         <div class="form-row">
-          <label for="promo_code_max_uses_per_client">Uses per patient</label>
+          <label for="promo_code_max_uses_per_client">Uses per client</label>
           <input type="number" id="promo_code_max_uses_per_client" name="promo_code[max_uses_per_client]" value="<%= f[:max_uses_per_client] %>" min="1" max="1000000" step="1">
-          <small class="muted">Empty means no limit. 1 = once per patient.</small>
+          <small class="muted">Empty means no limit. 1 = once per client.</small>
         </div>
         <div class="form-row">
           <input type="hidden" name="promo_code[active]" value="0">
@@ -109,11 +109,11 @@
         </div>
         <div class="form-row">
           <input type="hidden" name="promo_code[new_patients_only]" value="0">
-          <label class="check"><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New patients only (no paid subscription yet)</label>
+          <label class="check"><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New clients only (no paid subscription yet)</label>
         </div>
 
         <div class="form-row">
-          <label>Specific patients</label>
+          <label>Specific clients</label>
           <small class="muted">Empty means anyone. Otherwise only the ticked accounts can use the code.</small>
           <input type="hidden" name="promo_code[client_ids][]" value="">
           <ul class="doc-list">

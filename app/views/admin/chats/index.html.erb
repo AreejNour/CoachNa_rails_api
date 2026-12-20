@@ -1,12 +1,12 @@
 <div class="page-head">
   <div>
     <h1>Chats</h1>
-    <div class="sub">Patient and coach conversations (read only)</div>
+    <div class="sub">Client and coach conversations (read only)</div>
   </div>
 </div>
 
 <%
-  filters = Admin::ListFilters.new(path: ->(p) { admin_chats_path(p) }, search: "Patient or coach name or phone", query: @q)
+  filters = Admin::ListFilters.new(path: ->(p) { admin_chats_path(p) }, search: "Client or coach name or phone", query: @q)
   filters.group(:status, title: "Subscription status", icon: "check", value: @status,
                          options: Admin::SubscriptionsController::STATUSES.to_h { |s| [ s, status_label(s) ] })
 %>
@@ -20,7 +20,7 @@
     <table>
       <thead>
         <tr>
-          <th>Patient</th><th>Coach</th><th>Package</th><th>Status</th><th>Last message</th><th>Time</th><th class="right">Messages</th>
+          <th>Client</th><th>Coach</th><th>Package</th><th>Status</th><th>Last message</th><th>Time</th><th class="right">Messages</th>
         </tr>
       </thead>
       <tbody>

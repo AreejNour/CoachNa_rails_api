@@ -380,7 +380,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "missed", a.reload.attendance
     get admin_provider_session_path(@private, slot.id)
     assert_includes response.body, "Marked by admin"
-    assert_includes response.body, "Replaced by admin"
+    assert_includes response.body, "Set by admin"
   end
 
   test "attendance can't be marked before the start, on a cancelled slot or for a non-booked booking" do

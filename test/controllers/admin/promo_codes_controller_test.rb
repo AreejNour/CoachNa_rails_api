@@ -394,13 +394,13 @@ class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
     one = make_code
     none = make_code(code: "FREEFORALL", max_uses_per_client: nil)
     get admin_promo_codes_path
-    assert_select "th", text: "Per patient"
+    assert_select "th", text: "Per client"
     assert_select "tr", text: /SUMMER50.*\b1\b/m
     assert_select "tr", text: /FREEFORALL.*∞/m
     get admin_promo_code_path(none)
-    assert_select ".field", text: /Uses per patient\s*∞/
+    assert_select ".field", text: /Uses per client\s*∞/
     get admin_promo_code_path(one)
-    assert_select ".field", text: /Uses per patient\s*1/
+    assert_select ".field", text: /Uses per client\s*1/
   end
 
   test "there is no delete" do

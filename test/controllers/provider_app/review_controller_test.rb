@@ -148,4 +148,16 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unauthorized
   end
+
+  test "a suspended provider reads why, in the admin's latest words; nobody else does" do
+    @provider.update!(status: "suspended")
+    admin = AdminUser.create!(email: "why@coachna.local", name: "Why", password: "Secret12345")
+    @provider.provider_status_changes.create!(admin_id: admin.id, from_status: "approved", to_status: "suspended", reason: "Old", created_at: 2.days.ago)
+    @provider.provider_status_changes.create!(admin_id: admin.id, from_status: "approved", to_status: "suspended", reason: "Certificate expired")
+    get "/provider/profile/status", headers: auth_headers
+    assert_equal "Certificate expired", data["statusReason"]
+    @provider.update!(status: "approved")
+    get "/provider/profile/status", headers: auth_headers
+    assert_nil data["statusReason"]
+  end
 end

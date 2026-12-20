@@ -4,7 +4,7 @@
   <div>
     <div class="hstack"><h1><%= @provider.name %></h1> <%= status_pill(@provider.status) %></div>
     <div class="sub">
-      <% if @provider.profile_submitted_at %>Submitted <%= @provider.profile_submitted_at.strftime("%b %d, %Y") %><% end %>
+      <% if @provider.profile_submitted_at %>Submitted <%= @provider.profile_submitted_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%b %d, %Y") %><% end %>
       <% if @provider.status == "deleted" %>· 🗑️ Deleted by its owner from the coach app on <%= @provider.updated_at.strftime("%b %d, %Y") %>. It can't be brought back.<% end %>
     </div>
   </div>
@@ -61,7 +61,8 @@
       <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Suspend", class: "btn" %>
     <% end %>
-    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form",
+          html: { onsubmit: "return confirm(#{"Deactivate #{@provider.name}? Clients can no longer find or book it. This cannot be undone.".to_json})" } do |f| %>
       <%= hidden_field_tag :return_to, ret %>
       <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Deactivate", class: "btn danger" %>
@@ -77,7 +78,8 @@
       <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Reactivate", class: "btn primary" %>
     <% end %>
-    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form" do |f| %>
+    <%= form_with url: admin_deactivate_provider_path(@provider), method: :post, class: "inline-form",
+          html: { onsubmit: "return confirm(#{"Deactivate #{@provider.name}? Clients can no longer find or book it. This cannot be undone.".to_json})" } do |f| %>
       <%= hidden_field_tag :return_to, ret %>
       <%= f.text_field :reason, placeholder: "Reason", required: true, maxlength: Admin::ReasonText::MAX %>
       <%= f.submit "Deactivate", class: "btn danger" %>
@@ -599,7 +601,7 @@
   <div class="card-body">
     <dl class="kv">
       <dt>Status</dt><dd><%= status_pill(@provider.status) %></dd>
-      <dt>Submitted</dt><dd><%= @provider.profile_submitted_at ? @provider.profile_submitted_at.strftime("%b %d, %Y") : "—" %></dd>
+      <dt>Submitted</dt><dd><%= @provider.profile_submitted_at ? @provider.profile_submitted_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%b %d, %Y") : "—" %></dd>
       <% if @provider.rejection_reason.present? %>
         <dt>Last reason</dt><dd><%= @provider.rejection_reason %></dd>
       <% end %>
