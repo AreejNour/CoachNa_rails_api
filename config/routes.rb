@@ -174,6 +174,9 @@ Rails.application.routes.draw do
     post   "chats/:client_id/messages", to: "chats#send_message"
     get    "chats/:client_id/messages/:message_id/photo", to: "chats#photo"
     post   "chats/:client_id/read", to: "chats#read"
+    post   "chats/:client_id/block", to: "chats#block"
+    delete "chats/:client_id/block", to: "chats#unblock"
+    post   "reports",               to: "reports#create"
   end
 
   # Admin panel (server-rendered, session-authed): module `admin`, path `/admin`.
@@ -219,6 +222,9 @@ Rails.application.routes.draw do
     post "reviews/:id/reject", to: "reviews#reject", as: :reject_review
     get "subscriptions", to: "subscriptions#index", as: :subscriptions
     get "subscriptions/:id", to: "subscriptions#show", as: :subscription
+    get "reports", to: "reports#index", as: :reports
+    post "reports/:id/decide", to: "reports#decide", as: :decide_report
+    get "reports/:id/photo", to: "reports#photo", as: :report_photo
     get "chats", to: "chats#index", as: :chats
     get "chats/:id", to: "chats#show", as: :chat
     get "chats/:id/messages/:message_id/photo", to: "chats#photo", as: :chat_message_photo

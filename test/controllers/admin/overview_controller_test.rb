@@ -37,8 +37,8 @@ class Admin::OverviewControllerTest < ActionDispatch::IntegrationTest
     get "/admin"
     assert_response :ok
     assert_includes @response.body, "Nothing needs attention"
-    assert_select ".ov-att a", count: 5
-    assert_select ".ov-att a .go", text: "All clear", count: 5
+    assert_select ".ov-att a", count: 6
+    assert_select ".ov-att a .go", text: "All clear", count: 6
     assert_includes @response.body, "No open tickets."
     assert_includes @response.body, "Nobody is waiting."
     assert_select "h2", text: "This month"

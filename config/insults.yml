@@ -1,0 +1,47 @@
+# Clear insults that a message can't contain. Kept short on purpose: a word that can also be innocent ("dog", "dirty") is left to
+# a report. The same list is in coaches_api src/moderation/insults.ts: change both.
+- fuck
+- fucking
+- fucker
+- fucked
+- motherfucker
+- bitch
+- bitches
+- asshole
+- bastard
+- slut
+- whore
+- cunt
+- dickhead
+- nigger
+- faggot
+- شرموط
+- شرموطة
+- شراميط
+- عرص
+- معرص
+- خول
+- خولات
+- متناك
+- متناكة
+- منيوك
+- قحبة
+- عاهرة
+- كسمك
+- كس امك
+- كس اختك
+- ابن كلب
+- ابن الكلب
+- بنت الكلب
+- ولاد الكلب
+- ابن الوسخة
+- ابن المتناكة
+- ابن الشرموطة
+- يا كلب
+- يا كلبة
+- يا حمار
+- يا حمارة
+- يا حيوان
+- يا حيوانة
+- يا وسخ
+- يا وسخة

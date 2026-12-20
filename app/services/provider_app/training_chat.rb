@@ -55,6 +55,23 @@ module ProviderApp
     end
     private_class_method :authorize!
 
+    # Who stopped the messages: "us" (this place) or "them" (the client); nil when nobody did. The place's own block comes first:
+    # it is the one it can lift. A block touches messages only, never a session.
+    def self.blocked_by(conv)
+      return if conv.nil?
+
+      conv.blocked_by_staff_at ? "us" : ("them" if conv.blocked_by_client_at)
+    end
+
+    # Stops or lets through the messages with this client. Any staff member who sees the chat may.
+    def self.block!(user, provider, client_id, blocked:)
+      authorize!(user, provider, client_id)
+      saved = ChatBlockWriter.save!(provider_id: provider.id, client_id: client_id, user_id: user.id, blocked: blocked)
+      raise ApiError.new(404, "no conversation") unless saved
+
+      { blocked: blocked }
+    end
+
     def self.open?(provider, client_id, now = Time.current)
       open_map(provider, [ client_id ], now)[client_id] || false
     end
@@ -99,7 +116,7 @@ module ProviderApp
           lastMessage: conv && last_message(lasts[conv.id], user),
           lastMessageAt: conv&.last_message_at&.iso8601,
           unread: conv ? unreads.fetch(conv.id, 0) : 0,
-          open: opens[c.id], link: links[c.id]
+          open: opens[c.id] && blocked_by(conv).nil?, link: links[c.id], blocked: blocked_by(conv)
         }
       end
       { chats: chats.sort_by { |c| [ c[:lastMessageAt] ? 0 : 1, c[:lastMessageAt] ? -Time.iso8601(c[:lastMessageAt]).to_f : 0, c[:clientName].to_s ] } }
@@ -150,7 +167,7 @@ module ProviderApp
     private_class_method :unread_counts
 
     def self.last_message(m, user)
-      m && { body: m.body, photo: m.photo?, fromMe: m.sender_type == "staff" && m.sender_id == user.id }
+      m && { body: (m.body unless m.hidden_at), photo: m.photo? && m.hidden_at.nil?, fromMe: m.sender_type == "staff" && m.sender_id == user.id, hidden: !m.hidden_at.nil? }
     end
     private_class_method :last_message
 
@@ -171,7 +188,7 @@ module ProviderApp
         raise ApiError.new(404, "no conversation") unless open
 
         # Reading never creates the conversation: the first message does.
-        return { conversationId: nil, open: true, hasMore: false, unread: 0, messages: [] }
+        return { conversationId: nil, open: true, blocked: nil, hasMore: false, unread: 0, messages: [] }
       end
       scope = conv.messages.order(sent_at: :desc, id: :desc)
       if before.present?
@@ -183,7 +200,7 @@ module ProviderApp
       cursor_at = ConversationStaffRead.find_by(conversation_id: conv.id, gym_user_id: user.id)&.last_read_at
       json = TrainingChatJson.new(provider, client_id, user, cursor_at)
       {
-        conversationId: conv.id, open: open, hasMore: rows.size > PAGE_SIZE,
+        conversationId: conv.id, open: open && blocked_by(conv).nil?, blocked: blocked_by(conv), hasMore: rows.size > PAGE_SIZE,
         unread: unread_count(conv, cursor_at),
         messages: page.map { |m| json.call(m) }
       }
@@ -213,6 +230,7 @@ module ProviderApp
       authorize!(user, provider, client_id)
       text = body.to_s.strip
       raise ApiError.new(400, "validation failed") if text.empty? || text.length > MAX_BODY
+      raise ApiError.new(422, "rude words") if Insults.in?(text)
       raise ApiError.new(400, "validation failed") if client_ref.present? && !client_ref.to_s.match?(UUID)
 
       deliver!(user, provider, client_id, client_ref, now, preview: text, photo: false) do |conv|
@@ -244,6 +262,7 @@ module ProviderApp
             delete_quietly(key) # a concurrent retry stored it first
             return [ json.call(existing), false ]
           end
+          raise ApiError.new(409, "chat blocked") if blocked_by(locked)
 
           message = locked.messages.create!(id: id, sender_type: "staff", sender_id: user.id, attachment_key: key,
                                             attachment_mime: mime, client_ref: client_ref.presence, sent_at: now)
@@ -275,6 +294,7 @@ module ProviderApp
         if client_ref.present? && (existing = conv.messages.find_by(client_ref: client_ref))
           return [ json.call(existing), false ]
         end
+        raise ApiError.new(409, "chat blocked") if blocked_by(conv)
 
         message = yield conv
         conv.update!(last_message_at: now)
@@ -317,7 +337,7 @@ module ProviderApp
       authorize!(user, provider, client_id)
       conv = find_conversation(provider, client_id)
       message = conv && message_id.to_s.match?(UUID) && conv.messages.find_by(id: message_id)
-      raise ApiError.new(404, "not found") unless message&.attachment_key
+      raise ApiError.new(404, "not found") unless message&.attachment_key && message.hidden_at.nil?
 
       url = Storage.current.download_url(message.attachment_key, 300)
       { mime: message.attachment_mime, url: url, bytes: url ? nil : Storage.current.read(message.attachment_key) }

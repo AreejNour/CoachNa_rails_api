@@ -14,6 +14,10 @@ module ProviderApp
       render_success(TrainingChat.mark_read!(current_gym_user, current_provider, params[:client_id]))
     end
 
+    def block = render_success(TrainingChat.block!(current_gym_user, current_provider, params[:client_id], blocked: true))
+
+    def unblock = render_success(TrainingChat.block!(current_gym_user, current_provider, params[:client_id], blocked: false))
+
     def send_message
       args = [ current_gym_user, current_provider, params[:client_id] ]
       message, created =

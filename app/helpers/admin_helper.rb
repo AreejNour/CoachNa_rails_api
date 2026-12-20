@@ -293,6 +293,7 @@ module AdminHelper
     [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
                     [ :chats, "Chats", :admin_chats_path, "chat" ],
                     [ :reviews, "Reviews", :admin_reviews_path, "star" ],
+                    [ :reports, "Reports", :admin_reports_path, "flag" ],
                     [ :support, "Support", :admin_support_tickets_path, "lifebuoy" ] ] ],
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
                  [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],

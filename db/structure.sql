@@ -343,6 +343,9 @@ CREATE TABLE public.conversations (
     kind text DEFAULT 'nutrition'::text NOT NULL,
     client_id uuid,
     provider_id uuid,
+    blocked_by_client_at timestamp with time zone,
+    blocked_by_staff_at timestamp with time zone,
+    blocked_by_staff_id uuid,
     CONSTRAINT conversations_kind_shape CHECK ((((kind = 'nutrition'::text) AND (subscription_id IS NOT NULL)) OR ((kind = 'training'::text) AND (client_id IS NOT NULL) AND (provider_id IS NOT NULL) AND (subscription_id IS NULL)))),
     CONSTRAINT conversations_kind_valid CHECK ((kind = ANY (ARRAY['nutrition'::text, 'training'::text])))
 );
@@ -420,6 +423,7 @@ CREATE TABLE public.messages (
     client_ref uuid,
     sent_at timestamp with time zone DEFAULT now() NOT NULL,
     read_at timestamp with time zone,
+    hidden_at timestamp with time zone,
     CONSTRAINT messages_body_length CHECK (((body IS NULL) OR ((char_length(body) >= 1) AND (char_length(body) <= 2000)))),
     CONSTRAINT messages_body_or_attachment CHECK (((body IS NOT NULL) OR (attachment_key IS NOT NULL))),
     CONSTRAINT messages_sender_type_valid CHECK ((sender_type = ANY (ARRAY['client'::text, 'coach'::text, 'staff'::text])))
@@ -2627,7 +2631,39 @@ CREATE INDEX seat_waits_open_rule_idx ON public.seat_waits USING btree (rule_id)
 CREATE INDEX coach_reviews_client_idx ON public.coach_reviews USING btree (client_id);
 CREATE INDEX client_children_parent_idx ON public.client_children USING btree (client_id);
 
+-- CoachNa_api drizzle/0110_report_and_block.sql.
+CREATE TABLE public.content_reports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    target_type text NOT NULL,
+    target_id uuid NOT NULL,
+    reporter_type text NOT NULL,
+    reporter_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    reason text NOT NULL,
+    details text,
+    status text DEFAULT 'open'::text NOT NULL,
+    outcome text,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT content_reports_target_type_valid CHECK ((target_type = ANY (ARRAY['message'::text, 'review'::text]))),
+    CONSTRAINT content_reports_reporter_type_valid CHECK ((reporter_type = ANY (ARRAY['client'::text, 'staff'::text]))),
+    CONSTRAINT content_reports_reason_valid CHECK ((reason = ANY (ARRAY['rude'::text, 'sexual'::text, 'threat'::text, 'spam'::text, 'other'::text]))),
+    CONSTRAINT content_reports_details_length CHECK (((details IS NULL) OR ((char_length(details) >= 1) AND (char_length(details) <= 500)))),
+    CONSTRAINT content_reports_decided CHECK ((((status = 'open'::text) AND (outcome IS NULL)) OR ((status = 'closed'::text) AND (outcome = ANY (ARRAY['hidden'::text, 'fine'::text])))))
+);
+ALTER TABLE ONLY public.content_reports
+    ADD CONSTRAINT content_reports_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX content_reports_once ON public.content_reports USING btree (reporter_type, reporter_id, target_type, target_id);
+CREATE INDEX content_reports_status_idx ON public.content_reports USING btree (status, created_at);
+CREATE INDEX content_reports_target_idx ON public.content_reports USING btree (target_type, target_id);
+
 -- Foreign keys to tables defined above (kept last so a plain load works).
+ALTER TABLE ONLY public.content_reports
+    ADD CONSTRAINT content_reports_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.content_reports
+    ADD CONSTRAINT content_reports_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.seat_waits
     ADD CONSTRAINT seat_waits_child_id_fkey FOREIGN KEY (child_id) REFERENCES public.client_children(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.seat_waits

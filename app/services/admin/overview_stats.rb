@@ -22,14 +22,15 @@ module Admin
                  latest_tickets: latest_tickets, waiting: waiting)
     end
 
-    # Items in each queue: { coaches:, providers:, coach_approvals:, reviews:, support: }.
+    # Items in each queue: { coaches:, providers:, coach_approvals:, reviews:, support:, reports: }.
     def self.attention_counts
       {
         coaches: Coach.where(status: "pending_review").count,
         providers: Provider.where(status: "pending_review").count,
         coach_approvals: Admin::CoachApprovalQueue.count,
         reviews: CoachReview.where(status: "pending").count,
-        support: SupportTicket.where(status: SupportTicket::NEEDS_ATTENTION).count
+        support: SupportTicket.where(status: SupportTicket::NEEDS_ATTENTION).count,
+        reports: ContentReport.open.count
       }
     end
 

@@ -1,0 +1,65 @@
+<style>
+  .report{border-top:1px solid var(--line);padding:16px 18px;display:flex;gap:18px;flex-wrap:wrap}
+  .report:first-child{border-top:0}
+  .report .what{flex:1;min-width:280px}
+  .report .said{margin:8px 0;padding:10px 14px;border-radius:12px;background:#EEF1F0;white-space:pre-wrap;word-break:break-word;max-width:560px}
+  .report img{display:block;max-width:200px;max-height:200px;border-radius:10px;margin:8px 0}
+  .report .do{display:flex;flex-direction:column;gap:8px;min-width:190px}
+  .report .do form,.report .do .btn{width:100%}
+  .report .do .btn{text-align:center;justify-content:center}
+</style>
+<div class="page-head">
+  <div>
+    <h1>Reports</h1>
+    <div class="sub">Messages and reviews that clients or coaches reported. The person who wrote it is not told who reported it.</div>
+  </div>
+</div>
+
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_reports_path(p) })
+  filters.group(:status, title: "Status", icon: "check", value: @status, all: false, options: { "open" => "New", "closed" => "Decided" })
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@total, "report") %>
+
+<div class="card">
+  <% if @reports.empty? %>
+    <div class="card-body"><p class="empty"><%= @status == "open" ? "Nothing to decide. 🎉" : "No decided reports yet." %></p></div>
+  <% end %>
+  <% @reports.each do |report| %>
+    <div class="report">
+      <div class="what">
+        <div class="hstack">
+          <%= admin_icon(report.message? ? "chat" : "star") %> <strong><%= report.what %></strong>
+          <span class="pill danger"><%= report.reason %></span>
+          <% if report.hidden %><span class="pill muted">Hidden</span><% end %>
+        </div>
+        <% if report.rating %><div class="mt" aria-label="<%= report.rating %> of 5 stars"><%= "★" * report.rating %><%= "☆" * (5 - report.rating) %></div><% end %>
+        <% if report.photo %><%= link_to image_tag(admin_report_photo_path(report.id), alt: "The reported photo"), admin_report_photo_path(report.id), target: "_blank", rel: "noopener" %><% end %>
+        <% if report.body.present? %><div class="said" dir="auto"><%= report.body %></div><% end %>
+        <div><strong>Written by:</strong> <%= report.author || "—" %> <span class="muted">(<%= report.author_role %>)</span></div>
+        <div><strong>Reported by:</strong> <%= report.reporter %></div>
+        <% if report.details %><div><strong>What they said:</strong> <span dir="auto"><%= report.details %></span></div><% end %>
+        <small class="muted"><%= report.provider_name %> · <%= cairo_time(report.created_at) %></small>
+      </div>
+      <div class="do">
+        <% if report.open? %>
+          <%= button_to "Hide the #{report.what.downcase}", admin_decide_report_path(report.id), params: { outcome: "hidden" }, method: :post, class: "btn danger",
+                        form: { onsubmit: "return confirm('Hide this #{report.what.downcase}? Nobody in the apps will see it any more.')" } %>
+          <%= button_to "It is fine, close", admin_decide_report_path(report.id), params: { outcome: "fine" }, method: :post, class: "btn" %>
+        <% else %>
+          <span class="pill <%= report.outcome == "hidden" ? "danger" : "ok" %>"><%= report.result %></span>
+          <small class="muted"><%= report.admin_name %> · <%= cairo_time(report.decided_at) %></small>
+        <% end %>
+        <%= link_to report.by_client? ? "Open the client" : "Open the place", report.by_client? ? admin_client_path(report.client_id) : admin_provider_path(report.provider_id), class: "btn" %>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @total_pages > 1 %>
+    <div class="card-body pager">
+      <% if @page > 1 %><%= link_to "← Prev", filters.url(page: @page - 1), class: "btn" %><% else %><span></span><% end %>
+      <span class="muted">Page <%= @page %> of <%= @total_pages %></span>
+      <% if @page < @total_pages %><%= link_to "Next →", filters.url(page: @page + 1), class: "btn" %><% else %><span></span><% end %>
+    </div>
+  <% end %>
+</div>
