@@ -4,6 +4,14 @@ module ProviderApp
     # `to`: { type:, id: }. Everyone gets a push, kept in their app's list. `whatsapp` and `email`: those payloads, or nil.
     Notice = Data.define(:to, :type, :title, :body, :data, :whatsapp, :email)
 
+    WHY = {
+      "package_ends" => { ar: "باقتك تنتهي قبل هذا الموعد.", en: "Your package ends before then." },
+      "busy" => { ar: "لديك حصة أخرى في هذا الموعد.", en: "You already have a session then." }
+    }.freeze
+    # Nothing was taken yet, or the money is on its way and is settled when it lands.
+    PAYING = { ar: "لم يعد مقعدك محجوزًا. إن كنت قد دفعت فستعود الحصة إلى باقتك أو نرد لك المبلغ.",
+               en: "Your seat is no longer held. If you already paid, the session goes back to your package or we refund you." }.freeze
+
     # `change`: a SessionChangeDto. `by`: the provider's GymUser, or a CoachNa AdminUser.
     def initialize(change, by:) = (@change, @by = change, by)
 
@@ -23,6 +31,16 @@ module ProviderApp
         [ (client_moved(came, note) if came.any?), (choose_time(left, note) if left.any?) ]
       end
       [ *clients, *(handed_over if @change.other_coach), *moved_staff ].compact
+    end
+
+    # Its clients, each once, also with several places; then its coach, and the owner too when CoachNa did it. `people`: from
+    # SubscriptionService.
+    def cancelled(people, reason:)
+      clients = people.group_by { _1.booking.client_id }.sort_by(&:first).map { |_, mine| client_cancelled(mine, reason) }
+      staff = if @by.is_a?(AdminUser) then by_coachna(:cancelled)
+      else [ coach_notice(@change.coach, "session_cancelled", { ar: "تم إلغاء الحصة", en: "Session cancelled" }) ]
+      end
+      [ *clients, *staff ].compact
     end
 
     # The session at its new time: what SessionCoachPush.line reads.
@@ -86,8 +104,8 @@ module ProviderApp
     # "Choose another time", to a client who can't come to the new one: why, and what they got back.
     def choose_time(people, note)
       person, client, only_paying = people.find(&:outcome) || people.first, people.first.booking.client, people.all?(&:paying?)
-      why, outcome, group, place = ChooseTimeNotice::WHY.fetch(person.why), person.outcome, session.kind == "group", @change.provider.name
-      back = outcome ? SessionCancellation.outcome_sentences(outcome) : (ChooseTimeNotice::PAYING if only_paying)
+      why, outcome, group, place = WHY.fetch(person.why), person.outcome, session.kind == "group", @change.provider.name
+      back = outcome ? SessionCancellation.outcome_sentences(outcome) : (PAYING if only_paying)
       body = { ar: [ "حصتك #{group ? "الجماعية" : "الخاصة"} يوم #{time(:ar)} في #{branch_name} مع #{place} انتقلت إلى #{new_time(:ar)}.",
                      why[:ar], back&.fetch(:ar), ("السبب: #{note}" if note) ],
                en: [ "Your #{group ? "group" : "private"} session on #{time(:en)} at #{branch_name} with #{place} moved to #{new_time(:en)}.",
@@ -102,6 +120,18 @@ module ProviderApp
                  whatsapp: whatsapp(to, "session_choose_time", facts),
                  # For them it is a cancelled session, if they had booked.
                  email: (email(client, "session_cancelled", cancelled_facts(note, given)) unless only_paying))
+    end
+
+    # With several places on one package, the last one's outcome says how many are left in the end.
+    def client_cancelled(people, reason)
+      client, outcome, place = people.first.booking.client, people.filter_map(&:outcome).last, @change.provider.name
+      back = SessionCancellation.outcome_sentences(outcome) if outcome
+      body = { ar: [ "تم إلغاء #{session.kind == "group" ? "الحصة الجماعية" : "الحصة الخاصة"} يوم #{time(:ar)} في #{branch_name} مع #{place}.", ("السبب: #{reason}" if reason), back&.fetch(:ar) ],
+               en: [ "Your #{session.kind == "group" ? "group session" : "private session"} on #{time(:en)} at #{branch_name} with #{place} was cancelled.", ("Reason: #{reason}" if reason), back&.fetch(:en) ] }
+      facts = cancelled_facts(reason, (SessionCancellation.email_outcome(outcome) if outcome))
+      to = { type: "client", id: client.id }
+      Notice.new(to: to, type: "session_cancelled", title: { ar: "تم إلغاء الحصة", en: "Session cancelled" }, body: sentences(body), data: { screen: "training_bookings" },
+                 whatsapp: whatsapp(to, "session_cancelled", facts), email: email(client, "session_cancelled", facts))
     end
 
     def both_times
@@ -124,8 +154,12 @@ module ProviderApp
         return [ coach_notice(@change.coach, "session_rescheduled", { ar: "تم تغيير موعد الحصة", en: "Session time changed" }) ]
       end
 
-      text = AdminActionPush::TEXT.fetch(:rescheduled)
-      told = @change.other_coach ? [ @change.other_coach.id, @change.coach&.id ] : []
+      by_coachna(:rescheduled, told: @change.other_coach ? [ @change.other_coach.id, @change.coach&.id ] : [])
+    end
+
+    # The owner and whoever runs it, but not those in `told`.
+    def by_coachna(action, told: [])
+      text = AdminActionPush::TEXT.fetch(action)
       [ @change.owner, @change.runner ].compact.uniq(&:id).reject { told.include?(_1.id) }
                                        .map { provider_notice(_1, text[:type], text[:title], coach_id: @change.runner&.id) }
     end

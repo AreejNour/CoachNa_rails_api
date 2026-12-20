@@ -3,11 +3,12 @@ module ProviderApp
   class SessionChangeMapper
     # `coach`: whoever will run it, with their own id also for the owner, whose sessions may carry no coach at all.
     # `session`: its new values, with `id` and `version`; `rule_id`: its weekly time. `others`: the sessions that make room:
-    # empty private times (`cancel`), and the one its weekly time has at that start (`release`). The rest when it moves: `left`,
-    # the bookings that don't come along, and `was`, what they keep showing; `answered_by`, who ends the open requests to move it.
+    # empty private times (`cancel`), and the one its weekly time has at that start (`release`). `kind`: :given, :moved or :cancelled.
+    # When it moves or is cancelled, `answered_by`: who ends the open requests to move it. When it moves, `left`: the bookings that
+    # don't come along, and `was`, what they keep showing. When it is cancelled, `booked`: the ids of every booking that was settled.
     Rows = Data.define(:now, :provider_id, :coach, :session, :rule_id, :starts_at, :ends_at, :others, :notifications, :messages,
-                       :moved, :answered_by, :left, :was, :subscriptions, :payments) do
-      def initialize(moved: false, answered_by: nil, left: [], was: nil, subscriptions: [], payments: [], **) = super
+                       :kind, :answered_by, :left, :was, :booked, :subscriptions, :payments) do
+      def initialize(kind: :given, answered_by: nil, left: [], was: nil, booked: [], subscriptions: [], payments: [], **) = super
     end
 
     class << self
@@ -16,13 +17,21 @@ module ProviderApp
 
       # `settled`: from SubscriptionService. `by`: who moved it.
       def moved(change, given, settled, notices, by:)
-        Rows.new(**shared(change, given, notices), moved: true, answered_by: (by.id if by.is_a?(GymUser)), was: change.was,
-                 left: settled.people.reject(&:moved?).map { { id: _1.booking.id, version: _1.place.version, booked: !_1.paying? } },
-                 subscriptions: settled.subscriptions.map { { **_1.to_h.slice(:id, :version, :sessions_used, :status), ends_at: _1.ends_at.utc.iso8601(6) } },
-                 payments: settled.payments.map { { id: _1.id, version: _1.version } })
+        Rows.new(**shared(change, given, notices), **settled_rows(settled, by), kind: :moved, was: change.was,
+                 left: settled.people.reject(&:moved?).map { { id: _1.booking.id, version: _1.place.version, booked: !_1.paying? } })
+      end
+
+      # `by`: who cancelled it.
+      def cancelled(change, given, settled, notices, by:)
+        Rows.new(**shared(change, given, notices), **settled_rows(settled, by), kind: :cancelled, booked: settled.people.map { _1.booking.id })
       end
 
       private
+
+      def settled_rows(settled, by)
+        { answered_by: (by.id if by.is_a?(GymUser)), payments: settled.payments.map { { id: _1.id, version: _1.version } },
+          subscriptions: settled.subscriptions.map { { **_1.to_h.slice(:id, :version, :sessions_used, :status), ends_at: _1.ends_at.utc.iso8601(6) } } }
+      end
 
       def shared(change, given, notices)
         notifications, messages = message_rows(notices, change)

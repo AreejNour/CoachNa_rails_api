@@ -75,6 +75,20 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     assert_empty full_scans { move(at: later) }
   end
 
+  test "cancelling: two trips for one client and for a hundred, and no table read in full" do
+    buyer
+    load = -> { ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: @slot.id, cancelling: true) }
+    assert_equal 2, trips { load.call }.size
+    make_others
+    make_other_purchases
+    99.times { |i| buyer(single: i.even?) }
+    Subscription.where(id: Booking.where(slot_id: @slot.id).limit(40).select(:subscription_id)).update_all(partner_type: "gym", status: "ended")
+    ActiveRecord::Base.lease_connection.execute("ANALYZE")
+    assert_equal 2, trips { assert_equal 100, load.call.places.size }.size
+    assert_empty full_scans { load.call }
+    assert_empty full_scans { cancel }
+  end
+
   test "moving: what each client bought, paid and has at the new hour" do
     later = 5.days.from_now
     package, single = buyer(used: 3), buyer(single: true)

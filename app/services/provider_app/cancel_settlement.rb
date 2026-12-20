@@ -1,24 +1,14 @@
 module ProviderApp
-  # What a cancelled session gives back, run inside SessionCancellation's transaction after the slot is
-  # locked and marked cancelled. For each still-`booked` booking:
+  # What a cancelled booking gives back, when a proposed new time for it ended unaccepted (Replacement). For a whole session that is
+  # moved or cancelled it is SubscriptionService, by the same rules:
   #  - package subscription: one session returns (never below 0) and the package gets at least 7 more
   #    days from now (an `ended` package comes back to `active`);
   #  - single session: its paid, never-refunded payment is flagged `refund_needed_at` for the admin.
-  # No money moves here. Returns { client_id => outcome } where outcome is
-  # { type: "package", left:, total: } or { type: "refund", amount_piastres: }; clients with nothing
-  # to give back are absent.
+  # No money moves here. `settle` returns { type: "package", left:, total: } or { type: "refund", amount_piastres: }, or nil when
+  # there is nothing to give back.
   module CancelSettlement
     EXTRA_DAYS = 7
     NOT_CURRENT = %w[ended cancelled payment_failed].freeze
-
-    def self.call(slot:, now:)
-      outcomes = {}
-      slot.bookings.active.order(:created_at, :id).each do |booking|
-        outcome = settle(booking, now)
-        outcomes[booking.client_id] = outcome if outcome
-      end
-      outcomes
-    end
 
     def self.settle(booking, now)
       sub = Subscription.lock.find_by(id: booking.subscription_id)

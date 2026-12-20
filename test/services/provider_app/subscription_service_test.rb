@@ -11,13 +11,6 @@ class ProviderApp::SubscriptionServiceTest < ActiveSupport::TestCase
     @later = 5.days.from_now
   end
 
-  # The same purchase also has a place for the client's child.
-  def with_child(place)
-    kid = ClientChild.create!(client_id: place.client_id, first_name: "Ali", date_of_birth: "2017-01-01", gender: "male")
-    SessionSlot.where(id: @slot.id).update_all("booked_count = booked_count + 1")
-    Booking.create!(client: place.client, child: kid, slot: @slot, provider: @academy, subscription_id: place.subscription_id, status: "booked", created_at: 1.minute.from_now)
-  end
-
   def settle
     context = ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: @slot.id, starts_at: @later)
     change = ProviderApp::SessionChangeDto.new(context, provider: @academy, now: Time.current)
@@ -45,5 +38,39 @@ class ProviderApp::SubscriptionServiceTest < ActiveSupport::TestCase
     admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     PaymentRefund.create!(payment: Payment.find_by(subscription_id: place.subscription_id), amount_piastres: 1, reason: "x", admin_user_id: admin.id)
     assert_equal [ [], [ nil ] ], settle.then { [ _1.payments, _1.people.map(&:outcome) ] }
+  end
+
+  # ---- Cancelled
+
+  def give_back_all
+    context = ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: @slot.id, cancelling: true)
+    change = ProviderApp::SessionChangeDto.new(context, provider: @academy, now: Time.current)
+    assert_no_trips { ProviderApp::SubscriptionService.new(change).give_back_all }
+  end
+
+  test "cancelled: two places of one package give two sessions back, two on one payment one refund check" do
+    with_child(buyer(used: 3))
+    with_child(buyer(single: true))
+    settled = give_back_all
+    assert_equal [ { type: "package", left: 6, total: 8 }, { type: "package", left: 7, total: 8 }, { type: "refund", amount_piastres: 25_000 }, nil ].to_set, settled.people.map(&:outcome).to_set
+    assert_equal [ 1, [ 1 ] ], [ settled.payments.size, settled.subscriptions.map(&:sessions_used) ]
+  end
+
+  test "cancelled: someone still paying isn't settled" do
+    buyer(status: "pending_payment", paid: true)
+    assert_equal [ [], [], [] ], give_back_all.then { [ _1.people, _1.subscriptions, _1.payments ] }
+  end
+
+  test "cancelled in a gym: it gives back too, and only one ended membership of a client becomes active" do
+    @academy.update!(kind: "gym")
+    first = buyer(used: 3)
+    second = with_child(first)
+    bought = Subscription.find(first.subscription_id)
+    other = bought.dup.tap { _1.save! }
+    second.update!(subscription_id: other.id)
+    Subscription.where(id: [ bought.id, other.id ]).update_all(partner_type: "gym", status: "ended")
+    assert_equal [ [ 2, "active" ], [ 2, "ended" ] ], give_back_all.then { |settled| [ bought, other ].map { |sub| settled.subscriptions.find { _1.id == sub.id }.then { [ _1.sessions_used, _1.status ] } } }
+    bought.dup.tap { _1.assign_attributes(partner_type: "gym", status: "active") }.save!
+    assert_equal %w[ended ended], give_back_all.subscriptions.map(&:status)
   end
 end

@@ -1,7 +1,10 @@
 require "test_helper"
+require "support/give_session"
 
 # What a cancelled session returns: package sessions come back, single-session payments get flagged.
 class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
+  include ChangesSessions
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -43,7 +46,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
 
   # With clients booked, only the sessions of a coach who is leaving are cancelled without a new time.
   def cancel(by: @admin, reason: "Sick coach")
-    ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: by, reason: reason, coach_leaving: true)
+    cancel_session(@provider, @slot, by: by, reason: reason, leaving: true)
   end
 
   def push_body_en(client) = Notification.where(recipient_id: client.id, type: "session_cancelled").last.body_en
@@ -171,6 +174,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
   test "a booking whose subscription is unknown settles to nothing" do
     c = client
     Booking.create!(client: c, slot: @slot, provider: @provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
-    assert_equal({}, ProviderApp::CancelSettlement.call(slot: @slot, now: Time.current))
+    assert_nil ProviderApp::CancelSettlement.settle(Booking.last, Time.current)
+    assert_equal 1, cancel.notified
   end
 end

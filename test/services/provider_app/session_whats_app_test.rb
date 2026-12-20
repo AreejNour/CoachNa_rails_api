@@ -39,7 +39,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   def messages = OutboxMessage.where(kind: "whatsapp").map(&:payload)
 
   test "a cancelled session: one message per client, with or without an email address" do
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin, reason: "Pool closed", coach_leaving: true)
+    cancel_session(@academy, @slot, by: @admin, reason: "Pool closed", leaving: true)
     assert_equal [ @nour.id, @mona.id ].sort, messages.map { _1.dig("recipient", "id") }.sort
     message = messages.first
     assert_equal "session_cancelled", message["template"]
@@ -76,20 +76,20 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   test "the outbox never holds a phone number" do
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @admin, coach_leaving: true)
+    cancel_session(@academy, @slot, by: @admin, leaving: true)
     assert_no_match(/2010888/, messages.to_json)
   end
 
   test "a gym's clients get what they got before" do
     @academy.update!(kind: "gym", sports: [])
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @owner)
+    cancel_session(@academy, @slot, by: @owner)
     assert_empty messages
     assert_equal 1, OutboxMessage.where(kind: "email").count
   end
 
   test "a change that is refused writes nothing" do
     @slot.update_columns(starts_at: 1.hour.ago)
-    assert_raises(ApiError) { ProviderApp::SessionCancellation.call(provider: @academy, slot: @slot, cancelled_by: @owner) }
+    assert_raises(ApiError) { cancel_session(@academy, @slot, by: @owner) }
     assert_empty messages
   end
 end

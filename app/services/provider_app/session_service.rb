@@ -38,7 +38,7 @@ module ProviderApp
                kept_booked: @kept_booked, closed_private: @closed_private, booked_private: @booked_private)
     end
 
-    # A session given to another coach or moved, from a SessionChangeDto: its new values, and the coach's empty private times under its
+    # A session given to another coach, moved or cancelled, from a SessionChangeDto: its new values, and the coach's empty private times under its
     # hour, which nobody may book any more.
     Given = Data.define(:values, :cancelled)
 
@@ -46,7 +46,7 @@ module ProviderApp
       Given.new(values: { **coach_values(change, by, note), closed_at: closed_at(change) }, cancelled: change.empty_times)
     end
 
-    # Someone in a session that moves. `why`: nil when they come along, else "package_ends" or "busy". `outcome`: what a booked
+    # Someone in a session that moves or is cancelled. `why`: nil when they come along, else "package_ends", "busy" or "cancelled". `outcome`: what a booked
     # one got back, from SubscriptionService.
     Person = Data.define(:place, :why, :outcome) do
       def booking = place.booking
@@ -75,6 +75,12 @@ module ProviderApp
                  rescheduled_at: change.now, rescheduled_from: session.starts_at, rescheduled_by: by.id, rescheduled_by_admin: by.is_a?(AdminUser), reschedule_note: note }
       values.merge!(coach_values(change, by, nil)) if change.other_coach
       Given.new(values: values, cancelled: change.empty_times)
+    end
+
+    # A session cancelled. Its bookings stay as they are: they say who was in it.
+    def self.cancel(change, by:, reason:, leaving:)
+      Given.new(values: { status: "cancelled", cancelled_at: change.now, cancel_reason: reason, cancelled_by: by.id, cancelled_by_admin: by.is_a?(AdminUser),
+                          cancelled_coach_leaving: leaving }, cancelled: [])
     end
 
     def self.coach_values(change, by, note)

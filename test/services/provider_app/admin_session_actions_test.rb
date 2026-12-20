@@ -36,15 +36,15 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
 
   def recipients(type_title) = pushes.select { _1.dig("title", "en") == type_title }.map { _1.dig("recipient", "id") }
 
-  def cancel(actor, target = @slot, **how) = ProviderApp::SessionCancellation.call(provider: @academy, slot: target, cancelled_by: actor, reason: "x", **how)
+  def cancel(actor, target = @slot, leaving: false) = cancel_session(@academy, target, by: actor, reason: "x", leaving: leaving)
   def move(actor, target = @slot) = move_session(@academy, target, by: actor, at: "2030-12-16T15:00:00Z")
   def recoach(actor, to, target = @slot) = give_session(@academy, target, by: actor, to: to)
 
   test "admin cancels: flag + admin id, clients notified as usual, owner and coach pushed once each" do
     assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "email").count } ], 1 do
-      result = cancel(@admin, coach_leaving: true)
-      assert_equal 1, result[:notified]
-      assert_equal true, result[:session][:cancelledByAdmin]
+      result = cancel(@admin, leaving: true)
+      assert_equal 1, result.notified
+      assert_equal true, result.session.cancelled_by_admin
     end
     @slot.reload
     assert_equal "cancelled", @slot.status
@@ -63,7 +63,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_equal [ 422, "new time required" ], [ error.status, error.message ]
     assert_equal "open", @slot.reload.status
     @academy.update!(status: "deactivated")
-    assert_equal 1, cancel(@admin)[:notified]
+    assert_equal 1, cancel(@admin).notified
     assert_not @slot.reload.cancelled_coach_leaving
   end
 
@@ -78,7 +78,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
 
   test "removed coach is skipped" do
     @sara.update!(status: "removed")
-    cancel(@admin, coach_leaving: true)
+    cancel(@admin, leaving: true)
     assert_equal [ @owner.id ], recipients("CoachNa admin cancelled your session")
   end
 

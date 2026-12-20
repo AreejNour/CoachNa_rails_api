@@ -224,20 +224,6 @@ module ProviderApp
                       provider_id: req.provider_id, party_size: 1, status: "booked", **ProviderApp::CancelRules.copy(req.booking))
     end
 
-    # The session is being cancelled or moved by staff, who tell the client themselves: their open request to
-    # move it ends. `lock_moves!` goes before the slot's lock (the order accepting uses), `close_moves!` after.
-    def self.lock_moves!(slot) = open_moves(slot).lock.pluck(:id)
-
-    def self.close_moves!(slot, actor:, now:)
-      open_moves(slot).update_all(status: "declined", decided_at: now, decided_by_type: "staff",
-                                  decided_by_id: (actor.id if actor.is_a?(GymUser)))
-    end
-
-    def self.open_moves(slot)
-      SessionReplacementRequest.pending.moves.where(booking_id: Booking.where(slot_id: slot.id).select(:id))
-    end
-    private_class_method :open_moves
-
     # Makes the one-off private slot + booking on the cancelled booking's subscription. Takes the same
     # per-coach advisory lock as SessionCreate.lock_coach!, then the original slot's row lock, then rechecks
     # the window, the package end and the coach clash (SessionReschedule.coach_slots scoping). The cancelled

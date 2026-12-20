@@ -2,7 +2,7 @@ module Admin
   # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
   # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
   # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
-  # ProviderApp::SessionCancellation / MoveSessionOrchestrator / GiveSessionOrchestrator (shared with the coach app);
+  # ProviderApp::CancelSessionOrchestrator / MoveSessionOrchestrator / GiveSessionOrchestrator (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
   class ProviderSessionsController < BaseController
@@ -129,10 +129,11 @@ module Admin
 
     def confirm_cancel
       @form = form_params(:reason)
-      result = ProviderApp::SessionCancellation.call(provider: @provider, slot: @slot, cancelled_by: current_admin,
-                                                     reason: @form[:reason], coach_leaving: leaving_param.present?)
-      redirect_to return_path, notice: "Session cancelled. #{clients_told(result[:notified])}"
+      input = ProviderApp::CancelSessionInputValidator.call!(session_id: @slot.id, reason: @form[:reason], leaving: leaving_param.present?)
+      result = ProviderApp::CancelSessionOrchestrator.call(provider: @provider, by: current_admin, input: input)
+      redirect_to return_path, notice: "Session cancelled. #{clients_told(result.notified)}"
     rescue ApiError => e
+      @slot.reload # it may have changed since the form was opened
       @error = message_for(e)
       load_cancel
       render :cancel, status: :unprocessable_entity

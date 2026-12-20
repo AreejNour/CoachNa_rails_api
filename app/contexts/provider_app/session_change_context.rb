@@ -1,7 +1,7 @@
 # Query shape: three queries of plain rows, approved by the project owner 2026-12-19: the session with its coaches, its clients,
 # and what its coach has at that hour.
 module ProviderApp
-  # Everything needed to give one session to another coach, or to move it.
+  # Everything needed to give one session to another coach, to move it or to cancel it.
   class SessionChangeContext < ApplicationContext
     # `session`: a SessionSlot with its branch and weekly time loaded, or nil. `*version`: of their rows. `new_coach`, `new_branch`:
     # nil when nobody or nothing here has that id. `takes_clients`: whether a client could have chosen the new coach for this sport.
@@ -11,10 +11,12 @@ module ProviderApp
                          :starts_at, :ends_at, :places, :at_that_hour) do
       def self.nothing = new(**members.to_h { [ _1, nil ] }, places: [], at_that_hour: [])
     end
-    # One booking, with its client. The rest only when the session moves: `subscription` is what it was bought with, `payment` a
-    # paid one nobody has flagged for a refund yet, `busy_then` whether the same person has another session at the new hour.
+    # One booking, with its client. The rest only when the session moves or is cancelled: `subscription` is what it was bought with,
+    # `payment` a paid one nobody has flagged for a refund yet. `busy_then`, when it moves: whether the same person has another
+    # session at the new hour.
     Place = Data.define(:booking, :version, :subscription, :payment, :busy_then)
-    Bought = Data.define(:id, :version, :provider_package_id, :partner_type, :status, :ends_at, :sessions_total, :sessions_used)
+    # `other_current`, when it is cancelled: for an ended gym membership, whether the client has another that isn't over.
+    Bought = Data.define(:id, :version, :client_id, :provider_package_id, :partner_type, :status, :ends_at, :sessions_total, :sessions_used, :other_current)
     Paid = Data.define(:id, :version, :amount_piastres, :refunded)
     Other = Data.define(:id, :version, :kind, :starts_at, :booked_count, :branch_name)
 
@@ -52,27 +54,41 @@ module ProviderApp
       ORDER BY b.client_id, b.created_at, b.id
     SQL
 
-    # The same, with what a new time means for each. `OFFSET 0` inside EXISTS: asked client by client, through the indexes.
-    MOVING_SQL = <<~SQL.freeze
-      SELECT b.id, b.status, b.client_id, b.xmin::text AS version, c.full_name, c.email, k.id AS child_id, k.first_name AS child_first_name,
-             u.id AS bought_id, u.version AS bought_version, u.provider_package_id, u.partner_type, u.status AS bought_status, u.ends_at, u.sessions_total, u.sessions_used,
-             p.id AS paid_id, p.version AS paid_version, p.amount_piastres, EXISTS (SELECT 1 FROM payment_refunds WHERE payment_id = p.id OFFSET 0) AS refunded,
-             EXISTS (
-               SELECT 1 FROM bookings o CROSS JOIN LATERAL (SELECT status, starts_at, ends_at FROM session_slots WHERE id = o.slot_id OFFSET 0) t
-               WHERE o.client_id = b.client_id AND o.child_id IS NOT DISTINCT FROM b.child_id AND o.status IN ('booked', 'pending_payment') AND o.slot_id <> b.slot_id
-                 AND t.status = 'open' AND t.starts_at < :ends_at AND t.ends_at > :starts_at
-               OFFSET 0
-             ) AS busy_then
-      FROM bookings b
-      CROSS JOIN LATERAL (SELECT * FROM clients WHERE id = b.client_id OFFSET 0) c
-      LEFT JOIN LATERAL (SELECT * FROM client_children WHERE id = b.child_id OFFSET 0) k ON true
-      LEFT JOIN LATERAL (SELECT *, xmin::text AS version FROM subscriptions WHERE id = b.subscription_id OFFSET 0) u ON true
-      LEFT JOIN LATERAL (
-        SELECT *, xmin::text AS version FROM payments
-        WHERE subscription_id = u.id AND purpose = 'subscription' AND status = 'paid' AND refund_needed_at IS NULL ORDER BY created_at LIMIT 1
-      ) p ON true
-      WHERE b.slot_id = :session_id AND b.status IN ('booked', 'pending_payment')
-      ORDER BY b.created_at, b.id
+    # The same, with what each was bought with, and one more answer about it. `OFFSET 0` inside EXISTS: asked client by client,
+    # through the indexes.
+    def self.bought_sql(answer)
+      <<~SQL.freeze
+        SELECT b.id, b.status, b.client_id, b.xmin::text AS version, c.full_name, c.email, k.id AS child_id, k.first_name AS child_first_name,
+               u.id AS bought_id, u.version AS bought_version, u.client_id AS bought_client_id, u.provider_package_id, u.partner_type, u.status AS bought_status,
+               u.ends_at, u.sessions_total, u.sessions_used, p.id AS paid_id, p.version AS paid_version, p.amount_piastres,
+               EXISTS (SELECT 1 FROM payment_refunds WHERE payment_id = p.id OFFSET 0) AS refunded, #{answer}
+        FROM bookings b
+        CROSS JOIN LATERAL (SELECT * FROM clients WHERE id = b.client_id OFFSET 0) c
+        LEFT JOIN LATERAL (SELECT * FROM client_children WHERE id = b.child_id OFFSET 0) k ON true
+        LEFT JOIN LATERAL (SELECT *, xmin::text AS version FROM subscriptions WHERE id = b.subscription_id OFFSET 0) u ON true
+        LEFT JOIN LATERAL (
+          SELECT *, xmin::text AS version FROM payments
+          WHERE subscription_id = u.id AND purpose = 'subscription' AND status = 'paid' AND refund_needed_at IS NULL ORDER BY created_at LIMIT 1
+        ) p ON true
+        WHERE b.slot_id = :session_id AND b.status IN ('booked', 'pending_payment')
+        ORDER BY b.created_at, b.id
+      SQL
+    end
+    private_class_method :bought_sql
+
+    MOVING_SQL = bought_sql(<<~SQL)
+      EXISTS (
+        SELECT 1 FROM bookings o CROSS JOIN LATERAL (SELECT status, starts_at, ends_at FROM session_slots WHERE id = o.slot_id OFFSET 0) t
+        WHERE o.client_id = b.client_id AND o.child_id IS NOT DISTINCT FROM b.child_id AND o.status IN ('booked', 'pending_payment') AND o.slot_id <> b.slot_id
+          AND t.status = 'open' AND t.starts_at < :ends_at AND t.ends_at > :starts_at
+        OFFSET 0
+      ) AS busy_then
+    SQL
+
+    CANCELLING_SQL = bought_sql(<<~SQL)
+      u.status = 'ended' AND u.partner_type <> 'training' AND EXISTS (
+        SELECT 1 FROM subscriptions WHERE client_id = u.client_id AND partner_type = u.partner_type AND status NOT IN ('ended', 'cancelled', 'payment_failed') AND id <> u.id OFFSET 0
+      ) AS other_current
     SQL
 
     # What CoachCalendar.slots counts. The owner's sessions carry their id or no coach at all.
@@ -88,8 +104,8 @@ module ProviderApp
 
     class << self
       # `coach_id`, `branch_id`: who and where it should go to, as sent; nil keeps its own. `starts_at`: its new time, nil when it
-      # doesn't move.
-      def load(provider_id:, session_id:, coach_id: nil, branch_id: nil, starts_at: nil)
+      # doesn't move. `cancelling`: without what its coach has at that hour.
+      def load(provider_id:, session_id:, coach_id: nil, branch_id: nil, starts_at: nil, cancelling: false)
         row = rows(SESSION_SQL, provider_id: provider_id, session_id: uuid(session_id), coach_id: uuid(coach_id), branch_id: uuid(branch_id), starts_at: starts_at).first
         return Loaded.nothing unless row
 
@@ -100,8 +116,8 @@ module ProviderApp
                    new_coach: new_coach, new_coach_version: row["new_version"], takes_clients: row["takes_clients"],
                    new_branch: (Branch.instantiate(PLACE.to_h { [ _1, row["new_branch_#{_1}"] ] }) if row["new_branch_id"]),
                    same_weekly_start: ({ id: row["same_start_id"], version: row["same_start_version"] } if row["same_start_id"]),
-                   starts_at: from, ends_at: to, places: starts_at ? moving(session, from, to) : places(session),
-                   at_that_hour: coach_id.nil? || new_coach ? others(provider_id, session, new_coach || coach, from, to) : [])
+                   starts_at: from, ends_at: to, places: places(session, from, to, moving: !starts_at.nil?, cancelling: cancelling),
+                   at_that_hour: !cancelling && (coach_id.nil? || new_coach) ? others(provider_id, session, new_coach || coach, from, to) : [])
       end
 
       private
@@ -115,22 +131,22 @@ module ProviderApp
 
       def person(row, prefix, names = PERSON) = (GymUser.instantiate(names.to_h { [ _1, row["#{prefix}_#{_1}"] ] }) if row["#{prefix}_id"])
 
-      def places(session)
-        rows(BOOKINGS_SQL, session_id: session.id).map { Place.new(booking: booking(_1), version: nil, subscription: nil, payment: nil, busy_then: nil) }
+      def places(session, from, to, moving:, cancelling:)
+        found = if moving then rows(MOVING_SQL, session_id: session.id, starts_at: from, ends_at: to)
+        else rows(cancelling ? CANCELLING_SQL : BOOKINGS_SQL, session_id: session.id)
+        end
+        found.map { Place.new(booking: booking(_1), version: _1["version"], busy_then: _1["busy_then"], subscription: bought(_1), payment: paid(_1)) }
       end
 
-      def moving(session, from, to)
-        rows(MOVING_SQL, session_id: session.id, starts_at: from, ends_at: to).map do |row|
-          Place.new(booking: booking(row), version: row["version"], busy_then: row["busy_then"], subscription: bought(row),
-                    payment: (Paid.new(id: row["paid_id"], version: row["paid_version"], amount_piastres: row["amount_piastres"], refunded: row["refunded"]) if row["paid_id"]))
-        end
+      def paid(row)
+        Paid.new(id: row["paid_id"], version: row["paid_version"], amount_piastres: row["amount_piastres"], refunded: row["refunded"]) if row["paid_id"]
       end
 
       def bought(row)
         return unless row["bought_id"]
 
-        Bought.new(id: row["bought_id"], version: row["bought_version"], status: row["bought_status"], ends_at: row["ends_at"].in_time_zone,
-                   **row.slice("provider_package_id", "partner_type", "sessions_total", "sessions_used").symbolize_keys)
+        Bought.new(id: row["bought_id"], version: row["bought_version"], client_id: row["bought_client_id"], status: row["bought_status"], ends_at: row["ends_at"].in_time_zone,
+                   other_current: row["other_current"], **row.slice("provider_package_id", "partner_type", "sessions_total", "sessions_used").symbolize_keys)
       end
 
       def booking(row)

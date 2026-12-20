@@ -54,7 +54,7 @@ module ProviderApp
       send_cancelled_email(client, slot, provider, facts, settlement) if deferred_cancel
     end
 
-    # The deferred staff cancel's "session cancelled" email, the same payload SessionCancellation.notify! sends.
+    # The deferred staff cancel's "session cancelled" email, the same payload SessionNoticeService#cancelled makes.
     def self.send_cancelled_email(client, slot, provider, facts, settlement)
       return if client.email.blank? || slot.branch.nil?
 

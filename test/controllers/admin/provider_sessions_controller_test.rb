@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/give_session"
 
 class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
+  include ChangesSessions
+
   ZONE = ProviderApp::ScheduleTime::ZONE
 
   setup do
@@ -149,11 +152,11 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   test "an earlier client cancel does not turn a later staff cancel into Cancelled by client" do
     a = make_slot(@academy, @a_branch, future(3)) # (A) client cancels early, then the owner cancels the empty slot
     client_cancelled(a)
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: a, cancelled_by: @owner)
+    cancel_session(@academy, a, by: @owner)
     b = make_slot(@academy, @a_branch, future(5), coach: @sara) # (B) client cancels, another books, then the coach side cancels
     client_cancelled(b)
     book(b, "Layla Hassan")
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: b, cancelled_by: @owner, coach_leaving: true)
+    cancel_session(@academy, b, by: @owner, leaving: true)
     sign_in
     get admin_provider_sessions_path(@academy)
     rows = Nokogiri::HTML(response.body).css("tr").map { _1.text.squish }

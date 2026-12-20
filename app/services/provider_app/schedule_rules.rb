@@ -139,7 +139,7 @@ module ProviderApp
         ProviderApp::SlotGenerator.purge_future_open(rule)
         ProviderApp::SlotGenerator.settle_kept!(rule, gone: true)
         # Booked (and past) slots outlive the rule: bookings reference them, so detach, never cascade. The start
-        # they had in it stays, which tells them from one-off sessions (SessionSlot#reopen_if_offered).
+        # they had in it stays, which tells them from one-off sessions (SessionSlot#reopens?).
         rule.session_slots.update_all([ "rule_id = NULL, rule_starts_at = COALESCE(rule_starts_at, starts_at), updated_at = ?", Time.current ])
         rule.reload.destroy!
       end

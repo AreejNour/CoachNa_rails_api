@@ -69,7 +69,7 @@ module ProviderApp
     end
 
     # Nobody should turn up to a cancelled session: an email and a WhatsApp message for each, as when the owner cancels one
-    # (SessionCancellation.notify!). `closed` and `unnamed` let the Node worker say why, and not name a private coach.
+    # (SessionNoticeService#cancelled). `closed` and `unnamed` let the Node worker say why, and not name a private coach.
     def cancelled_session_messages
       @account.seats.uniq { [ _1.client_id, _1.session.id ] }.flat_map do |seat|
         session = seat.session

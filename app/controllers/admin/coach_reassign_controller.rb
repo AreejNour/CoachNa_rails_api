@@ -1,7 +1,7 @@
 module Admin
   # Before an academy coach is removed, an admin gives each of their booked upcoming sessions to another coach
   # or cancels it, with no new time (the one place where a booked session can be cancelled). The rows are the same query the removal guard uses. Every rule and client notification lives
-  # in ProviderApp::GiveSessionOrchestrator / SessionCancellation (reached through the Sessions forms, with return_to).
+  # in ProviderApp::GiveSessionOrchestrator / CancelSessionOrchestrator (reached through the Sessions forms, with return_to).
   class CoachReassignController < BaseController
     ZONE = ProviderApp::ScheduleTime::ZONE
     DONE_WINDOW = 12.hours

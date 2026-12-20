@@ -1,6 +1,6 @@
 require "support/session_list"
 
-# Giving a session away and moving it as the routes do, for any test.
+# Giving a session away, moving it and cancelling it as the routes do, for any test.
 module ChangesSessions
   def give_session(provider, slot, by:, to:, note: nil)
     input = ProviderApp::GiveSessionInputValidator.call!(session_id: slot.id, coach_id: to&.id, note: note)
@@ -10,6 +10,11 @@ module ChangesSessions
   def move_session(provider, slot, by:, at:, coach: nil, branch: nil, note: nil)
     input = ProviderApp::MoveSessionInputValidator.call!(session_id: slot.id, starts_at: at.respond_to?(:iso8601) ? at.iso8601 : at, coach_id: coach&.id, branch_id: branch&.id, note: note)
     ProviderApp::MoveSessionOrchestrator.call(provider: provider, by: by, input: input)
+  end
+
+  def cancel_session(provider, slot, by:, reason: nil, leaving: false)
+    input = ProviderApp::CancelSessionInputValidator.call!(session_id: slot.id, reason: reason, leaving: leaving)
+    ProviderApp::CancelSessionOrchestrator.call(provider: provider, by: by, input: input)
   end
 end
 
@@ -67,6 +72,15 @@ module GiveSession
   end
 
   def move(at: 5.days.from_now, by: @owner, slot: @slot, **) = move_session(@academy, slot, by: by, at: at, **)
+
+  def cancel(by: @owner, slot: @slot, leaving: true, **) = cancel_session(@academy, slot, by: by, leaving: leaving, **)
+
+  # The same purchase also has a place for the client's child.
+  def with_child(place, **attrs)
+    kid = ClientChild.create!(client_id: place.client_id, first_name: "Ali", date_of_birth: "2017-01-01", gender: "male")
+    SessionSlot.where(id: @slot.id).update_all("booked_count = booked_count + 1")
+    Booking.create!(client: place.client, child: kid, slot: @slot, provider: @academy, subscription_id: place.subscription_id, status: "booked", created_at: 1.minute.from_now, **attrs)
+  end
 
   def assert_refused(status, message)
     error = assert_raises(ApiError) { yield }

@@ -35,9 +35,5 @@ class SessionSlot < ApplicationRecord
 
   # Moving the session or giving it to another coach, on purpose, puts it back on sale, unless the place no
   # longer offers its type, or its weekly time is switched off or was deleted.
-  def reopen_if_offered
-    self.closed_at = nil if reopens?(provider)
-  end
-
   def reopens?(provider) = closed? && provider.audiences.include?(audience) && (rule ? rule.published : rule_starts_at.nil?)
 end

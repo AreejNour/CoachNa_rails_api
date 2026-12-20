@@ -513,8 +513,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
   test "the coach cancels or moves the session themself: the request closes without its own message" do
     cancelled = make_move
     moved = make_move(orig_start: 4.days.from_now.change(usec: 0))
-    ProviderApp::SessionCancellation.call(provider: @academy, slot: cancelled.booking.slot,
-                                          cancelled_by: AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123"), coach_leaving: true)
+    cancel_session(@academy, cancelled.booking.slot, by: AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123"), leaving: true)
     move_session(@academy, moved.booking.slot, by: @owner, at: 8.days.from_now.iso8601)
     assert_equal %w[declined declined], [ cancelled.reload.status, moved.reload.status ]
     assert_empty client_notes(@client, "session_replacement_declined")
