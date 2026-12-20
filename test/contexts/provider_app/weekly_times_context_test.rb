@@ -1,5 +1,6 @@
 require "test_helper"
 require "support/weekly_times"
+require "support/crowd"
 
 # The context against the separate reads it replaces: the same rows, every field, in one trip.
 class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
@@ -138,5 +139,13 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
 
   def other_place
     @other ||= Provider.create!(name: "Busy", kind: "trainer", status: "approved").tap { @other_branch = Branch.create!(provider: _1, name: "B", status: "active") }
+  end
+
+  test "with many weekly times in the tables, none is read in full" do
+    rule = weekly(coach: @omar)
+    400.times { |n| session(rule, at: (n + 1).hours.from_now, coach: @sara, coach_changed_at: Time.current) }
+    Crowd.add(@client, @sub)
+    scans = full_scans { assert_equal [ rule.id ], load_context.times.map(&:id) }
+    assert_empty scans - %w[roles user_branch_roles] # Crowd adds nothing to these two
   end
 end

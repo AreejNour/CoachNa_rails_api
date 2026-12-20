@@ -170,4 +170,35 @@ class ProviderApp::SessionServiceTest < ActiveSupport::TestCase
     plan = follow(:stopped, edit: { published: false })
     assert_equal [ 7, [] ], [ plan.deleted.size, plan.changed ]
   end
+
+  test "an admin's edit: empty sessions follow, booked ones stay and take the group's new seats" do
+    book(@slots[0])
+    plan = follow(:edited, edit: { capacity: 3 })
+    assert_equal [ 8, [ 3 ] ], [ plan.changed.size, plan.changed.map(&:capacity).uniq ]
+    assert_equal 1, plan.changed.find { _1.id == @slots[0].id }.booked_count
+  end
+
+  test "a group an admin turns into private time: empty sessions become private, a booked one stays as its client booked it" do
+    book(@slots[0])
+    plan = follow(:edited, edit: { kind: "private", capacity: nil })
+    assert_equal ids(@slots.drop(1)), ids(plan.changed)
+    assert_equal [ [ "private", 1 ] ], plan.changed.map { [ _1.kind, _1.capacity ] }.uniq
+    assert_empty plan.deleted
+  end
+
+  test "private time an admin turns into a group: a booked hour gets the group's seats too, as before the layers" do
+    hour = weekly_with_sessions(kind: "private", weekday: 1)
+    booked = coming(hour).first.tap { book(_1) }
+    week = load_week
+    plan = ProviderApp::SessionService.new(week).follow([ [ :edited, { time: time_of(week, hour).with(kind: "group", capacity: 6) } ] ])
+    kept, others = plan.changed.partition { _1.id == booked.id }
+    assert_equal [ [ "private", 6, nil ] ], kept.map { [ _1.kind, _1.capacity, _1.closed_at ] }
+    assert_equal [ [ "group", 6 ] ], others.map { [ _1.kind, _1.capacity ] }.uniq
+  end
+
+  test "saving without a change opens a closed session again" do
+    @slots[0].update!(closed_at: 1.day.ago)
+    plan = follow(:edited)
+    assert_equal [ [], [], [ [ @slots[0].id, nil ] ] ], [ plan.added, plan.deleted, plan.changed.map { [ _1.id, _1.closed_at ] } ]
+  end
 end

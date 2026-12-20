@@ -104,6 +104,13 @@ module ProviderApp
       @kept_booked += booked_of(time).count { !at_hour?(time, _1) } if other_hour
     end
 
+    # By an admin, who can also turn private time into a group and back.
+    def edited(time:)
+      remake(time)
+      follow_sport(time)
+      follow_seats(time) if time.group?
+    end
+
     def given_other_type(time:) = remake(time)
     def given_other_sport(time:) = follow_sport(time)
     def started(time:) = remake(time)

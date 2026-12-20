@@ -1,5 +1,6 @@
 # Query shape: one query with CTEs, chosen by the project owner 2026-12-17. The coach's weekly times are few and used twice,
-# and everything comes from one moment.
+# and everything comes from one moment. Approved 2026-12-20: the weekly time of a session is looked up by its id (LATERAL ...
+# OFFSET 0), because a join on many sessions read every weekly time of every place.
 module ProviderApp
   # What saving a coach's weekly times needs: the branch, the coach and the owner, the coach's weekly times at every branch,
   # and their coming sessions with what their bookings say. The owner is both their own id and no coach at all.
@@ -42,8 +43,9 @@ module ProviderApp
         (SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]') FROM (
           SELECT * FROM my_times
           UNION ALL
-          SELECT r.*, r.xmin::text FROM availability_rules r
-          WHERE r.id IN (SELECT rule_id FROM my_sessions) AND r.id NOT IN (SELECT id FROM my_times)) t) AS times,
+          SELECT r.* FROM (SELECT DISTINCT rule_id FROM my_sessions WHERE rule_id IS NOT NULL) u
+          CROSS JOIN LATERAL (SELECT a.*, a.xmin::text AS row_version FROM availability_rules a WHERE a.id = u.rule_id OFFSET 0) r
+          WHERE r.id NOT IN (SELECT id FROM my_times)) t) AS times,
         (SELECT COALESCE(jsonb_agg(to_jsonb(s)), '[]') FROM my_sessions s) AS sessions
     SQL
 

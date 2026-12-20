@@ -1,9 +1,9 @@
 require "test_helper"
-require "support/weekly_times"
+require "support/admin_weekly_times"
 
 # The weekly times alone, with the academy's and the coach's answers passed in as the orchestrator does.
 class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
-  include WeeklyTimes
+  include AdminWeeklyTimes
 
   setup do
     freeze_time
@@ -120,5 +120,65 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
     assert_refused(400, "sport not taught") { plan(groups: [ ask_group(audience: "women", sport: "tennis") ]) }
     @provider.update!(audiences: %w[women])
     assert_equal "women", plan(groups: [ ask_group ]).added.sole.audience
+  end
+
+  # ---- One weekly time, changed by an admin
+
+  def change_one(action, rule = nil, **form)
+    input = read_form(rule, **form) if %i[create update].include?(action)
+    week = load_one(rule, input)
+    assert_no_trips do
+      allowed = ProviderApp::AcademyService.new(week).allowed
+      ProviderApp::WeeklyTimeService.new(week).change_one(action, time: week.times.find { _1.id == rule&.id }, input: input, allowed: allowed)
+    end
+  end
+
+  test "an admin adds one: only it, with its sessions' steps" do
+    weekly(weekday: 3)
+    plan = change_one(:create, weekday: "2", member_seats: "3", note: "Bring water")
+    time = plan.added.sole
+    assert_equal [ @main.id, @sara.id, "group", 2, 1020, 1080, 8, 3, "mixed", "swimming", true, "Bring water" ],
+                 time.to_h.values_at(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport, :published, :note)
+    assert_equal [ [], [], 2, %i[added groups_saved] ], [ plan.changed, plan.deleted, plan.all.size, steps(plan) ]
+    assert_equal %i[added], steps(change_one(:create, kind: "private"))
+    assert_equal %i[added], steps(change_one(:create, published: "0"))
+  end
+
+  test "an edit changes only what the form says; seats, type and sport not sent stay" do
+    @provider.update!(sports: %w[swimming tennis])
+    rule = weekly(member_seats: 2, audience: "women", sport: "tennis")
+    plan = change_one(:update, rule, capacity: "5", audience: nil, sport: nil, start_time: "16:00")
+    assert_equal [ rule.id, 960, 5, 2, "women", "tennis" ], plan.changed.sole.to_h.values_at(:id, :from, :capacity, :member_seats, :audience, :sport)
+    assert_equal %i[edited groups_saved], steps(plan)
+    assert_empty change_one(:update, rule, member_seats: nil).changed
+  end
+
+  test "an edit turns a group into private time and back" do
+    group = change_one(:update, weekly(member_seats: 2), kind: "private").changed.sole
+    assert_equal [ "private", nil, 0 ], [ group.kind, group.capacity, group.member_seats ]
+    back = change_one(:update, weekly(kind: "private", weekday: 1), kind: "group", capacity: "6").changed.sole
+    assert_equal [ "group", 6, 0 ], [ back.kind, back.capacity, back.member_seats ]
+  end
+
+  test "an admin's time gets the only type, or the one the place starts with" do
+    @provider.update!(audiences: %w[women kids])
+    assert_equal "women", change_one(:create, audience: nil).added.sole.audience
+    @provider.update!(audiences: %w[kids])
+    assert_equal "kids", change_one(:update, weekly(audience: "mixed"), audience: nil).changed.sole.audience
+  end
+
+  test "an admin chooses the sport when there are several, and one that is taught" do
+    @provider.update!(sports: %w[swimming tennis])
+    assert_refused(400, "sport required") { change_one(:create) }
+    assert_refused(400, "sport not taught") { change_one(:create, sport: "football") }
+  end
+
+  test "publish, unpublish and remove" do
+    group, hour = weekly(published: false), weekly(kind: "private", weekday: 1)
+    assert_equal [ [ true ], %i[started groups_saved] ], change_one(:publish, group).then { [ _1.changed.map(&:published), steps(_1) ] }
+    assert_equal [ [ false ], %i[stopped] ], change_one(:unpublish, hour).then { [ _1.changed.map(&:published), steps(_1) ] }
+    removed = change_one(:destroy, hour)
+    assert_equal [ [ hour.id ], %i[deleted] ], [ removed.deleted.map(&:id), steps(removed) ]
+    assert_not_includes removed.all.map(&:id), hour.id
   end
 end

@@ -30,7 +30,8 @@ module ProviderApp
 
     def initialize(loaded, provider:, user:)
       @provider, @user, @now = provider, user, loaded.now
-      @branch = loaded.branches.find { _1.id == loaded.branch_id }
+      @branches = loaded.branches.index_by(&:id)
+      @branch = @branches[loaded.branch_id]
       @owner = loaded.members.find(&:is_owner)
       @coach_id = loaded.coach_id
       @coach = loaded.members.find { _1.id == @coach_id }
@@ -46,6 +47,8 @@ module ProviderApp
     def coach_ids = @coach_ids ||= @coach_id.nil? || @coach_id == owner&.id ? [ nil, owner&.id ].uniq : [ @coach_id ]
     def coach_is_owner? = coach_ids.include?(nil)
     def of_coach?(row) = coach_ids.include?(row.coach_id)
+
+    def branch_of(time) = @branches[time.branch_id]
 
     def coach_works_here?
       member = coach || (owner unless owner&.status == "removed")
