@@ -72,6 +72,14 @@ class ProviderApp::SessionAudienceClientsTest < ActiveSupport::TestCase
     assert_empty SVC.told(provider: @provider, kind: "private", audience: "mixed")
   end
 
+  test "while academies are switched off only package holders are told: the page is hidden from the others" do
+    holder = client
+    sub(holder, package("group"))
+    single(client)
+    switch_features(off: %w[academies])
+    assert_equal [ holder.id ], ids(SVC.told(provider: @provider, kind: "group", audience: "mixed"))
+  end
+
   test "told ignores unpaid single-session attempts" do
     single(client, status: "pending")
     assert_empty SVC.told(provider: @provider, kind: "group", audience: "mixed")

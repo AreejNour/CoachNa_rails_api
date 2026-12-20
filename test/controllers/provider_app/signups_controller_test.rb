@@ -32,6 +32,41 @@ class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
 
   def data = response.parsed_body["data"]
 
+  # --- switched off
+
+  test "with academies off only a private coach signs up, with the same code" do
+    switch_features(off: %w[academies])
+    request_otp
+    assert_response :ok
+
+    PhoneVerification.delete_all
+    add_code
+    verify
+    assert_failure :forbidden, "feature off"
+    assert_not GymUser.exists?(phone: E164)
+    verify(kind: "trainer")
+    assert_response :created
+  end
+
+  test "with private coaches off a sign-up that names no kind is refused" do
+    switch_features(off: %w[private_coaches])
+    add_code
+    verify(kind: nil)
+    assert_failure :forbidden, "feature off"
+    verify
+    assert_response :created
+  end
+
+  test "with every kind off no code is sent or checked" do
+    switch_features(off: %w[academies private_coaches gyms])
+    request_otp
+    assert_failure :forbidden, "feature off"
+    assert_not PhoneVerification.exists?(phone: E164)
+    add_code
+    check_otp
+    assert_failure :forbidden, "feature off"
+  end
+
   # --- request-otp
 
   test "request-otp returns the expiry and, outside production, the code" do

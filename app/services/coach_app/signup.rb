@@ -3,6 +3,7 @@ module CoachApp
   module Signup
     # `lang` picks the WhatsApp template language; the sender treats nil or unknown values as Arabic.
     def self.request_otp(phone:, country:, lang: nil)
+      AppFeature.require_any!("nutrition")
       e164 = Input.phone(phone, country)
       refuse_registered(e164)
 
@@ -12,6 +13,7 @@ module CoachApp
     end
 
     def self.check_code(phone:, country:, code:)
+      AppFeature.require_any!("nutrition")
       code = normalized_code(code)
       e164 = Input.phone(phone, country)
       refuse_registered(e164)
@@ -21,6 +23,7 @@ module CoachApp
     end
 
     def self.verify(phone:, country:, code:, password:, full_name:, email:)
+      AppFeature.require_any!("nutrition")
       code = normalized_code(code)
       password = Input.password(password)
       full_name = Input.full_name(full_name)

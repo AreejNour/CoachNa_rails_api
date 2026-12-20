@@ -27,6 +27,15 @@ module ActiveSupport
 
     # Add more helper methods to be used by all tests here...
 
+    # Every feature on, so a test is about its own subject; the feature tests switch off what they need.
+    setup { switch_features }
+
+    # Everything on but these.
+    def switch_features(off: [])
+      now = Time.current
+      AppFeature.upsert_all(AppFeature::KEYS.map { |key| { key: key, enabled: off.exclude?(key), created_at: now, updated_at: now } })
+    end
+
     # Minitest 6 has no Object#stub; swap the singleton method for the block's duration.
     def swap_method(target, name, impl)
       original = target.method(name)

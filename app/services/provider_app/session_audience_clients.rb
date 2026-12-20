@@ -113,9 +113,12 @@ module ProviderApp
       sport ? "(s.sport IS NULL OR s.sport = #{connection.quote(sport)})" : "TRUE"
     end
 
-    # Reads the live price (the provider object may be stale).
+    # What a single session costs now, or nil when none is sold. Reads the live price (the provider object may be stale).
     def self.single_price(provider, kind)
       return nil unless KINDS.include?(kind)
+      # Switched off by the admin: the page is hidden from everyone without a package, so they aren't told.
+      return nil unless AppFeature.enabled?(AppFeature.for_kind(provider.kind))
+
       column = "single_#{kind}_price_piastres"
       Provider.where(id: provider.id).pick(column)
     end

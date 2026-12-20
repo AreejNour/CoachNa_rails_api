@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   get "/health", to: "health#show"
   post "auth/login", to: "auth#login"
+  get "auth/features", to: "features#index"
   post "auth/password-reset/request", to: "password_resets#request_code"
   post "auth/password-reset/confirm", to: "password_resets#confirm"
 
@@ -180,6 +181,8 @@ Rails.application.routes.draw do
     post "login", to: "sessions#create"
     delete "logout", to: "sessions#destroy", as: :logout
     get "", to: "overview#index", as: :root
+    get "features", to: "features#index", as: :features
+    patch "features/:key", to: "features#update", as: :feature
     get "coaches", to: "coaches#index", as: :coaches
     get "coaches/new", to: "coaches#new", as: :new_coach
     post "coaches", to: "coaches#create"

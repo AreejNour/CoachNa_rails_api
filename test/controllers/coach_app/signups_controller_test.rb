@@ -28,6 +28,29 @@ class CoachApp::SignupsControllerTest < ActionDispatch::IntegrationTest
 
   def data = response.parsed_body["data"]
 
+  # --- switched off
+
+  test "with nutrition off nobody signs up, and no code is sent or used" do
+    switch_features(off: %w[nutrition])
+    request_otp
+    assert_failure :forbidden, "feature off"
+    assert_not PhoneVerification.exists?(phone: E164)
+
+    add_code
+    post "/coach/auth/signup/check-otp", params: { phone: LOCAL, country: "EG", code: "123456" }, as: :json
+    assert_failure :forbidden, "feature off"
+    verify
+    assert_failure :forbidden, "feature off"
+    assert_not Coach.exists?(phone: E164)
+
+    switch_features
+    verify
+    assert_response :created
+    switch_features(off: %w[nutrition])
+    post "/auth/login", params: { phone: LOCAL, country: "EG", password: PASSWORD }, as: :json
+    assert_response :ok
+  end
+
   # --- request-otp
 
   test "request-otp returns the expiry and, outside production, the code" do

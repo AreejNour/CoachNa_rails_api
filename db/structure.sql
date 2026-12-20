@@ -2539,6 +2539,20 @@ ALTER TABLE ONLY public.home_banners ADD CONSTRAINT home_banners_pkey PRIMARY KE
 CREATE INDEX home_banners_active_position_idx ON public.home_banners USING btree (active, "position");
 ALTER TABLE ONLY public.home_banners ADD CONSTRAINT home_banners_created_by_admin_id_admins_id_fk FOREIGN KEY (created_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
 
+-- Node-owned (CoachNa_api drizzle/0107_app_features.sql): what the admin shows in the apps, one row per feature.
+-- The admin panel writes it (Admin::FeaturesController); both servers read it.
+CREATE TABLE public.app_features (
+    key text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    updated_by_admin_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT app_features_key_valid CHECK ((key = ANY (ARRAY['academies'::text, 'private_coaches'::text, 'gyms'::text, 'nutrition'::text, 'meal_calcs'::text])))
+);
+
+ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_pkey PRIMARY KEY (key);
+ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_updated_by_admin_id_fkey FOREIGN KEY (updated_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
+
 -- Node-owned (CoachNa_api drizzle/0070_private_cancel_move.sql): one side's proposal of a new time after a
 -- private session is cancelled; the other side accepts (a new one-off session on the same subscription) or declines.
 CREATE TABLE public.session_replacement_requests (

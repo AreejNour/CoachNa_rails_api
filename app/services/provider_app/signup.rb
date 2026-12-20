@@ -1,7 +1,9 @@
 module ProviderApp
   # A provider signs up in two calls: ask for a code, then send it back with their details.
   module Signup
+    # The kind is only known at the end, so until then one kind being open is enough.
     def self.request_otp(phone:, country:, lang: nil)
+      AppFeature.require_any!(*AppFeature::KIND_KEYS.values)
       e164 = CoachApp::Input.phone(phone, country)
       refuse_registered(e164)
 
@@ -11,6 +13,7 @@ module ProviderApp
     end
 
     def self.check_code(phone:, country:, code:)
+      AppFeature.require_any!(*AppFeature::KIND_KEYS.values)
       code = normalized_code(code)
       e164 = CoachApp::Input.phone(phone, country)
       refuse_registered(e164)
@@ -28,6 +31,7 @@ module ProviderApp
       e164     = CoachApp::Input.phone(phone, country)
       kind     = kind.presence || "trainer"
       CoachApp::Input.invalid! unless Provider::KINDS.include?(kind)
+      AppFeature.require_any!(AppFeature.for_kind(kind))
       # An academy's owner is a person, distinct from the academy's name. Trainers ignore it.
       owner_name = kind == "academy" ? CoachApp::Input.full_name(owner_name) : name
       refuse_registered(e164)
