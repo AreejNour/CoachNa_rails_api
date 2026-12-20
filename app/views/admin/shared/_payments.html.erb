@@ -82,7 +82,7 @@
             <summary class="btn danger">Refund</summary>
             <%= form_with url: admin_payment_refunds_path(p), method: :post,
                   html: { onsubmit: "var a=this.amount_egp.value,e=this.end_subscription&&this.end_subscription.checked;" \
-                                    "if(!confirm('Refund EGP '+a+' to the patient through Paymob?'+(e?' The subscription will end now.':' The subscription stays as it is.')))return false;" \
+                                    "if(!confirm('Refund EGP '+a+' to the client through Paymob?'+(e?' The subscription will end now.':' The subscription stays as it is.')))return false;" \
                                     "#{refund_submit_lock_js}" } do %>
               <div class="form-row">
                 <%= label_tag "refund-amount-#{p.id}", "Amount (EGP, up to #{egp(remaining)})" %>

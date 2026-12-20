@@ -7,8 +7,9 @@ module ProviderApp
   module MoveClients
     HOLDING = %w[booked pending_payment].freeze
 
-    # One person: `why` is nil when they move. `outcome` is what a booked person got back.
-    Person = Struct.new(:booking, :why, :outcome, keyword_init: true) do
+    # One person: `why` is nil when they move. `outcome` is what a booked person got back. `single`: they bought this
+    # session alone, so leaving it gives the money back, not a session.
+    Person = Struct.new(:booking, :why, :outcome, :single, keyword_init: true) do
       def moved? = why.nil?
       def paying? = booking.status == "pending_payment" || (booking.status == "cancelled" && booking.cancelled_by.nil?)
     end
@@ -21,7 +22,10 @@ module ProviderApp
     def look(slot, starts_at, ends_at)
       list = bookings(slot).to_a
       subs = Subscription.where(id: list.map(&:subscription_id)).index_by(&:id)
-      list.map { |booking| Person.new(booking: booking, why: problem(booking, subs[booking.subscription_id], starts_at, ends_at)) }
+      list.map do |booking|
+        sub = subs[booking.subscription_id]
+        Person.new(booking: booking, why: problem(booking, sub, starts_at, ends_at), single: !sub.nil? && sub.provider_package_id.nil?)
+      end
     end
 
     # nil, "package_ends" or "busy".

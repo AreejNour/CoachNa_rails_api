@@ -39,7 +39,7 @@
             </td>
             <td>
               <% if b[:attendanceByAdmin] %>
-                <span class="pill muted">Replaced by admin</span>
+                <span class="pill muted">Set by admin</span>
               <% elsif b[:attendance] %>
                 <span class="pill <%= b[:attendance] == 'attended' ? 'ok' : 'warn' %>"><%= label[b[:attendance]] %></span>
               <% else %>

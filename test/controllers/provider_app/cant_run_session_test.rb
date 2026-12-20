@@ -89,7 +89,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     leaves = book(client: client, sub: sub)
 
     check
-    assert_equal({ "moving" => 1, "packageEnds" => 1, "busy" => 0 }, data)
+    assert_equal({ "moving" => 1, "packageEnds" => 1, "busy" => 0, "refunds" => 0 }, data)
     move note: "Pool closed"
     assert_response :ok
     assert_equal({ "Mona" => true, "Dina" => false }, data["clients"].to_h { [ _1["name"], _1["moved"] ] })
@@ -123,10 +123,11 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     payment = pay(single)
     book(client: client, sub: single)
     check
-    assert_equal({ "moving" => 0, "packageEnds" => 0, "busy" => 1 }, data)
+    assert_equal({ "moving" => 0, "packageEnds" => 0, "busy" => 1, "refunds" => 1 }, data)
     move
     assert_response :ok
     assert_not_nil payment.reload.refund_needed_at
+    assert_equal "Your session was moved", client_notes(client, "session_choose_time").sole.title_en
     assert_includes client_notes(client, "session_choose_time").sole.body_en, "You already have a session then. We'll refund EGP 250"
     assert_equal [ 0, "open" ], [ @slot.reload.booked_count, @slot.status ]
   end

@@ -8,6 +8,7 @@ module ProviderApp
         goLive:            current_provider.kind == "gym" ? nil : Admin::ProviderGoLive.missing(current_provider),
         details:           ProviderApp::ReviewDetails.call(current_provider),
         rejectionReason:   current_provider.rejection_reason,
+        statusReason:      status_reason,
         commissionPercent: current_provider.commission_percent&.to_f
       })
     end
@@ -29,6 +30,15 @@ module ProviderApp
       end
 
       render_success({ status: "pending_review" })
+    end
+
+    private
+
+    # Why CoachNa suspended or closed the account, as the admin wrote it; nil in any other status.
+    def status_reason
+      return unless %w[suspended deactivated].include?(current_provider.status)
+
+      current_provider.provider_status_changes.where(to_status: current_provider.status).order(created_at: :desc).pick(:reason)
     end
   end
 end

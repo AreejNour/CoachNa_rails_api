@@ -8,8 +8,8 @@ module ProviderApp
       "busy" => { ar: "لديك حصة أخرى في هذا الموعد.", en: "You already have a session then." }
     }.freeze
     # Nothing was taken yet, or the money is on its way and is settled when it lands.
-    PAYING = { ar: "لم يعد مقعدك محجوزًا. إن كنت قد دفعت فستعود الحصة إلى باقتك أو نراجع رد المبلغ.",
-               en: "Your seat is no longer held. If you already paid, the session goes back to your package or we review a refund." }.freeze
+    PAYING = { ar: "لم يعد مقعدك محجوزًا. إن كنت قد دفعت فستعود الحصة إلى باقتك أو نرد لك المبلغ.",
+               en: "Your seat is no longer held. If you already paid, the session goes back to your package or we refund you." }.freeze
 
     # `left`: the client's MoveClients::Person entries that didn't move. `was`: the session before the move.
     def self.call(client, left, slot, provider, was, note)
@@ -25,8 +25,11 @@ module ProviderApp
                en: "Your #{kind[:en]} session on #{old[:en]} at #{was[:branchName]} with #{provider.name} moved to #{new[:en]}. #{why[:en]}" }
       body = { ar: "#{body[:ar]} #{back[:ar]}", en: "#{body[:en]} #{back[:en]}" } if back
       body = { ar: "#{body[:ar]} السبب: #{note}", en: "#{body[:en]} Reason: #{note}" } if note
+      # A single session's money goes back, so they have nothing they must choose.
+      refund = person.outcome && person.outcome[:type] == "refund"
+      title = refund ? { ar: "انتقل موعد حصتك", en: "Your session was moved" } : { ar: "اختر موعدًا آخر", en: "Choose another time" }
       CoachApp::Outbox.push!(
-        payload: { recipient: { type: "client", id: client.id }, title: { ar: "اختر موعدًا آخر", en: "Choose another time" }, body: body,
+        payload: { recipient: { type: "client", id: client.id }, title: title, body: body,
                    data: { screen: "training_bookings", bookingId: (person.booking.id unless person.paying?) }.compact },
         type: "session_choose_time"
       )

@@ -6,6 +6,7 @@
 <% end %>
 
 <% times = Admin::ProviderSessionsController::START_TIMES %>
+<% chosen = @form[:client_id].present? && @kind == "private" %>
 <% start_options = (times + [ @form[:start].to_s[0, 5] ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
 <% end_options = (times + [ @form[:end].to_s[0, 5] ]).select { _1.match?(/\A\d\d:\d\d\z/) }.uniq.sort %>
 <%= form_with url: admin_provider_sessions_path(@provider), method: :post, scope: :session do %>
@@ -15,7 +16,7 @@
         <div class="form-pair">
           <div class="form-row">
             <label for="session_branch_id"><%= render "admin/provider_sessions/icon", name: "pin" %> Branch</label>
-            <select id="session_branch_id" name="session[branch_id]" onchange="document.getElementById('hidden_branch_note').hidden = !this.selectedOptions[0].hasAttribute('data-hidden')">
+            <select id="session_branch_id" name="session[branch_id]" onchange="var h = this.selectedOptions[0].hasAttribute('data-hidden'); document.getElementById('hidden_branch_note').hidden = !h; h = h && !<%= chosen %>; document.getElementById('told_hidden').hidden = !h; document.getElementById('told').hidden = h">
               <% @branches.each do |b| %>
                 <option value="<%= b.id %>" <%= "data-hidden" if hidden_branch?(b) %> <%= "selected" if @form[:branch_id] == b.id %>><%= b.name.presence || @provider.name %><%= " (hidden)" if hidden_branch?(b) %></option>
               <% end %>
@@ -95,18 +96,22 @@
     <div class="card" style="width:320px">
       <div class="card-head"><h2><%= render "admin/provider_sessions/icon", name: "bell" %> Who will be told</h2></div>
       <div class="card-body pad">
-        <% if @form[:client_id].present? && @kind == "private" %>
-          <p class="preview-total"><strong>1 client</strong></p>
-          <p class="muted">Only the chosen client is told: the session is booked for them.</p>
-        <% elsif @at_hidden %>
+        <%# Both are on the page: choosing another branch shows the right one at once, without "Update". %>
+        <div id="told_hidden" <%= "hidden" unless @at_hidden && !chosen %>>
           <p class="preview-total" style="font-size:28px;font-weight:700">0 clients</p>
           <p class="muted">This branch is hidden, so clients can't see the session yet.</p>
+        </div>
+        <div id="told" <%= "hidden" if @at_hidden && !chosen %>>
+        <% if chosen %>
+          <p class="preview-total"><strong>1 client</strong></p>
+          <p class="muted">Only the chosen client is told: the session is booked for them.</p>
         <% else %>
           <p class="preview-total" style="font-size:28px;font-weight:700"><%= @preview[:total] %> <%= "client".pluralize(@preview[:total]) %></p>
           <p class="muted"><%= @preview[:package] %> with a <%= @kind %> package here and sessions left<br>
-          <%= @preview[:single] %> who bought a single <%= @kind %> session here before</p>
+          <%= @preview[:single] %> who bought one session here before</p>
           <% unless @audience == "mixed" %><p class="muted">Only <%= @audience %>, because the session is for <%= @audience %>.</p><% end %>
         <% end %>
+        </div>
       </div>
     </div>
   </div>

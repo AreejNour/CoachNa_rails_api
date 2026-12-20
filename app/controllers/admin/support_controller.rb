@@ -5,7 +5,7 @@ module Admin
     # Only these are served inline; anything else is a download.
     INLINE_MIMES = %w[image/jpeg image/png image/webp image/gif].freeze
     PER_PAGE = 50
-    OPENERS = { "client" => "Patient", "coach" => "Coach" }.freeze
+    OPENERS = { "client" => "Client", "coach" => "Coach" }.freeze
     OPENER_JOINS = "LEFT JOIN clients ON support_tickets.opener_type = 'client' AND clients.id = support_tickets.opener_id " \
                    "LEFT JOIN coaches ON support_tickets.opener_type = 'coach' AND coaches.id = support_tickets.opener_id".freeze
 

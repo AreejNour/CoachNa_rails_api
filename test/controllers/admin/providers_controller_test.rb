@@ -432,8 +432,13 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "update_owner redirects with notice or alert" do
     sign_in
     provider = created_provider
-    patch admin_provider_owner_path(provider), params: { owner: { name: "Omar Hassan", phone: "1009876543", country: "EG" } }
+    texts = capture_texts { patch admin_provider_owner_path(provider), params: { owner: { name: "Omar Hassan", phone: "1009876543", country: "EG" } } }
     assert_redirected_to admin_provider_path(provider)
+    assert_match(/\AOwner updated\. We sent the owner a WhatsApp message/, flash[:notice])
+    assert_equal 1, texts.size
+    # The same phone again: nothing to send.
+    texts = capture_texts { patch admin_provider_owner_path(provider), params: { owner: { name: "Omar H", phone: "1009876543", country: "EG" } } }
+    assert_empty texts
     assert_equal "Owner updated.", flash[:notice]
     patch admin_provider_owner_path(provider), params: { owner: { name: "", phone: "1009876543", country: "EG" } }
     assert_redirected_to admin_provider_path(provider)

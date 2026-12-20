@@ -52,9 +52,12 @@ module Admin
       provider = Provider.find(params[:id])
       owner = params[:owner].is_a?(ActionController::Parameters) ? params[:owner] : ActionController::Parameters.new
       Admin::ProviderEditing.check!(provider)
-      Admin::ProviderOwnerUpdate.call(provider: provider, name: owner[:name], phone: owner[:phone],
-                                      country: owner[:country], email: owner[:email])
-      redirect_to admin_provider_path(provider), notice: "Owner updated."
+      old_phone = provider.owner&.phone
+      updated = Admin::ProviderOwnerUpdate.call(provider: provider, name: owner[:name], phone: owner[:phone],
+                                                country: owner[:country], email: owner[:email])
+      # Only an owner who hasn't activated can get a new phone, and the invite went to the old one.
+      invite = " #{invite_note(ProviderApp::OwnerInvite.deliver(provider))}" if updated.phone != old_phone
+      redirect_to admin_provider_path(provider), notice: "Owner updated.#{invite}"
     rescue Admin::ProviderOwnerUpdate::Invalid, Admin::ProviderEditing::Error => e
       # Short values only (the flash lives in a size-limited cookie): they go back into the form.
       flash[:owner_form] = owner.to_unsafe_h.slice("name", "phone", "country", "email").transform_values { _1.to_s.first(300) } if owner
