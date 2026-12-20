@@ -465,7 +465,8 @@ class Admin::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
-  test "create with valid params redirects to the coach with a flash" do
+  test "create with valid params redirects to the coach with a flash, also while nutrition is switched off" do
+    switch_features(off: %w[nutrition])
     sign_in
     CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new
     post "/admin/coaches", params: { coach: new_coach_params }

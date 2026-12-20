@@ -55,6 +55,13 @@ class ProviderApp::ActivationsControllerTest < ActionDispatch::IntegrationTest
     assert CoachApp::Password.verify(PASSWORD, @coach.password_hash)
   end
 
+  test "an invited coach still activates while academies are switched off" do
+    switch_features(off: %w[academies])
+    add_code
+    activate
+    assert_response :ok
+  end
+
   test "a wrong code is refused and the coach stays invited" do
     add_code
     activate(code: "000000")

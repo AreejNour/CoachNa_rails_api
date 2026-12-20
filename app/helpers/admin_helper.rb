@@ -41,6 +41,16 @@ module AdminHelper
     PROVIDER_KIND_LABELS.fetch(provider.kind.to_s, "Provider")
   end
 
+  FEATURES = {
+    "academies" => { name: "Academies", line: "Browsing, booking and academy sign-up", icon: "users" },
+    "private_coaches" => { name: "Private coaches", line: "Browsing, booking and coach sign-up", icon: "user" },
+    "gyms" => { name: "Gyms", line: "Gym list and memberships", icon: "dumbbell" },
+    "nutrition" => { name: "Nutrition", line: "Nutrition coaches, plans and sign-up", icon: "leaf" },
+    "meal_calcs" => { name: "Meal calculations", line: "Meal logging, calories, my day and weight", icon: "sliders" }
+  }.freeze
+
+  def feature_name(key) = FEATURES.fetch(key)[:name]
+
   PROVIDER_DOCUMENT_LABELS = { "id_front" => "ID front", "id_back" => "ID back", "certification" => "Certification",
                                "commercial_registration" => "Commercial registration" }.freeze
 
@@ -285,7 +295,8 @@ module AdminHelper
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
                  [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],
     [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ],
-               [ :sport_photos, "Sport photos", :admin_sport_photos_path, "dumbbell" ] ] ]
+               [ :sport_photos, "Sport photos", :admin_sport_photos_path, "dumbbell" ],
+               [ :features, "Features", :admin_features_path, "sliders" ] ] ]
   ].freeze
 
   # Controllers whose pages belong to another controller's nav section.
