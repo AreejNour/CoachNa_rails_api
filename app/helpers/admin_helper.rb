@@ -3,7 +3,7 @@ module AdminHelper
   PILL_KINDS = {
     # coach statuses
     "pending_review" => "warn", "changes_requested" => "warn",
-    "approved" => "ok", "suspended" => "danger", "deactivated" => "muted", "deleted" => "muted",
+    "approved" => "ok", "suspended" => "danger", "deactivated" => "muted", "deleted" => "muted", "deleted_by_client" => "muted",
     # review / subscription / payment statuses
     "pending" => "warn", "pending_payment" => "warn", "trialing" => "warn",
     "awaiting_questionnaire" => "warn", "awaiting_plan" => "warn", "checkout_open" => "muted",
@@ -27,6 +27,7 @@ module AdminHelper
   STATUS_LABELS = {
     "checkout_open" => "Card form opened, not paid",
     "deleted" => "Deleted by its owner",
+    "deleted_by_client" => "Deleted by the client",
     "answered" => "Waiting for user"
   }.freeze
 
@@ -146,7 +147,7 @@ module AdminHelper
     return "Subscription" unless sub
 
     # Training bookings have no coach page to open: a single session has no package at all.
-    return(sub.provider_package_id.nil? ? "Single session" : "Training package") if sub.partner_type == "training"
+    return (sub.provider_package_id.nil? ? "Single session" : "Training package") if sub.partner_type == "training"
 
     return "Gym" if sub.partner_type == "gym"
 

@@ -9,7 +9,7 @@ module ProviderApp
       "reviews" => %w[new_review],
       "team" => %w[coach_joined coach_status document_rejected]
     }.freeze
-    SESSIONS = "type LIKE 'session_%' AND type <> 'session_sold' OR type IN ('client_cant_come', 'new_booking')".freeze
+    SESSIONS = "type LIKE 'session_%' AND type <> 'session_sold' OR type IN ('client_cant_come', 'client_left', 'new_booking')".freeze
 
     module_function
 
