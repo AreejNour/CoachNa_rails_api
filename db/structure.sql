@@ -1412,6 +1412,13 @@ CREATE INDEX promo_code_clients_client_idx ON public.promo_code_clients USING bt
 
 
 --
+-- Name: providers_approved_kind_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX providers_approved_kind_idx ON public.providers USING btree (kind) WHERE ((status)::text = 'approved'::text);
+
+
+--
 -- Name: questionnaire_answers_one_per_question; Type: INDEX; Schema: public; Owner: -
 --
 

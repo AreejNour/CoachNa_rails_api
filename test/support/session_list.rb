@@ -32,11 +32,15 @@ module SessionListData
   def listed(**) = load_list(**).sessions.map(&:id)
 
   # Many rows of another provider in every table the list reads, so that reading one whole is never the cheap way.
+  # Their members are spread over many places: with all of them in one, Postgres sometimes reads the whole table, rightly.
   def make_others
     other = Provider.create!(name: "Busy", kind: "academy", status: "approved")
     ActiveRecord::Base.lease_connection.execute(<<~SQL)
       INSERT INTO branches (id, provider_id, name, status, created_at, updated_at) SELECT gen_random_uuid(), '#{other.id}', 'B' || n, 'active', now(), now() FROM generate_series(1, 20000) n;
-      INSERT INTO gym_users (id, provider_id, name, phone, status, is_owner, created_at, updated_at) SELECT gen_random_uuid(), '#{other.id}', 'M' || n, '+2077' || lpad(n::text, 8, '0'), 'active', false, now(), now() FROM generate_series(1, 20000) n;
+      INSERT INTO providers (id, name, kind, status, created_at, updated_at) SELECT gen_random_uuid(), 'Busy ' || n, 'academy', 'approved', now(), now() FROM generate_series(1, 2000) n;
+      INSERT INTO gym_users (id, provider_id, name, phone, status, is_owner, created_at, updated_at)
+        SELECT gen_random_uuid(), p.id, 'M' || n, '+2077' || lpad(n::text, 8, '0'), 'active', false, now(), now()
+        FROM (SELECT id, row_number() OVER () AS at FROM providers WHERE name LIKE 'Busy %') p JOIN generate_series(1, 20000) n ON n % 2000 + 1 = p.at;
       INSERT INTO clients (id, phone, password_hash, full_name) SELECT gen_random_uuid(), '+2066' || lpad(n::text, 8, '0'), 'x', 'Client ' || n FROM generate_series(1, 20000) n;
       INSERT INTO client_children (client_id, first_name, date_of_birth, gender) SELECT id, 'Kid', '2017-01-01', 'male' FROM clients;
       INSERT INTO availability_rules (id, provider_id, branch_id, kind, weekday, start_time, end_time, capacity, published, audience, created_at, updated_at)

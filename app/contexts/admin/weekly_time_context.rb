@@ -1,0 +1,86 @@
+# Query shape: four queries of plain rows, approved by the project owner 2026-12-20: the people, the sessions, the weekly times
+# and the branches. Reading every coming session of the coach, as their own save does, was slower for a busy one.
+module Admin
+  # What changing one weekly time needs, as ProviderApp::WeeklyTimesDto reads it: its own sessions, its coach's weekly times at
+  # every branch, and, when a group is offered, the sessions its coach is booked for (only those can be in a group's way).
+  class WeeklyTimeContext < ApplicationContext
+    Week = ProviderApp::WeeklyTimesContext
+
+    # The owner, and the coach when that is somebody else.
+    PEOPLE_SQL = <<~SQL.freeze
+      SELECT m.*, EXISTS (SELECT 1 FROM coach_branches c WHERE c.gym_user_id = m.id AND c.branch_id = CAST(:branch_id AS uuid)) AS assigned
+      FROM gym_users m WHERE m.provider_id = :provider_id AND (m.is_owner OR m.id = CAST(:coach_id AS uuid))
+    SQL
+
+    BOOKINGS = <<~SQL.freeze
+      CROSS JOIN LATERAL (
+        SELECT count(*) > 0 AS any_booking, COALESCE(bool_or(status = 'booked'), false) AS booked,
+               COALESCE(bool_or(status IN ('booked', 'pending_payment')), false) AS held
+        FROM bookings WHERE slot_id = s.id
+      ) b
+    SQL
+
+    # The owner is both no coach at all and their own id.
+    def self.of_coach(row) = "(#{row}.coach_id = CAST(:coach_id AS uuid) OR (:is_owner AND (#{row}.coach_id IS NULL OR #{row}.coach_id = CAST(:owner_id AS uuid))))"
+    private_class_method :of_coach
+
+    # Sessions in ANY status: a cancelled one, or one moved away from a coming date (rule_starts_at), keeps its date taken.
+    OWN_SESSIONS_SQL = <<~SQL.freeze
+      SELECT s.*, s.xmin::text AS row_version, b.* FROM session_slots s #{BOOKINGS}
+      WHERE s.provider_id = :provider_id AND s.rule_id = CAST(:time_id AS uuid) AND (s.starts_at >= :now OR s.rule_starts_at >= :now)
+    SQL
+
+    # Branch by branch, through the index of open sessions (provider, branch, start). `<> 'cancelled'` is that index's own condition.
+    BOOKED_SESSIONS_SQL = <<~SQL.freeze
+      SELECT s.*, b.* FROM (SELECT id FROM branches WHERE provider_id = :provider_id OFFSET 0) br
+      CROSS JOIN LATERAL (
+        SELECT x.*, x.xmin::text AS row_version FROM session_slots x
+        WHERE x.provider_id = :provider_id AND x.branch_id = br.id AND x.status = 'open' AND x.status <> 'cancelled' AND x.starts_at >= :now
+          AND (x.rule_id IS NULL OR x.rule_id IS DISTINCT FROM CAST(:time_id AS uuid)) AND #{of_coach("x")}
+        OFFSET 0
+      ) s #{BOOKINGS}
+      WHERE s.booked_count > 0 OR b.held
+    SQL
+
+    TIMES_SQL = <<~SQL.freeze
+      SELECT r.*, r.xmin::text AS row_version FROM availability_rules r
+      WHERE r.provider_id = :provider_id AND ((:coach_times AND #{of_coach("r")}) OR r.id = ANY (CAST(:time_ids AS uuid[])))
+    SQL
+
+    BRANCHES_SQL = "SELECT * FROM branches WHERE provider_id = :provider_id AND id = ANY (CAST(:branch_ids AS uuid[]))".freeze
+
+    class << self
+      # `time_id`: the one being changed, nil for a new one. `offers_group`: whether it is a group clients can book afterwards.
+      # `coach_times`: the coach's other weekly times, for a group and for the warning; stopping or removing one doesn't need them.
+      def load(provider_id:, coach_id:, branch_id:, time_id:, offers_group:, now:, coach_times: true)
+        people = rows(PEOPLE_SQL, provider_id: provider_id, coach_id: uuid(coach_id), branch_id: uuid(branch_id))
+        owner_id = people.find { _1["is_owner"] }&.fetch("id")
+        asked = { provider_id: provider_id, coach_id: uuid(coach_id), owner_id: owner_id, is_owner: coach_id.nil? || coach_id == owner_id, time_id: uuid(time_id), now: now }
+
+        sessions = sessions(asked, offers_group)
+        times = rows(TIMES_SQL, **asked, coach_times: coach_times, time_ids: uuid_list([ time_id, *sessions.pluck("rule_id") ]))
+        branches = rows(BRANCHES_SQL, provider_id: provider_id, branch_ids: uuid_list([ branch_id, *times.pluck("branch_id") ]))
+        loaded(people, sessions, times, branches, now: now, branch_id: branch_id, coach_id: coach_id)
+      end
+
+      private
+
+      def sessions(asked, offers_group)
+        parts = [ (OWN_SESSIONS_SQL if asked[:time_id]), (BOOKED_SESSIONS_SQL if offers_group) ].compact
+        parts.empty? ? [] : rows(parts.join(" UNION ALL "), **asked)
+      end
+
+      def loaded(people, sessions, times, branches, **asked)
+        Week::Loaded.new(
+          **asked, roles: [],
+          branches: branches.map { Branch.instantiate(_1) }, members: people.map { GymUser.instantiate(_1.except("assigned", "password_hash")) },
+          assigned_ids: people.select { _1["assigned"] }.pluck("id"),
+          versions: (times + sessions).to_h { [ _1["id"], _1["row_version"] ] },
+          bookings: sessions.to_h { [ _1["id"], Week::Bookings.new(any: _1["any_booking"], booked: _1["booked"], held: _1["held"]) ] },
+          times: times.map { AvailabilityRule.instantiate(_1.except("row_version")) },
+          sessions: sessions.map { SessionSlot.instantiate(_1.except("row_version", "any_booking", "booked", "held")) }
+        )
+      end
+    end
+  end
+end

@@ -24,12 +24,43 @@ module ProviderApp
       save_week(input.week, hours_taken) if input.week
       input.groups.reject(&:deleted?).each { save_group(_1) }
 
-      Plan.new(added: @times.except(*before.keys).values, deleted: before.except(*@times.keys).values,
-               changed: @times.values.select { before.key?(_1.id) && before[_1.id] != _1 },
-               all: @times.values, branch_minutes: new_branch_minutes(input.week), steps: @steps)
+      plan_since(before, branch_minutes: new_branch_minutes(input.week))
+    end
+
+    # One weekly time, as an admin changes it. `action`: :create, :update, :publish, :unpublish or :destroy. `time`: as it is
+    # now. `input`: the form, to create and update.
+    def change_one(action, time:, input:, allowed:)
+      before = @week.times.index_by(&:id)
+      @times, @allowed, @steps = before.dup, allowed, []
+
+      saved = case action
+      when :create then add(**form_facts(input))
+      when :update then save(time.with(**form_facts(input, time)), :edited)
+      when :publish then save(time.with(published: true), :started)
+      when :unpublish then save(time.with(published: false), :stopped)
+      when :destroy then delete(time) && nil
+      end
+      note(:groups_saved, groups: [ saved ], stopped: [], times: @times.values) if saved&.group? && saved.published
+      plan_since(before)
     end
 
     private
+
+    def plan_since(before, branch_minutes: nil)
+      Plan.new(added: @times.except(*before.keys).values, deleted: before.except(*@times.keys).values,
+               changed: @times.values.select { before.key?(_1.id) && before[_1.id] != _1 },
+               all: @times.values, branch_minutes: branch_minutes, steps: @steps)
+    end
+
+    # What the form doesn't send stays as `now` has it. A new time gets the type the place starts with.
+    def form_facts(input, now = nil)
+      facts = input.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :note, :published)
+      members = input.group? ? input.member_seats : 0
+      facts[:member_seats] = members if members
+      asked = input.audience || ProviderAudience.default_for(@week.provider)
+      keeps_type = now && input.audience.nil? && ProviderAudience.only(@week.provider).nil?
+      { **facts, audience: keeps_type ? now.audience : @allowed.audience(asked), sport: @allowed.sport(input.sport, current: now&.sport) }
+    end
 
     # The private week: times that match an hour of it stay, the others go, and the missing ones are added.
     def save_week(asked, hours_taken)

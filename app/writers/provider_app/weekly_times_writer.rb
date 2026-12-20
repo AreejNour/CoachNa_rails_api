@@ -10,9 +10,9 @@ module ProviderApp
     # Something changed since it was read. Nothing is saved; read again and decide again.
     Changed = Class.new(StandardError)
 
-    TIME_COLUMNS = { branch_id: "uuid", coach_id: "uuid", weekday: "int", start_time: "time", end_time: "time", capacity: "int", member_seats: "int", audience: "text",
+    TIME_COLUMNS = { branch_id: "uuid", coach_id: "uuid", kind: "text", weekday: "int", start_time: "time", end_time: "time", capacity: "int", member_seats: "int", audience: "text",
                      sport: "text", published: "bool", note: "text" }.freeze
-    SESSION_COLUMNS = { branch_id: "uuid", coach_id: "uuid", rule_id: "uuid", rule_starts_at: "timestamptz", ends_at: "timestamptz", capacity: "int", status: "text",
+    SESSION_COLUMNS = { branch_id: "uuid", coach_id: "uuid", rule_id: "uuid", rule_starts_at: "timestamptz", kind: "text", ends_at: "timestamptz", capacity: "int", status: "text",
                         cancelled_at: "timestamptz", closed_at: "timestamptz", audience: "text", sport: "text" }.freeze
 
     def self.save!(rows) = new(rows).save!

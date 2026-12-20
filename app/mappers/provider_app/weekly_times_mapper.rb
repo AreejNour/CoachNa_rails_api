@@ -15,9 +15,9 @@ module ProviderApp
         now: @week.now, branch: @times.branch_minutes && { id: @week.branch.id, session_minutes: @times.branch_minutes },
         delete_times: @times.deleted.map { read(_1) }, delete_sessions: @sessions.deleted.map { read(_1) },
         update_sessions: @sessions.changed.map { read(_1).merge(session_row(_1)) }, update_times: @times.changed.map { read(_1).merge(time_row(_1)) },
-        insert_times: @times.added.map { time_row(_1).merge(id: _1.id, provider_id: provider_id, kind: _1.kind, **stamps) },
+        insert_times: @times.added.map { time_row(_1).merge(id: _1.id, provider_id: provider_id, **stamps) },
         insert_sessions: @sessions.added.map do |session|
-          session_row(session).merge(id: session.id, provider_id: provider_id, kind: session.kind, starts_at: session.starts_at, booked_count: 0, **stamps)
+          session_row(session).merge(id: session.id, provider_id: provider_id, starts_at: session.starts_at, booked_count: 0, **stamps)
         end,
         loaded_session_ids: @week.sessions.select { touched.include?(_1.rule_id) }.map(&:id)
       )
@@ -29,11 +29,11 @@ module ProviderApp
 
     # What a save can change.
     def time_row(time)
-      { **time.to_h.slice(:branch_id, :coach_id, :weekday, :capacity, :member_seats, :audience, :sport, :published, :note), start_time: clock(time.from), end_time: clock(time.to) }
+      { **time.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport, :published, :note), start_time: clock(time.from), end_time: clock(time.to) }
     end
 
     def session_row(session)
-      session.to_h.slice(:branch_id, :coach_id, :rule_id, :rule_starts_at, :ends_at, :capacity, :status, :cancelled_at, :closed_at, :audience, :sport)
+      session.to_h.slice(:branch_id, :coach_id, :rule_id, :rule_starts_at, :kind, :ends_at, :capacity, :status, :cancelled_at, :closed_at, :audience, :sport)
     end
 
     def clock(minutes) = format("%02d:%02d", minutes / 60, minutes % 60)

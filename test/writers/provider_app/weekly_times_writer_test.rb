@@ -58,14 +58,14 @@ class ProviderApp::WeeklyTimesWriterTest < ActiveSupport::TestCase
   end
 
   test "every column of a changed row is saved, with nothing else touched" do
-    values = { branch_id: @zayed.id, coach_id: nil, rule_id: nil, rule_starts_at: 3.days.from_now, ends_at: 4.days.from_now, capacity: 3, status: "cancelled", cancelled_at: Time.current,
+    values = { branch_id: @zayed.id, coach_id: nil, rule_id: nil, rule_starts_at: 3.days.from_now, kind: "private", ends_at: 4.days.from_now, capacity: 3, status: "cancelled", cancelled_at: Time.current,
                closed_at: 1.minute.ago, audience: "kids", sport: nil }
     write(update_sessions: [ read(@slots[0]).merge(values) ])
     after = SessionSlot.find(@slots[0].id)
     assert_equal values, after.attributes.symbolize_keys.slice(*values.keys)
     assert_equal @slots[0].attributes.except(*values.keys.map(&:to_s), "updated_at"), after.attributes.except(*values.keys.map(&:to_s), "updated_at")
 
-    values = { branch_id: @zayed.id, coach_id: nil, weekday: 3, capacity: 5, member_seats: 2, audience: "women", sport: nil, published: false, note: "x", start_time: "09:05", end_time: "10:15" }
+    values = { branch_id: @zayed.id, coach_id: nil, kind: "private", weekday: 3, capacity: 5, member_seats: 2, audience: "women", sport: nil, published: false, note: "x", start_time: "09:05", end_time: "10:15" }
     write(update_times: [ read(@rule).merge(values) ], loaded_session_ids: @slots.map(&:id))
     after = AvailabilityRule.find(@rule.id)
     assert_equal values.except(:start_time, :end_time), after.attributes.symbolize_keys.slice(*values.except(:start_time, :end_time).keys)

@@ -98,7 +98,7 @@
       <%= render "admin/shared/sport_select", provider: @provider, scope: "rule", value: f[:sport] %>
       <div class="form-row">
         <label for="rule_note">Note</label>
-        <textarea id="rule_note" name="rule[note]" rows="3" maxlength="<%= ProviderApp::AvailabilityRuleParams::NOTE_MAX %>"><%= f[:note] %></textarea>
+        <textarea id="rule_note" name="rule[note]" rows="3" maxlength="<%= Admin::WeeklyTimeInputValidator::NOTE_MAX %>"><%= f[:note] %></textarea>
       </div>
       <div class="form-row">
         <input type="hidden" name="rule[published]" value="0">
