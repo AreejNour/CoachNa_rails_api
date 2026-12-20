@@ -1,8 +1,11 @@
 require "test_helper"
+require "support/give_session"
 require_relative "../../support/replacement_fixtures"
 
 # GET /provider/replacements and POST /provider/replacements/:id/{accept,decline,withdraw}
 class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
+  include ChangesSessions
+
   include ReplacementFixtures
 
   setup do
@@ -512,7 +515,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     moved = make_move(orig_start: 4.days.from_now.change(usec: 0))
     ProviderApp::SessionCancellation.call(provider: @academy, slot: cancelled.booking.slot,
                                           cancelled_by: AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123"), coach_leaving: true)
-    ProviderApp::SessionReschedule.call(provider: @academy, slot: moved.booking.slot, moved_by: @owner, starts_at: 8.days.from_now.iso8601)
+    move_session(@academy, moved.booking.slot, by: @owner, at: 8.days.from_now.iso8601)
     assert_equal %w[declined declined], [ cancelled.reload.status, moved.reload.status ]
     assert_empty client_notes(@client, "session_replacement_declined")
     assert_equal "booked", moved.booking.reload.status

@@ -3,7 +3,7 @@ require "support/give_session"
 
 # Session cancel / move / coach change done by a CoachNa admin instead of the provider owner.
 class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
-  include GivesSessions
+  include ChangesSessions
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
@@ -37,7 +37,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   def recipients(type_title) = pushes.select { _1.dig("title", "en") == type_title }.map { _1.dig("recipient", "id") }
 
   def cancel(actor, target = @slot, **how) = ProviderApp::SessionCancellation.call(provider: @academy, slot: target, cancelled_by: actor, reason: "x", **how)
-  def move(actor, target = @slot) = ProviderApp::SessionReschedule.call(provider: @academy, slot: target, moved_by: actor, starts_at: "2030-12-16T15:00:00Z")
+  def move(actor, target = @slot) = move_session(@academy, target, by: actor, at: "2030-12-16T15:00:00Z")
   def recoach(actor, to, target = @slot) = give_session(@academy, target, by: actor, to: to)
 
   test "admin cancels: flag + admin id, clients notified as usual, owner and coach pushed once each" do
@@ -85,7 +85,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   test "admin moves: flag + admin id, owner and coach pushed once each" do
     assert_difference -> { Notification.where(recipient_type: "client").count }, 1 do
       result = move(@admin)
-      assert_equal true, result[:session][:rescheduledByAdmin]
+      assert_equal true, result.session.rescheduled_by_admin
     end
     @slot.reload
     assert_equal @admin.id, @slot.rescheduled_by

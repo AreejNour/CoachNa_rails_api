@@ -5,29 +5,30 @@ module ProviderApp
   # `coachId` and `branchId` are optional: left out, the session keeps its own.
   class SessionReschedulesController < BaseController
     def busy
-      render_success({ busy: ProviderApp::SessionReschedule.busy(slot: find_slot, coach_id: given(:coachId)) })
+      owner!
+      slot = current_provider.session_slots.find_by(id: params[:slot_id]) || raise(ApiError.new(404, "not found"))
+      render_success({ busy: ProviderApp::SessionReschedule.busy(slot: slot, coach_id: params[:coachId].presence || ProviderApp::SessionReschedule::KEEP) })
     end
 
     def check
-      render_success(ProviderApp::SessionReschedule.check(provider: current_provider, slot: find_slot, starts_at: params[:startsAt],
-                                                          coach_id: given(:coachId), branch_id: given(:branchId)))
+      owner!
+      render_success(CheckMoveOrchestrator.call(provider: current_provider, input: input))
     end
 
     def create
-      slot = find_slot
-      render_success(ProviderApp::SessionReschedule.call(provider: current_provider, slot: slot, moved_by: current_gym_user,
-                                                         starts_at: params[:startsAt], note: params[:note],
-                                                         coach_id: given(:coachId), branch_id: given(:branchId)))
+      owner!
+      result = MoveSessionOrchestrator.call(provider: current_provider, by: current_gym_user, input: input(note: params[:note]))
+      render_success(MoveSessionResponseDto.new(result).as_json)
     end
 
     private
 
-    def given(key) = params[key].presence || ProviderApp::SessionReschedule::KEEP
+    def input(**note)
+      MoveSessionInputValidator.call!(session_id: params[:slot_id], starts_at: params[:startsAt], coach_id: params[:coachId], branch_id: params[:branchId], **note)
+    end
 
-    def find_slot
+    def owner!
       raise ApiError.new(403, "forbidden") unless current_gym_user.is_owner
-
-      current_provider.session_slots.find_by(id: params[:slot_id]) || raise(ApiError.new(404, "not found"))
     end
   end
 end

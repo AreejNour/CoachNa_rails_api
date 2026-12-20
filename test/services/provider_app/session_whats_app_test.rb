@@ -4,7 +4,7 @@ require "support/give_session"
 # The WhatsApp message beside the push and the email when a booked session changes. Rails only writes
 # the outbox row; the Node worker finds the phone, the language and the template.
 class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
-  include GivesSessions
+  include ChangesSessions
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
@@ -51,7 +51,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   test "a moved session says both times and the time it is now at" do
-    ProviderApp::SessionReschedule.call(provider: @academy, slot: @slot, moved_by: @owner, starts_at: "2030-12-16T15:00:00Z")
+    move_session(@academy, @slot, by: @owner, at: "2030-12-16T15:00:00Z")
     assert_equal 2, messages.size
     message = messages.first
     assert_equal "session_rescheduled", message["template"]

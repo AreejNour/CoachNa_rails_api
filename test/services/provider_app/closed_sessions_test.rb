@@ -4,7 +4,7 @@ require "support/give_session"
 # `closed_at`: a session that keeps its clients but takes no new ones (its weekly time, its coach or its type
 # is gone). The same sessions with nobody in them are cancelled instead.
 class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
-  include GivesSessions
+  include ChangesSessions
 
   ZONE = ProviderApp::ScheduleTime::ZONE
   Rules = ProviderApp::ScheduleRules
@@ -185,14 +185,14 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     Rules.destroy!(@academy, group)
     to = 10.days.from_now.change(usec: 0)
     # The weekly time was deleted: its free seats don't go back on sale with a move.
-    ProviderApp::SessionReschedule.call(provider: @academy, slot: booked.reload, moved_by: @owner, starts_at: to.iso8601)
+    move_session(@academy, booked.reload, by: @owner, at: to.iso8601)
     assert_closed(booked)
     give_session(@academy, held.reload, by: @owner, to: @lina)
     assert_closed(held)
 
     single = SessionSlot.create!(provider: @academy, branch: booked.branch, coach_id: held.coach_id, kind: "private", starts_at: to + 2.days,
                                  ends_at: to + 2.days + 1.hour, capacity: 1, status: "open", audience: booked.audience, closed_at: Time.current)
-    ProviderApp::SessionReschedule.call(provider: @academy, slot: single, moved_by: @owner, starts_at: (to + 3.days).iso8601)
+    move_session(@academy, single, by: @owner, at: (to + 3.days).iso8601)
     assert_nil single.reload.closed_at
 
     paused = rule(weekday: 3)

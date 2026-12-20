@@ -41,7 +41,7 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
     empty = session(coach: @omar, at: @slot.starts_at + 30.minutes)
     session(coach: @omar, at: @slot.ends_at)
     assert_equal [ empty.id ], decide.first.cancelled.map(&:id)
-    assert_equal [ empty.id ], decide.last.cancel.pluck(:id)
+    assert_equal [ empty.id ], decide.last.others.pluck(:id)
   end
 
   test "who hears: both coaches, never the one who did it; the owner when CoachNa did" do
