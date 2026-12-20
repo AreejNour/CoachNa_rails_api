@@ -1,0 +1,40 @@
+<div class="page-head">
+  <div>
+    <h1>Sport documents</h1>
+    <div class="sub">What each sport requires. Clients can't book a sport until its documents are approved.</div>
+  </div>
+</div>
+
+<% ProviderApp::Sports::KEYS.each do |sport| %>
+  <% documents = @by_sport.fetch(sport, []) %>
+  <div class="card" id="<%= sport %>">
+    <div class="card-head">
+      <h2><%= admin_icon("award") %> <%= sport_name(sport) %> <% if documents.empty? %><small class="muted">No documents needed</small><% end %></h2>
+      <%= link_to new_admin_sport_document_path(sport: sport), class: "btn", "aria-label": "Add document to #{sport_name(sport)}" do %><%= admin_icon("plus") %> Add document<% end %>
+    </div>
+    <% if documents.any? %>
+      <div class="scroll-x">
+      <table>
+        <thead><tr><th>Document</th><th>Who sends it</th><th>Who sees it</th><th class="right">Actions</th></tr></thead>
+        <tbody>
+          <% documents.each do |document| %>
+            <tr>
+              <td><span class="name"><%= document.name_en %></span><br><small class="muted" lang="ar" dir="rtl"><%= document.name_ar %></small></td>
+              <td><% if document.from_academy_coach %><span class="pill muted"><%= admin_icon("users") %> Academy coach</span><% end %></td>
+              <td><span class="pill <%= document.show_to_clients ? "ok" : "muted" %>"><%= sport_document_seen_by(document) %></span></td>
+              <td class="right">
+                <div class="hstack" style="justify-content:flex-end">
+                  <%= link_to edit_admin_sport_document_path(document), class: "btn", "aria-label": "Edit #{document.name_en}" do %><%= admin_icon("pen") %> Edit<% end %>
+                  <% question = "Remove #{document.name_en}? It won't be asked for any more. Files already sent are kept." %>
+                  <%= button_to admin_sport_document_path(document), method: :delete, class: "btn danger", "aria-label": "Remove #{document.name_en}",
+                                form: { onsubmit: "return confirm(#{question.to_json})" } do %><%= admin_icon("bin") %> Remove<% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      </div>
+    <% end %>
+  </div>
+<% end %>

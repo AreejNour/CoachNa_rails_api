@@ -14,7 +14,7 @@ class ProviderApp::WeeklyTimesRacesTest < ActiveSupport::TestCase
   teardown do
     SessionReplacementRequest.where(booking_id: Booking.where(provider_id: @provider.id).select(:id)).delete_all
     [ Booking, SessionSlot, AvailabilityRule ].each { _1.where(provider_id: @provider.id).delete_all }
-    CoachCard.where(gym_user_id: GymUser.where(provider_id: @provider.id).select(:id)).delete_all
+    SportDocumentFile.where(gym_user_id: GymUser.where(provider_id: @provider.id).select(:id)).delete_all
     CoachBranch.where(branch_id: [ @main.id, @zayed.id ]).delete_all
     [ GymUser, Branch, Subscription ].each { _1.where(provider_id: @provider.id).delete_all }
     Client.where(id: @client.id).delete_all

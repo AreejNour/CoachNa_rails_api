@@ -32,6 +32,7 @@ module Admin
       mime
     end
 
+    # From the first 12 bytes or more; nil for anything else.
     def self.sniff(bytes)
       if bytes.start_with?("\xFF\xD8\xFF".b) then "image/jpeg"
       elsif bytes.start_with?("\x89PNG\r\n\x1A\n".b) then "image/png"
@@ -147,6 +148,6 @@ module Admin
         [ 1 + (b0 | ((b1 & 0x3F) << 8)), 1 + ((b1 >> 6) | (b2 << 2) | ((b3 & 0x0F) << 10)) ]
       end
     end
-    private_class_method :sniff, :png_size, :jpeg_size, :webp_size, :jpeg_orientation, :exif_orientation
+    private_class_method :png_size, :jpeg_size, :webp_size, :jpeg_orientation, :exif_orientation
   end
 end

@@ -81,7 +81,7 @@ module ProviderApp
     end
 
     # An academy's coach looking at their own sessions before CoachNa approved them. The owner's app knows it by itself.
-    def coach_waits? = academy_coach? && !ProviderApp::CoachApproval.takes_clients?(current_provider, current_gym_user.id, asked_sport)
+    def coach_waits? = academy_coach? && !ProviderApp::SportDocumentService.takes_clients?(current_provider, current_gym_user.id, asked_sport)
 
     def covering
       [ Time.current, (ProviderApp::ScheduleTime::ZONE.parse(params[:startsAt].to_s) rescue nil) ].compact.max

@@ -1,0 +1,52 @@
+<%# One document of a coach: the file that waits or was rejected, then the approved one, and adding one by hand. %>
+<% document = entry.document %>
+<div>
+  <div class="hstack"><h3><%= document.name_en %></h3> <span class="pill muted"><%= sport_document_seen_by(document) %></span></div>
+  <% entry.files.each do |file| %>
+    <% path = admin_coach_approval_file_path(@coach, file) %>
+    <% approved = file.status == "approved" %>
+    <div class="mt">
+      <% if file.pdf? %>
+        <%= link_to path, target: "_blank", rel: "noopener", class: "btn" do %><%= admin_icon("doc") %> Open <%= file.original_filename.presence || "the PDF" %><% end %>
+      <% else %>
+        <%= link_to path, target: "_blank", rel: "noopener" do %>
+          <%= image_tag path, alt: "#{document.name_en} of #{@coach.name}", style: "width:100%;max-height:260px;object-fit:contain;border-radius:10px;background:#EEF1F0" %>
+        <% end %>
+      <% end %>
+      <div class="hstack mt"><%= sport_file_pill(file) %>
+        <% if entry.files.size == 2 %><small class="muted"><%= approved ? "In use until a new one is approved" : "New file" %></small><% end %></div>
+      <% if file.rejection_reason.present? %><p class="muted"><small>Reason: <%= file.rejection_reason %></small></p><% end %>
+      <% if file.status == "waiting" %>
+        <div class="hstack mt">
+          <%= button_to admin_approve_coach_approval_file_path(@coach, file), method: :post, params: { version: file[:row_version] }, class: "btn primary" do %><%= admin_icon("check") %> Approve<% end %>
+        </div>
+      <% end %>
+      <% unless file.status == "rejected" %>
+        <details class="mt">
+          <summary class="muted"><%= admin_icon("x") %> <%= approved ? "Take back approval…" : "Reject…" %></summary>
+          <%= form_with url: admin_reject_coach_approval_file_path(@coach, file), method: :post do %>
+            <input type="hidden" name="version" value="<%= file[:row_version] %>">
+            <div class="form-row">
+              <label for="reason-<%= file.id %>">What is wrong with it?</label>
+              <input type="text" id="reason-<%= file.id %>" name="reason" required maxlength="<%= Admin::ReasonText::MAX %>">
+            </div>
+            <% if approved %><p class="muted"><small>Clients can't book <%= sport_name(document.sport).downcase %> with this coach until a new one is approved. Booked sessions go ahead.</small></p><% end %>
+            <button type="submit" class="btn danger"><%= admin_icon("x") %> <%= approved ? "Take back approval" : "Reject" %></button>
+          <% end %>
+        </details>
+      <% end %>
+    </div>
+  <% end %>
+  <% if entry.files.empty? %><p class="empty">Not added yet.</p><% end %>
+  <details class="mt">
+    <summary class="muted"><%= admin_icon("plus") %> Add it yourself…</summary>
+    <%= form_with url: admin_coach_approval_document_file_path(@coach, document), method: :post, multipart: true do %>
+      <div class="form-row">
+        <label for="file-<%= document.id %>"><%= document.show_to_clients ? "Photo (JPG, PNG or WebP, up to 5 MB)" : "Photo or PDF, up to 10 MB" %></label>
+        <input type="file" id="file-<%= document.id %>" name="file" accept="image/jpeg,image/png,image/webp<%= ",application/pdf" unless document.show_to_clients %>" required>
+      </div>
+      <p class="muted"><small>It is approved at once, since you have seen it.</small></p>
+      <button type="submit" class="btn"><%= admin_icon("check") %> Add file</button>
+    <% end %>
+  </details>
+</div>

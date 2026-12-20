@@ -208,7 +208,7 @@ module ProviderApp
     def self.check_time!(req, booking, now)
       # A new session, so the coach must be one clients can book: CoachNa may have taken the approval back since it was asked.
       orig = booking.slot
-      raise ApiError.new(409, "coach not approved") unless ProviderApp::CoachApproval.takes_clients?(orig.provider, orig.coach_id, orig.sport)
+      raise ApiError.new(409, "coach not approved") unless ProviderApp::SportDocumentService.takes_clients?(orig.provider, orig.coach_id, orig.sport)
 
       lead = req.starts_at - now
       raise ApiError.new(409, "invalid time") if lead < MIN_LEAD || lead > WINDOW

@@ -13,10 +13,17 @@ require "rails/test_help"
 # Most tests are about coaches clients can already book, so a member made here directly is approved. What CoachNa has not
 # decided yet is made through ProviderApp::AcademyCoaches, or says "waiting" itself (coach_approval_test.rb).
 GymUser.attribute :approval_status, :string, default: "approved"
-# An approved swimming coach has both cards.
+# The two documents every database starts with (Node migration 0111).
+[ [ "Lifeguard card", "بطاقة المنقذ" ], [ "Swim instructor card", "بطاقة مدرب السباحة" ] ].each_with_index do |(en, ar), i|
+  SportDocument.active.find_by(sport: "swimming", name_en: en) ||
+    SportDocument.create!(sport: "swimming", name_en: en, name_ar: ar, from_academy_coach: true, show_to_clients: true, created_at: Time.utc(2026, 1, 1) + i)
+end
+# An approved coach has every document of their sports.
 GymUser.after_create do
   if provider.kind == "academy" && approval_status == "approved"
-    ProviderApp::CoachApproval.needed_kinds(self).each { |kind| coach_cards.create!(kind: kind, image_key: "test/#{kind}.jpg", image_mime: "image/jpeg", status: "approved") }
+    SportDocument.active.where(from_academy_coach: true, sport: ProviderApp::CoachDocumentsDto.sports(self)).find_each do |document|
+      sport_document_files.create!(sport_document: document, provider: provider, file_key: "test/#{document.id}.jpg", file_mime: "image/jpeg", status: "approved")
+    end
   end
 end
 

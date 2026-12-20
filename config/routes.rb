@@ -107,9 +107,10 @@ Rails.application.routes.draw do
     post   "coaches",              to: "coaches#create"
     patch  "coaches/:id",          to: "coaches#update"
     delete "coaches/:id",          to: "coaches#destroy"
-    post   "coaches/:id/cards",    to: "coach_cards#create"
-    get    "coaches/:id/cards/:card_id/file", to: "coach_cards#file"
-    post   "coaches/:id/send",     to: "coach_cards#send_again"
+    get    "sport-documents",      to: "sport_documents#index"
+    post   "coaches/:id/sport-documents/:document_id/file", to: "sport_documents#create"
+    get    "coaches/:id/sport-document-files/:file_id", to: "sport_documents#file"
+    post   "coaches/:id/send",     to: "sport_documents#send_again"
     patch  "social-links",         to: "social_links#update"
     get  "profile/status",          to: "review#status"
     post "profile/submit",          to: "review#submit"
@@ -243,10 +244,10 @@ Rails.application.routes.draw do
     get "coach-approvals/:id", to: "coach_approvals#show", as: :coach_approval
     post "coach-approvals/:id/approve", to: "coach_approvals#approve", as: :approve_coach_approval
     post "coach-approvals/:id/reject", to: "coach_approvals#reject", as: :reject_coach_approval
-    post "coach-approvals/:id/cards", to: "coach_approvals#add_card", as: :coach_approval_cards
-    get "coach-approvals/:id/cards/:card_id", to: "coach_approvals#card", as: :coach_approval_card
-    post "coach-approvals/:id/cards/:card_id/approve", to: "coach_approvals#approve_card", as: :approve_coach_approval_card
-    post "coach-approvals/:id/cards/:card_id/reject", to: "coach_approvals#reject_card", as: :reject_coach_approval_card
+    post "coach-approvals/:id/documents/:document_id/file", to: "coach_approvals#add_file", as: :coach_approval_document_file
+    get "coach-approvals/:id/files/:file_id", to: "coach_approvals#file", as: :coach_approval_file
+    post "coach-approvals/:id/files/:file_id/approve", to: "coach_approvals#approve_file", as: :approve_coach_approval_file
+    post "coach-approvals/:id/files/:file_id/reject", to: "coach_approvals#reject_file", as: :reject_coach_approval_file
     get "providers", to: "providers#index", as: :providers
     get "providers/new", to: "providers#new", as: :new_provider
     post "providers", to: "providers#create"
@@ -311,6 +312,7 @@ Rails.application.routes.draw do
     resources :sport_photos, path: "sport-photos", only: %i[index update destroy] do
       get :image, on: :member
     end
+    resources :sport_documents, path: "sport-documents", only: %i[index new create edit update destroy]
     resources :home_banners, path: "home-banners", only: %i[index new create edit update destroy] do
       member do
         get :image

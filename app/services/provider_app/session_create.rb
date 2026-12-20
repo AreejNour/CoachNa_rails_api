@@ -24,7 +24,7 @@ module ProviderApp
       attrs[:sport] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport])
 
       # A coach CoachNa hasn't approved can have sessions, but nobody is put in them or told about them.
-      shown = ProviderApp::CoachApproval.takes_clients?(provider, attrs[:coach_id], attrs[:sport])
+      shown = ProviderApp::SportDocumentService.takes_clients?(provider, attrs[:coach_id], attrs[:sport])
       raise ApiError.new(409, "coach not approved") if client_id.present? && !shown
 
       slot = nil

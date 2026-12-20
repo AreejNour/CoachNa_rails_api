@@ -2,7 +2,7 @@ module Admin
   # What still keeps an approved private coach or academy out of the client app. Mirrors the client
   # listing in coaches_api (src/training/training.service.ts, "Only bookable providers"): an active
   # branch, a weekly slot published on an active branch, an active session package and, at an academy, a coach of one
-  # of those slots who takes clients (approved, with the cards their sport asks for). Keep in step.
+  # of those slots who takes clients (approved, with the documents their sport asks for). Keep in step.
   module ProviderGoLive
     def self.missing(provider)
       active_branches = provider.branches.where(status: "active")

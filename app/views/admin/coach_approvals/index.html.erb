@@ -7,13 +7,13 @@
 
 <%
   filters = Admin::ListFilters.new(path: ->(p) { admin_coach_approvals_path(p) })
-  filters.group(:tab, title: "Show", icon: "check", value: @tab, all: "all", counts: @counts, options: { "ready" => "Ready to check", "missing" => "Cards missing" })
+  filters.group(:tab, title: "Show", icon: "check", value: @tab, all: "all", counts: @counts, options: { "ready" => "Ready to check", "missing" => "Documents missing" })
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@coaches.size, "coach", "coaches") %>
 
 <div class="card">
   <% if @coaches.empty? %>
-    <div class="card-body"><p class="empty"><%= @tab == "ready" ? "Nobody is waiting. New coaches appear here as soon as they're ready to check." : @tab == "all" ? "Nobody is waiting." : "No cards are missing." %></p></div>
+    <div class="card-body"><p class="empty"><%= @tab == "ready" ? "Nobody is waiting. New coaches appear here as soon as they're ready to check." : @tab == "all" ? "Nobody is waiting." : "No documents are missing." %></p></div>
   <% else %>
     <div class="scroll-x">
     <table>

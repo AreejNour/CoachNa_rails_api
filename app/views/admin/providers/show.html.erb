@@ -323,7 +323,8 @@
 <% end %>
 
 <% if @provider.kind == "academy" %>
-  <% members = @provider.gym_users.current.includes(:coach_cards, :provider).order(Arel.sql("is_owner DESC"), :created_at).to_a %>
+  <% members = @provider.gym_users.current.includes(:provider).order(Arel.sql("is_owner DESC"), :created_at).to_a %>
+  <% coach_documents = ProviderApp::CoachDocumentsDto.load(members) %>
   <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>
   <% branch_names = @provider.branches.active.pluck(:id, :name).to_h %>
   <div class="card">
@@ -350,7 +351,7 @@
           <dt>Coach</dt><dd><%= member.name %> <%= content_tag(:span, "Owner", class: "pill muted") if member.is_owner %></dd>
           <dt>Phone</dt><dd><%= member.phone %></dd>
           <dt>Account</dt><dd><%= status_pill(member.status) %></dd>
-          <% if member.coaches %><dt>Approval</dt><dd><%= coach_approval_pill(member) %> <%= link_to "Review", admin_coach_approval_path(member) %></dd><% end %>
+          <% if member.coaches %><dt>Approval</dt><dd><%= coach_approval_pill(member, coach_documents.for(member)) %> <%= link_to "Review", admin_coach_approval_path(member) %></dd><% end %>
           <dt>Sports</dt><dd><%= sports_text %></dd>
           <dt>Details</dt><dd><%= coach_details_line(member) %></dd>
           <dt>Works at</dt><dd><%= (assigned[member.id] || []).filter_map { branch_names[_1] }.join(", ").presence || "—" %></dd>

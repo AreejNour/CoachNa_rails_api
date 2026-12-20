@@ -28,7 +28,7 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     empty = session(rule)
     sub = package(used: 2)
     payment = Payment.find_by(subscription_id: sub.id)
-    card(@sara)
+    sport_file(@sara)
     document
     ProviderRefreshToken.create!(gym_user_id: @sara.id, token: "t-#{SecureRandom.hex}", expires_at: 1.day.from_now)
     DeviceToken.create!(owner_type: "provider", owner_id: @owner.id, token: "d-#{SecureRandom.hex}", platform: "android", language: "en")
@@ -44,7 +44,7 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal "cancelled", sub.reload.status
     assert_equal Time.current, payment.reload.refund_needed_at
     assert_equal 0, ProviderRefreshToken.where(gym_user_id: @sara.id).count + DeviceToken.where(owner_id: @owner.id).count
-    assert_equal 0, CoachCard.where(gym_user_id: [ @owner.id, @sara.id, @omar.id ]).count + Document.where(provider_id: @provider.id).count
+    assert_equal 0, SportDocumentFile.where(gym_user_id: [ @owner.id, @sara.id, @omar.id ]).count + Document.where(provider_id: @provider.id).count
     assert_equal "deleted", ProviderStatusChange.where(provider_id: @provider.id).sole.to_status
     note = Notification.where(recipient_type: "client", recipient_id: @client.id).sole
     assert_equal [ "provider_closed", "Your package with Place has ended" ], [ note.type, note.title_en ]
@@ -180,12 +180,12 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
   end
 
   test "files go after the save, and one that fails doesn't undo it" do
-    card(@sara)
+    sport_file(@sara)
     gone = []
-    keys = @sara.coach_cards.pluck(:image_key)
+    keys = @sara.sport_document_files.pluck(:file_key)
     swap_method(Storage.current, :delete, ->(key) { gone << key; raise "disk" }) { save(rows_for(@sara)) }
     assert_equal keys.sort, gone.sort
-    assert_not CoachCard.exists?(gym_user_id: @sara.id)
+    assert_not SportDocumentFile.exists?(gym_user_id: @sara.id)
     assert_equal "removed", @sara.reload.status
   end
 end

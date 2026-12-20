@@ -1,0 +1,57 @@
+module ProviderApp
+  # What a file sent for a sport document, or the team's decision on one, changes.
+  class SportDocumentService
+    # The owner may put things right in these, also while CoachNa reviews the academy.
+    OPEN_STATUSES = %w[incomplete pending_review approved].freeze
+
+    # `document`: the one it is about. `gone`: files that make room. `added`: the new file's status, or nil. `decided`: the file that gets
+    # `status` and `reason`, or nil. `waits_again`: it is CoachNa's turn from now. `opened`: the sport that had a document missing and
+    # now has none, for a coach and an academy that are approved; nil otherwise.
+    Change = Data.define(:document, :gone, :added, :decided, :status, :reason, :waits_again, :opened) do
+      def initialize(added: nil, decided: nil, status: nil, reason: nil, waits_again: false, opened: nil, **) = super
+    end
+
+    # Whether clients may see and book this coach for this sport; nil coach = the owner. Used on its own, so it reads by itself.
+    def self.takes_clients?(provider, coach_id, sport) = CoachDocumentsContext.takes_clients?(provider_id: provider.id, coach_id: coach_id, sport: sport)
+
+    # `documents`: the coach's, from CoachDocumentsDto#for.
+    def initialize(coach, documents) = (@coach, @documents = coach, documents)
+
+    # The owner's file waits beside the approved one. The team's own is approved at once, in place of both.
+    def add(document_id, by_team:)
+      entry = @documents.entry(document_id)
+      after = @documents.with(document_id, approved: by_team ? Sent.new("approved") : entry.approved, open: by_team ? nil : Sent.new("waiting"))
+      Change.new(document: entry.document, gone: by_team ? entry.files : [ entry.open ].compact, added: by_team ? "approved" : "waiting",
+                 waits_again: !by_team && (@coach.approval_status == "approved" || (!@documents.complete? && after.complete?)),
+                 opened: opened(entry, after))
+    end
+
+    # It takes the place of the approved one.
+    def approve(file)
+      entry = @documents.entry_of(file.id)
+      after = @documents.with(entry.document.id, approved: file, open: nil)
+      Change.new(document: entry.document, gone: [ entry.approved ].compact, decided: file, status: "approved", opened: opened(entry, after))
+    end
+
+    # Also takes back an approval. With a newer file beside it there is no room for two refused ones: the old one goes.
+    def reject(file, reason)
+      entry = @documents.entry_of(file.id)
+      return Change.new(document: entry.document, gone: [ file ], reason: reason) if file.status == "approved" && entry.open
+
+      Change.new(document: entry.document, gone: [], decided: file, status: "rejected", reason: reason)
+    end
+
+    # The new file, before it has a row.
+    Sent = Data.define(:status)
+    private_constant :Sent
+
+    private
+
+    def opened(entry, after)
+      sport = entry.document.sport
+      return unless @coach.approval_status == "approved" && @coach.provider.status == "approved"
+
+      sport if !@documents.approved?(sport) && after.approved?(sport)
+    end
+  end
+end

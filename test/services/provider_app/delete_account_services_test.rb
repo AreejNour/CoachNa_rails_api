@@ -35,10 +35,10 @@ class ProviderApp::DeleteAccountServicesTest < ActiveSupport::TestCase
     assert_equal [ @owner.id, "Sara" ], [ plan.tell_owner, plan.leaving_name ]
   end
 
-  test "cards of everyone who goes, documents with the owner" do
-    card(@sara)
+  test "sport documents of everyone who goes, documents with the owner" do
+    sport_file(@sara)
     document
-    assert_equal @sara.coach_cards.ids.sort, decide(@sara)[:erase].card_keys.keys.sort
+    assert_equal @sara.sport_document_files.ids.sort, decide(@sara)[:erase].sport_file_keys.keys.sort
     assert_empty decide(@sara)[:erase].document_paths
     assert_equal 1, decide(@owner)[:erase].document_paths.size
   end

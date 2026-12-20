@@ -1,20 +1,16 @@
 module Admin
-  # The team's decision on an academy's coach and on each of their cards. While the coach waits, marks on cards tell
-  # nobody: the decision on the coach is the one message. For an approved coach, the mark on a card is the message.
+  # The team's decision on an academy's coach. Their files are decided one by one (DecideSportFileOrchestrator).
   module CoachApprovalDecision
     class Error < StandardError; end
-
-    Approval = ProviderApp::CoachApproval
-    Events = ProviderApp::CoachApprovalEvents
 
     class << self
       def approve!(coach:, admin:)
         decide!(coach) do
           raise Error, "This coach is already approved." if coach.approval_status == "approved"
-          raise Error, "Approve both cards first." unless Approval.cards_approved?(coach)
+          raise Error, "Approve every document first." unless ProviderApp::CoachDocumentsDto.load([ coach ]).for(coach).approved?
 
           coach.update!(approval_status: "approved", approval_reason: nil, approval_decided_at: Time.current, approval_decided_by: admin.id)
-          Events.approved!(coach)
+          tell!(coach) { _1.approved(standing(coach)) }
         end
       end
 
@@ -25,55 +21,13 @@ module Admin
           raise Error, "This coach is already rejected." if coach.approval_status == "rejected"
 
           coach.update!(approval_status: "rejected", approval_reason: text, approval_decided_at: Time.current, approval_decided_by: admin.id)
-          Events.rejected!(coach, text)
+          tell!(coach) { _1.rejected(text) }
         end
       end
 
-      def approve_card!(coach:, card:, admin:)
-        old = []
-        decide!(coach) do
-          card.reload
-          raise Error, "This card was already decided." unless card.status == "waiting"
-
-          had_all = Approval.cards_approved?(coach)
-          old = coach.coach_cards.where(kind: card.kind, status: "approved").to_a
-          old.each(&:destroy!)
-          card.update!(status: "approved", rejection_reason: nil, decided_at: Time.current, decided_by: admin.id)
-          coach.coach_cards.reset
-          Events.cards_ready!(coach) if coach.approval_status == "approved" && !had_all && Approval.cards_approved?(coach)
-        end
-        old.each { Admin::BannerImage.delete(_1.image_key) }
-      end
-
-      def reject_card!(coach:, card:, admin:, reason:)
-        text = reason!(reason)
-        decide!(coach) do
-          card.reload
-          raise Error, "This card was already decided." unless card.status == "waiting"
-
-          card.update!(status: "rejected", rejection_reason: text, decided_at: Time.current, decided_by: admin.id)
-          Events.card_rejected!(coach, card) if coach.approval_status == "approved"
-        end
-      end
-
-      # What to write to the owner when cards were rejected: their reasons, each with its card.
-      def suggested_reason(coach)
-        Approval.cards(coach).filter_map { |c| c[:open] }.select { _1.status == "rejected" }
-                .map { "#{Events::CARD[_1.kind][:en].upcase_first}: #{_1.rejection_reason}" }.join("\n")
-      end
-
-      private
-
-      def decide!(coach)
-        coach.with_lock do
-          raise Error, "This coach was removed." if coach.status == "removed"
-
-          coach.coach_cards.reset
-          yield
-        end
-        coach
-      rescue ActiveRecord::RecordNotFound
-        raise Error, "The owner replaced this card. Look at the new one."
+      # What to write to the owner when files were rejected: their reasons, each with its document.
+      def suggested_reason(documents)
+        documents.entries.select { _1.open&.status == "rejected" }.map { "#{_1.document.name_en}: #{_1.open.rejection_reason}" }.join("\n")
       end
 
       def reason!(value)
@@ -82,6 +36,32 @@ module Admin
         raise Error, "The reason must be #{Admin::ReasonText::MAX} characters or fewer." if Admin::ReasonText.too_long?(text)
 
         text
+      end
+
+      private
+
+      def decide!(coach)
+        coach.with_lock do
+          raise Error, "This coach was removed." if coach.status == "removed"
+
+          yield
+        end
+        coach
+      end
+
+      def tell!(coach)
+        notice = yield ProviderApp::CoachNoticeService.new(coach, owner: ProviderApp::CoachDocumentsContext.owner(coach.provider_id))
+        rows = ProviderApp::OwnerNoticeMapper.call([ notice ], now: Time.current)
+        CoachApp::Outbox.save_all!(notifications: rows.notifications, messages: rows.messages)
+      end
+
+      # What is left before clients can book an approved coach (CoachNoticeService::APPROVED).
+      def standing(coach)
+        provider = coach.provider
+        return :academy_waits if provider.status != "approved"
+        return :no_times if provider.availability_rules.where(published: true, coach_id: coach.is_owner ? [ nil, coach.id ] : coach.id).none?
+
+        Admin::ProviderGoLive.missing(provider).empty? ? :open : :gaps
       end
     end
   end

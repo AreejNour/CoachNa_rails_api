@@ -10,7 +10,7 @@ module ProviderApp
     Place = Data.define(:id, :version)
     # `place`: the academy or private coach that goes with its owner (nil for an academy coach). `tell_owner`: the owner
     # to tell that an academy coach left (nil otherwise).
-    Erase = Data.define(:people, :place, :card_keys, :document_paths, :tell_owner, :leaving_name)
+    Erase = Data.define(:people, :place, :sport_file_keys, :document_paths, :tell_owner, :leaving_name)
 
     def initialize(account) = @account = account
 
@@ -18,7 +18,7 @@ module ProviderApp
     def erase
       people = @account.members.map { Person.new(id: _1.id, phone: _1.phone, mark: mark(_1), version: @account.version(_1.id)) }
       place = Place.new(id: @account.provider.id, version: @account.version(@account.provider.id)) if @account.owner?
-      Erase.new(people: people, place: place, card_keys: @account.card_keys, document_paths: @account.document_paths,
+      Erase.new(people: people, place: place, sport_file_keys: @account.sport_file_keys, document_paths: @account.document_paths,
                 tell_owner: (@account.owner_id unless @account.owner?), leaving_name: @account.user.name)
     end
 

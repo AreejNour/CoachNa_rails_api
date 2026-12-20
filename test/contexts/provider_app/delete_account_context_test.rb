@@ -79,15 +79,15 @@ class ProviderApp::DeleteAccountContextTest < ActiveSupport::TestCase
     assert_equal [ @owner.id, @sara.id, @omar.id ].sort, loaded.coaching.map { _1["id"] }.sort
   end
 
-  test "swimming cards of everyone who goes, documents only with the owner" do
-    sara_card, omar_card = card(@sara), card(@omar)
+  test "sport documents of everyone who goes, documents only with the owner" do
+    sara_file, omar_file = sport_file(@sara), sport_file(@omar)
     doc = document
-    assert_includes load_account(@sara).cards.map { _1["id"] }, sara_card.id
-    assert_equal @sara.coach_cards.ids.sort, load_account(@sara).cards.map { _1["id"] }.sort
+    assert_includes load_account(@sara).sport_files.map { _1["id"] }, sara_file.id
+    assert_equal @sara.sport_document_files.ids.sort, load_account(@sara).sport_files.map { _1["id"] }.sort
     assert_empty load_account(@sara).documents
     owner = load_account(@owner)
-    assert_includes owner.cards.map { _1["id"] }, omar_card.id
-    assert_equal CoachCard.where(gym_user_id: [ @owner.id, @sara.id, @omar.id ]).ids.sort, owner.cards.map { _1["id"] }.sort
+    assert_includes owner.sport_files.map { _1["id"] }, omar_file.id
+    assert_equal SportDocumentFile.where(gym_user_id: [ @owner.id, @sara.id, @omar.id ]).ids.sort, owner.sport_files.map { _1["id"] }.sort
     assert_equal [ doc.file_path ], owner.documents.map { _1["file_path"] }
   end
 

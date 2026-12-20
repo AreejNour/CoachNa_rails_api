@@ -1,20 +1,25 @@
 module Admin
-  # The coaches of academies, one by one: who waits for the team, and the page to decide on one of them and their cards.
+  # The coaches of academies, one by one: who waits for the team, and the page to decide on one of them and their documents.
   class CoachApprovalsController < BaseController
+    include SendsSportFile
+
     TABS = %w[ready missing all].freeze
+    FILE_ERRORS = { 400 => "Choose a JPG, PNG, WebP or PDF file up to 10 MB. A document clients see must be a photo, up to 5 MB and at least 500 px wide.",
+                    404 => "This document isn't asked for any more." }.freeze
 
     before_action :load_coach, except: :index
 
-    # Oldest first. A coach whose cards aren't there yet is apart: nobody can decide on them.
+    # Oldest first. A coach whose documents aren't there yet is apart: nobody can decide on them.
     def index
-      ready, missing = Admin::CoachApprovalQueue.split
+      queue = Admin::CoachApprovalQueue.split
+      ready, missing = queue.ready, queue.missing
       @counts = { "ready" => ready.size, "missing" => missing.size }
       @tab = params[:tab].presence_in(TABS) || "ready"
       @coaches = { "ready" => ready, "missing" => missing, "all" => ready + missing }.fetch(@tab)
     end
 
     def show
-      @cards = ProviderApp::CoachApproval.cards(@coach)
+      @documents = ProviderApp::CoachDocumentsDto.load([ @coach ]).for(@coach)
       @booked = ProviderApp::AcademyCoaches.booked_upcoming_slots(@provider, @coach).count
     end
 
@@ -26,30 +31,25 @@ module Admin
       decide("#{@coach.name} is rejected. The owner has been told why.") { Admin::CoachApprovalDecision.reject!(coach: @coach, admin: current_admin, reason: params[:reason]) }
     end
 
-    def approve_card
-      decide("Card approved.") { Admin::CoachApprovalDecision.approve_card!(coach: @coach, card: card!, admin: current_admin) }
+    def approve_file
+      decide("File approved.") { decide_file(:approve) }
     end
 
-    def reject_card
-      decide("Card rejected.") { Admin::CoachApprovalDecision.reject_card!(coach: @coach, card: card!, admin: current_admin, reason: params[:reason]) }
+    def reject_file
+      decide("File rejected.") { decide_file(:reject) }
     end
 
-    # The team has the card in hand: approved at once.
-    def add_card
-      ProviderApp::CoachApproval.add_card!(@coach, params[:kind].to_s, params[:file], by_admin: current_admin)
-      redirect_to admin_coach_approval_path(@coach), notice: "Card added and approved."
-    rescue Admin::BannerImage::Invalid => e
-      redirect_to admin_coach_approval_path(@coach), alert: e.message
-    rescue ApiError
-      redirect_to admin_coach_approval_path(@coach), alert: "Choose which card this is."
+    # The team has the document in hand: approved at once.
+    def add_file
+      input = ProviderApp::SportFileInputValidator.call!(params[:file])
+      ProviderApp::AddSportFileOrchestrator.call(coach: @coach, document_id: params[:document_id], input: input, by_admin: current_admin)
+      redirect_to admin_coach_approval_path(@coach), notice: "File added and approved."
+    rescue ApiError => e
+      redirect_to admin_coach_approval_path(@coach), alert: FILE_ERRORS.fetch(e.status, "Something else changed at the same moment. Try again.")
     end
 
-    def card
-      response.headers["Cache-Control"] = "no-store"
-      card = card!
-      send_data Storage.current.read(card.image_key), type: card.image_mime, disposition: "inline"
-    rescue Storage::NotFound, Admin::CoachApprovalDecision::Error
-      head :not_found
+    def file
+      send_sport_file(@coach, params[:file_id]) || head(:not_found)
     end
 
     private
@@ -61,8 +61,8 @@ module Admin
       redirect_to admin_coach_approval_path(@coach), alert: e.message
     end
 
-    def card!
-      @coach.coach_cards.find_by(id: params[:card_id]) || raise(Admin::CoachApprovalDecision::Error, "The owner replaced this card. Look at the new one.")
+    def decide_file(decision)
+      Admin::DecideSportFileOrchestrator.call(coach: @coach, file_id: params[:file_id], version: params[:version], decision: decision, reason: params[:reason], admin: current_admin)
     end
 
     def load_coach

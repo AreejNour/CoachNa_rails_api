@@ -2467,25 +2467,56 @@ CREATE TABLE public.provider_photos (
 CREATE INDEX provider_photos_provider_idx ON public.provider_photos USING btree (provider_id, "position");
 CREATE INDEX provider_photos_branch_idx ON public.provider_photos USING btree (branch_id, "position");
 
--- The cards an academy's coach is asked for, and who takes clients (Node migration 0102). Rails writes the cards.
-CREATE TABLE public.coach_cards (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    gym_user_id uuid NOT NULL REFERENCES public.gym_users(id) ON DELETE CASCADE,
-    kind text NOT NULL,
-    image_key text NOT NULL,
-    image_mime text NOT NULL,
-    status text DEFAULT 'waiting'::text NOT NULL,
-    rejection_reason text,
-    decided_at timestamp with time zone,
-    decided_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT coach_cards_kind_valid CHECK ((kind = ANY (ARRAY['lifeguard'::text, 'swim_instructor'::text]))),
-    CONSTRAINT coach_cards_status_valid CHECK ((status = ANY (ARRAY['waiting'::text, 'approved'::text, 'rejected'::text])))
+-- Sport documents, and who takes clients (Node migration 0111).
+-- The documents CoachNa requires for each sport: admin's own list, in place of the two fixed swimming cards (0102).
+-- Written by Rails. Who sends one: the academy itself, each of its coaches, a private coach, or any mix.
+CREATE TABLE public.sport_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  sport text NOT NULL,
+  name_en text NOT NULL,
+  name_ar text NOT NULL,
+  from_academy boolean NOT NULL DEFAULT false,
+  from_academy_coach boolean NOT NULL DEFAULT false,
+  from_private_coach boolean NOT NULL DEFAULT false,
+  show_to_clients boolean NOT NULL DEFAULT false,
+  archived_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT sport_documents_sender CHECK (from_academy OR from_academy_coach OR from_private_coach),
+  CONSTRAINT sport_documents_names CHECK (char_length(name_en) BETWEEN 1 AND 60 AND char_length(name_ar) BETWEEN 1 AND 60)
 );
-CREATE UNIQUE INDEX coach_cards_one_approved ON public.coach_cards USING btree (gym_user_id, kind) WHERE (status = 'approved'::text);
-CREATE UNIQUE INDEX coach_cards_one_open ON public.coach_cards USING btree (gym_user_id, kind) WHERE (status <> 'approved'::text);
-
+-- No two documents of a sport share a name, whatever the case. A removed one gives its name back. They also find a sport's documents.
+CREATE UNIQUE INDEX sport_documents_name_en_unique ON public.sport_documents (sport, lower(name_en)) WHERE archived_at IS NULL;
+CREATE UNIQUE INDEX sport_documents_name_ar_unique ON public.sport_documents (sport, lower(name_ar)) WHERE archived_at IS NULL;
+-- The files sent for them. No gym_user_id: the academy's or private coach's own. Served only through the servers, which
+-- check each time who asks. A new file waits beside the approved one, which counts until then.
+CREATE TABLE public.sport_document_files (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  sport_document_id uuid NOT NULL REFERENCES public.sport_documents(id),
+  provider_id uuid NOT NULL REFERENCES public.providers(id) ON DELETE CASCADE,
+  gym_user_id uuid REFERENCES public.gym_users(id) ON DELETE CASCADE,
+  file_key text NOT NULL,
+  file_mime text NOT NULL,
+  original_filename text,
+  byte_size integer,
+  status text NOT NULL DEFAULT 'waiting',
+  rejection_reason text,
+  decided_at timestamptz,
+  decided_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT sport_document_files_status_valid CHECK (status IN ('waiting', 'approved', 'rejected'))
+);
+CREATE UNIQUE INDEX sport_document_files_one_approved ON public.sport_document_files (provider_id, gym_user_id, sport_document_id) NULLS NOT DISTINCT WHERE status = 'approved';
+-- Also finds the files waiting for CoachNa.
+CREATE UNIQUE INDEX sport_document_files_one_open ON public.sport_document_files (provider_id, gym_user_id, sport_document_id) NULLS NOT DISTINCT WHERE status <> 'approved';
+CREATE INDEX sport_document_files_provider_idx ON public.sport_document_files (provider_id);
+CREATE INDEX sport_document_files_coach_idx ON public.sport_document_files (gym_user_id);
+CREATE INDEX sport_document_files_document_idx ON public.sport_document_files (sport_document_id);
+-- Whether clients may see and book this coach for this sport: the one place that says so, asked by Node and Rails.
+-- Always for a private coach or gym. At an academy: an approved member who coaches (no coach = the owner), with no
+-- required document of the sport missing an approved file. A time without a sport counts as every sport its coach teaches.
+-- The way it looks documents up (what is missing, at each call): approved by the project owner 2026-12-20.
 CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT p.kind <> 'academy' OR EXISTS (
@@ -2493,10 +2524,15 @@ LANGUAGE sql STABLE AS $$
     WHERE m.provider_id = p.id
       AND CASE WHEN of_coach IS NULL THEN m.is_owner ELSE m.id = of_coach END
       AND m.status <> 'removed' AND m.coaches AND m.approval_status = 'approved'
-      AND (
-        NOT CASE WHEN of_sport IS NOT NULL THEN of_sport = 'swimming'
-                 ELSE (CASE WHEN jsonb_array_length(p.sports) > 0 THEN p.sports ELSE m.sports END) @> '["swimming"]'::jsonb END
-        OR (SELECT count(*) FROM public.coach_cards c WHERE c.gym_user_id = m.id AND c.status = 'approved') = 2
+      AND NOT EXISTS (
+        SELECT 1 FROM public.sport_documents d
+        WHERE d.archived_at IS NULL AND d.from_academy_coach
+          AND d.sport = ANY (CASE WHEN of_sport IS NOT NULL THEN ARRAY[of_sport]
+                                  ELSE ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_array_length(p.sports) > 0 THEN p.sports ELSE m.sports END)) END)
+          AND NOT EXISTS (
+            SELECT 1 FROM public.sport_document_files f
+            WHERE f.provider_id = p.id AND f.gym_user_id = m.id AND f.sport_document_id = d.id AND f.status = 'approved'
+          )
       )
   )
   FROM public.providers p WHERE p.id = of_provider
@@ -2610,7 +2646,6 @@ CREATE INDEX payments_possible_double_idx ON public.payments USING btree (possib
 CREATE INDEX payments_refund_needed_idx ON public.payments USING btree (refund_needed_at) WHERE (refund_needed_at IS NOT NULL);
 CREATE INDEX gym_users_email_lower_idx ON public.gym_users USING btree (lower((email)::text));
 CREATE INDEX gym_users_blocked_phone_mark_idx ON public.gym_users USING btree (blocked_phone_mark) WHERE (blocked_phone_mark IS NOT NULL);
-CREATE INDEX coach_cards_gym_user_idx ON public.coach_cards USING btree (gym_user_id);
 
 -- CoachNa_api seat_waits, and drizzle/0109_client_deleted.sql.
 CREATE TABLE public.seat_waits (

@@ -24,20 +24,20 @@ module ProviderApp
         coach = provider.gym_users.find_by(phone: phone, status: %w[removed invited])
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
 
-        old_photos = []
+        old_files = []
         coach ||= provider.gym_users.new(phone: phone, approval_status: "waiting")
         SessionSport.changing!(provider) do
           # The number may belong to someone else by now: the old email must not reset their password, nor
           # the old details describe them.
           if coach.status == "removed"
             coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: [])
-            old_photos = CoachApproval.start_over!(coach)
+            old_files = start_over!(coach)
           end
           coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false,
                         **details)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
-        old_photos.each { Admin::BannerImage.delete(_1) }
+        old_files.each { Admin::BannerImage.delete(_1) }
         send_invite(provider, coach)
         coach
       rescue ActiveRecord::RecordNotUnique
@@ -101,6 +101,16 @@ module ProviderApp
       end
 
       private
+
+      # Someone new on a number that was here before starts again, with none of the old files. Returns the stored files, for
+      # the caller to delete once the change is saved.
+      def start_over!(coach)
+        files = SportDocumentFile.where(provider_id: coach.provider_id, gym_user_id: coach.id)
+        keys = files.pluck(:file_key)
+        files.delete_all
+        coach.assign_attributes(approval_status: "waiting", approval_reason: nil, approval_decided_at: nil, approval_decided_by: nil, approval_waiting_since: Time.current)
+        keys
+      end
 
       # After the commit (never for a rolled-back add). A failed send must not undo the add: the owner can
       # add the coach again to resend. +invite_sms_sent+ tells the caller whether it went out.

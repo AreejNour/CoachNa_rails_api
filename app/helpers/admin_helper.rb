@@ -72,17 +72,30 @@ module AdminHelper
     [ branch.pool_features.filter_map { POOL_FEATURE_LABELS[_1] }.join(", ").presence, branch.pool_note ].compact.join(" · ").presence
   end
 
-  COACH_CARD_LABELS = { "lifeguard" => "Lifeguard card", "swim_instructor" => "Swim instructor card" }.freeze
-
-  # Where an academy's coach stands with the team.
-  def coach_approval_pill(coach)
+  # Where an academy's coach stands with the team. `documents`: theirs, from CoachDocumentsDto#for.
+  def coach_approval_pill(coach, documents)
     label, kind = case coach.approval_status
-    when "approved" then ProviderApp::CoachApproval.cards_approved?(coach) ? [ "Approved", "ok" ] : [ "Approved, swimming waits for cards", "warn" ]
+    when "approved" then documents.approved? ? [ "Approved", "ok" ] : [ "Approved, documents missing for #{sports_waiting(documents)}", "warn" ]
     when "rejected" then [ "Rejected", "danger" ]
-    else ProviderApp::CoachApproval.complete?(coach) ? [ "Waiting for you", "warn" ] : [ "Cards missing", "warn" ]
+    else documents.complete? ? [ "Waiting for you", "warn" ] : [ "Documents missing", "warn" ]
     end
-    content_tag(:span, label, class: "pill #{kind}")
+    icon = { "ok" => "check", "danger" => "x" }.fetch(kind) { documents.complete? ? "clock" : "doc" }
+    content_tag(:span, safe_join([ admin_icon(icon), label ]), class: "pill #{kind}")
   end
+
+  # A file's status, with its icon.
+  SPORT_FILE_PILLS = { "waiting" => [ "clock", "Waiting", "warn" ], "approved" => [ "check", "Approved", "ok" ], "rejected" => [ "x", "Rejected", "danger" ] }.freeze
+  def sport_file_pill(file)
+    icon, label, kind = SPORT_FILE_PILLS.fetch(file.status)
+    content_tag(:span, safe_join([ admin_icon(icon), label ]), class: "pill #{kind}")
+  end
+
+  def sport_document_seen_by(document)
+    document.show_to_clients ? safe_join([ admin_icon("eye"), " Clients see it" ]) : safe_join([ admin_icon("lock"), " Only our team" ])
+  end
+
+  # "swimming and football": the sports clients can't book yet with this coach.
+  def sports_waiting(documents) = documents.waiting_for.map { sport_name(_1.document.sport).downcase }.uniq.to_sentence
 
   # Renders a coloured status badge, e.g. <%= status_pill(coach.status) %>.
   def status_pill(status)
@@ -299,6 +312,7 @@ module AdminHelper
                  [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],
     [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ],
                [ :sport_photos, "Sport photos", :admin_sport_photos_path, "dumbbell" ],
+               [ :sport_documents, "Sport documents", :admin_sport_documents_path, "doc" ],
                [ :features, "Features", :admin_features_path, "sliders" ] ] ]
   ].freeze
 

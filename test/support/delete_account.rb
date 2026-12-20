@@ -1,7 +1,7 @@
 require "support/weekly_times"
 
 # The academy of WeeklyTimes (an owner who coaches, Sara and Omar, a client), plus what deleting an account reads:
-# packages clients still use, swimming cards and the owner's documents.
+# packages clients still use, sport documents and the owner's documents.
 module DeleteAccount
   include WeeklyTimes
 
@@ -21,9 +21,10 @@ module DeleteAccount
     sub
   end
 
-  def card(coach, kind = "lifeguard")
-    # Swimming coaches of the test setup already have both (test_helper.rb).
-    coach.coach_cards.find_by(kind: kind) || CoachCard.create!(gym_user: coach, kind: kind, image_key: "cards/#{coach.id}/#{kind}.jpg", image_mime: "image/jpeg", status: "approved")
+  # Swimming coaches of the test setup already have theirs (test_helper.rb).
+  def sport_file(coach, document = SportDocument.active.find_by!(sport: "swimming", name_en: "Lifeguard card"))
+    coach.sport_document_files.find_by(sport_document: document) ||
+      SportDocumentFile.create!(sport_document: document, provider_id: coach.provider_id, gym_user: coach, file_key: "sport-documents/#{coach.id}.jpg", file_mime: "image/jpeg", status: "approved")
   end
 
   def document(kind = "id_front") = Document.create!(provider: @provider, kind: kind, file_path: "documents/#{@provider.id}/#{kind}.jpg")

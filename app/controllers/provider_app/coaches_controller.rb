@@ -6,9 +6,10 @@ module ProviderApp
     before_action :require_editable!, only: %i[create destroy]
 
     def index
-      coaches = current_provider.gym_users.current.includes(:coach_cards, :provider).order(is_owner: :desc, created_at: :asc)
+      coaches = current_provider.gym_users.current.includes(:provider).order(is_owner: :desc, created_at: :asc).to_a
+      documents = CoachDocumentsDto.load(coaches)
       assigned = CoachBranches.active_ids_by_member(coaches)
-      render_success({ coaches: coaches.map { json(_1, assigned[_1.id] || []) } })
+      render_success({ coaches: coaches.map { json(_1, assigned[_1.id] || [], documents.for(_1)) } })
     end
 
     def create
@@ -54,7 +55,7 @@ module ProviderApp
       current_provider.gym_users.current.find_by(id: id) || raise(ApiError.new(404, "not found"))
     end
 
-    def json(coach, branch_ids = CoachBranches.active_ids_by_member([ coach ])[coach.id] || [])
+    def json(coach, branch_ids = CoachBranches.active_ids_by_member([ coach ])[coach.id] || [], documents = CoachDocumentsDto.load([ coach ]).for(coach))
       {
         id: coach.id,
         name: coach.name,
@@ -64,7 +65,7 @@ module ProviderApp
         coaches: coach.coaches,
         sports: coach.sports,
         branchIds: branch_ids,
-        approval: (CoachApproval.json(coach) if coach.coaches),
+        approval: (CoachApprovalResponseDto.new(coach, documents).as_json if coach.coaches),
         **CoachDetails.json(coach)
       }
     end

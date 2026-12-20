@@ -73,13 +73,13 @@ module ProviderApp
       run("UPDATE session_replacement_requests SET status = 'withdrawn', decided_at = :now WHERE provider_id = :id AND status = 'pending'", id: @rows.place[:id])
     end
 
-    # Sign-ins on every phone, push tokens, waiting codes, cards and documents.
+    # Sign-ins on every phone, push tokens, waiting codes, sport documents and documents.
     def forget
       people = list(@rows.forget_people)
       run("DELETE FROM provider_refresh_tokens WHERE gym_user_id = ANY (CAST(:ids AS uuid[]))", ids: people)
       run("DELETE FROM device_tokens WHERE owner_type = 'provider' AND owner_id = ANY (CAST(:ids AS uuid[]))", ids: people)
       run("DELETE FROM phone_verifications WHERE phone = ANY (CAST(:phones AS text[]))", phones: text_list(@rows.forget_phones)) if @rows.forget_phones.any?
-      run("DELETE FROM coach_cards WHERE id = ANY (CAST(:ids AS uuid[]))", ids: list(@rows.forget_cards)) if @rows.forget_cards.any?
+      run("DELETE FROM sport_document_files WHERE id = ANY (CAST(:ids AS uuid[]))", ids: list(@rows.forget_sport_files)) if @rows.forget_sport_files.any?
       run("DELETE FROM documents WHERE id = ANY (CAST(:ids AS uuid[]))", ids: list(@rows.forget_documents)) if @rows.forget_documents.any?
     end
 
@@ -108,7 +108,7 @@ module ProviderApp
 
     # A file that fails to go is logged: the account is deleted all the same.
     def delete_files
-      @rows.card_keys.each { |key| forget_file("card") { Storage.current.delete(key) } }
+      @rows.sport_file_keys.each { |key| forget_file("sport document") { Storage.current.delete(key) } }
       @rows.document_paths.each { |path| forget_file("document") { DocumentStorage.delete(path) } }
     end
 

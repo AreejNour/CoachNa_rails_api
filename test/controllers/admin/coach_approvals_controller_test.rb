@@ -1,8 +1,8 @@
 require "test_helper"
-require "support/banner_images"
+require "support/sport_documents"
 
 class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
-  include BannerImages
+  include SportDocuments
 
   setup do
     @admin = AdminUser.create!(name: "Team", email: "t#{SecureRandom.hex(4)}@example.com", password: "secret-pass-1")
@@ -20,11 +20,11 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
   test "nothing without signing in" do
     get "/admin/coach-approvals"
     assert_redirected_to "/admin/login"
-    get "/admin/coach-approvals/#{@swimmer.id}/cards/#{SecureRandom.uuid}"
+    get "/admin/coach-approvals/#{@swimmer.id}/files/#{SecureRandom.uuid}"
     assert_redirected_to "/admin/login"
   end
 
-  test "the list has who can be decided on, and apart who misses cards" do
+  test "the list has who can be decided on, and apart who misses documents" do
     sign_in
     get "/admin/coach-approvals"
     assert_response :success
@@ -36,16 +36,16 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td.name", 2
   end
 
-  test "from the page: add a card, approve and reject, with the words to fix" do
+  test "from the page: add a file, approve and reject, with the words to fix" do
     sign_in
     get "/admin/coach-approvals/#{@swimmer.id}"
     assert_response :success
     assert_select "button[disabled]", /Approve coach/
     assert_select "a[href='https://www.instagram.com/bluewave']", "@bluewave"
 
-    %w[lifeguard swim_instructor].each { |k| post "/admin/coach-approvals/#{@swimmer.id}/cards", params: { kind: k, file: upload(png(800, 500), type: "image/png") } }
-    assert_equal %w[approved approved], @swimmer.coach_cards.pluck(:status)
-    get "/admin/coach-approvals/#{@swimmer.id}/cards/#{@swimmer.coach_cards.first.id}"
+    [ swimming, swimming("Swim instructor card") ].each { |document| post "/admin/coach-approvals/#{@swimmer.id}/documents/#{document.id}/file", params: { file: photo } }
+    assert_equal %w[approved approved], @swimmer.sport_document_files.pluck(:status)
+    get "/admin/coach-approvals/#{@swimmer.id}/files/#{@swimmer.sport_document_files.first.id}"
     assert_equal "image/png", response.media_type
     post "/admin/coach-approvals/#{@swimmer.id}/approve"
     assert_equal "approved", @swimmer.reload.approval_status
@@ -57,6 +57,27 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "rejected", "Full name please" ], [ @tennis.reload.approval_status, @tennis.approval_reason ]
     get "/admin/coach-approvals/#{@tennis.id}"
     assert_select ".flash", /Full name please/
+  end
+
+  test "a file on the page: approve it, or say what is wrong; a PDF is a link; each button carries the version" do
+    papers = sport_document("First aid", sport: "swimming")
+    waiting, paper = sport_file(@swimmer, swimming), sport_file(@swimmer, papers, file_mime: "application/pdf", original_filename: "aid.pdf")
+    sign_in
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select "a", /Open aid.pdf/
+    version = ->(file, word) { css_select("form[action$='/files/#{file.id}/#{word}'] input[name=version]").first["value"] }
+    approve, reject = version.(waiting, "approve"), version.(paper, "reject")
+    post "/admin/coach-approvals/#{@swimmer.id}/files/#{waiting.id}/approve", params: { version: approve }
+    assert_equal "approved", waiting.reload.status
+    post "/admin/coach-approvals/#{@swimmer.id}/files/#{waiting.id}/approve", params: { version: approve }
+    assert_match(/already/, flash[:alert])
+    post "/admin/coach-approvals/#{@swimmer.id}/files/#{paper.id}/reject", params: { version: reject, reason: "Expired" }
+    assert_equal [ "rejected", "Expired" ], [ paper.reload.status, paper.rejection_reason ]
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select "textarea[name=reason]", /First aid: Expired/
+    assert_select "button", /Take back approval/
+    post "/admin/coach-approvals/#{@swimmer.id}/documents/#{swimming.id}/file", params: { file: pdf }
+    assert_match(/must be a photo/, flash[:alert])
   end
 
   test "the academy's page has the count, the links and the pool; its branch form asks about the pool" do

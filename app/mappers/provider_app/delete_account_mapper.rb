@@ -2,10 +2,10 @@ module ProviderApp
   # What the services decided about a deleted account, as rows with the tables' own columns, and the messages that go out.
   class DeleteAccountMapper
     # Rows that change carry `version` (see DeleteAccountContext). `forget_*`: rows deleted whatever they hold now.
-    # `card_keys`, `document_paths`: files deleted after the save. `notifications`: the bell rows. `outbox`: their pushes, and an
+    # `sport_file_keys`, `document_paths`: files deleted after the save. `notifications`: the bell rows. `outbox`: their pushes, and an
     # email and a WhatsApp message for each booked session that is cancelled.
     Rows = Data.define(:now, :by, :people, :place, :leaving, :place_change, :stop_times, :cancel_sessions, :delete_sessions, :end_packages, :flag_payments,
-                       :retag_catalog, :forget_people, :forget_phones, :forget_cards, :forget_documents, :card_keys, :document_paths,
+                       :retag_catalog, :forget_people, :forget_phones, :forget_sport_files, :forget_documents, :sport_file_keys, :document_paths,
                        :notifications, :outbox)
 
     def self.call(...) = new(...).call
@@ -30,8 +30,8 @@ module ProviderApp
         flag_payments: @packages.payments.map { { id: _1.payment_id, version: _1.payment_version } },
         retag_catalog: @packages.catalog.map { { id: _1.id, version: _1.version, sport: _1.sport } },
         forget_people: @erase.people.map(&:id), forget_phones: @erase.people.map(&:phone).compact.uniq,
-        forget_cards: @erase.card_keys.keys, forget_documents: @erase.document_paths.keys,
-        card_keys: @erase.card_keys.values.compact, document_paths: @erase.document_paths.values.compact,
+        forget_sport_files: @erase.sport_file_keys.keys, forget_documents: @erase.document_paths.keys,
+        sport_file_keys: @erase.sport_file_keys.values.compact, document_paths: @erase.document_paths.values.compact,
         notifications: messages.map { notification(_1) }, outbox: messages.map { push(_1) } + cancelled_session_messages
       )
     end

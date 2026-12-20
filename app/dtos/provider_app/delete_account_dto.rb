@@ -18,7 +18,7 @@ module ProviderApp
     # The first sessions shown when deleting is refused.
     SHOWN = 50
 
-    attr_reader :now, :user, :provider, :members, :sessions, :seats, :weekly_times, :packages, :catalog, :coaching, :card_keys, :document_paths
+    attr_reader :now, :user, :provider, :members, :sessions, :seats, :weekly_times, :packages, :catalog, :coaching, :sport_file_keys, :document_paths
 
     def initialize(loaded)
       @now, @user, @provider, @members = loaded.now, loaded.user, loaded.provider, loaded.members
@@ -30,7 +30,7 @@ module ProviderApp
       @packages = loaded.packages.map { package(_1) }
       @catalog = loaded.catalog.map { CatalogPackage.new(id: _1["id"], sport: _1["sport"], version: version(_1["id"])) }
       @coaching = loaded.coaching.map { Coach.new(id: _1["id"], sports: _1["sports"], is_owner: _1["is_owner"]) }
-      @card_keys = loaded.cards.to_h { [ _1["id"], _1["image_key"] ] }
+      @sport_file_keys = loaded.sport_files.to_h { [ _1["id"], _1["file_key"] ] }
       @document_paths = loaded.documents.to_h { [ _1["id"], _1["file_path"] ] }
     end
 

@@ -6,7 +6,7 @@ module ProviderApp
   # clients still use, the clients booked in what a closing place cancels, and the files to delete.
   class DeleteAccountContext < ApplicationContext
     # `versions`: id => the row's version (xmin) when it was read, for every row the save may change.
-    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :seats, :rules, :packages, :catalog, :cards, :documents, :versions)
+    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :seats, :rules, :packages, :catalog, :sport_files, :documents, :versions)
 
     SQL = <<~SQL.freeze
       WITH me AS MATERIALIZED (
@@ -59,8 +59,8 @@ module ProviderApp
         (SELECT COALESCE(jsonb_agg(to_jsonb(k)), '[]') FROM packages k) AS packages,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'sport', c.sport, 'row_version', c.xmin::text)), '[]')
           FROM provider_packages c, me WHERE c.provider_id = me.provider_id AND c.archived_at IS NULL AND c.session_count IS NOT NULL) AS catalog,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'image_key', c.image_key)), '[]')
-          FROM coach_cards c WHERE c.gym_user_id IN (SELECT id FROM members)) AS cards,
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', f.id, 'file_key', f.file_key)), '[]')
+          FROM sport_document_files f, me WHERE f.provider_id = me.provider_id AND (me.is_owner OR f.gym_user_id = me.id)) AS sport_files,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', d.id, 'file_path', d.file_path)), '[]')
           FROM documents d, me WHERE me.is_owner AND d.provider_id = me.provider_id) AS documents
     SQL
@@ -81,7 +81,7 @@ module ProviderApp
           rules: rules.map { _1.except("row_version") },
           packages: packages.map { _1.except("row_version", "payment_version") },
           catalog: catalog.map { _1.except("row_version") },
-          cards: found["cards"], documents: found["documents"],
+          sport_files: found["sport_files"], documents: found["documents"],
           versions: versions(packages, [ user, provider, *members, *rules, *catalog, *packages, *sessions ])
         )
       end
