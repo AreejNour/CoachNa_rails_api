@@ -95,6 +95,7 @@ Rails.application.routes.draw do
     get  "me",                      to: "me#show"
     put  "me/email",                to: "me#update_email"
     patch "me/password",            to: "me#update_password"
+    delete "me",                    to: "me#destroy"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
     patch "about",                  to: "abouts#update"

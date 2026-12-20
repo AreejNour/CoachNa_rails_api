@@ -12,6 +12,20 @@ module ProviderApp
 
     def initialize(week) = @week = week
 
+    # Deleting an account (DeleteAccountDto): what happens to the coming sessions of everyone who goes. The place closing: all
+    # cancelled, also those with clients. A coach leaving (booked ones stop that deletion first): deleted when never booked; cancelled when a booking still points at it, or when it is a date of a colleague's weekly time, which would
+    # otherwise be made again (as AcademyCoaches.remove! does).
+    Clear = Data.define(:cancel, :delete)
+
+    def clear_ahead(stopped:)
+      return Clear.new(cancel: @week.sessions, delete: []) if @week.owner?
+
+      stopping = stopped.to_set(&:id)
+      colleagues = @week.weekly_times.select { _1.published && !stopping.include?(_1.id) }.to_set(&:id)
+      cancel, delete = @week.empty_sessions.partition { !_1.untouched? || colleagues.include?(_1.rule_id) }
+      Clear.new(cancel: cancel, delete: delete)
+    end
+
     # `steps`: what WeeklyTimeService did, in order. Each is one of the methods below.
     def follow(steps)
       @before = @week.sessions.index_by(&:id)

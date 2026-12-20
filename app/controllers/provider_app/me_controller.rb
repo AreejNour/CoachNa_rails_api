@@ -1,5 +1,10 @@
 module ProviderApp
   class MeController < BaseController
+    # Typing the password to delete the account: the same budget as signing in, counted per account and per IP.
+    rate_limit to: 10, within: 15.minutes, only: :destroy, store: LoginRateLimit::STORE, scope: "delete-account", name: "account",
+               by: -> { current_gym_user&.id || request.remote_ip }, with: -> { render_failure(:too_many_requests, "too many attempts") }
+    rate_limit to: 10, within: 15.minutes, only: :destroy, store: LoginRateLimit::STORE, scope: "delete-account", name: "ip",
+               by: -> { request.remote_ip }, with: -> { render_failure(:too_many_requests, "too many attempts") }
     def show
       render_success(me_json)
     end
@@ -17,6 +22,13 @@ module ProviderApp
                                                        new_password: params[:newPassword],
                                                        keep_refresh_token: params[:refreshToken])
       head :no_content
+    end
+
+    # Deletes the signed-in account (and, for an owner, the whole academy). Every phone is signed out.
+    def destroy
+      input = DeleteAccountInputValidator.call!(params)
+      result = DeleteAccountOrchestrator.call(user: current_gym_user, input: input)
+      render_success(DeleteAccountResponseDto.new(result).as_json)
     end
 
     private

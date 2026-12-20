@@ -88,7 +88,9 @@ module Admin
       return if client.nil? || client.email.blank?
 
       coach_name = sub.coach&.full_name.presence
-      provider_name = coach_name ? nil : training_provider(sub)&.name.presence
+      provider = coach_name ? nil : training_provider(sub)
+      unnamed = provider&.deleted_private_coach?
+      provider_name = unnamed ? "your private coach" : provider&.name.presence
       return unless coach_name || provider_name
 
       kind = (sub.provider_package_id ? "package" : "session") if provider_name
@@ -99,7 +101,7 @@ module Admin
           to: client.email,
           template: "payment_refunded",
           firstName: client.full_name.to_s.split.first,
-          data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || provider_name, kind: kind,
+          data: { amountEgp: amount_egp(amount_piastres), coachName: coach_name || provider_name, unnamed: (true if unnamed), kind: kind,
                   subscriptionEnded: (ended ? "true" : "false"),
                   cancelledSessions: (ended.to_s if kind && ended && ended.positive?) }.compact
         }.compact,
@@ -117,12 +119,13 @@ module Admin
       return unless provider
 
       amount = amount_egp(amount_piastres)
+      name = provider.deleted_private_coach? ? { ar: "مدربك الخاص", en: "your private coach" } : { ar: provider.name, en: provider.name }
       body = if sub.provider_package_id
-        { ar: [ "باقتك مع #{provider.name}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
-          en: [ "Your package with #{provider.name}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ] }
+        { ar: [ "باقتك مع #{name[:ar]}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
+          en: [ "Your package with #{name[:en]}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ] }
       else
         off = ended && ended.positive?
-        { ar: [ "حصتك مع #{provider.name}.", ("تم إلغاؤها." if off) ], en: [ "Your session with #{provider.name}.", ("It was cancelled." if off) ] }
+        { ar: [ "حصتك مع #{name[:ar]}.", ("تم إلغاؤها." if off) ], en: [ "Your session with #{name[:en]}.", ("It was cancelled." if off) ] }
       end
       CoachApp::Outbox.push!(
         payload: { recipient: { type: "client", id: payment.client_id },
