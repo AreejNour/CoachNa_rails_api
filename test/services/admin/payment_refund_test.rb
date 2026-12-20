@@ -45,6 +45,14 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     assert_equal "refunded", @payment.status
   end
 
+  test "who paid is not kept with the gateway's answer" do
+    person = { "first_name" => "Nour", "phone_number" => "+201000000502" }
+    details = { "id" => 9, "billing_data" => person, "public_customer_fingerprint" => "x",
+                "order" => { "id" => 5, "shipping_data" => person }, "payment_key_claims" => { "billing_data" => person, "currency" => "EGP" } }
+    with_gateway({ provider_ref: "RF-9", details: details }) { refund!(10_000) }
+    assert_equal({ "id" => 9, "order" => { "id" => 5 }, "payment_key_claims" => { "currency" => "EGP" } }, ::PaymentRefund.last.provider_details)
+  end
+
   test "a partial refund records a row, keeps the payment paid and calls the gateway once" do
     with_gateway do
       refund = refund!(10_000, reason: "  Client asked  ")
