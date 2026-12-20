@@ -1,17 +1,22 @@
 require "support/session_list"
 
-# Giving a session away as the routes do, for any test.
-module GivesSessions
+# Giving a session away and moving it as the routes do, for any test.
+module ChangesSessions
   def give_session(provider, slot, by:, to:, note: nil)
     input = ProviderApp::GiveSessionInputValidator.call!(session_id: slot.id, coach_id: to&.id, note: note)
     ProviderApp::GiveSessionOrchestrator.call(provider: provider, by: by, input: input)
+  end
+
+  def move_session(provider, slot, by:, at:, coach: nil, branch: nil, note: nil)
+    input = ProviderApp::MoveSessionInputValidator.call!(session_id: slot.id, starts_at: at.respond_to?(:iso8601) ? at.iso8601 : at, coach_id: coach&.id, branch_id: branch&.id, note: note)
+    ProviderApp::MoveSessionOrchestrator.call(provider: provider, by: by, input: input)
   end
 end
 
 # A football group of Sara's to give to Omar, in the academy of the sessions list.
 module GiveSession
   include SessionListData
-  include GivesSessions
+  include ChangesSessions
 
   def make_given(**attrs)
     make_academy
@@ -30,6 +35,38 @@ module GiveSession
   def change(**) = ProviderApp::SessionChangeDto.new(context(**), provider: @academy, now: Time.current)
 
   def give(to: @omar, by: @owner, note: nil, slot: @slot) = give_session(@academy, slot, by: by, to: to, note: note)
+
+  # As make_others, for what clients bought.
+  def make_other_purchases
+    admin = AdminUser.create!(email: "others@coachna.app", name: "Others", password: "Secret123")
+    ActiveRecord::Base.lease_connection.execute(<<~SQL)
+      INSERT INTO subscriptions (client_id, status, price_piastres, commission_percent, commission_piastres, starts_at, ends_at, partner_type, provider_id)
+        SELECT id, 'active', 1, 0, 0, now(), now(), 'training', gen_random_uuid() FROM clients;
+      INSERT INTO payments (client_id, purpose, subscription_id, amount_piastres, provider, status) SELECT client_id, 'subscription', id, 100, 'x', 'paid' FROM subscriptions ON CONFLICT DO NOTHING;
+      INSERT INTO payment_refunds (payment_id, amount_piastres, reason, admin_user_id) SELECT id, 1, 'x', '#{admin.id}' FROM payments;
+      INSERT INTO outbox_messages (kind, payload, published_at) SELECT 'push', '{}', now() FROM clients;
+    SQL
+  end
+
+  # A client in the session with what they bought: a package, or this session alone. `ends_at`: of the package.
+  def buyer(single: false, ends_at: 60.days.from_now, used: 2, status: "booked", paid: single, **attrs)
+    place = seat(status: status, **attrs)
+    package = ProviderPackage.create!(provider: @academy, name: "8", duration_days: 30, price_piastres: 100) unless single
+    bought = Subscription.create!(client: place.client, partner_type: "training", provider_id: @academy.id, provider_package: package, status: "active", price_piastres: 100, commission_percent: 0,
+                                  commission_piastres: 0, starts_at: 1.day.ago, ends_at: single ? @slot.ends_at : ends_at, sessions_total: (8 unless single), sessions_used: used)
+    Payment.create!(client_id: place.client_id, subscription: bought, purpose: "subscription", amount_piastres: 25_000, provider: "paymob", status: "paid") if paid
+    place.update!(subscription_id: bought.id)
+    place
+  end
+
+  # Another session of theirs at that hour.
+  def busy_at(place, at)
+    elsewhere = Provider.create!(name: "Elsewhere", kind: "trainer", status: "approved")
+    other = session(provider: elsewhere, branch: Branch.create!(provider: elsewhere, name: "There", status: "active"), at: at)
+    Booking.create!(client: place.client, child: place.child, slot: other, provider: elsewhere, subscription_id: SecureRandom.uuid, status: "booked")
+  end
+
+  def move(at: 5.days.from_now, by: @owner, slot: @slot, **) = move_session(@academy, slot, by: by, at: at, **)
 
   def assert_refused(status, message)
     error = assert_raises(ApiError) { yield }

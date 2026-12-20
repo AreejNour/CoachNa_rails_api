@@ -10,7 +10,7 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     seat
     assert_equal 3, trips { context }.size
     99.times { seat }
-    assert_equal 3, trips { assert_equal 100, context.bookings.size }.size
+    assert_equal 3, trips { assert_equal 100, context.places.size }.size
     assert_equal 1, trips { assert_nil ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: "x", coach_id: nil).session }.size
     other = Provider.create!(name: "Other", kind: "academy", status: "approved")
     assert_nil ProviderApp::SessionChangeContext.load(provider_id: other.id, session_id: @slot.id, coach_id: @omar.id).session
@@ -32,7 +32,7 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
   test "who is in it, and not who left" do
     booked, paying = seat, seat(status: "pending_payment")
     book(@slot, status: "cancelled")
-    assert_equal [ booked.id, paying.id ].sort, context.bookings.map(&:id).sort
+    assert_equal [ booked.id, paying.id ].sort, context.places.map { _1.booking.id }.sort
   end
 
   test "what the new coach has at that hour is what CoachCalendar counts" do
@@ -50,11 +50,39 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
 
   test "giving a session with a hundred clients reads no table in full" do
     make_others
+    make_other_purchases
     100.times { seat }
     session(coach: @omar, at: @slot.starts_at)
     ActiveRecord::Base.lease_connection.execute("ANALYZE")
     assert_empty full_scans { context }
     assert_empty full_scans { ProviderApp::SessionListContext.one(provider_id: @academy.id, session_id: @slot.id) }
     assert_empty full_scans { give }
+  end
+
+  test "moving: three trips for one client and for a hundred, and no table read in full" do
+    places = [ buyer, buyer(single: true) ]
+    later = 5.days.from_now
+    load = -> { ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: @slot.id, starts_at: later) }
+    assert_equal 3, trips { load.call }.size
+    make_others
+    make_other_purchases
+    places += Array.new(98) { |i| buyer(single: i.even?) }
+    places.first(40).each { busy_at(_1, later) }
+    session(coach: @sara, at: later)
+    ActiveRecord::Base.lease_connection.execute("ANALYZE")
+    assert_equal 3, trips { assert_equal 100, load.call.places.size }.size
+    assert_empty full_scans { load.call }
+    assert_empty full_scans { move(at: later) }
+  end
+
+  test "moving: what each client bought, paid and has at the new hour" do
+    later = 5.days.from_now
+    package, single = buyer(used: 3), buyer(single: true)
+    busy_at(single, later + 30.minutes)
+    kid = ClientChild.create!(client_id: package.client_id, first_name: "Ali", date_of_birth: "2017-01-01", gender: "male")
+    busy_at(package.tap { _1.child = kid }, later) # the child's session, not the parent's
+    places = ProviderApp::SessionChangeContext.load(provider_id: @academy.id, session_id: @slot.id, starts_at: later).places.index_by { _1.booking.id }
+    assert_equal [ 3, 8, false, nil ], places[package.id].then { [ _1.subscription.sessions_used, _1.subscription.sessions_total, _1.busy_then, _1.payment ] }
+    assert_equal [ nil, true, 25_000, false ], places[single.id].then { [ _1.subscription.provider_package_id, _1.busy_then, _1.payment.amount_piastres, _1.payment.refunded ] }
   end
 end

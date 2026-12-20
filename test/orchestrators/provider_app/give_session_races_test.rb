@@ -15,7 +15,12 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
     people = GymUser.where(provider: @academy).ids
     Notification.where(recipient_id: clients + people).delete_all
     OutboxMessage.delete_all
-    [ Booking, SessionSlot, GymUser, Branch ].each { _1.where(provider_id: @academy.id).delete_all }
+    PaymentRefund.delete_all
+    Payment.delete_all
+    elsewhere = Provider.where(name: "Elsewhere").ids
+    [ Booking, SessionSlot, Branch ].each { _1.where(provider_id: elsewhere).delete_all }
+    Provider.where(id: elsewhere).delete_all
+    [ Booking, SessionSlot, GymUser, Branch, Subscription, ProviderPackage ].each { _1.where(provider_id: @academy.id).delete_all }
     Client.where(id: clients).or(Client.where("phone LIKE '+2010998%'")).delete_all
     @academy.delete
   end
@@ -126,5 +131,112 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
       end
       assert_equal %i[given done], together(giving(@slot), other)
     end
+  end
+
+  def moving(slot, at)
+    academy = Provider.find(@academy.id)
+    -> { move_session(academy, slot, by: @owner, at: at) && :moved }
+  end
+
+  test "two sessions moved to one hour of one coach: exactly one gets there" do
+    other = session(coach: @sara, at: @slot.starts_at + 1.day, kind: "group", sport: "football")
+    was = [ @slot, other ].to_h { [ _1.id, _1.starts_at ] }
+    later = 9.days.from_now.change(usec: 0)
+    tries = 0
+    real = ProviderApp::SessionChangeWriter.method(:save!)
+    swap_method(ProviderApp::SessionChangeWriter, :save!, ->(rows) { tries += 1; real.call(rows) }) do
+      ROUNDS.times do
+        was.each { |id, at| SessionSlot.where(id: id).update_all(starts_at: at, ends_at: at + 1.hour) }
+        assert_equal [ "coach busy", "moved" ], together(moving(@slot, later), moving(other, later)).map(&:to_s).sort
+      end
+    end
+    assert_operator tries, :>, ROUNDS, "they never really met"
+  end
+
+  # What the client app does to a place (coaches_api), in its own order, and once more when Postgres stops one of the two (retryOnce):
+  # a cancel takes the session, the booking, the package and the payment; a payment that lands takes the payment first.
+  def client_does(place, wait, from:, payment_first: false)
+    lambda do
+      sleep(wait)
+      again = false
+      begin
+        Booking.transaction do
+          Payment.where(subscription_id: place.subscription_id).lock.load if payment_first
+          SessionSlot.lock.find(@slot.id)
+          booking = Booking.lock.find(place.id)
+          booking.status == from ? yield(booking) : :too_late
+        end
+      rescue ActiveRecord::Deadlocked
+        raise if again
+
+        again = true
+        retry
+      end
+    end
+  end
+
+  def back_where_it_was(was) = SessionSlot.where(id: @slot.id).update_all(starts_at: was, ends_at: was + 1.hour, booked_count: 0)
+
+  test "a client cancels while it moves: the session goes back once, and they hear one thing" do
+    later, was = 9.days.from_now.change(usec: 0), @slot.starts_at
+    done = Array.new(ROUNDS) do |i|
+      back_where_it_was(was)
+      place = buyer(ends_at: 5.days.from_now, used: 3) # can't come to the new time
+      cancel = client_does(place, i % 10 * 0.003, from: "booked") do |booking|
+        booking.update!(status: "cancelled", cancelled_by: "client", cancelled_at: Time.current)
+        Subscription.where(id: booking.subscription_id).update_all("sessions_used = sessions_used - 1")
+        SessionSlot.where(id: @slot.id).update_all("booked_count = booked_count - 1")
+        :cancelled
+      end
+      moved, client = together(moving(@slot, later), cancel)
+      assert_equal :moved, moved
+      assert_equal 2, Subscription.find(place.subscription_id).sessions_used
+      assert_equal 0, SessionSlot.find(@slot.id).booked_count
+      # Cancelled before it moved: nothing more to hear.
+      assert_equal client == :cancelled ? [ "client", 0 ] : [ "staff", 1 ], [ place.reload.cancelled_by, Notification.where(recipient_id: place.client_id).count ]
+      client
+    end
+    assert_equal %i[cancelled too_late], done.uniq.sort, "one of them always came first"
+  end
+
+  test "a client cancels a session bought alone while it moves: one refund, and nobody gets an error" do
+    later, was = 9.days.from_now.change(usec: 0), @slot.starts_at
+    done = Array.new(ROUNDS) do |i|
+      back_where_it_was(was)
+      place = buyer(single: true)
+      busy_at(place, later)
+      cancel = client_does(place, i % 10 * 0.003, from: "booked") do |booking|
+        booking.update!(status: "cancelled", cancelled_by: "client", cancelled_at: Time.current)
+        SessionSlot.where(id: @slot.id).update_all("booked_count = booked_count - 1")
+        Subscription.lock.find(booking.subscription_id)
+        Payment.where(subscription_id: booking.subscription_id, refund_needed_at: nil).update_all(refund_needed_at: Time.current)
+        :cancelled
+      end
+      moved, client = together(moving(@slot, later), cancel)
+      assert_equal :moved, moved
+      assert_includes %i[cancelled too_late], client
+      assert Payment.find_by(subscription_id: place.subscription_id).refund_needed_at
+      assert_equal 0, SessionSlot.find(@slot.id).booked_count
+      client
+    end
+    assert_equal %i[cancelled too_late], done.uniq.sort, "one of them always came first"
+  end
+
+  test "a payment lands while it moves: the client gets the session back or their seat is gone, never both" do
+    later, was = 9.days.from_now.change(usec: 0), @slot.starts_at
+    done = Array.new(ROUNDS) do |i|
+      back_where_it_was(was)
+      place = buyer(ends_at: 5.days.from_now, used: 3, status: "pending_payment", paid: true)
+      pay = client_does(place, i % 10 * 0.003, from: "pending_payment", payment_first: true) do |booking|
+        booking.update!(status: "booked")
+        Subscription.where(id: booking.subscription_id).update_all(status: "active")
+        :paid
+      end
+      moved, client = together(moving(@slot, later), pay)
+      assert_equal :moved, moved
+      assert_equal client == :paid ? [ "staff", 2 ] : [ nil, 3 ], [ place.reload.cancelled_by, Subscription.find(place.subscription_id).sessions_used ]
+      client
+    end
+    assert_equal %i[paid too_late], done.uniq.sort, "one of them always came first"
   end
 end

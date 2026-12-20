@@ -4,7 +4,7 @@ require "support/give_session"
 # The sport of weekly times, sessions and packages at an academy whose coaches set their own sports:
 # Hana teaches swimming, Omar football, Sara both swimming and yoga.
 class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
-  include GivesSessions
+  include ChangesSessions
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 

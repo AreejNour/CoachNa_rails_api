@@ -2,7 +2,7 @@ module Admin
   # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
   # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
   # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
-  # ProviderApp::SessionCancellation / SessionReschedule / GiveSessionOrchestrator (shared with the coach app);
+  # ProviderApp::SessionCancellation / MoveSessionOrchestrator / GiveSessionOrchestrator (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
   class ProviderSessionsController < BaseController
@@ -83,9 +83,8 @@ module Admin
     # Moves the session. When some clients can't come then, the page says so first and asks again.
     def update_time
       @form = form_params(:date, :time, :note, :coach_id, :branch_id, :confirm)
-      to = { starts_at: starts_at_from(@form), coach_id: @form[:coach_id].presence || ProviderApp::SessionReschedule::KEEP,
-             branch_id: @form[:branch_id].presence || ProviderApp::SessionReschedule::KEEP }
-      check = ProviderApp::SessionReschedule.check(provider: @provider, slot: @slot, **to)
+      to = { starts_at: starts_at_from(@form), coach_id: @form[:coach_id].presence, branch_id: @form[:branch_id].presence }
+      check = ProviderApp::CheckMoveOrchestrator.call(provider: @provider, input: ProviderApp::MoveSessionInputValidator.call!(session_id: @slot.id, **to))
       # What was agreed to: this time, coach and branch, with this many clients left out.
       agreed = [ *to.values, check[:packageEnds], check[:busy] ].join("|")
       if check[:packageEnds] + check[:busy] > 0 && @form[:confirm] != agreed
@@ -95,9 +94,11 @@ module Admin
         return render(:time, status: :unprocessable_entity)
       end
 
-      result = ProviderApp::SessionReschedule.call(provider: @provider, slot: @slot, moved_by: current_admin, note: @form[:note], **to)
-      redirect_to return_path, notice: "Session moved. #{clients_told(result[:notified])}#{asked_to_choose(result[:clients])}"
+      input = ProviderApp::MoveSessionInputValidator.call!(session_id: @slot.id, note: @form[:note], **to)
+      result = ProviderApp::MoveSessionOrchestrator.call(provider: @provider, by: current_admin, input: input)
+      redirect_to return_path, notice: "Session moved. #{clients_told(result.notified)}#{asked_to_choose(result.people)}"
     rescue ApiError => e
+      @slot.reload # it may have changed since the form was opened
       load_time
       @error = message_for(e, coach_name: @busy_name)
       render :time, status: :unprocessable_entity
@@ -296,8 +297,8 @@ module Admin
     end
 
     # " 2 can't come then and were asked to choose another time.", or nothing.
-    def asked_to_choose(clients)
-      left = clients.count { |c| !c[:moved] }
+    def asked_to_choose(people)
+      left = people.count { |person| !person.moved? }
       " #{left} can't come then and #{left == 1 ? 'was' : 'were'} asked to choose another time." if left.positive?
     end
 

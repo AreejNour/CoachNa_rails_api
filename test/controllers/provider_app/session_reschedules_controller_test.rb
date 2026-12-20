@@ -1,7 +1,10 @@
 require "test_helper"
+require "support/trips"
 
 # GET /provider/sessions/:slot_id/busy and POST /provider/sessions/:slot_id/reschedule
 class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::IntegrationTest
+  include Trips
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do

@@ -38,19 +38,52 @@ module ProviderApp
                kept_booked: @kept_booked, closed_private: @closed_private, booked_private: @booked_private)
     end
 
-    # A session given to another coach, from a SessionChangeDto: its new values, and the coach's empty private times under its
+    # A session given to another coach or moved, from a SessionChangeDto: its new values, and the coach's empty private times under its
     # hour, which nobody may book any more.
     Given = Data.define(:values, :cancelled)
 
     def self.give(change, by:, note:)
-      session = change.session
-      Given.new(
-        values: { coach_id: (change.new_coach.id unless change.new_coach.is_owner), coach_changed_at: change.now, coach_changed_from_name: change.coach&.name,
-                  coach_change_note: note, coach_changed_by: by.id, coach_changed_by_admin: by.is_a?(AdminUser),
-                  closed_at: (session.closed_at unless session.reopens?(change.provider)) },
-        cancelled: change.empty_times
-      )
+      Given.new(values: { **coach_values(change, by, note), closed_at: closed_at(change) }, cancelled: change.empty_times)
     end
+
+    # Someone in a session that moves. `why`: nil when they come along, else "package_ends" or "busy". `outcome`: what a booked
+    # one got back, from SubscriptionService.
+    Person = Data.define(:place, :why, :outcome) do
+      def booking = place.booking
+      def moved? = why.nil?
+      def paying? = booking.status == "pending_payment"
+      # They bought this session alone, so leaving it gives the money back, not a session.
+      def single? = !place.subscription.nil? && place.subscription.provider_package_id.nil?
+    end
+
+    # Who comes along to the new time. In a gym everyone does.
+    def self.who_comes(change)
+      change.places.map do |place|
+        package_ends = place.subscription&.provider_package_id && change.starts_at > place.subscription.ends_at
+        why = package_ends ? "package_ends" : ("busy" if place.busy_then)
+        Person.new(place: place, why: (why unless change.gym?), outcome: nil)
+      end
+    end
+
+    # A session moved, with its coach or branch if they change too. It remembers the date it had in its weekly time, so that one
+    # isn't made again.
+    def self.move(change, people, by:, note:)
+      session = change.session
+      values = { starts_at: change.starts_at, ends_at: change.ends_at, branch_id: (change.other_branch || session.branch).id, closed_at: closed_at(change),
+                 rule_starts_at: session.rule_starts_at || (session.starts_at if session.rule_id),
+                 booked_count: [ session.booked_count - people.count { !_1.moved? }, 0 ].max,
+                 rescheduled_at: change.now, rescheduled_from: session.starts_at, rescheduled_by: by.id, rescheduled_by_admin: by.is_a?(AdminUser), reschedule_note: note }
+      values.merge!(coach_values(change, by, nil)) if change.other_coach
+      Given.new(values: values, cancelled: change.empty_times)
+    end
+
+    def self.coach_values(change, by, note)
+      { coach_id: (change.new_coach.id unless change.new_coach.is_owner), coach_changed_at: change.now, coach_changed_from_name: change.coach&.name,
+        coach_change_note: note, coach_changed_by: by.id, coach_changed_by_admin: by.is_a?(AdminUser) }
+    end
+
+    def self.closed_at(change) = (change.session.closed_at unless change.session.reopens?(change.provider))
+    private_class_method :coach_values, :closed_at
 
     private
 
