@@ -2,9 +2,10 @@
 
 <div class="page-head">
   <div>
-    <div class="hstack"><h1><%= @client.full_name %></h1> <%= status_pill(@client.status) %></div>
+    <div class="hstack"><h1><%= @client.full_name %></h1> <%= status_pill(@client.shown_status) %></div>
     <div class="sub">
       Joined <%= @client.created_at.strftime("%b %d, %Y") %>
+      <% if @client.deleted_at %>· 🗑️ Deleted by the client from the app on <%= @client.deleted_at.strftime("%b %d, %Y") %>. Their private data is gone and can't be brought back.<% end %>
     </div>
   </div>
   <%= render "admin/shared/action_menu", actions: client_actions(@client), record_id: @client.id,
@@ -17,7 +18,7 @@
       <div class="card-head"><h2>Account</h2></div>
       <div class="card-body">
         <div class="field"><span class="k">Name</span><span class="v"><%= @client.full_name %></span></div>
-        <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(@client.status) %></span></div>
+        <div class="field"><span class="k">Status</span><span class="v"><%= status_pill(@client.shown_status) %></span></div>
         <div class="field"><span class="k">Phone</span><span class="v"><%= @client.phone %>
           <% if @client.phone_verified_at %><span class="pill ok">verified <%= @client.phone_verified_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></span><% end %></span></div>
         <div class="field"><span class="k">Email</span><span class="v"><%= @client.email.presence || "—" %>

@@ -25,7 +25,7 @@
         <% @clients.each do |client| %>
           <tr class="clickable" data-href="<%= admin_client_path(client) %>">
             <td><span class="name"><%= link_to client.full_name, admin_client_path(client) %></span></td>
-            <td><%= status_pill(client.status) %></td>
+            <td><%= status_pill(client.shown_status) %></td>
             <td><%= client.phone %></td>
             <td><%= client.email.presence || "—" %></td>
             <td><small><%= client.created_at&.strftime("%b %d, %Y") %></small></td>

@@ -1,6 +1,11 @@
 # The `clients` table is owned by the Node API (client app sign-up). Rails reads it for the admin
 # panel and, in M37b, writes `status` (suspend / reactivate / deactivate via Admin::ClientDecision).
 class Client < ApplicationRecord
+  # Deleted by themselves from the client app (Node, 0109): status `deactivated` with `deleted_at`, and nothing private left.
+  scope :kept, -> { where(deleted_at: nil) }
+
+  def shown_status = deleted_at ? "deleted_by_client" : status
+
   has_one :client_health_profile
   has_many :subscriptions
   has_many :client_refresh_tokens

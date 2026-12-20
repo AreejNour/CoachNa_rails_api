@@ -167,7 +167,7 @@ module Admin
       @client_q = form_params[:client_q].to_s.strip
       @client_results =
         if params[:search_clients].present? && @client_q.present?
-          Client.search(@client_q).where.not(id: ids).order(:full_name).limit(CLIENT_SEARCH_LIMIT).to_a
+          Client.kept.search(@client_q).where.not(id: ids).order(:full_name).limit(CLIENT_SEARCH_LIMIT).to_a
         else
           []
         end

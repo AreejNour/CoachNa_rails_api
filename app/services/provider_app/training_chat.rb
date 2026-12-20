@@ -59,12 +59,14 @@ module ProviderApp
       open_map(provider, [ client_id ], now)[client_id] || false
     end
 
+    # Never for a client who deleted their account: nobody is there to read it.
     def self.open_map(provider, client_ids, now)
+      gone = Client.where(id: client_ids).where.not(deleted_at: nil).ids
       subs = training_subscriptions(provider).where(client_id: client_ids).group(:client_id).maximum(:ends_at)
       sessions = live_bookings(provider).where(client_id: client_ids).group(:client_id).maximum("session_slots.ends_at")
       client_ids.to_h do |id|
         last = [ subs[id], sessions[id] ].compact.max
-        [ id, !last.nil? && now <= last + GRACE ]
+        [ id, !last.nil? && now <= last + GRACE && gone.exclude?(id) ]
       end
     end
 

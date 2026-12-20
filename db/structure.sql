@@ -192,7 +192,8 @@ CREATE TABLE public.clients (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     email text,
-    email_verified_at timestamp with time zone
+    email_verified_at timestamp with time zone,
+    deleted_at timestamp with time zone
 );
 
 
@@ -2607,7 +2608,30 @@ CREATE INDEX gym_users_email_lower_idx ON public.gym_users USING btree (lower((e
 CREATE INDEX gym_users_blocked_phone_mark_idx ON public.gym_users USING btree (blocked_phone_mark) WHERE (blocked_phone_mark IS NOT NULL);
 CREATE INDEX coach_cards_gym_user_idx ON public.coach_cards USING btree (gym_user_id);
 
+-- CoachNa_api seat_waits, and drizzle/0109_client_deleted.sql.
+CREATE TABLE public.seat_waits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    child_id uuid,
+    provider_id uuid NOT NULL,
+    rule_id uuid NOT NULL,
+    package_id uuid NOT NULL,
+    notified_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.seat_waits
+    ADD CONSTRAINT seat_waits_pkey PRIMARY KEY (id);
+CREATE INDEX seat_waits_client_idx ON public.seat_waits USING btree (client_id);
+CREATE UNIQUE INDEX seat_waits_one_open ON public.seat_waits USING btree (client_id, COALESCE(child_id, '00000000-0000-0000-0000-000000000000'::uuid), rule_id) WHERE (notified_at IS NULL);
+CREATE INDEX seat_waits_open_rule_idx ON public.seat_waits USING btree (rule_id) WHERE (notified_at IS NULL);
+CREATE INDEX coach_reviews_client_idx ON public.coach_reviews USING btree (client_id);
+CREATE INDEX client_children_parent_idx ON public.client_children USING btree (client_id);
+
 -- Foreign keys to tables defined above (kept last so a plain load works).
+ALTER TABLE ONLY public.seat_waits
+    ADD CONSTRAINT seat_waits_child_id_fkey FOREIGN KEY (child_id) REFERENCES public.client_children(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.seat_waits
+    ADD CONSTRAINT seat_waits_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.conversation_staff_reads
     ADD CONSTRAINT conversation_staff_reads_gym_user_id_gym_users_id_fk FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.conversations
