@@ -66,7 +66,10 @@ class ProviderApp::CancelSessionRacesTest < ActiveSupport::TestCase
         paying = i.odd?
         place = buyer(single: true, status: paying ? "pending_payment" : "booked")
         paid = Payment.find_by!(subscription_id: place.subscription_id)
-        client = client_does(place, i % 10 * 0.003, from: place.status, payment_first: paying) do |booking|
+        # From 12 ms before the cancel to 15 ms after it, the same for both kinds of round.
+        after = (i / 2 % 10 - 4) * 0.003
+        cancel = cancelling
+        client = client_does(place, [ after, 0 ].max, from: place.status, payment_first: paying) do |booking|
           if paying
             booking.update!(status: "booked")
             next :paid
@@ -77,7 +80,7 @@ class ProviderApp::CancelSessionRacesTest < ActiveSupport::TestCase
           Payment.where(id: paid.id, refund_needed_at: nil).update_all(refund_needed_at: Time.current)
           :left
         end
-        staff, client = together(cancelling, client)
+        staff, client = together(-> { sleep([ -after, 0 ].max) && cancel.call }, client)
         assert_equal :cancelled, staff
         # Someone whose payment lands after the cancel is settled by the Node API; everyone else has their refund check.
         assert_equal paying && client == :too_late, paid.reload.refund_needed_at.nil?
