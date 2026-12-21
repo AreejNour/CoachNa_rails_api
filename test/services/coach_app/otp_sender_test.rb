@@ -353,7 +353,7 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     Rails.define_singleton_method(:env) { production }
     begin
       with_env("SMS_DRIVER" => nil) do
-        assert_match(/SMS_DRIVER must be twilio/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
+        assert_match(/SMS_DRIVER must be meta, whatsapp or twilio/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
       end
       with_env(TWILIO) { CoachApp::OtpSender.validate_settings! }
     ensure
@@ -361,4 +361,61 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     end
   end
 
+  META = {
+    "SMS_DRIVER" => "meta", "META_WHATSAPP_TOKEN" => " EAAtoken ", "META_WHATSAPP_PHONE_NUMBER_ID" => "999",
+    "TWILIO_ACCOUNT_SID" => nil, "TWILIO_AUTH_TOKEN" => nil,
+    "COACH_APP_IOS_URL" => "https://apps.apple.com/x", "COACH_APP_ANDROID_URL" => "https://play.google.com/y"
+  }.freeze
+
+  def with_meta(http, env = {}, &)
+    with_env(META.merge(env)) { capture_log { swap_method(Net::HTTP, :new, ->(*_a, **_k) { http }, &) } }
+  end
+
+  def meta_body(http) = JSON.parse(http.requests.first.body)
+
+  test "meta sends the code template straight to Meta, with the code on the copy button too" do
+    http = ok_http
+    log = with_meta(http) { CoachApp::OtpSender.deliver(PHONE, CODE, "en") }
+    req = http.requests.first
+    assert_equal "/v23.0/999/messages", req.path
+    assert_equal "Bearer EAAtoken", req["Authorization"]
+    body = meta_body(http)
+    assert_equal [ "whatsapp", "201001234567", "coachna_code", "en" ], [ body["messaging_product"], body["to"], body.dig("template", "name"), body.dig("template", "language", "code") ]
+    assert_equal [ CODE ], body.dig("template", "components", 0, "parameters").map { _1["text"] }
+    assert_equal [ "button", "url", "0", CODE ], body.dig("template", "components", 1).values_at("type", "sub_type", "index").push(body.dig("template", "components", 1, "parameters", 0, "text"))
+    refute_includes log, CODE
+  end
+
+  test "meta code is Arabic for an unknown language" do
+    http = ok_http
+    with_meta(http) { CoachApp::OtpSender.deliver(PHONE, CODE, "fr") }
+    assert_equal "ar", meta_body(http).dig("template", "language", "code")
+  end
+
+  test "meta invite sends the kind's template in Arabic with the name and both links" do
+    http = ok_http
+    with_meta(http) { CoachApp::OtpSender.deliver_invite(PHONE, kind: :owner_ready, provider_name: "Nile\n  Swim") }
+    body = meta_body(http)
+    assert_equal [ "coachna_owner_ready", "ar" ], [ body.dig("template", "name"), body.dig("template", "language", "code") ]
+    assert_equal [ "Nile Swim", "https://apps.apple.com/x", "https://play.google.com/y" ], body.dig("template", "components", 0, "parameters").map { _1["text"] }
+    assert_equal 1, body.dig("template", "components").size
+  end
+
+  test "meta refusing or not answering is a 502, logged without the code, the token or the number" do
+    http = FakeHttp.new(response: response(Net::HTTPBadRequest, { error: { code: 132001 } }.to_json))
+    log = with_meta(http) { assert_equal 502, assert_raises(ApiError) { CoachApp::OtpSender.deliver(PHONE, CODE) }.status }
+    assert_includes log, "[whatsapp] meta failed status=400 code=132001 to=***567"
+    [ CODE, "EAAtoken", PHONE ].each { refute_includes log, _1 }
+    gone = FakeHttp.new(error: Net::ReadTimeout.new)
+    with_meta(gone) { assert_equal 502, assert_raises(ApiError) { CoachApp::OtpSender.deliver(PHONE, CODE) }.status }
+  end
+
+  test "meta needs its token, its number id and the app links, and no Twilio setting" do
+    with_env(META) { assert_nil CoachApp::OtpSender.validate_settings! }
+    %w[META_WHATSAPP_TOKEN META_WHATSAPP_PHONE_NUMBER_ID COACH_APP_IOS_URL].each do |name|
+      with_env(META.merge(name => " ")) do
+        assert_match(/#{name} must be set when SMS_DRIVER=meta/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
+      end
+    end
+  end
 end
