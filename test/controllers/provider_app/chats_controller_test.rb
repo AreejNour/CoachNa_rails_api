@@ -1,7 +1,11 @@
 require "test_helper"
+require "support/trips"
+require "support/crowd"
 
 # Staff side of the training chat: /provider/chats...
 class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
+  include Trips
+
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
   JPEG = "\xFF\xD8\xFF\xE0\x00\x10JFIF".b
 
@@ -490,5 +494,28 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], data["messages"]
     get "/provider/chats", headers: auth(@owner)
     assert_equal 0, chats.find { _1["clientId"] == @nour.id }["unread"]
+  end
+
+  test "an academy coach's chats read no whole table of sessions" do
+    # Other places, their sessions all booked by one client of their own.
+    crowd = client("Crowd Client")
+    Crowd.add(crowd, single_sub(crowd, @academy, 1.day.from_now))
+    # A busy academy: many sessions of another coach, each booked by another client.
+    sub = Subscription.find_by!(client_id: @layla.id)
+    ActiveRecord::Base.lease_connection.execute(<<~SQL)
+      INSERT INTO session_slots (provider_id, branch_id, coach_id, kind, starts_at, ends_at, capacity, booked_count, created_at, updated_at)
+        SELECT '#{@academy.id}', '#{@branch.id}', '#{@hany.id}', 'group', now() + n * interval '1 hour', now() + n * interval '1 hour' + interval '1 hour', 8, 1, now(), now()
+        FROM generate_series(1, 4000) n;
+      INSERT INTO clients (id, phone, password_hash, full_name, status, created_at, updated_at)
+        SELECT md5('busy-' || s.id)::uuid, '+2011' || lpad(row_number() OVER ()::text, 8, '0'), 'x', 'Busy', 'active', now(), now()
+        FROM session_slots s WHERE s.coach_id = '#{@hany.id}' AND s.kind = 'group';
+      INSERT INTO bookings (client_id, slot_id, subscription_id, provider_id)
+        SELECT md5('busy-' || s.id)::uuid, s.id, '#{sub.id}', s.provider_id FROM session_slots s WHERE s.coach_id = '#{@hany.id}' AND s.kind = 'group';
+      ANALYZE clients; ANALYZE session_slots; ANALYZE bookings;
+    SQL
+    scans = full_scans { get "/provider/chats", headers: auth(@sara) }
+    assert_response :ok
+    assert_equal [ @nour.id ], chats.map { _1["clientId"] }
+    assert_not_includes scans, "session_slots"
   end
 end
