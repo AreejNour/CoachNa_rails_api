@@ -2,10 +2,14 @@ require "net/http"
 
 module CoachApp
   # Sends sign-up codes. SMS_DRIVER=console (default) writes the code to the log, like the Node API's
-  # console driver; SMS_DRIVER=twilio sends it as an SMS and SMS_DRIVER=whatsapp as a WhatsApp
-  # authentication template, both through Twilio's Messages API.
+  # console driver; SMS_DRIVER=meta sends it as a WhatsApp authentication template straight through Meta's
+  # Cloud API (the cheapest: Meta's price only); SMS_DRIVER=whatsapp does the same through Twilio, and
+  # SMS_DRIVER=twilio sends an SMS.
   module OtpSender
-    DRIVERS = %w[console twilio whatsapp].freeze
+    DRIVERS = %w[console twilio whatsapp meta].freeze
+    # What SMS_DRIVER=meta needs: the Meta business's system-user token, the WhatsApp number's id, and the app
+    # links the invites carry. The templates are found by name (Meta::TEMPLATES).
+    META_SETTINGS = %w[META_WHATSAPP_TOKEN META_WHATSAPP_PHONE_NUMBER_ID COACH_APP_IOS_URL COACH_APP_ANDROID_URL].freeze
     # Everything SMS_DRIVER=whatsapp needs besides the Twilio account SID and token: the WhatsApp
     # sender, the code templates (shared with coaches_api), the invite templates and the app links
     # the invites carry.
@@ -21,6 +25,7 @@ module CoachApp
       case driver
       when "twilio" then Twilio.send_code(phone, code)
       when "whatsapp" then WhatsApp.send_code(phone, code, lang)
+      when "meta" then Meta.send_code(phone, code, lang)
       else
         Rails.logger.info("[otp] code for #{phone}: #{code}")
       end
@@ -44,6 +49,9 @@ module CoachApp
           # Meta refuses variables with line breaks, tabs or long runs of spaces.
           "1" => provider_name.to_s.squish, "2" => InviteText.link("COACH_APP_IOS_URL"), "3" => InviteText.link("COACH_APP_ANDROID_URL")
         })
+      when "meta"
+        Meta.post_template(phone, Meta::TEMPLATES.fetch(kind), "ar",
+                           [ provider_name.to_s.squish, InviteText.link("COACH_APP_IOS_URL"), InviteText.link("COACH_APP_ANDROID_URL") ])
       when "twilio" then Twilio.send_body(phone, InviteText.body(kind, provider_name))
       else Rails.logger.info("[invite] #{kind} for #{phone}: #{InviteText.body(kind, provider_name)}")
       end
@@ -53,9 +61,14 @@ module CoachApp
     def self.validate_settings!
       raise "SMS_DRIVER must be one of #{DRIVERS.join(", ")} (got #{driver.inspect})" unless DRIVERS.include?(driver)
       if Rails.env.production? && driver == "console"
-        raise "SMS_DRIVER must be twilio or whatsapp in production (the console driver logs codes and phone numbers)"
+        raise "SMS_DRIVER must be meta, whatsapp or twilio in production (the console driver logs codes and phone numbers)"
       end
       return if driver == "console"
+
+      if driver == "meta"
+        META_SETTINGS.each { |name| raise "#{name} must be set when SMS_DRIVER=meta" if setting(name).nil? }
+        return
+      end
 
       required = %w[TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN]
       required += WHATSAPP_SETTINGS if driver == "whatsapp"
@@ -137,6 +150,63 @@ module CoachApp
         { "To" => phone, "Body" => body, sender[0] => sender[1] }
       end
       private_class_method :form
+    end
+
+    # WhatsApp template messages straight through Meta's WhatsApp Cloud API, found by template name and language as approved in
+    # WhatsApp Manager. The same names as coaches_api's otp/meta-whatsapp.ts. Logs the result with the number masked (never the
+    # code or the token); any failure is 502 "could not send code".
+    module Meta
+      GRAPH = "https://graph.facebook.com/v23.0".freeze
+      TEMPLATES = { code: "coachna_code", coach_invite: "coachna_coach_invite", owner_ready: "coachna_owner_ready" }.freeze
+
+      # The authentication template's "Copy code" button carries the code too.
+      def self.send_code(phone, code, lang)
+        lang = WhatsApp::LANGUAGES.include?(lang.to_s) ? lang.to_s : "ar"
+        post_template(phone, TEMPLATES[:code], lang, [ code ], code_button: code)
+      end
+
+      def self.post_template(phone, name, lang, params, code_button: nil)
+        components = [ { type: "body", parameters: params.map { { type: "text", text: _1.to_s.squish } } } ]
+        components << { type: "button", sub_type: "url", index: "0", parameters: [ { type: "text", text: code_button } ] } if code_button
+        body = { messaging_product: "whatsapp", to: phone.to_s.gsub(/\D/, ""), type: "template",
+                 template: { name: name, language: { code: lang }, components: components } }
+        response = request(body)
+        answer = json(response)
+        return Rails.logger.info("[whatsapp] meta sent id=#{answer.dig("messages", 0, "id")} to=#{masked(phone)}") if response.is_a?(Net::HTTPSuccess)
+
+        fail_with(response.code, answer.dig("error", "code") || "-", phone)
+      rescue Net::OpenTimeout, Net::ReadTimeout, Timeout::Error, SystemCallError, SocketError, OpenSSL::SSL::SSLError,
+             EOFError, IOError, Net::HTTPBadResponse
+        fail_with("timeout", "-", phone)
+      end
+
+      def self.request(body)
+        uri = URI("#{GRAPH}/#{ERB::Util.url_encode(ENV.fetch("META_WHATSAPP_PHONE_NUMBER_ID").strip)}/messages")
+        request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "Authorization" => "Bearer #{ENV.fetch("META_WHATSAPP_TOKEN").strip}")
+        request.body = body.to_json
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = true
+        http.open_timeout = http.read_timeout = OtpSender::TIMEOUT_SECONDS
+        http.request(request)
+      end
+      private_class_method :request
+
+      def self.json(response)
+        parsed = JSON.parse(response.body.to_s)
+        parsed.is_a?(Hash) ? parsed : {}
+      rescue JSON::ParserError
+        {}
+      end
+      private_class_method :json
+
+      def self.masked(phone) = "***#{phone.to_s[-3, 3]}"
+      private_class_method :masked
+
+      def self.fail_with(status, meta_code, phone)
+        Rails.logger.warn("[whatsapp] meta failed status=#{status} code=#{meta_code} to=#{masked(phone)}")
+        raise ApiError.new(502, "could not send code")
+      end
+      private_class_method :fail_with
     end
 
     # WhatsApp template messages through Twilio: `whatsapp:` addresses, an approved template
