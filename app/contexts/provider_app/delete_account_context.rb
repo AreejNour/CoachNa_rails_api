@@ -3,6 +3,8 @@
 # the ends of sessions and packages: approved 2026-12-21. Sports table: D1 join approved 2026-12-21; the
 # added coach_sports/provider_sports subqueries (each coaching member's sport ids and the place's, in the same one query):
 # approved 2026-12-22 (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
+# Each booked session's branch looked up by id (LATERAL), not joined: 4.4 → 2.9 ms on 6,000 branches, the same rows. Approved
+# 2026-12-22 (docs/superpowers/plans/2026-12-22-step-14-part-2.md, D3).
 module ProviderApp
   # What deleting a coach's account needs: the person and their place, who goes with them (the whole academy for an owner
   # or a private coach), their coming sessions and whether a client holds a seat, the place's weekly times, the packages
@@ -38,7 +40,9 @@ module ProviderApp
       seats AS MATERIALIZED (
         SELECT b.client_id, b.subscription_id, a.id AS slot_id, c.full_name AS client_name, c.email, br.name AS branch_name
         FROM me, ahead a JOIN bookings b ON b.slot_id = a.id AND b.status = 'booked'
-        JOIN clients c ON c.id = b.client_id JOIN branches br ON br.id = a.branch_id
+        JOIN clients c ON c.id = b.client_id
+        -- Each session's branch by id: joined, Postgres read every branch (step 14 part 2, D3).
+        CROSS JOIN LATERAL (SELECT br.name FROM branches br WHERE br.id = a.branch_id OFFSET 0) br
         WHERE me.is_owner
       ),
       -- With sessions left, or (the place closing) with a session ahead that is cancelled: a package all booked, a single session.

@@ -1,5 +1,6 @@
 require "test_helper"
 require "support/delete_account"
+require "support/crowd"
 
 # The mapper and the writer: from what the services decided to the rows saved.
 class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
@@ -187,5 +188,40 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal keys.sort, gone.sort
     assert_not SportDocumentFile.exists?(gym_user_id: @sara.id)
     assert_equal "removed", @sara.reload.status
+  end
+
+  # Many other places, their coaches, branches and sessions, all booked by one client of their own.
+  def crowd!
+    other = Client.create!(phone: phone, password_hash: HASH, full_name: "Crowd")
+    Crowd.add(other, Subscription.create!(client: other, partner_type: "training", provider_id: @provider.id, status: "active", price_piastres: 1,
+                                          commission_percent: 0, commission_piastres: 0, starts_at: 1.day.ago, ends_at: 90.days.from_now))
+  end
+
+  # A padel package only Sara teaches: when she leaves, it follows the one sport still taught, swimming.
+  def padel_package
+    @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
+    ProviderPackage.create!(provider: @provider, name: "Padel 8", duration_days: 30, price_piastres: 80_000, session_count: 8, sport_id: sport_id("padel"))
+  end
+
+  test "a coach leaving reads no whole table of coaches or packages" do
+    package = padel_package
+    crowd!
+    ActiveRecord::Base.lease_connection.execute(<<~SQL)
+      INSERT INTO provider_packages (provider_id, name, duration_days, price_piastres, session_count, booking_type, created_at, updated_at)
+        SELECT p.id, 'Other ' || n, 30, 100, 8, 'group', now(), now() FROM providers p, generate_series(1, 2) n WHERE p.name LIKE 'Place %';
+      ANALYZE provider_packages;
+    SQL
+    rows = rows_for(@sara)
+    scans = full_scans { save(rows) }
+    assert_empty scans & %w[gym_users provider_packages]
+    assert_equal [ "removed", sport_id("swimming") ], [ @sara.reload.status, package.reload.sport_id ]
+  end
+
+  test "a package changed since it was read stops it" do
+    package = padel_package
+    rows = rows_for(@sara)
+    package.update_columns(name: "Padel eight")
+    assert_raises(ProviderApp::DeleteAccountWriter::Changed) { save(rows) }
+    assert_equal [ "active", sport_id("padel") ], [ @sara.reload.status, package.reload.sport_id ]
   end
 end
