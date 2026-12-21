@@ -353,7 +353,7 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     Rails.define_singleton_method(:env) { production }
     begin
       with_env("SMS_DRIVER" => nil) do
-        assert_match(/SMS_DRIVER must be meta, whatsapp or twilio/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
+        assert_match(/SMS_DRIVER must be akedly, meta, whatsapp or twilio/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
       end
       with_env(TWILIO) { CoachApp::OtpSender.validate_settings! }
     ensure

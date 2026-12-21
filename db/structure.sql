@@ -532,7 +532,8 @@ CREATE TABLE public.phone_verifications (
     attempts integer DEFAULT 0 NOT NULL,
     consumed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    account_type text DEFAULT 'coach'::text NOT NULL
+    account_type text DEFAULT 'coach'::text NOT NULL,
+    provider_ref text
 );
 
 

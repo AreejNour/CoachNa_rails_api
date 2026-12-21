@@ -40,10 +40,12 @@ class PhoneOtp
   # it just counted.
   def with_valid_code(phone, code)
     code = CoachApp::PhoneNumber.ascii_digits(code.to_s).gsub(/\s+/, "")
-    failure = nil
+    failure = reported = nil
     result = PhoneVerification.transaction do
       row = scope(phone).where(consumed_at: nil).where("expires_at > ?", Time.current)
         .order(created_at: :desc).lock.first
+      # Akedly must hear every code typed for one it delivered, right or wrong (after the commit: nothing waits holding the row).
+      reported = row.provider_ref if row&.provider_ref && row.attempts < max_attempts
       failure = check(row, code)
       next if failure
 
@@ -52,6 +54,8 @@ class PhoneOtp
     raise ApiError.new(400, failure) if failure
 
     result
+  ensure
+    CoachApp::OtpSender::Akedly.report(reported, code) if reported
   end
 
   def check(row, code)

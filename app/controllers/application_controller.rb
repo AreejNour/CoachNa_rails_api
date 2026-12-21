@@ -3,6 +3,7 @@ class ApplicationController < ActionController::API
   rescue_from StandardError, with: :render_internal_error
   rescue_from ActionDispatch::Http::Parameters::ParseError, with: :render_malformed_json
   rescue_from ApiError, with: :render_api_error
+  before_action { Current.end_user_ip = request.remote_ip }
 
   def route_not_found
     render_failure(:not_found, "not found")
