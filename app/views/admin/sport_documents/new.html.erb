@@ -1,3 +1,3 @@
-<div class="crumbs"><%= link_to "Sport documents", admin_sport_documents_path %> › Add</div>
-<div class="page-head"><div><h1>Add a document: <%= sport_name(@document.sport) %></h1></div></div>
+<div class="crumbs"><%= link_to "Sports", admin_sports_path %> › <%= link_to sport_name(@document.sport), admin_sport_path(@document.sport_key) %> › Add</div>
+<div class="page-head"><div><h1><%= admin_icon("doc") %> Add a document: <%= sport_name(@document.sport) %></h1></div></div>
 <%= render "form", url: admin_sport_documents_path, method: :post %>

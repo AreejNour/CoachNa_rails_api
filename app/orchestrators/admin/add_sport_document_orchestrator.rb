@@ -2,6 +2,8 @@ module Admin
   # Adds a document to a sport, and tells the owner of every academy with that sport in its list.
   class AddSportDocumentOrchestrator
     # `input`: from SportDocumentInputValidator, with its Sport.
+    Result = Data.define(:row, :told)
+
     def self.call(input)
       now = Time.current
 
@@ -16,7 +18,7 @@ module Admin
 
       # Save
       SportDocumentWriter.add!(row, ProviderApp::OwnerNoticeMapper.call(notices, now: now))
-      row
+      Result.new(row: row, told: owners.size)
     end
   end
 end

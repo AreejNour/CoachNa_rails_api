@@ -1,0 +1,8 @@
+<div class="crumbs"><%= link_to "Sports", admin_sports_path %> › Add</div>
+<div class="page-head">
+  <div>
+    <h1><%= admin_icon("plus") %> Add a sport</h1>
+    <div class="sub">A new sport starts hidden and goes last. Show it when coaches are ready.</div>
+  </div>
+</div>
+<%= render "form", url: admin_sports_path, method: :post %>

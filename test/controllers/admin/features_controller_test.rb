@@ -75,16 +75,15 @@ class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
 
   def padel = Sport.find_by!(key: "padel")
 
-  test "the page lists the 11 sports from the sports table, in their order, all shown as seeded" do
-    Sport.where(key: "padel").update_all(name_en: "Padel ball")
+  test "the Features page has no sports table, only a link to the Sports page" do
     sign_in
     get "/admin/features"
 
     assert_response :ok
-    assert_select "#sports h2", /Sports shown to clients/
-    assert_equal [ "Swimming", "Football", "Padel ball", "Tennis", "Fitness & strength", "Basketball", "Volleyball", "Martial arts",
-                   "Gymnastics", "Athletics", "Yoga" ], css_select("#sports tbody .name").map(&:text)
-    assert_equal [ "Shown" ] * 11, css_select("#sports tbody .pill").map(&:text)
+    assert_select "#sports tbody", 0
+    assert_select "#sports a[href='/admin/sports'] svg use"
+    assert_select "#sports .card-head h2"
+    assert_select "#sports .card-body.pad a"
   end
 
   test "hiding a sport sets sports.shown, and showing it again" do
@@ -96,11 +95,11 @@ class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_equal @admin.id, padel.updated_by_admin_id
     assert_equal 1, Sport.where(shown: false).count
 
-    get "/admin/features"
-    assert_equal "Hidden", css_select("#sports tbody .pill")[2].text
-    assert_select "#sports tbody tr:nth-child(3)", /Team Lead/
+    get "/admin/sports"
+    assert_equal "Hidden", css_select("tr[data-sport=padel] .pill").first.text
 
-    switch_sport("padel", "1")
+    patch "/admin/features/sports/padel", params: { enabled: "1", return_to: "/admin/sports/padel" }
+    assert_redirected_to "/admin/sports/padel"
     assert_equal "Padel shown to clients. The app follows within a minute.", flash[:notice]
     assert padel.shown
   end

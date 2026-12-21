@@ -8,28 +8,28 @@
       <div class="form-row">
         <div class="form-pair">
           <div>
-            <label for="name_en">Name in English</label>
+            <label for="name_en"><%= admin_icon("doc") %> Name in English</label>
             <input type="text" id="name_en" name="sport_document[name_en]" value="<%= d.name_en %>" maxlength="<%= SportDocument::NAME_MAX %>" required>
           </div>
           <div>
-            <label for="name_ar">Name in Arabic</label>
+            <label for="name_ar"><%= admin_icon("doc") %> Name in Arabic</label>
             <input type="text" id="name_ar" name="sport_document[name_ar]" value="<%= d.name_ar %>" maxlength="<%= SportDocument::NAME_MAX %>" required dir="rtl" lang="ar">
           </div>
         </div>
       </div>
       <div class="form-row">
-        <label>Who sends it?</label>
+        <label><%= admin_icon("users") %> Who sends it?</label>
         <label class="check"><input type="checkbox" name="sport_document[from][]" value="academy_coach" <%= "checked" if d.from_academy_coach %>> <%= admin_icon("users") %> Academy coach</label>
         <small class="muted">Each coach of this sport sends their own. Clients can't book this sport with a coach until the document is approved.</small>
       </div>
       <div class="form-row">
-        <label>Who sees it?</label>
+        <label><%= admin_icon("eye") %> Who sees it?</label>
         <label class="check"><input type="checkbox" name="sport_document[show_to_clients]" value="1" <%= "checked" if d.show_to_clients %> <%= "disabled" if d.persisted? %>> <%= admin_icon("eye") %> Show to clients</label>
         <small class="muted"><%= d.persisted? ? "This can't be changed. Remove the document and add a new one." : "Photos only. This can't be changed later." %></small>
       </div>
       <div class="hstack">
         <button type="submit" class="btn primary"><%= admin_icon("check") %> <%= d.persisted? ? "Save" : "Add document" %></button>
-        <%= link_to admin_sport_documents_path, class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
+        <%= link_to admin_sport_path(d.sport_key), class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
       </div>
     </div>
   </div>

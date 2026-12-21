@@ -13,6 +13,8 @@ class Admin::SportPhotosControllerTest < ActionDispatch::IntegrationTest
 
   test "needs sign-in" do
     get admin_sport_photos_path
+    assert_redirected_to "/admin/sports"
+    follow_redirect!
     assert_redirected_to "/admin/login"
     send_photo("tennis", jpeg(800, 800))
     assert_redirected_to "/admin/login"
@@ -22,7 +24,7 @@ class Admin::SportPhotosControllerTest < ActionDispatch::IntegrationTest
   test "uploads, replaces and removes a sport's photo, in sports.photo_key" do
     sign_in
     send_photo("tennis", jpeg(800, 800))
-    assert_redirected_to admin_sport_photos_path
+    assert_redirected_to "/admin/sports/tennis"
     assert_equal "Tennis photo saved.", flash[:notice]
     first = tennis.photo_key
 
@@ -32,8 +34,7 @@ class Admin::SportPhotosControllerTest < ActionDispatch::IntegrationTest
     assert_raises(Storage::NotFound) { Storage.current.read(first) }
 
     get admin_sport_photos_path
-    assert_select ".sub", text: /1 of 11 sports/
-    assert_equal %w[Swimming Football Padel Tennis], css_select("tbody .name").first(4).map(&:text)
+    assert_redirected_to "/admin/sports"
     get image_admin_sport_photo_path("tennis")
     assert_equal "image/png", response.media_type
 

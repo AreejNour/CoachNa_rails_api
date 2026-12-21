@@ -314,8 +314,7 @@ module AdminHelper
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
                  [ :promo_codes, "Promo codes", :admin_promo_codes_path, "tag" ] ] ],
     [ "App", [ [ :home_banners, "Home banners", :admin_home_banners_path, "image" ],
-               [ :sport_photos, "Sport photos", :admin_sport_photos_path, "dumbbell" ],
-               [ :sport_documents, "Sport documents", :admin_sport_documents_path, "doc" ],
+               [ :sports, "Sports", :admin_sports_path, "award" ],
                [ :features, "Features", :admin_features_path, "sliders" ] ] ]
   ].freeze
 
@@ -324,7 +323,8 @@ module AdminHelper
     "coach_packages" => :coaches, "coach_questions" => :coaches,
     "provider_branches" => :providers, "provider_coaches" => :providers,
     "provider_packages" => :providers, "provider_schedule" => :providers,
-    "payment_refunds" => :money
+    "payment_refunds" => :money,
+    "sport_photos" => :sports, "sport_documents" => :sports
   }.freeze
 
   NAV_LABELS = ADMIN_NAV.flat_map { |_, links| links }.to_h { |section, label, *| [ section, label ] }
@@ -349,6 +349,11 @@ module AdminHelper
   # An icon from the layout's SVG sprite.
   def admin_icon(name)
     tag.svg(tag.use(href: "#i-#{name}"), class: "i", "aria-hidden": "true")
+  end
+
+  # A sport's own icon from the layout's sprite; an icon not in Admin::SportIcons is drawn as award.
+  def sport_icon(sport)
+    admin_icon("sport-#{Admin::SportIcons.valid?(sport.icon) ? sport.icon : Admin::SportIcons::FALLBACK}")
   end
 
   # The admin actions available for a coach in its current status, for the shared action menu.

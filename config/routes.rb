@@ -310,10 +310,13 @@ Rails.application.routes.draw do
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do
       post :deactivate, on: :member
     end
-    resources :sport_photos, path: "sport-photos", only: %i[index update destroy] do
+    get "sport-photos", to: redirect("/admin/sports", status: 302), as: :sport_photos
+    get "sport-documents", to: redirect("/admin/sports", status: 302), as: :sport_documents_index
+    resources :sport_photos, path: "sport-photos", only: %i[update destroy] do
       get :image, on: :member
     end
-    resources :sport_documents, path: "sport-documents", only: %i[index new create edit update destroy]
+    resources :sport_documents, path: "sport-documents", only: %i[new create edit update destroy]
+    resources :sports, only: %i[index new create show update], param: :key
     resources :home_banners, path: "home-banners", only: %i[index new create edit update destroy] do
       member do
         get :image

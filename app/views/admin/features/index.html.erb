@@ -42,36 +42,9 @@
 </div>
 
 <div class="card" id="sports">
-  <h2><%= admin_icon("award") %> Sports shown to clients</h2>
-  <div class="sub">Hide a sport that has no coaches yet. Coaches can still choose it.</div>
-  <div class="scroll-x">
-  <table>
-    <thead><tr><th>Sport</th><th>Status</th><th>Last changed</th><th class="right">Actions</th></tr></thead>
-    <tbody>
-      <% @sports.each do |sport| %>
-        <% key = sport.key %>
-        <% shown = sport.shown %>
-        <% name = sport_name(sport) %>
-        <tr>
-          <td><div class="hstack"><%= admin_icon("award") %> <span class="name"><%= name %></span></div></td>
-          <td><span class="pill <%= shown ? "ok" : "muted" %>"><%= shown ? "Shown" : "Hidden" %></span></td>
-          <td>
-            <% if sport.updated_by_admin %>
-              <%= sport.updated_by_admin.name %><br><small class="muted"><%= sport.updated_at.in_time_zone("Africa/Cairo").strftime("%b %d, %Y %H:%M") %></small>
-            <% else %>
-              <small class="muted">Not changed yet</small>
-            <% end %>
-          </td>
-          <td class="right">
-            <%= button_to admin_feature_sport_path(key), method: :patch, params: { enabled: shown ? "0" : "1" },
-                          class: shown ? "btn danger" : "btn primary", "aria-label": "#{shown ? "Hide" : "Show"} #{name}",
-                          form: (shown ? { onsubmit: "return confirm('Hide #{name} from clients? Coaches can still choose it.')" } : {}) do %>
-              <%= admin_icon(shown ? "eye-off" : "eye") %> <%= shown ? "Hide" : "Show" %>
-            <% end %>
-          </td>
-        </tr>
-      <% end %>
-    </tbody>
-  </table>
+  <div class="card-head"><h2><%= admin_icon("award") %> Sports</h2></div>
+  <div class="card-body pad">
+    <div class="sub">Add, edit, hide or show a sport on its own page.</div>
+    <%= link_to admin_sports_path, class: "btn primary" do %><%= admin_icon("award") %> Open Sports<% end %>
   </div>
 </div>

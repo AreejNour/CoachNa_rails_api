@@ -1,0 +1,55 @@
+<% f = (@form || {}).with_indifferent_access %>
+<% documents = f[:documents].is_a?(Hash) ? f[:documents].sort_by { |index, _| index.to_s.to_i } : [] %>
+<% if @error %><div class="flash alert" role="alert"><%= @error %></div><% end %>
+
+<%= form_with url: url, method: method, scope: :sport, multipart: true do %>
+  <div class="card">
+    <div class="card-head"><h2><%= admin_icon("award") %> Sport</h2></div>
+    <div class="card-body pad">
+      <%= render "names_and_icon", f: f %>
+      <div class="form-row">
+        <label for="sport_photo"><%= admin_icon("image") %> Photo (optional)</label>
+        <input type="file" id="sport_photo" name="sport[photo]" accept="image/jpeg,image/png,image/webp">
+        <small class="muted hint">At least <%= Admin::SportPhotoWriter::MIN_WIDTH %> px wide. Without a photo the app shows the icon.</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2><%= admin_icon("doc") %> Required documents</h2></div>
+    <div class="card-body pad">
+      <small class="muted hint">What coaches of this sport must send. Clients can't book a coach until the documents are approved.</small>
+      <div id="document-rows">
+        <% documents.each do |index, values| %>
+          <%= render "document_row", index: index, values: values %>
+        <% end %>
+      </div>
+      <template id="document-template">
+        <%= render "document_row", index: "__INDEX__", values: {} %>
+      </template>
+      <button type="button" class="btn" id="add-document"><%= admin_icon("plus") %> Add a document</button>
+    </div>
+  </div>
+
+  <div class="hstack mt">
+    <button type="submit" class="btn primary"><%= admin_icon("check") %> Add sport</button>
+    <%= link_to admin_sports_path, class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
+  </div>
+<% end %>
+
+<script>
+  (function () {
+    var list = document.getElementById("document-rows");
+    var template = document.getElementById("document-template");
+    var next = Date.now();
+    document.getElementById("add-document").addEventListener("click", function () {
+      list.insertAdjacentHTML("beforeend", template.innerHTML.replace(/__INDEX__/g, String(next++)));
+      var rows = list.querySelectorAll(".document-row");
+      rows[rows.length - 1].querySelector("input").focus();
+    });
+    list.addEventListener("click", function (event) {
+      var button = event.target.closest(".document-remove");
+      if (button) button.closest(".document-row").remove();
+    });
+  })();
+</script>

@@ -33,30 +33,43 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
   test "nothing without signing in" do
     delete "/admin/logout"
     get "/admin/sport-documents"
+    assert_redirected_to "/admin/sports"
+    follow_redirect!
     assert_redirected_to "/admin/login"
     add
     assert_empty football
   end
 
-  test "every sport of the sports table is on the page, in its order, with its documents; the menu leads there" do
-    Sport.where(key: "tennis").update_all(name_en: "Lawn tennis")
+  test "the old Sport documents address leads to the Sports page; the add form still names its sport" do
     get "/admin/sport-documents"
-    assert_response :success
-    assert_select ".card", Sport.count
-    assert_equal %w[swimming football padel tennis], css_select(".card").first(4).map { _1["id"] }
-    assert_select "#swimming .name", 2
-    assert_select "#football", /No documents needed/
-    assert_select "#tennis h2", /Lawn tennis/
-    assert_select "a[href='/admin/sport-documents']", /Sport documents/
+    assert_redirected_to "/admin/sports"
+    Sport.where(key: "tennis").update_all(name_en: "Lawn tennis")
     get "/admin/sport-documents/new", params: { sport: "tennis" }
     assert_select "h1", /Lawn tennis/
     assert_select "input[name='sport_document[sport]'][value=tennis]"
+    get "/admin/sports"
+    assert_select "nav.side a[href='/admin/sports']", /Sports/
+    assert_select "nav.side a[href='/admin/sport-documents']", 0
+  end
+
+  test "the notice says owners were told only when someone was" do
+    add(sport: "padel")
+    assert_equal "First aid added to Padel.", flash[:notice]
+    academy(1, sports: %w[padel])
+    add(sport: "padel", name_en: "Card", name_ar: "بطاقة")
+    assert_equal "Card added to Padel. Owners of academies with this sport have been told.", flash[:notice]
+  end
+
+  test "the document pages and form have icons" do
+    get "/admin/sport-documents/new?sport=padel"
+    assert_select "h1 svg use"
+    assert_select "form label svg use", minimum: 4
   end
 
   test "adding a document to padel stores padel's id" do
     add(sport: "padel")
-    assert_redirected_to "/admin/sport-documents"
-    assert_equal "First aid added to Padel. Owners of academies with this sport have been told.", flash[:notice]
+    assert_redirected_to "/admin/sports/padel"
+    assert_equal "First aid added to Padel.", flash[:notice]
     document = SportDocument.active.find_by!(name_en: "First aid")
     assert_equal [ sport_id("padel"), "padel" ], [ document.sport_id, document.sport_key ]
   end
@@ -82,7 +95,7 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     add(name_en: "Other", name_ar: " إسعافات أولية")
     assert_response :unprocessable_entity
     add(sport: "tennis")
-    assert_redirected_to "/admin/sport-documents"
+    assert_redirected_to "/admin/sports/tennis"
     delete "/admin/sport-documents/#{football.first.id}"
     assert_empty football
     add
@@ -106,7 +119,7 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "football", "First aid card", "بطاقة", false ], document.reload.then { [ _1.sport_key, _1.name_en, _1.name_ar, _1.show_to_clients ] }
     assert_equal 0, OutboxMessage.count
     patch "/admin/sport-documents/#{document.id}", params: { sport_document: { name_en: "First aid card", name_ar: "بطاقة", from: %w[academy_coach] } }
-    assert_redirected_to "/admin/sport-documents"
+    assert_redirected_to "/admin/sports/football"
   end
 
   test "a removed document keeps its files, and can't be edited or removed again" do
@@ -119,7 +132,7 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     delete "/admin/sport-documents/#{document.id}"
     assert_match(/removed already/, flash[:alert])
     get "/admin/sport-documents/#{document.id}/edit"
-    assert_redirected_to "/admin/sport-documents"
+    assert_redirected_to "/admin/sports"
   end
 
   test "a new document is told once to each owner of an academy with the sport in its list, in the app, and opens the team" do

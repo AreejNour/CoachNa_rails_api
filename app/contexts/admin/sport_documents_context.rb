@@ -21,6 +21,9 @@ module Admin
       # The sport with this key from a form or a link, or nil.
       def sport(key) = (Sport.find_by(key: key) if key.is_a?(String))
 
+      # The same, with `row_version` (its xmin as text), which the edit form sends back so the save can see whether it changed.
+      def sport_to_edit(key) = (Sport.select("sports.*, sports.xmin::text AS row_version").find_by(key: key) if key.is_a?(String))
+
       # What is asked for now, in the order it was added.
       def documents = rows("SELECT * FROM sport_documents WHERE archived_at IS NULL ORDER BY created_at, id").map { SportDocument.instantiate(_1) }
 

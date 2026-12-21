@@ -5,5 +5,6 @@ class Sport < ApplicationRecord
   has_many :provider_sports
   has_many :coach_sports
 
-  scope :ordered, -> { order(:position) }
+  # Two sports may share a position (sports added at once): then by name.
+  scope :ordered, -> { order(:position, :name_en) }
 end

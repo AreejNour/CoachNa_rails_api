@@ -11,6 +11,11 @@ module Admin
     def self.call!(params, sport:)
       raise Invalid, "Choose a sport." unless sport.is_a?(Sport)
 
+      Input.new(sport: sport, **columns!(params))
+    end
+
+    # One document's names, senders and "Show to clients", as columns; also each document row of a new sport's form.
+    def self.columns!(params)
       names = %i[name_en name_ar].to_h { |key| [ key, CoachApp::Input.clean_text(params[key].to_s).squish ] }
       raise Invalid, "Write the name in English and in Arabic." if names.values.any?(&:empty?)
       raise Invalid, "Keep each name to #{SportDocument::NAME_MAX} characters or fewer." if names.values.any? { _1.length > SportDocument::NAME_MAX }
@@ -18,7 +23,7 @@ module Admin
       senders = Array(params[:from]).map(&:to_s) & SENDERS
       raise Invalid, "Choose who sends it." if senders.empty?
 
-      Input.new(sport: sport, **names, from_academy_coach: senders.include?("academy_coach"), show_to_clients: params[:show_to_clients] == "1")
+      { **names, from_academy_coach: senders.include?("academy_coach"), show_to_clients: params[:show_to_clients].to_s == "1" }
     end
   end
 end
