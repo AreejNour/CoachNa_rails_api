@@ -5,7 +5,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card" id="features">
   <div class="scroll-x">
   <table>
     <thead><tr><th>Feature</th><th>Status</th><th>Last changed</th><th class="right">Actions</th></tr></thead>
@@ -33,6 +33,41 @@
             <%= button_to on ? "Turn off" : "Turn on", admin_feature_path(key), method: :patch, params: { enabled: on ? "0" : "1" },
                           class: on ? "btn danger" : "btn primary", "aria-label": "Turn #{on ? "off" : "on"} #{name}",
                           form: (on ? { onsubmit: "return confirm('Turn off #{name}? Clients will no longer see it. Paid plans keep working.')" } : {}) %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card" id="sports">
+  <h2><%= admin_icon("award") %> Sports shown to clients</h2>
+  <div class="sub">Hide a sport that has no coaches yet. Coaches can still choose it.</div>
+  <div class="scroll-x">
+  <table>
+    <thead><tr><th>Sport</th><th>Status</th><th>Last changed</th><th class="right">Actions</th></tr></thead>
+    <tbody>
+      <% ProviderApp::Sports::KEYS.each do |key| %>
+        <% sport = @sports[key] %>
+        <% shown = sport.nil? || sport.shown %>
+        <% name = sport_name(key) %>
+        <tr>
+          <td><div class="hstack"><%= admin_icon("award") %> <span class="name"><%= name %></span></div></td>
+          <td><span class="pill <%= shown ? "ok" : "muted" %>"><%= shown ? "Shown" : "Hidden" %></span></td>
+          <td>
+            <% if sport&.updated_by_admin %>
+              <%= sport.updated_by_admin.name %><br><small class="muted"><%= sport.updated_at.in_time_zone("Africa/Cairo").strftime("%b %d, %Y %H:%M") %></small>
+            <% else %>
+              <small class="muted">Not changed yet</small>
+            <% end %>
+          </td>
+          <td class="right">
+            <%= button_to admin_feature_sport_path(key), method: :patch, params: { enabled: shown ? "0" : "1" },
+                          class: shown ? "btn danger" : "btn primary", "aria-label": "#{shown ? "Hide" : "Show"} #{name}",
+                          form: (shown ? { onsubmit: "return confirm('Hide #{name} from clients? Coaches can still choose it.')" } : {}) do %>
+              <%= admin_icon(shown ? "eye-off" : "eye") %> <%= shown ? "Hide" : "Show" %>
+            <% end %>
           </td>
         </tr>
       <% end %>

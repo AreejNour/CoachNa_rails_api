@@ -2603,6 +2603,20 @@ CREATE TABLE public.app_features (
 ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_pkey PRIMARY KEY (key);
 ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_updated_by_admin_id_fkey FOREIGN KEY (updated_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
 
+-- Node-owned (CoachNa_api drizzle/0114_app_sports.sql): which sports clients see, one row per sport; a missing row
+-- counts as shown. The admin panel writes it (Admin::FeaturesController#update_sport); the Node API reads it.
+CREATE TABLE public.app_sports (
+    sport text NOT NULL,
+    shown boolean DEFAULT true NOT NULL,
+    updated_by_admin_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT app_sports_sport_valid CHECK ((sport = ANY (ARRAY['football'::text, 'swimming'::text, 'tennis'::text, 'padel'::text, 'basketball'::text, 'volleyball'::text, 'martial_arts'::text, 'gymnastics'::text, 'athletics'::text, 'fitness'::text, 'yoga'::text])))
+);
+
+ALTER TABLE ONLY public.app_sports ADD CONSTRAINT app_sports_pkey PRIMARY KEY (sport);
+ALTER TABLE ONLY public.app_sports ADD CONSTRAINT app_sports_updated_by_admin_id_fkey FOREIGN KEY (updated_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
+
 -- Node-owned (CoachNa_api drizzle/0070_private_cancel_move.sql): one side's proposal of a new time after a
 -- private session is cancelled; the other side accepts (a new one-off session on the same subscription) or declines.
 CREATE TABLE public.session_replacement_requests (

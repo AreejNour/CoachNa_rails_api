@@ -187,6 +187,7 @@ Rails.application.routes.draw do
     delete "logout", to: "sessions#destroy", as: :logout
     get "", to: "overview#index", as: :root
     get "features", to: "features#index", as: :features
+    patch "features/sports/:sport", to: "features#update_sport", as: :feature_sport
     patch "features/:key", to: "features#update", as: :feature
     get "coaches", to: "coaches#index", as: :coaches
     get "coaches/new", to: "coaches#new", as: :new_coach
