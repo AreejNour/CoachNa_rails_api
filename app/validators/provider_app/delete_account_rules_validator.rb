@@ -1,14 +1,20 @@
 module ProviderApp
-  # Whether this account may be deleted now, from what was loaded. The password first, so nothing else is told to
-  # someone who doesn't know it.
+  # Whether this account may be deleted, from what was loaded. The password first, so nothing else is told to someone who
+  # doesn't know it. An owner or private coach whose clients still have what they paid for isn't refused: the orchestrator
+  # sets the deletion for later (DeletionDateService).
   class DeleteAccountRulesValidator
-    def self.call!(account, input) = new(account, input).call!
+    # The hourly finish found nothing to do for this place now: not asked any more, or something still left.
+    NotDue = Class.new(StandardError)
 
-    def initialize(account, input) = (@account, @input = account, input)
+    def self.call!(account, input, plan) = new(account, input, plan).call!
+
+    def initialize(account, input, plan) = (@account, @input, @plan = account, input, plan)
 
     def call!
       refuse!(404, "not found") if @account.nil? || @account.deleted?
       refuse!(403, "forbidden") if @account.gym?
+      return due! if @input.system
+
       # 422 like changing the password or the email: a 401 would sign the app out.
       refuse!(422, "wrong_password") unless CoachApp::Password.verify(@input.password, @account.user.password_hash.to_s)
       booked_ahead!
@@ -17,12 +23,14 @@ module ProviderApp
 
     private
 
-    # An academy coach's booked sessions go to a colleague first: only the owner can give them away. A private coach has no
-    # colleague and an owner takes every coach along, so theirs are cancelled with the account, once they have seen which:
-    # `cancel_booked` is the count they saw, and a count that has changed shows the new list.
+    def due!
+      raise NotDue unless @account.owner? && @account.provider.deletion_requested_at && @plan.date.nil?
+    end
+
+    # An academy coach's booked sessions go to a colleague first: only the owner can give them away.
     def booked_ahead!
       taken = @account.taken_sessions
-      return if taken.empty? || (@account.owner? && @input.cancel_booked == taken.size)
+      return if taken.empty? || @account.owner?
 
       shown = @account.shown_taken.map { { id: _1.id, startsAt: _1.starts_at.iso8601, branchId: _1.branch_id, coachId: _1.coach_id } }
       refuse!(409, "booked sessions ahead", count: taken.size, booked: shown)

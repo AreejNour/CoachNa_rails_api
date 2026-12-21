@@ -3,7 +3,7 @@ module ProviderApp
   # weekly times and the packages clients still use.
   class DeleteAccountDto
     # `held`: a client is booked in it or paying for it right now. `any_booking`: a booking points at it, even a cancelled one.
-    Session = Data.define(:id, :coach_id, :rule_id, :branch_id, :kind, :starts_at, :booked_count, :held, :any_booking, :version) do
+    Session = Data.define(:id, :coach_id, :rule_id, :branch_id, :kind, :starts_at, :ends_at, :booked_count, :held, :any_booking, :version) do
       def taken? = held || booked_count.positive?
       # Never booked by anyone, so it may be deleted rather than cancelled.
       def untouched? = !any_booking && booked_count.zero?
@@ -11,8 +11,9 @@ module ProviderApp
     # A client booked in a session that goes with the place.
     Seat = Data.define(:client_id, :client_name, :email, :session, :branch_name)
     WeeklyTime = Data.define(:id, :coach_id, :published, :sport, :version)
-    # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none).
-    Package = Data.define(:id, :client_id, :sport, :payment_id, :version, :payment_version)
+    # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none). `sessions_left`: the client can
+    # still book with it; false for one loaded only because a session of it is ahead (all booked, or a single session).
+    Package = Data.define(:id, :client_id, :sport, :ends_at, :sessions_left, :payment_id, :version, :payment_version)
     CatalogPackage = Data.define(:id, :sport, :version)
     Coach = Data.define(:id, :sports, :is_owner)
     # The first sessions shown when deleting is refused.
@@ -59,12 +60,13 @@ module ProviderApp
 
     def session(row)
       Session.new(id: row["id"], coach_id: row["coach_id"], rule_id: row["rule_id"], branch_id: row["branch_id"], kind: row["kind"], version: version(row["id"]),
-                  starts_at: Time.zone.parse(row["starts_at"]), booked_count: row["booked_count"], held: row["held"], any_booking: row["any_booking"])
+                  starts_at: Time.zone.parse(row["starts_at"]), ends_at: Time.zone.parse(row["ends_at"]), booked_count: row["booked_count"], held: row["held"], any_booking: row["any_booking"])
     end
 
     def package(row)
       payment = row["payment_id"]
-      Package.new(id: row["id"], client_id: row["client_id"], sport: row["sport"], payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment))
+      Package.new(id: row["id"], client_id: row["client_id"], sport: row["sport"], ends_at: row["ends_at"] && Time.zone.parse(row["ends_at"]),
+                  sessions_left: row["sessions_left"] == true, payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment))
     end
   end
 end

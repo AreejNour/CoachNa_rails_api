@@ -45,6 +45,7 @@ module Admin
       mark = ProviderApp::PhoneMark.of(@provider.owner&.phone)
       @closed_before = mark ? GymUser.where(blocked_phone_mark: mark).where.not(provider_id: @provider.id).includes(:provider).order(:deleted_at).to_a : []
       @closed_status = ProviderStatusChange.where(provider_id: @closed_before.map(&:provider_id), to_status: "deleted").pluck(:provider_id, :from_status).to_h
+      @deletion = deletion_wait(@provider)
     end
 
     # Fixes the owner's name/phone while they are still invited.
@@ -226,6 +227,20 @@ module Admin
     end
 
     private
+
+    # The owner asked to delete the account and it waits for clients: when it goes, and for whom. Nil when it doesn't wait.
+    def deletion_wait(provider)
+      return unless provider.deletion_requested_at && provider.status != "deleted" && (owner = provider.owner)
+
+      loaded = ProviderApp::DeleteAccountContext.load(user_id: owner.id, now: Time.current)
+      return unless loaded
+
+      account = ProviderApp::DeleteAccountDto.new(loaded)
+      plan = ProviderApp::DeletionDateService.new(account).call
+      names = Client.where(id: plan.waiting.map(&:client_id) + account.seats.map(&:client_id)).pluck(:id, :full_name).to_h
+      left = Subscription.where(id: plan.waiting.map(&:id)).pluck(:id, Arel.sql("sessions_total - sessions_used")).to_h
+      Admin::DeletionWaitDto.new(plan, seats: account.seats, names: names, left: left)
+    end
 
     # A rejected or deactivated provider's documents are closed: their review no longer means anything.
     def check_documents_reviewable!(provider)

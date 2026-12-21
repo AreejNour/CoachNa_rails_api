@@ -10,6 +10,21 @@
   </div>
 </div>
 
+<% if @deletion %>
+  <div class="flash alert" role="status" data-deletion-wait>
+    🗓️ <strong>Deleting on <%= @deletion.date&.strftime("%b %d, %Y") || "the next hourly check" %> · <%= pluralize(@deletion.clients, "client") %> left.</strong>
+    The owner asked to delete this account. New clients can't find or buy from it; clients who paid can still book.
+    To delete sooner, refund these clients and tick "end the package", or cancel their booked sessions.
+    Giving sessions to another coach doesn't help: the whole place goes.
+    <% if @deletion.rows.any? %>
+      <ul>
+        <% @deletion.rows.each do |row| %>
+          <li>👤 <%= link_to row.name || "Client", admin_client_path(row.client_id) %> · <%= row.sessions_left ? "#{pluralize(row.sessions_left, "session")} left · package ends #{row.until_on.strftime("%b %d")}" : "booked #{row.until_on.strftime("%b %d")}" %></li>
+        <% end %>
+      </ul>
+    <% end %>
+  </div>
+<% end %>
 <% owner = @provider.owner %>
 <% typed_owner = flash[:owner_form] || {} %>
 <% editable = Admin::ProviderEditing.editable?(@provider) %>

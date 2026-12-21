@@ -31,5 +31,5 @@ module DeleteAccount
 
   def load_account(user, now: Time.current) = ProviderApp::DeleteAccountContext.load(user_id: user.id, now: now)
   def account_of(user) = (loaded = load_account(user)) && ProviderApp::DeleteAccountDto.new(loaded)
-  def ask_delete(password = PASSWORD, cancel_booked: nil) = ProviderApp::DeleteAccountInputValidator.call!(ActionController::Parameters.new({ password: password, cancelBooked: cancel_booked }.compact))
+  def ask_delete(password = PASSWORD) = ProviderApp::DeleteAccountInputValidator.call!(ActionController::Parameters.new({ password: password }.compact))
 end
