@@ -1,5 +1,6 @@
 # Query shape: one query with CTEs. Locks: none, the save's own conditions guard it. Approved by the project owner
-# 2026-12-18 (docs/superpowers/specs/delete-account/context-options.md).
+# 2026-12-18 (docs/superpowers/specs/delete-account/context-options.md). Also read for the deletion date (DeletionDateService), with
+# the ends of sessions and packages: approved 2026-12-21.
 module ProviderApp
   # What deleting a coach's account needs: the person and their place, who goes with them (the whole academy for an owner
   # or a private coach), their coming sessions and whether a client holds a seat, the place's weekly times, the packages
@@ -21,7 +22,7 @@ module ProviderApp
         WHERE m.provider_id = me.provider_id AND m.deleted_at IS NULL AND (me.is_owner OR m.id = me.id)
       ),
       ahead AS MATERIALIZED (
-        SELECT s.id, s.coach_id, s.rule_id, s.branch_id, s.kind, s.starts_at, s.booked_count, s.xmin::text AS row_version,
+        SELECT s.id, s.coach_id, s.rule_id, s.branch_id, s.kind, s.starts_at, s.ends_at, s.booked_count, s.xmin::text AS row_version,
                b.held, b.any_booking
         FROM me, session_slots s
         CROSS JOIN LATERAL (
@@ -38,7 +39,8 @@ module ProviderApp
       ),
       -- With sessions left, or (the place closing) with a session ahead that is cancelled: a package all booked, a single session.
       packages AS MATERIALIZED (
-        SELECT s.id, s.client_id, s.sport, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version
+        SELECT s.id, s.client_id, s.sport, s.ends_at, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version,
+               (s.status = 'active' AND s.provider_package_id IS NOT NULL AND s.ends_at > :now AND s.sessions_used < s.sessions_total) AS sessions_left
         FROM me, subscriptions s
         LEFT JOIN payments pay ON pay.subscription_id = s.id AND pay.purpose = 'subscription' AND pay.status = 'paid' AND pay.refund_needed_at IS NULL
                                AND NOT EXISTS (SELECT 1 FROM payment_refunds r WHERE r.payment_id = pay.id)

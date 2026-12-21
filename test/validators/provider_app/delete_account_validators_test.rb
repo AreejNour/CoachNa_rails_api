@@ -10,10 +10,13 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
     with_password(@owner, @sara, @omar)
   end
 
-  def check(user, password = PASSWORD, **asked)
-    account, input = account_of(user), ask_delete(password, **asked)
-    assert_no_trips { ProviderApp::DeleteAccountRulesValidator.call!(account, input) }
+  def check(user, password = PASSWORD, input: ask_delete(password))
+    account = account_of(user)
+    plan = ProviderApp::DeletionDateService.new(account).call
+    assert_no_trips { ProviderApp::DeleteAccountRulesValidator.call!(account, input, plan) }
   end
+
+  def finish(user) = check(user, input: ProviderApp::DeleteAccountInputValidator::SYSTEM)
 
   test "the password is needed, 1 to 200 characters of text" do
     [ nil, "", 5, [ "x" ], "x" * 201 ].each do |bad|
@@ -41,22 +44,20 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
     assert_equal [ booked.id, paying.id ], error.extra[:booked].map { _1[:id] }
   end
 
-  test "an owner is stopped by any coach's booked session, a coach only by their own" do
+  test "an owner isn't stopped by booked sessions: the deletion waits for them; a coach is, by their own only" do
     session(coach: @omar).tap { book(_1) }
     assert_nil check(@sara)
-    assert_refused(409, "booked sessions ahead") { check(@owner) }
+    assert_nil check(@owner)
   end
 
-  test "an owner who saw the booked sessions may go on, with the count they saw" do
+  test "the hourly finish needs no password, and goes only when asked and nothing is left" do
+    assert_raises(ProviderApp::DeleteAccountRulesValidator::NotDue) { finish(@owner) }
+    @provider.update_columns(deletion_requested_at: Time.current)
     session.tap { book(_1) }
-    session(coach: @omar, at: 4.days.from_now).tap { book(_1) }
-    assert_nil check(@owner, cancel_booked: 2)
-    assert_refused(409, "booked sessions ahead") { check(@owner, cancel_booked: 1) }
-    assert_refused(409, "booked sessions ahead") { check(@sara, cancel_booked: 1) }
-  end
-
-  test "the count is a whole number" do
-    [ -1, 1.5, "2", true ].each { |bad| assert_refused(400, "validation failed") { ask_delete(cancel_booked: bad) } }
+    assert_raises(ProviderApp::DeleteAccountRulesValidator::NotDue) { finish(@owner) }
+    SessionSlot.update_all(status: "cancelled")
+    assert_nil finish(@owner)
+    assert_raises(ProviderApp::DeleteAccountRulesValidator::NotDue) { finish(@sara) }
   end
 
   test "the wrong password is told before anything else" do

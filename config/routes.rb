@@ -81,6 +81,9 @@ Rails.application.routes.draw do
     get "support/tickets/:id/messages/:message_id/photos/:index", to: "support#photo"
   end
 
+  # The Node worker, hourly: deletes the accounts whose clients have used what they paid for.
+  post "internal/deletions/finish", to: "internal/deletions#finish"
+
   scope path: "provider", module: "provider_app" do
     post "auth/signup/request-otp", to: "signups#request_otp"
     post "auth/signup/check-otp",   to: "signups#check_otp"
@@ -96,6 +99,8 @@ Rails.application.routes.draw do
     put  "me/email",                to: "me#update_email"
     patch "me/password",            to: "me#update_password"
     delete "me",                    to: "me#destroy"
+    get "me/deletion",              to: "me#deletion"
+    post "me/deletion/keep",        to: "me#keep"
     patch "profile",                to: "profiles#update"
     patch "sports",                 to: "sports#update"
     patch "about",                  to: "abouts#update"

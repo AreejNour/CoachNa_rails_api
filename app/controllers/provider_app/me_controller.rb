@@ -31,6 +31,22 @@ module ProviderApp
       render_success(DeleteAccountResponseDto.new(result).as_json)
     end
 
+    # What deleting would do: the day the account goes while clients still have what they paid for (see DeletionDateService).
+    # A gym can't delete from the app.
+    def deletion
+      account = (loaded = DeleteAccountContext.load(user_id: current_gym_user.id, now: Time.current)) && DeleteAccountDto.new(loaded)
+      return render_failure(:forbidden, "forbidden") if account.nil? || account.gym?
+
+      render_success(DeletionPreviewDto.new(account, DeletionDateService.new(account).call).as_json)
+    end
+
+    # "Keep my account": takes back a deletion that waits for clients. An owner or private coach only.
+    def keep
+      return render_failure(:not_found, "not requested") unless DeletionRequestWriter.keep!(provider_id: current_provider.id, now: Time.current)
+
+      render_success({ kept: true })
+    end
+
     private
 
     def me_json

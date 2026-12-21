@@ -31,7 +31,7 @@
           <tr class="clickable" data-href="<%= admin_provider_path(provider) %>">
             <td><span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span></td>
             <td><%= provider_kind_label(provider) %></td>
-            <td><%= status_pill(provider.status) %></td>
+            <td><%= status_pill(provider.status) %><% if provider.deletion_requested_at && provider.status != "deleted" %> <span class="pill warn" title="The owner asked to delete this account">🗓️ Leaving</span><% end %></td>
             <td><%= provider.owner&.phone %></td>
             <td><%= provider.commission_percent ? "#{provider.commission_percent.to_f}%" : "—" %></td>
             <td><small><%= provider.profile_submitted_at&.in_time_zone(ProviderApp::ScheduleTime::ZONE)&.strftime("%b %d, %Y · %H:%M") || "—" %></small></td>

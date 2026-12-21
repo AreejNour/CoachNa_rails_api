@@ -14,6 +14,8 @@ module ProviderApp
         phone: owner&.phone,
         email: owner&.email,
         status: provider.status,
+        # The owner asked to delete the account; it goes once clients have used what they paid for (GET /provider/me/deletion).
+        deletionRequestedAt: provider.deletion_requested_at&.iso8601,
         sports: provider.sports,
         audience: provider.audience, audiences: provider.audiences,
         peopleOfDetermination: provider.people_of_determination,

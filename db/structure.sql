@@ -1412,13 +1412,6 @@ CREATE INDEX promo_code_clients_client_idx ON public.promo_code_clients USING bt
 
 
 --
--- Name: providers_approved_kind_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX providers_approved_kind_idx ON public.providers USING btree (kind) WHERE ((status)::text = 'approved'::text);
-
-
---
 -- Name: questionnaire_answers_one_per_question; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1991,6 +1984,7 @@ CREATE TABLE public.providers (
     audiences text[] DEFAULT '{mixed,women,men,kids}'::text[] NOT NULL,
     people_of_determination boolean DEFAULT false NOT NULL,
     single_group_price_piastres integer,
+    deletion_requested_at timestamp with time zone,
     single_private_price_piastres integer,
     child_min_age integer,
     child_max_age integer,
@@ -2004,6 +1998,11 @@ CREATE TABLE public.providers (
 );
 
 ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id);
+
+-- After the table it indexes: loading this file runs it top to bottom.
+CREATE INDEX providers_approved_kind_idx ON public.providers USING btree (kind) WHERE ((status)::text = 'approved'::text);
+
+CREATE INDEX providers_deletion_requested_idx ON public.providers USING btree (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL);
 
 CREATE TABLE public.branches (
     id uuid DEFAULT gen_random_uuid() NOT NULL,

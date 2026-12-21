@@ -14,6 +14,23 @@ class Admin::DeletedAccountTest < ActionDispatch::IntegrationTest
 
   def delete_account(user) = ProviderApp::DeleteAccountOrchestrator.call(user: user, input: ask_delete)
 
+  test "a deletion waiting for clients shows when it goes, who it waits for, and how to make it sooner" do
+    travel_to Time.zone.parse("2027-01-10 12:00")
+    sub = package(used: 6, ends_at: Time.zone.parse("2027-02-14 20:00"))
+    ProviderApp::DeleteAccountOrchestrator.call(user: @owner, input: ask_delete)
+    get "/admin/providers/#{@provider.id}"
+    assert_response :ok
+    assert_includes response.body, "Deleting on Feb 14, 2027 · 1 client left."
+    assert_includes response.body, "Nour</a> · 2 sessions left · package ends Feb 14"
+    assert_includes response.body, "Giving sessions to another coach doesn't help"
+    get "/admin/providers"
+    assert_includes response.body, "Leaving"
+    sub.update_columns(sessions_used: 8)
+    @provider.update_columns(deletion_requested_at: nil)
+    get "/admin/providers/#{@provider.id}"
+    assert_not_includes response.body, "data-deletion-wait"
+  end
+
   test "a coach who deleted their account is named under the coaches" do
     delete_account(@sara)
     get "/admin/providers/#{@provider.id}"
