@@ -6,12 +6,9 @@ module Admin
     # `ready`: can be checked now. `missing`: documents aren't there yet. `documents`: of them all (CoachDocumentsDto).
     Split = Data.define(:ready, :missing, :documents)
 
-    def self.waiting
-      GymUser.coaching.joins(:provider).where(providers: { kind: "academy", status: %w[pending_review approved] })
-             .where("gym_users.approval_status = 'waiting' OR (gym_users.approval_status = 'approved' AND gym_users.id IN (?))",
-                    SportDocumentFile.where(status: "waiting").where.not(gym_user_id: nil).select(:gym_user_id))
-             .includes(:provider, coach_sports: :sport).order(:approval_waiting_since, :id)
-    end
+    # Each with its place and sports loaded. Read from the rows waiting for review only (CoachApprovalContext): this runs
+    # on every admin page, for the sidebar badge.
+    def self.waiting = CoachApprovalContext.waiting
 
     # An approved coach is ready for a file that can be checked now, even if another is still missing; a document of a sport they
     # no longer teach, or one that was removed, isn't asked for any more.

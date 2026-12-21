@@ -1,5 +1,6 @@
 require "test_helper"
 require "support/delete_account"
+require "support/crowd"
 
 class ProviderApp::DeleteAccountContextTest < ActiveSupport::TestCase
   include DeleteAccount
@@ -125,5 +126,20 @@ class ProviderApp::DeleteAccountContextTest < ActiveSupport::TestCase
 
   test "nobody when the account is not there" do
     assert_nil ProviderApp::DeleteAccountContext.load(user_id: SecureRandom.uuid, now: Time.current)
+  end
+
+  # Many other places, their coaches, branches and sessions, all booked by one client of their own.
+  def crowd!
+    other = Client.create!(phone: phone, password_hash: HASH, full_name: "Crowd")
+    Crowd.add(other, Subscription.create!(client: other, partner_type: "training", provider_id: @provider.id, status: "active", price_piastres: 1,
+                                          commission_percent: 0, commission_piastres: 0, starts_at: 1.day.ago, ends_at: 90.days.from_now))
+  end
+
+  test "reads no whole table of branches" do
+    book(session)
+    crowd!
+    scans = full_scans { load_account(@owner) }
+    assert_not_includes scans, "branches"
+    assert_equal [ "Main" ], load_account(@owner).seats.map { _1["branch_name"] }
   end
 end

@@ -2133,6 +2133,8 @@ ALTER TABLE ONLY public.gym_users ADD CONSTRAINT gym_users_pkey PRIMARY KEY (id)
 CREATE UNIQUE INDEX gym_users_phone_unique ON public.gym_users USING btree (phone) WHERE ((status)::text <> 'removed'::text);
 CREATE UNIQUE INDEX gym_users_email_unique ON public.gym_users USING btree (email) WHERE email IS NOT NULL;
 CREATE INDEX index_gym_users_on_provider_id ON public.gym_users USING btree (provider_id);
+-- The academy coaches waiting for review, counted on every admin page (Node migration 0118).
+CREATE INDEX gym_users_waiting_idx ON public.gym_users USING btree (approval_waiting_since, id) WHERE (approval_status = 'waiting'::text);
 
 -- Node migration 0052; Rails owns writes
 CREATE TABLE public.coach_branches (
@@ -2580,6 +2582,8 @@ CREATE UNIQUE INDEX sport_document_files_one_open ON public.sport_document_files
 CREATE INDEX sport_document_files_provider_idx ON public.sport_document_files (provider_id);
 CREATE INDEX sport_document_files_coach_idx ON public.sport_document_files (gym_user_id);
 CREATE INDEX sport_document_files_document_idx ON public.sport_document_files (sport_document_id);
+-- The files waiting for review, for the same count (Node migration 0118).
+CREATE INDEX sport_document_files_waiting_idx ON public.sport_document_files (gym_user_id) WHERE status = 'waiting';
 -- Query shape: same as 0111, the coach's own list read from coach_sports, no fallback to the academy's list (D2).
 -- Approved 2026-12-21.
 -- Whether clients may see and book this coach for this sport: the one place that says so, asked by Node and Rails.

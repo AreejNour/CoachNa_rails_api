@@ -2,6 +2,8 @@
 # client's booking holds its session and takes a seat, so either it came first (fewer rows match: Changed, read again and
 # decide again) or it waits and then finds the session gone. What can arrive without touching a row we read (a payment that
 # lands, sessions the hourly job adds) is looked for at the end.
+# People and packages are found by id (LATERAL, then the row itself): joined to the list, Postgres read every coach (2.8 ms)
+# and every package (4.1 → 0.4 ms). Approved 2026-12-22 (docs/superpowers/plans/2026-12-22-step-14-part-2.md, D3).
 module ProviderApp
   # Saves a deleted account in one transaction, one statement for each kind of change. Files go after the commit.
   class DeleteAccountWriter
@@ -52,7 +54,8 @@ module ProviderApp
       SQL
       expect(@rows.retag_catalog, run(<<~SQL, rows: json(@rows.retag_catalog)))
         UPDATE provider_packages t SET sport_id = w.sport_id, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport_id uuid)
-        WHERE t.id = w.id AND t.xmin::text = w.version
+        CROSS JOIN LATERAL (SELECT x.ctid AS row FROM provider_packages x WHERE x.id = w.id OFFSET 0) l
+        WHERE t.ctid = l.row AND t.xmin::text = w.version
       SQL
     end
 
@@ -60,7 +63,9 @@ module ProviderApp
     def people
       expect(@rows.people, run(<<~SQL, rows: json(@rows.people)))
         UPDATE gym_users t SET status = 'removed', deleted_at = :now, password_hash = NULL, email = NULL, phone = w.phone, blocked_phone_mark = w.mark, updated_at = :now
-        FROM jsonb_to_recordset(:rows) w(id uuid, version text, phone text, mark text) WHERE t.id = w.id AND t.xmin::text = w.version
+        FROM jsonb_to_recordset(:rows) w(id uuid, version text, phone text, mark text)
+        CROSS JOIN LATERAL (SELECT x.ctid AS row FROM gym_users x WHERE x.id = w.id OFFSET 0) l
+        WHERE t.ctid = l.row AND t.xmin::text = w.version
       SQL
     end
 
