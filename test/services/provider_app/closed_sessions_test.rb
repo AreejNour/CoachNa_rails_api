@@ -7,7 +7,6 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   include ChangesSessions
 
   ZONE = ProviderApp::ScheduleTime::ZONE
-  Rules = ProviderApp::ScheduleRules
 
   setup do
     CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new
@@ -36,7 +35,37 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
       audience: "mixed", sport: "swimming", published: true }.merge(over)
   end
 
-  def rule(**over) = Rules.create!(@academy, attrs(**over))
+  # The admin's form for these attrs.
+  def form(attrs)
+    { branch_id: attrs[:branch_id], coach_id: attrs[:coach_id].to_s, kind: attrs[:kind], weekday: attrs[:weekday].to_s, start_time: attrs[:start_time],
+      end_time: attrs[:end_time], capacity: attrs[:capacity].to_s, audience: attrs[:audience], sport: attrs[:sport], note: "", published: attrs[:published] ? "1" : "0" }.compact
+  end
+
+  # One weekly time changed by an admin: the only way to add, edit, publish, unpublish or remove one by itself.
+  def admin(action, time = nil, **over)
+    input = Admin::WeeklyTimeInputValidator.call!(form(attrs(**over)), academy: @academy.kind == "academy") if %i[create update].include?(action)
+    Admin::ChangeWeeklyTimeOrchestrator.call(provider: Provider.find(@academy.id), action: action, time: time && AvailabilityRule.find(time.id), input: input)
+  end
+
+  def rule(**over) = AvailabilityRule.find(admin(:create, **over).time.id)
+
+  # The coach app's save: Sara's private week at the main branch, and groups.
+  def save_week(days, busy: [], audience: nil)
+    week = { branchId: @branch.id, coachId: @sara.id, sessionMinutes: 60, audience: "mixed", busy: busy,
+             days: days.map { |weekday, (from, to)| { weekday: weekday, ranges: [ { start: from, end: to, audience: audience }.compact ] } } }
+    coach_save(week: week)
+  end
+
+  def coach_save(week: nil, groups: [])
+    input = ProviderApp::WeeklyTimesInputValidator.call!(ActionController::Parameters.new(week: week, groups: groups).permit!)
+    ProviderApp::SaveWeeklyTimesOrchestrator.call(provider: Provider.find(@academy.id), user: @owner, input: input)
+  end
+
+  def group_body(of: [], weekdays: [ 1 ], **over)
+    a = attrs(**over)
+    { ruleIds: of.map(&:id), branchId: a[:branch_id], coachId: a[:coach_id], weekdays: weekdays, startTime: a[:start_time], endTime: a[:end_time],
+      audience: a[:audience], sport: a[:sport], seats: a[:capacity], memberSeats: 0 }
+  end
   def nth(rule, index) = rule.session_slots.order(:starts_at).offset(index).first
 
   def book(slot, status: "booked", **over)
@@ -73,7 +102,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     group = rule
     slots = used(group)
     seats = slots.first.capacity
-    Rules.destroy!(@academy, group)
+    admin(:destroy, group)
     assert_settled(*slots)
     assert_equal seats, slots.first.reload.capacity
   end
@@ -81,10 +110,10 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   test "unpublishing closes them, publishing again opens them and makes the empty one anew" do
     group = rule
     booked, held, left = used(group)
-    Rules.set_published!(@academy, group, false)
+    admin(:unpublish, group)
     assert_settled(booked, held, left)
 
-    Rules.set_published!(@academy, group, true)
+    admin(:publish, group)
     assert_nil booked.reload.closed_at
     assert_nil held.reload.closed_at
     again = group.session_slots.open.where(starts_at: left.starts_at)
@@ -94,36 +123,34 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   test "a new time closes what is left at the old one; going back opens it" do
     group = rule
     booked, held, left = used(group)
-    Rules.update!(@academy, group, attrs(start_time: "20:00", end_time: "21:00"))
+    admin(:update, group, start_time: "20:00", end_time: "21:00")
     assert_settled(booked, held, left)
     assert group.session_slots.open.where(closed_at: nil).any?
 
-    Rules.update!(@academy, group.reload, attrs)
+    admin(:update, group)
     assert_nil booked.reload.closed_at
   end
 
   test "new seats leave the booked session open" do
     group = rule
     booked, = used(group)
-    Rules.update!(@academy, group, attrs(capacity: 12))
+    admin(:update, group, capacity: 12)
     assert_equal [ nil, 12 ], [ booked.reload.closed_at, booked.capacity ]
   end
 
   test "saving the week without a time closes its sessions" do
     private_time = rule(kind: "private", capacity: nil)
     slots = used(private_time)
-    ProviderApp::WeekSave.call(provider: @academy, attrs: { branch: @branch, coach_id: @sara.id, session_minutes: 60, audience: "mixed",
-                                                            days: { 2 => [ [ 600, 660 ] ] }, busy: Set.new })
+    save_week({ 2 => %w[10:00 11:00] })
     assert_settled(*slots)
   end
 
   test "marking a weekly time busy closes it, freeing it opens it again" do
     private_time = rule(kind: "private", capacity: nil)
     booked, held, left = used(private_time)
-    week = { branch: @branch, coach_id: @sara.id, session_minutes: 60, audience: "mixed", days: { 1 => [ [ 1080, 1140 ] ] } }
-    ProviderApp::WeekSave.call(provider: @academy, attrs: week.merge(busy: Set[[ 1, 1080 ]]))
+    save_week({ 1 => %w[18:00 19:00] }, busy: [ { weekday: 1, start: "18:00" } ])
     assert_settled(booked, held, left)
-    ProviderApp::WeekSave.call(provider: @academy, attrs: week.merge(busy: Set.new))
+    save_week({ 1 => %w[18:00 19:00] })
     assert_nil booked.reload.closed_at
   end
 
@@ -132,7 +159,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     tuesday = rule(weekday: 2)
     gone = used(tuesday)
     moved = used(monday)
-    ProviderApp::GroupSave.call(provider: @academy, existing: [ monday, tuesday ], days: [ attrs(start_time: "20:00", end_time: "21:00") ])
+    coach_save(groups: [ group_body(of: [ monday, tuesday ], start_time: "20:00", end_time: "21:00") ])
     assert_settled(*gone)
     assert_settled(*moved)
   end
@@ -174,15 +201,15 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     # The hour itself is still offered, to women.
     assert_equal [ "women" ], group.session_slots.open.where(starts_at: left.starts_at).pluck(:audience)
 
-    Rules.set_published!(@academy, group.reload, false)
-    Rules.set_published!(@academy, group, true)
+    admin(:unpublish, group)
+    admin(:publish, group)
     assert_closed(booked)
   end
 
   test "moving or giving a closed session opens it only when it is offered and its time is on" do
     group = rule
     booked, held, = used(group)
-    Rules.destroy!(@academy, group)
+    admin(:destroy, group)
     to = 10.days.from_now.change(usec: 0)
     # The weekly time was deleted: its free seats don't go back on sale with a move.
     move_session(@academy, booked.reload, by: @owner, at: to.iso8601)
@@ -197,7 +224,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
 
     paused = rule(weekday: 3)
     kept, given, = used(paused)
-    Rules.set_published!(@academy, paused, false)
+    admin(:unpublish, paused)
     give_session(@academy, kept.reload, by: @owner, to: @lina)
     assert_closed(kept)
 
@@ -210,7 +237,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   test "a closed session whose client left doesn't keep the coach's hour" do
     group = rule(kind: "private", capacity: nil)
     booked, = used(group)
-    Rules.destroy!(@academy, group)
+    admin(:destroy, group)
     booked.update!(booked_count: 0)
     Booking.where(slot_id: booked.id).update_all(status: "cancelled")
     at = booked.reload.starts_at
@@ -224,9 +251,9 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
 
   test "gyms keep today's sessions exactly" do
     @academy.update!(kind: "gym")
-    group = Rules.create!(@academy, attrs.except(:sport))
+    group = rule(sport: nil)
     booked, held, left = used(group)
-    Rules.destroy!(@academy, group)
+    admin(:destroy, group)
     [ booked, held, left ].each { assert_equal [ "open", nil ], _1.reload.then { |s| [ s.status, s.closed_at ] } }
   end
 
@@ -236,23 +263,24 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
 
   def single_at(at, **over) = one_off(starts_at: at, ends_at: at + 1.hour, kind: "private", capacity: 1, **over)
 
-  def save_group(**over) = ProviderApp::GroupSave.call(provider: @academy, existing: [], days: [ attrs(**over) ])
+  # The coach app's save of one new group; the owner saves it.
+  def save_group(**over) = coach_save(groups: [ group_body(**over) ])
 
   test "a new group leaves out the hours the coach is booked or being paid for, and counts them" do
     book(a = single_at(next_monday(18)))
     book(b = single_at(next_monday(18) + 7.days, branch: @other), status: "pending_payment", hold_expires_at: 10.minutes.from_now)
     result = save_group
-    assert_equal 2, result[:booked_private]
-    on = result[:rules].first.session_slots.open.pluck(:starts_at)
+    assert_equal 2, result.booked_private
+    on = AvailabilityRule.find(result.times.sole.id).session_slots.open.pluck(:starts_at)
     assert on.any?
     [ a, b ].each { assert_not_includes on, _1.starts_at }
   end
 
   test "the owner's own sessions may carry no coach" do
     book(single_at(next_monday(18), coach_id: nil))
-    assert_equal 1, save_group(coach_id: @owner.id)[:booked_private]
+    assert_equal 1, save_group(coach_id: @owner.id).booked_private
     book(single_at(next_monday(20), coach_id: @owner.id))
-    assert_equal 1, save_group(coach_id: nil, start_time: "20:00", end_time: "21:00")[:booked_private]
+    assert_equal 1, save_group(coach_id: nil, start_time: "20:00", end_time: "21:00").booked_private
   end
 
   test "another coach's session, an empty one and a cancelled one don't stop a group" do
@@ -260,16 +288,16 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     single_at(next_monday(18))
     book(single_at(next_monday(18), status: "cancelled"))
     result = save_group
-    assert_equal 0, result[:booked_private]
-    assert_equal 0, result[:rules].first.session_slots.where(status: "cancelled").count
+    assert_equal 0, result.booked_private
+    assert_equal 0, AvailabilityRule.find(result.times.sole.id).session_slots.where(status: "cancelled").count
   end
 
   test "weekly groups side by side keep working" do
     first = rule(coach_id: nil)
     book(nth(first, 0))
     result = save_group(coach_id: nil)
-    assert_equal 0, result[:booked_private]
-    assert_equal 0, result[:rules].first.session_slots.where(status: "cancelled").count
+    assert_equal 0, result.booked_private
+    assert_equal 0, AvailabilityRule.find(result.times.find { _1.id != first.id }.id).session_slots.where(status: "cancelled").count
   end
 
   test "one weekly group saved on its own gives way too" do
@@ -291,23 +319,13 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     seen.chunk_while { _1 == _2 }.map(&:first)
   end
 
-  test "the weekly time is locked before its sessions are deleted, whatever changes it" do
-    group = rule
-    week = { branch: @branch, coach_id: @sara.id, session_minutes: 60, audience: "mixed", days: { 2 => [ [ 600, 660 ] ] }, busy: Set.new }
-    ProviderApp::WeekSave.call(provider: @academy, attrs: week)
-    {
-      "update" => -> { Rules.update!(@academy, group, attrs(start_time: "20:00", end_time: "21:00")) },
-      "unpublish" => -> { Rules.set_published!(@academy, group, false) },
-      "publish" => -> { Rules.set_published!(@academy, group, true) },
-      "audience of the week" => -> { ProviderApp::WeekSave.call(provider: @academy, attrs: week.merge(range_audiences: [ [ 2, 600, 660, "women" ] ])) },
-      "audience of the place" => -> { ProviderApp::ProviderAudience.set!(@academy, %w[kids]) },
-      "group" => -> { ProviderApp::GroupSave.call(provider: @academy, existing: [ group.reload ], days: [ attrs(audience: "kids") ]) },
-      "delete" => -> { Rules.destroy!(@academy, group) }
-    }.each do |what, change|
-      seen = order_of(&change)
-      assert_equal :rule_locked, seen.first, what
-      assert_not_includes seen, :branch_locked, "#{what}: FOR UPDATE on the branch would block the job's inserts"
-    end
+  # Saving weekly times locks only the sessions it changes (WeeklyTimesWriter); the hourly job beside it is tested in
+  # weekly_times_races_test.rb and weekly_time_races_test.rb. Changing the place's types still goes through SlotGenerator.
+  test "changing the place's types locks the weekly time before deleting its sessions" do
+    rule
+    seen = order_of { ProviderApp::ProviderAudience.set!(@academy, %w[kids]) }
+    assert_equal :rule_locked, seen.first
+    assert_not_includes seen, :branch_locked, "FOR UPDATE on the branch would block the job's inserts"
   end
 
   test "removing a coach cancels, not deletes, the date of another coach's weekly time they were given" do

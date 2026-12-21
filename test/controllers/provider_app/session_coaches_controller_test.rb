@@ -1,9 +1,11 @@
 require "test_helper"
 require "support/trips"
+require "support/admin_weekly_time_change"
 
 # GET /provider/sessions/:slot_id/coaches, POST /provider/sessions/:slot_id/coach, and the removal guard
 class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTest
   include Trips
+  include AdminWeeklyTimeChange
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
@@ -255,7 +257,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     change rs
     assert_response :ok
 
-    ProviderApp::ScheduleRules.update!(@academy, rule, { branch_id: @branch.id, coach_id: @sara.id, end_time: "18:30" })
+    admin_change(@academy, :update, rule, end_time: "18:30")
     assert_equal [ rs.id ], rule.session_slots.where(starts_at: at).pluck(:id)
     assert_equal @omar.id, rs.reload.coach_id
   end

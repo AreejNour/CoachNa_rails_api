@@ -72,8 +72,9 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
   test "a coach cannot change anything or read the owner's screens" do
     post "/provider/packages", params: { name: "X", durationDays: 30, pricePiastres: 100 }, headers: as_sara, as: :json
     assert_response :forbidden
-    post "/provider/availability", params: { branchId: @branch.id, kind: "private", weekday: 1, startTime: "09:00", endTime: "10:00" },
-                                   headers: as_sara, as: :json
+    put "/provider/availability/sessions", params: { groups: [ { ruleIds: [], branchId: @branch.id, coachId: nil, weekdays: [ 1 ], startTime: "09:00",
+                                                                 endTime: "10:00", audience: "mixed", seats: 6, memberSeats: 0 } ] },
+                                           headers: as_sara, as: :json
     assert_response :forbidden
     post "/provider/profile/submit", headers: as_sara, as: :json
     assert_response :forbidden

@@ -1,10 +1,12 @@
 require "test_helper"
 require "support/give_session"
+require "support/admin_weekly_time_change"
 
 # The sport of weekly times, sessions and packages at an academy whose coaches set their own sports:
 # Hana teaches swimming, Omar football, Sara both swimming and yoga.
 class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
   include ChangesSessions
+  include AdminWeeklyTimeChange
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
@@ -34,9 +36,8 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     send(verb, "/provider#{path}", params: params, headers: { "Authorization" => "Bearer #{@token}" }, as: :json)
   end
 
-  def rule_body(coach, **o)
-    { branchId: @branch.id, coachId: coach&.id, kind: "private", weekday: 1, startTime: "18:00", endTime: "19:00", published: true }.merge(o)
-  end
+  # The coach app's save: a private week, or groups.
+  def save(week: nil, groups: []) = call(:put, "/availability/sessions", { week: week, groups: groups })
 
   def week_body(coach, ranges, **o)
     { branchId: @branch.id, coachId: coach.id, sessionMinutes: 60, audience: "mixed", days: [ { weekday: 2, ranges: ranges } ] }.merge(o)
@@ -47,8 +48,8 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
   end
 
   def group_rule(coach, sport, weekday: 1)
-    ProviderApp::ScheduleRules.create!(@provider, { branch_id: @branch.id, coach_id: coach.id, kind: "group", weekday: weekday,
-                                                    start_time: "18:00", end_time: "19:00", capacity: 6, published: true, sport: sport })
+    AvailabilityRule.create!(provider: @provider, branch_id: @branch.id, coach_id: coach.id, kind: "group", weekday: weekday, start_time: "18:00", end_time: "19:00",
+                             capacity: 6, published: true, audience: "mixed", sport: sport).tap { ProviderApp::SlotGenerator.materialize_rule(_1) }
   end
 
   def package(kind, sport)
@@ -75,30 +76,28 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
   # ---------------------------------------------------------------- weekly times
 
   test "a coach with one sport is never asked, and the sessions get it" do
-    call(:post, "/availability", rule_body(@hana))
-    assert_response :created
-    assert_equal "swimming", data["rule"]["sport"]
-    assert_equal [ "swimming" ], AvailabilityRule.find(data["rule"]["id"]).session_slots.distinct.pluck(:sport)
+    save(week: week_body(@hana, [ { start: "18:00", end: "19:00" } ]))
+    assert_response :ok
+    assert_equal [ "swimming" ], data["rules"].map { _1["sport"] }
+    assert_equal [ "swimming" ], AvailabilityRule.find(data["rules"].sole["id"]).session_slots.distinct.pluck(:sport)
   end
 
   test "a coach with several has to choose, and only what they teach" do
-    call(:post, "/availability", rule_body(@sara))
+    hour = ->(**o) { week_body(@sara, [ { start: "18:00", end: "19:00", **o } ]) }
+    save(week: hour.())
     assert_equal [ 400, "sport required" ], [ response.status, error ]
-    call(:post, "/availability", rule_body(@sara, sport: "football"))
+    save(week: hour.(sport: "football"))
     assert_equal [ 400, "sport not taught" ], [ response.status, error ]
-    call(:post, "/availability", rule_body(@sara, sport: "chess"))
+    save(week: hour.(sport: "chess"))
     assert_equal [ 400, "validation failed" ], [ response.status, error ]
-    call(:post, "/availability", rule_body(@sara, sport: "yoga"))
-    assert_equal "yoga", data["rule"]["sport"]
+    save(week: hour.(sport: "yoga"))
+    assert_equal [ "yoga" ], data["rules"].map { _1["sport"] }
   end
 
-  test "an edit that doesn't say keeps the sport; another coach's sport takes over" do
+  test "an admin's edit that doesn't say keeps the sport; another coach's sport takes over" do
     rule = group_rule(@sara, "yoga")
-    body = rule_body(@sara, kind: "group", capacity: 8)
-    call(:patch, "/availability/#{rule.id}", body)
-    assert_equal "yoga", data["rule"]["sport"]
-    call(:patch, "/availability/#{rule.id}", body.merge(coachId: @omar.id))
-    assert_equal "football", data["rule"]["sport"]
+    assert_equal "yoga", admin_change(@provider, :update, rule, capacity: "8", sport: nil).time.sport
+    assert_equal "football", admin_change(@provider, :update, rule, coach_id: @omar.id, sport: nil).time.sport
   end
 
   test "a booked session gets a sport when it had none, and keeps the one it has" do
@@ -106,46 +105,46 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     rule.update!(sport: nil)
     rule.session_slots.update_all(sport: nil)
     booked = book!(rule.session_slots.order(:starts_at).first)
-    ProviderApp::ScheduleRules.update!(@provider, rule, { coach_id: @sara.id, branch_id: @branch.id, sport: "swimming" })
+    admin_change(@provider, :update, rule, sport: "swimming")
     assert_equal "swimming", booked.reload.sport
-    ProviderApp::ScheduleRules.update!(@provider, rule, { coach_id: @sara.id, branch_id: @branch.id, sport: "yoga" })
+    admin_change(@provider, :update, rule, sport: "yoga")
     assert_equal "swimming", booked.reload.sport
     assert_equal [ "yoga" ], rule.session_slots.where(booked_count: 0).distinct.pluck(:sport)
   end
 
   test "each range of the week has its own sport, and changing one keeps its booked session" do
     ranges = ->(second) { [ { start: "09:00", end: "11:00", sport: "swimming" }, { start: "17:00", end: "18:00", sport: second } ] }
-    call(:put, "/availability/week", week_body(@sara, [ { start: "09:00", end: "11:00" } ]))
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" } ]))
     assert_equal [ 400, "sport required" ], [ response.status, error ]
-    call(:put, "/availability/week", week_body(@sara, ranges.("yoga")))
+    save(week: week_body(@sara, ranges.("yoga")))
     assert_equal %w[swimming swimming yoga], data["rules"].map { _1["sport"] }
     evening = @provider.availability_rules.find_by(start_time: "17:00")
     booked = book!(evening.session_slots.order(:starts_at).first)
-    call(:put, "/availability/week", week_body(@sara, ranges.("swimming")))
+    save(week: week_body(@sara, ranges.("swimming")))
     assert_equal "swimming", evening.reload.sport
     assert_equal "yoga", booked.reload.sport
-    call(:put, "/availability/week", week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ]))
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ]))
     assert_response :ok, "an older app doesn't say, so each time keeps its sport"
     assert_equal %w[swimming swimming swimming], data["rules"].map { _1["sport"] }
   end
 
   test "old times without a sport don't stop the coach from saving another, and are sorted one by one" do
-    call(:put, "/availability/week", week_body(@sara, [ { start: "09:00", end: "11:00", sport: "yoga" } ]))
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00", sport: "yoga" } ]))
     @provider.availability_rules.update_all(sport: nil)
-    call(:put, "/availability/week", week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00", sport: "swimming" } ]))
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00", sport: "swimming" } ]))
     assert_response :ok
     assert_equal [ nil, nil, "swimming" ], data["rules"].map { _1["sport"] }
-    call(:put, "/availability/week", week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ], sessionMinutes: 30))
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ], sessionMinutes: 30))
     assert_response :ok, "another session length keeps the undecided ones undecided"
     assert_equal [ nil, nil, nil, nil, "swimming", "swimming" ], data["rules"].map { _1["sport"] }
   end
 
   test "a weekly group has one sport on all its days" do
     body = { branchId: @branch.id, coachId: @sara.id, ruleIds: [], weekdays: [ 1, 3 ], startTime: "18:00", endTime: "19:00", seats: 8, audience: "mixed" }
-    call(:put, "/availability/group", body.merge(sport: "yoga"))
+    save(groups: [ body.merge(sport: "yoga") ])
     assert_response :ok
     assert_equal %w[yoga yoga], data["rules"].map { _1["sport"] }
-    call(:put, "/availability/group", body.merge(ruleIds: data["rules"].map { _1["id"] }, weekdays: [ 1, 3, 5 ]))
+    save(groups: [ body.merge(ruleIds: data["rules"].map { _1["id"] }, weekdays: [ 1, 3, 5 ]) ])
     assert_equal %w[yoga yoga yoga], data["rules"].map { _1["sport"] }
   end
 
