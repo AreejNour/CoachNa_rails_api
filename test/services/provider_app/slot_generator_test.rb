@@ -154,7 +154,6 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
 
     assert_locks_in_id_order_first(slot_statements { ProviderApp::SlotGenerator.purge_future_open(rules.first) })
     assert_locks_in_id_order_first(slot_statements { ProviderApp::ProviderAudience.set!(provider, "women") })
-    assert_locks_in_id_order_first(slot_statements { ProviderApp::ScheduleRules.destroy!(provider, rules.first) })
     assert_locks_in_id_order_first(slot_statements { ProviderApp::AcademyCoaches.remove!(provider, coach) })
   end
 end

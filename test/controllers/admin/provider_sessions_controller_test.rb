@@ -678,8 +678,8 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   test "an added session with nobody in it is on the list and can be changed from its own page" do
     sign_in
     added = make_slot(@academy, @a_branch, future(3), coach: @sara)
-    weekly = ProviderApp::ScheduleRules.create!(@academy, { branch_id: @a_branch.id, coach_id: @sara.id, kind: "group", weekday: 1, start_time: "07:00",
-                                                            end_time: "08:00", capacity: 5, audience: "mixed", published: true })
+    weekly = AvailabilityRule.create!(provider: @academy, branch_id: @a_branch.id, coach_id: @sara.id, kind: "group", weekday: 1, start_time: "07:00",
+                                      end_time: "08:00", capacity: 5, audience: "mixed", published: true).tap { ProviderApp::SlotGenerator.materialize_rule(_1) }
     removed = make_slot(@academy, @a_branch, future(4), coach: @sara, status: "cancelled")
     past = make_slot(@academy, @a_branch, 2.days.ago, coach: @sara)
 

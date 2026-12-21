@@ -8,7 +8,7 @@ module ProviderApp
       Branch.transaction do
         SlotGenerator.lock_upcoming!(provider)
         # Serialises two hides. NO KEY: the Node job that adds weekly sessions refers to the provider while it holds
-        # a weekly time, and a full lock here could deadlock with it (as in WeekSave).
+        # a weekly time, and a full lock here could deadlock with it.
         provider.lock!("FOR NO KEY UPDATE")
         raise ApiError.new(409, "cannot hide the only active branch") if provider.branches.active.where.not(id: branch.id).none?
 

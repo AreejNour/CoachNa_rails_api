@@ -1,9 +1,11 @@
 require "test_helper"
 require "support/trips"
+require "support/admin_weekly_time_change"
 
 # GET /provider/sessions/:slot_id/busy and POST /provider/sessions/:slot_id/reschedule
 class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::IntegrationTest
   include Trips
+  include AdminWeeklyTimeChange
 
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
@@ -289,8 +291,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   test "editing the rule keeps an empty moved slot and does not bring the old time back" do
     rule, moved, old_start = moved_empty_rule_slot
-    ProviderApp::ScheduleRules.update!(@academy, rule, rule.attributes.symbolize_keys.slice(:branch_id, :coach_id, :kind, :weekday,
-                                       :start_time, :end_time, :audience).merge(capacity: 5, published: true))
+    admin_change(@academy, :update, rule, capacity: "5", published: "1")
     assert_equal old_start + 2.days, moved.reload.starts_at
     assert_equal 0, rule.session_slots.where(starts_at: old_start).count
   end
@@ -304,7 +305,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   test "unpublishing the rule purges an empty moved slot" do
     rule, moved, = moved_empty_rule_slot
-    ProviderApp::ScheduleRules.set_published!(@academy, rule, false)
+    admin_change(@academy, :unpublish, rule)
     assert_not SessionSlot.exists?(moved.id)
   end
 
