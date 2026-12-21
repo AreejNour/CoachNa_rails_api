@@ -55,6 +55,20 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes ids, theirs.id
   end
 
+  test "a session's sport comes and goes as its key, is saved as its id; an unknown key is a 400" do
+    @provider.sport_ids = [ sport_id("padel") ]
+    do_post(valid_params(sport: "padel"))
+    assert_response :created
+    assert_equal "padel", data["slot"]["sport"]
+    assert_equal sport_id("padel"), SessionSlot.find(data["slot"]["id"]).sport_id
+    get "/provider/slots", headers: auth_headers, as: :json
+    assert_equal [ "padel" ], data["slots"].map { _1["sport"] }
+    do_post(valid_params(sport: "chess"))
+    assert_failure :bad_request, "validation failed"
+    get "/provider/slots/preview?kind=group&sport=chess", headers: auth_headers, as: :json
+    assert_failure :bad_request, "validation failed"
+  end
+
   test "index honours from and to window" do
     near = slot(starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour)
     far  = slot(starts_at: 20.days.from_now, ends_at: 20.days.from_now + 1.hour)
@@ -194,7 +208,8 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
 
   # --- academy: coach must be assigned to the branch ---
   def academy_setup
-    @acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    @acad.sport_ids = [ sport_id("swimming") ]
     @main = Branch.create!(provider: @acad, name: "Main", status: "active")
     @zayed = Branch.create!(provider: @acad, name: "Zayed", status: "active")
     hash = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S"
@@ -202,6 +217,7 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
                             is_owner: true, coaches: true, status: "active")
     @sara = GymUser.create!(provider: @acad, name: "Sara", phone: "+201012370001", password_hash: hash,
                             coaches: true, status: "active")
+    [ owner, @sara ].each { _1.sport_ids = [ sport_id("swimming") ] }
     @sara.coach_branches.create!(branch_id: @main.id)
     owner.coach_branches.create!(branch_id: @main.id)
     @acad_token = ProviderApp::AccessToken.sign(owner.id)

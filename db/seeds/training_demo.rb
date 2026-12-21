@@ -246,9 +246,10 @@ module TrainingDemoSeed
   def self.create_provider(spec, password_hash)
     now = Time.current
     academy = spec[:kind] == "academy"
-    # An academy has no sport of its own: the one listed here is what its owner and coaches teach unless they list theirs.
+    # A private coach's one sport is the place's own (provider_sports). At an academy the one listed here is what its owner
+    # and coaches teach unless they list theirs (coach_sports), and the academy's list is everything they teach.
     provider = Provider.create!(
-      name: spec[:name], kind: spec[:kind], status: "approved", sports: academy ? [] : spec[:sports],
+      name: spec[:name], kind: spec[:kind], status: "approved",
       audience: spec[:audience], people_of_determination: spec[:determination],
       commission_percent: COMMISSION, reviewed_at: now, profile_submitted_at: now
     )
@@ -267,6 +268,7 @@ module TrainingDemoSeed
       c[:branches].each { |i| m.coach_branches.create!(branch: branches[i]) }
       m
     end
+    provider.sport_ids = academy ? ([ owner ] + coaches).select(&:coaches).flat_map(&:sport_ids).uniq : ProviderApp::Sports.ids_of!(spec[:sports])
     Role.seed_system!(provider)
 
     spec[:packages].each do |p|
@@ -302,8 +304,7 @@ module TrainingDemoSeed
 
   # Approved files for what an academy coach's sports ask for, so the demo shows them: a plain drawn picture, plainly not real.
   def self.sport_files(coach)
-    sports = ProviderApp::CoachDocumentsDto.sports(coach)
-    SportDocument.active.where(from_academy_coach: true, sport: sports).order(:created_at).each_with_index do |document, i|
+    SportDocument.active.where(from_academy_coach: true, sport_id: coach.sport_ids).order(:created_at).each_with_index do |document, i|
       key = "#{ProviderApp::AddSportFileOrchestrator::PREFIX}/#{SecureRandom.uuid}.png"
       picture = File.binread(Rails.root.join("db/seeds/documents/sample-#{(i % 2) + 1}.png"))
       Storage.current.put(key, picture, mime_type: "image/png")
@@ -315,9 +316,14 @@ module TrainingDemoSeed
   def self.member(provider, name, phone, password_hash, owner:, coaches:, sports:)
     GymUser.create!(
       provider: provider, name: name, phone: phone, email: nil, password_hash: password_hash,
-      phone_verified_at: Time.current, is_owner: owner, status: "active", coaches: coaches, sports: sports,
+      phone_verified_at: Time.current, is_owner: owner, status: "active", coaches: coaches,
       gender: FEMALE_NAMES.include?(name.split.first) ? "female" : "male",
       approval_status: "approved", approval_decided_at: Time.current
-    ).tap { |coach| sport_files(coach) if provider.kind == "academy" }
+    ).tap do |coach|
+      next unless provider.kind == "academy"
+
+      coach.sport_ids = ProviderApp::Sports.ids_of!(sports) # an academy coach's own sports (coach_sports)
+      sport_files(coach)
+    end
   end
 end

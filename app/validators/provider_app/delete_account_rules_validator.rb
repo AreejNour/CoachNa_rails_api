@@ -46,7 +46,7 @@ module ProviderApp
     end
 
     # Packages clients still use of a sport not in +taught+.
-    def stranded(taught) = @account.packages.count { !_1.sport.nil? && taught.exclude?(_1.sport) }
+    def stranded(taught) = @account.packages.count { !_1.sport_id.nil? && taught.exclude?(_1.sport_id) }
 
     def refuse!(status, message, **extra) = raise(ApiError.new(status, message, **extra))
   end

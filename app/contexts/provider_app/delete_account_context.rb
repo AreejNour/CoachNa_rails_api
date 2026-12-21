@@ -1,13 +1,17 @@
 # Query shape: one query with CTEs. Locks: none, the save's own conditions guard it. Approved by the project owner
 # 2026-12-18 (docs/superpowers/specs/delete-account/context-options.md). Also read for the deletion date (DeletionDateService), with
-# the ends of sessions and packages: approved 2026-12-21.
+# the ends of sessions and packages: approved 2026-12-21. Sports table: D1 join approved 2026-12-21; the
+# added coach_sports/provider_sports subqueries (each coaching member's sport ids and the place's, in the same one query):
+# approved 2026-12-22 (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
 module ProviderApp
   # What deleting a coach's account needs: the person and their place, who goes with them (the whole academy for an owner
   # or a private coach), their coming sessions and whether a client holds a seat, the place's weekly times, the packages
   # clients still use, the clients booked in what a closing place cancels, and the files to delete.
   class DeleteAccountContext < ApplicationContext
-    # `versions`: id => the row's version (xmin) when it was read, for every row the save may change.
-    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :seats, :rules, :packages, :catalog, :sport_files, :documents, :versions)
+    # `versions`: id => the row's version (xmin) when it was read, for every row the save may change. `place_sports`: the place's
+    # sport ids (provider_sports).
+    Loaded = Data.define(:now, :user, :provider, :members, :coaching, :sessions, :seats, :rules, :packages, :catalog, :sport_files, :documents, :versions,
+                         :place_sports)
 
     SQL = <<~SQL.freeze
       WITH me AS MATERIALIZED (
@@ -39,7 +43,7 @@ module ProviderApp
       ),
       -- With sessions left, or (the place closing) with a session ahead that is cancelled: a package all booked, a single session.
       packages AS MATERIALIZED (
-        SELECT s.id, s.client_id, s.sport, s.ends_at, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version,
+        SELECT s.id, s.client_id, s.sport_id, s.ends_at, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version,
                (s.status = 'active' AND s.provider_package_id IS NOT NULL AND s.ends_at > :now AND s.sessions_used < s.sessions_total) AS sessions_left
         FROM me, subscriptions s
         LEFT JOIN payments pay ON pay.subscription_id = s.id AND pay.purpose = 'subscription' AND pay.status = 'paid' AND pay.refund_needed_at IS NULL
@@ -52,14 +56,16 @@ module ProviderApp
         COALESCE((SELECT to_jsonb(me) FROM me), 'null') AS person,
         COALESCE((SELECT to_jsonb(place) FROM place), 'null') AS provider,
         (SELECT COALESCE(jsonb_agg(to_jsonb(m) - 'password_hash'), '[]') FROM members m) AS members,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'sports', c.sports, 'is_owner', c.is_owner)), '[]') FROM gym_users c, me
-          WHERE c.provider_id = me.provider_id AND c.status <> 'removed' AND c.coaches) AS coaching,
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'is_owner', c.is_owner,
+                                                      'sport_ids', (SELECT COALESCE(jsonb_agg(cs.sport_id), '[]') FROM coach_sports cs WHERE cs.gym_user_id = c.id))), '[]')
+          FROM gym_users c, me WHERE c.provider_id = me.provider_id AND c.status <> 'removed' AND c.coaches) AS coaching,
+        (SELECT COALESCE(jsonb_agg(ps.sport_id), '[]') FROM provider_sports ps, me WHERE ps.provider_id = me.provider_id) AS place_sports,
         (SELECT COALESCE(jsonb_agg(to_jsonb(a)), '[]') FROM ahead a) AS sessions,
         (SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]') FROM seats t) AS seats,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'coach_id', r.coach_id, 'published', r.published, 'sport', r.sport, 'row_version', r.xmin::text)), '[]')
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'coach_id', r.coach_id, 'published', r.published, 'sport_id', r.sport_id, 'row_version', r.xmin::text)), '[]')
           FROM availability_rules r, me WHERE r.provider_id = me.provider_id) AS rules,
         (SELECT COALESCE(jsonb_agg(to_jsonb(k)), '[]') FROM packages k) AS packages,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'sport', c.sport, 'row_version', c.xmin::text)), '[]')
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'sport_id', c.sport_id, 'row_version', c.xmin::text)), '[]')
           FROM provider_packages c, me WHERE c.provider_id = me.provider_id AND c.archived_at IS NULL AND c.session_count IS NOT NULL) AS catalog,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', f.id, 'file_key', f.file_key)), '[]')
           FROM sport_document_files f, me WHERE f.provider_id = me.provider_id AND (me.is_owner OR f.gym_user_id = me.id)) AS sport_files,
@@ -79,7 +85,7 @@ module ProviderApp
           user: models(GymUser, [ user.except("row_version") ]).first,
           provider: models(Provider, [ provider.except("row_version") ]).first,
           members: models(GymUser, members.map { _1.except("row_version") }),
-          coaching: found["coaching"], sessions: sessions.map { _1.except("row_version") }, seats: found["seats"],
+          coaching: found["coaching"], place_sports: found["place_sports"], sessions: sessions.map { _1.except("row_version") }, seats: found["seats"],
           rules: rules.map { _1.except("row_version") },
           packages: packages.map { _1.except("row_version", "payment_version") },
           catalog: catalog.map { _1.except("row_version") },

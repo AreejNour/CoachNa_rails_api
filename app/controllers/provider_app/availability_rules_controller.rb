@@ -2,7 +2,7 @@ module ProviderApp
   # The coach's weekly times: the list, and saving them (the private week and groups of one coach at one branch, together).
   class AvailabilityRulesController < BaseController
     def index
-      rules = own_rows(current_provider.availability_rules).order(:created_at).to_a
+      rules = own_rows(current_provider.availability_rules).includes(:sport).order(:created_at).to_a
       booked = next_booked(rules)
       render_success({ rules: rules.map { ProviderApp::AvailabilityRuleJson.call(_1, next_booked: booked[_1.id]) } })
     end

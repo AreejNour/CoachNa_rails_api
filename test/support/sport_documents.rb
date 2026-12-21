@@ -5,10 +5,10 @@ module SportDocuments
   include BannerImages
 
   def sport_document(name, sport: "football", clients: false, **attrs)
-    SportDocument.create!(sport: sport, name_en: name, name_ar: "ع #{name}", from_academy_coach: true, show_to_clients: clients, **attrs)
+    SportDocument.create!(sport_id: sport_id(sport), name_en: name, name_ar: "ع #{name}", from_academy_coach: true, show_to_clients: clients, **attrs)
   end
 
-  def swimming(name = "Lifeguard card") = SportDocument.active.find_by!(sport: "swimming", name_en: name)
+  def swimming(name = "Lifeguard card") = SportDocument.active.find_by!(sport_id: sport_id("swimming"), name_en: name)
 
   def sport_file(coach, document, status = "waiting", **attrs)
     SportDocumentFile.create!(sport_document: document, provider_id: coach.provider_id, gym_user: coach, file_key: "sport-documents/#{SecureRandom.uuid}.jpg",

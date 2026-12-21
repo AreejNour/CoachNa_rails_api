@@ -59,7 +59,7 @@ module ProviderApp
       facts[:member_seats] = members if members
       asked = input.audience || ProviderAudience.default_for(@week.provider)
       keeps_type = now && input.audience.nil? && ProviderAudience.only(@week.provider).nil?
-      { **facts, audience: keeps_type ? now.audience : @allowed.audience(asked), sport: @allowed.sport(input.sport, current: now&.sport) }
+      { **facts, audience: keeps_type ? now.audience : @allowed.audience(asked), sport_id: @allowed.sport(@week.sport_id_of!(input.sport), current: now&.sport_id) }
     end
 
     # The private week: times that match an hour of it stay, the others go, and the missing ones are added.
@@ -88,8 +88,8 @@ module ProviderApp
     def keep(time, asked, free)
       audience = value_at(asked.range_audiences, time.weekday, time.from)
       time = save(time.with(audience: @allowed.audience(audience)), :given_other_type) if audience && audience != time.audience
-      sport = @allowed.kept_sport(value_at(asked.range_sports, time.weekday, time.from), current: time.sport)
-      time = save(time.with(sport: sport), :given_other_sport) if sport != time.sport
+      sport = @allowed.kept_sport(@week.sport_id_of!(value_at(asked.range_sports, time.weekday, time.from)), current: time.sport_id)
+      time = save(time.with(sport_id: sport), :given_other_sport) if sport != time.sport_id
       save(time.with(published: free), free ? :started : :stopped) if free != time.published
     end
 
@@ -98,17 +98,17 @@ module ProviderApp
       was = replaced.find { _1.weekday == weekday && _1.from <= from && from < _1.to }
       add(branch_id: asked.branch_id, coach_id: asked.coach_id, kind: "private", weekday: weekday, from: from, to: to, published: free,
           audience: @allowed.audience(value_at(asked.range_audiences, weekday, from) || was&.audience || asked.audience),
-          sport: @allowed.sport(value_at(asked.range_sports, weekday, from), current: was&.sport, required: was.nil?))
+          sport_id: @allowed.sport(@week.sport_id_of!(value_at(asked.range_sports, weekday, from)), current: was&.sport_id, required: was.nil?))
     end
 
     # One group: its time on each ticked day is changed or added, and those on other days go.
     def save_group(asked)
       left = asked.time_ids.map { @times.fetch(_1) }
-      sport_now = left.first&.sport
+      sport_now = left.first&.sport_id
       saved = asked.weekdays.map do |weekday|
         time = left.find { _1.weekday == weekday }
         left.delete(time)
-        time ? change_group(time, asked) : add(**group_facts(asked), kind: "group", weekday: weekday, published: true, sport: @allowed.sport(asked.sport, current: sport_now))
+        time ? change_group(time, asked) : add(**group_facts(asked), kind: "group", weekday: weekday, published: true, sport_id: @allowed.sport(@week.sport_id_of!(asked.sport), current: sport_now))
       end
       left.each { delete(_1) }
 
@@ -118,7 +118,7 @@ module ProviderApp
 
     # Saving a stopped group starts it again (its branch was hidden). A gym's keeps its switch.
     def change_group(time, asked)
-      changed = time.with(**group_facts(asked), sport: @allowed.sport(asked.sport, current: time.sport), published: @week.gym? ? time.published : true)
+      changed = time.with(**group_facts(asked), sport_id: @allowed.sport(@week.sport_id_of!(asked.sport), current: time.sport_id), published: @week.gym? ? time.published : true)
       save(changed, :group_changed, other_hour: [ time.from, time.to ] != [ changed.from, changed.to ])
     end
 

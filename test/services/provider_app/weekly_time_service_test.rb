@@ -59,24 +59,24 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
   end
 
   test "an hour's type and sport: its range's, else the deleted time's it starts in, else the week's" do
-    @provider.update!(sports: %w[swimming tennis])
-    weekly(kind: "private", at: "10:00", to: "12:00", audience: "women", sport: "tennis")
+    [ @provider, @sara ].each { give_sports(_1, "swimming", "tennis") }
+    weekly(kind: "private", at: "10:00", to: "12:00", audience: "women", sport_id: sport_id("tennis"))
     plan = plan(week: ask_week({ 0 => %w[10:00 12:00] }, audience: "kids"))
-    assert_equal [ %w[women tennis] ] * 2, plan.added.map { [ _1.audience, _1.sport ] }
+    assert_equal [ [ "women", sport_id("tennis") ] ] * 2, plan.added.map { [ _1.audience, _1.sport_id ] }
     plan = plan(week: ask_week({ 1 => %w[10:00 11:00] }, audience: "kids", sport: "swimming"))
-    assert_equal [ %w[kids swimming] ], plan.added.map { [ _1.audience, _1.sport ] }
+    assert_equal [ [ "kids", sport_id("swimming") ] ], plan.added.map { [ _1.audience, _1.sport_id ] }
     plan = plan(week: ask_week({ 0 => %w[10:00 11:00] }, audience: "kids").tap { _1[:days][0][:ranges][0].merge!(audience: "men", sport: "swimming") })
-    assert_equal [ %w[men swimming] ], plan.added.map { [ _1.audience, _1.sport ] }
+    assert_equal [ [ "men", sport_id("swimming") ] ], plan.added.map { [ _1.audience, _1.sport_id ] }
     assert_refused(400, "sport required") { plan(week: ask_week({ 1 => %w[10:00 11:00] })) }
   end
 
   test "a kept hour takes another type and sport when its range says one" do
-    @provider.update!(sports: %w[swimming tennis])
-    weekly(kind: "private", at: "10:00", to: "11:00", sport: "swimming")
+    [ @provider, @sara ].each { give_sports(_1, "swimming", "tennis") }
+    weekly(kind: "private", at: "10:00", to: "11:00", sport_id: sport_id("swimming"))
     same = plan(week: ask_week({ 0 => %w[10:00 11:00] }))
     assert_equal [ [], %i[week_saved] ], [ same.changed, steps(same) ]
     other = plan(week: ask_week({ 0 => %w[10:00 11:00] }).tap { _1[:days][0][:ranges][0].merge!(audience: "men", sport: "tennis") })
-    assert_equal [ %w[men tennis] ], other.changed.map { [ _1.audience, _1.sport ] }
+    assert_equal [ [ "men", sport_id("tennis") ] ], other.changed.map { [ _1.audience, _1.sport_id ] }
     assert_equal %i[given_other_type given_other_sport week_saved], steps(other)
   end
 
@@ -101,7 +101,7 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
     group = weekly(published: false)
     assert plan(groups: [ ask_group(of: [ group ]) ]).changed.sole.published
     @provider.update!(kind: "gym")
-    group.update!(sport: nil)
+    group.update!(sport_id: nil)
     assert_empty plan(groups: [ ask_group(of: [ group ]) ]).changed
   end
 
@@ -137,18 +137,18 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
     weekly(weekday: 3)
     plan = change_one(:create, weekday: "2", member_seats: "3", note: "Bring water")
     time = plan.added.sole
-    assert_equal [ @main.id, @sara.id, "group", 2, 1020, 1080, 8, 3, "mixed", "swimming", true, "Bring water" ],
-                 time.to_h.values_at(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport, :published, :note)
+    assert_equal [ @main.id, @sara.id, "group", 2, 1020, 1080, 8, 3, "mixed", sport_id("swimming"), true, "Bring water" ],
+                 time.to_h.values_at(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport_id, :published, :note)
     assert_equal [ [], [], 2, %i[added groups_saved] ], [ plan.changed, plan.deleted, plan.all.size, steps(plan) ]
     assert_equal %i[added], steps(change_one(:create, kind: "private"))
     assert_equal %i[added], steps(change_one(:create, published: "0"))
   end
 
   test "an edit changes only what the form says; seats, type and sport not sent stay" do
-    @provider.update!(sports: %w[swimming tennis])
-    rule = weekly(member_seats: 2, audience: "women", sport: "tennis")
+    [ @provider, @sara ].each { give_sports(_1, "swimming", "tennis") }
+    rule = weekly(member_seats: 2, audience: "women", sport_id: sport_id("tennis"))
     plan = change_one(:update, rule, capacity: "5", audience: nil, sport: nil, start_time: "16:00")
-    assert_equal [ rule.id, 960, 5, 2, "women", "tennis" ], plan.changed.sole.to_h.values_at(:id, :from, :capacity, :member_seats, :audience, :sport)
+    assert_equal [ rule.id, 960, 5, 2, "women", sport_id("tennis") ], plan.changed.sole.to_h.values_at(:id, :from, :capacity, :member_seats, :audience, :sport_id)
     assert_equal %i[edited groups_saved], steps(plan)
     assert_empty change_one(:update, rule, member_seats: nil).changed
   end
@@ -168,7 +168,7 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
   end
 
   test "an admin chooses the sport when there are several, and one that is taught" do
-    @provider.update!(sports: %w[swimming tennis])
+    [ @provider, @sara ].each { give_sports(_1, "swimming", "tennis") }
     assert_refused(400, "sport required") { change_one(:create) }
     assert_refused(400, "sport not taught") { change_one(:create, sport: "football") }
   end

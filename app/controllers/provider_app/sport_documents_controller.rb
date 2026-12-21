@@ -9,7 +9,7 @@ module ProviderApp
 
     # What academy coaches are asked for, so the app can name it before a coach is saved.
     def index
-      render_success({ documents: CoachDocumentsContext.documents.map { { id: _1.id, sport: _1.sport, name: _1.name } } })
+      render_success({ documents: CoachDocumentsContext.documents.map { { id: _1.id, sport: _1.sport_key, name: _1.name } } })
     end
 
     def create

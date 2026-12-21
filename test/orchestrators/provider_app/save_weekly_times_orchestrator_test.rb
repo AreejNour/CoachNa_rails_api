@@ -25,6 +25,39 @@ class ProviderApp::SaveWeeklyTimesOrchestratorTest < ActiveSupport::TestCase
     assert_equal 99, AvailabilityRule.where(provider: @provider).count
   end
 
+  test "a sport comes as a key, is saved as its id with its sessions, and the answer says the key" do
+    @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
+    result = ProviderApp::SaveWeeklyTimesOrchestrator.call(provider: @provider, user: @owner, input: read_input(groups: [ ask_group([ 0 ], sport: "padel") ]))
+    saved = AvailabilityRule.find_by!(provider: @provider, coach: @sara)
+    assert_equal sport_id("padel"), saved.sport_id
+    assert_equal [ sport_id("padel") ], coming(saved).map(&:sport_id).uniq
+    json = assert_no_trips { ProviderApp::WeeklyTimesResponseDto.new(result).as_json }
+    assert_equal [ "padel" ], json[:rules].map { _1[:sport] }
+  end
+
+  test "a sport in the private week's ranges too, with no query to turn keys into ids" do
+    @sara.sport_ids = [ sport_id("padel") ] # her one sport: saving with no sport sent is the same save
+    with = saving(week: ask_week({ 0 => %w[17:00 18:00] }, sport: "padel"), groups: [ ask_group([ 1 ], sport: "padel") ])
+    AvailabilityRule.where(provider: @provider).delete_all
+    SessionSlot.where(provider: @provider).delete_all
+    assert_equal saving(week: ask_week({ 0 => %w[17:00 18:00] }), groups: [ ask_group([ 1 ]) ]), with
+    AvailabilityRule.where(provider: @provider).delete_all
+    SessionSlot.where(provider: @provider).delete_all
+    save(week: ask_week({ 0 => %w[17:00 18:00] }, sport: "padel"))
+    assert_equal [ sport_id("padel") ], AvailabilityRule.where(provider: @provider, coach: @sara).pluck(:sport_id)
+  end
+
+  test "an unknown sport is a 400, never an empty sport" do
+    [ { groups: [ ask_group([ 0 ], sport: "chess") ] }, { week: ask_week({ 0 => %w[17:00 18:00] }, sport: "chess") }, { groups: [ ask_group([ 0 ], sport: 5) ] } ].each do |sent|
+      error = assert_raises(ApiError) { save(**sent) }
+      assert_equal [ 400, "validation failed", :sport ], [ error.status, error.message, error.field ]
+    end
+  end
+
+  test "a sport the coach doesn't teach is a 400" do
+    assert_refused(400, "sport not taught") { save(groups: [ ask_group([ 0 ], sport: "padel") ]) }
+  end
+
   test "nothing changed: only the read" do
     group = weekly_with_sessions
     assert_equal 1, saving(groups: [ ask_group(of: [ group ]) ])

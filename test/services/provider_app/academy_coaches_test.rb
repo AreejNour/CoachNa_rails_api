@@ -5,7 +5,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   Service = ProviderApp::AcademyCoaches
 
   setup do
-    @academy = Provider.create!(name: "Acad", kind: "academy", status: "approved", sports: [])
+    @academy = Provider.create!(name: "Acad", kind: "academy", status: "approved")
     @main = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201088770001",
                              password_hash: HASH, is_owner: true, status: "active")
@@ -25,7 +25,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     coach = add
 
     assert_equal [ "Sara", "+201011112222", "invited", %w[swimming], true, false ],
-                 [ coach.name, coach.phone, coach.status, coach.sports, coach.coaches, coach.is_owner ]
+                 [ coach.name, coach.phone, coach.status, coach.sport_keys, coach.coaches, coach.is_owner ]
     assert_nil coach.password_hash
     assert_equal [ @main.id ], coach.coach_branches.pluck(:branch_id)
   end
@@ -66,10 +66,10 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
 
   def held_package!(sport)
     package = ProviderPackage.create!(provider: @academy, name: "#{sport} pack", duration_days: 30, price_piastres: 80_000,
-                                      session_count: 8, booking_type: "group", sport: sport)
+                                      session_count: 8, booking_type: "group", sport_id: sport && sport_id(sport))
     client = Client.create!(phone: "+201066699001", password_hash: HASH, full_name: "Holder")
     Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @academy.id, provider_package_id: package.id,
-                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport: sport,
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport_id: sport && sport_id(sport),
                          starts_at: 1.day.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 0)
   end
 
@@ -82,37 +82,41 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     coach = add
     assert_api_error(400, "validation failed") { Service.update!(@academy, coach, sports: []) }
 
-    coach.update_columns(sports: [])
+    give_sports(coach)
     assert_api_error(400, "validation failed") { Service.update!(@academy, coach, name: "Sarah") }
     Service.update!(@academy, coach, name: "Sarah", sports: %w[tennis])
-    assert_equal [ "Sarah", %w[tennis] ], [ coach.reload.name, coach.sports ]
+    assert_equal [ "Sarah", %w[tennis] ], [ coach.reload.name, coach.sport_keys ]
   end
 
   test "the owner who starts coaching in a one-branch academy gets that branch" do
-    @owner.update!(coaches: false, sports: %w[football])
+    @owner.update!(coaches: false)
+    give_sports(@owner, "football")
     Service.update!(@academy, @owner, coaches: true)
     assert_equal [ @main.id ], @owner.reload.coach_branches.pluck(:branch_id)
   end
 
   test "with two branches, starting to coach assigns nothing by itself" do
     Branch.create!(provider: @academy, name: "Zayed", status: "active")
-    @owner.update!(coaches: false, sports: %w[football])
+    @owner.update!(coaches: false)
+    give_sports(@owner, "football")
     Service.update!(@academy, @owner, coaches: true)
     assert_equal [], @owner.reload.coach_branches.pluck(:branch_id)
   end
 
   test "the owner starts coaching only with a sport" do
-    @owner.update!(coaches: false, sports: [])
+    @owner.update!(coaches: false)
+    give_sports(@owner)
 
     assert_api_error(400, "validation failed") { Service.update!(@academy, @owner, coaches: true) }
     assert_equal false, @owner.reload.coaches
 
     Service.update!(@academy, @owner, coaches: true, sports: %w[football])
-    assert_equal [ true, %w[football] ], [ @owner.reload.coaches, @owner.sports ]
+    assert_equal [ true, %w[football] ], [ @owner.reload.coaches, @owner.sport_keys ]
   end
 
   test "the owner can't stop coaching while clients hold a sport only they teach" do
-    @owner.update!(coaches: true, sports: %w[football])
+    @owner.update!(coaches: true)
+    give_sports(@owner, "football")
     held_package!("football")
 
     assert_api_error(409, "sport in use") { Service.update!(@academy, @owner, coaches: false) }
@@ -135,7 +139,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     Service.update!(@academy, coach, name: "Sarah", sports: %w[yoga], branch_ids: [ zayed.id ])
 
     coach.reload
-    assert_equal [ "Sarah", %w[yoga], [ zayed.id ] ], [ coach.name, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+    assert_equal [ "Sarah", %w[yoga], [ zayed.id ] ], [ coach.name, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
   test "update refuses un-assigning a branch where the coach has a published rule" do
@@ -152,7 +156,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   test "coaches flag can be switched on the owner but not on a coach" do
-    @owner.update!(sports: %w[swimming])
+    give_sports(@owner, "swimming")
     Service.update!(@academy, @owner, coaches: false)
     assert_equal false, @owner.reload.coaches
 
@@ -172,7 +176,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_nil Service.remove!(@academy, coach)
 
     coach.reload
-    assert_equal [ "removed", [] ], [ coach.status, coach.sports ]
+    assert_equal [ "removed", [] ], [ coach.status, coach.sport_keys ]
     assert_nil ProviderApp::RefreshTokens.rotate(token)
     assert_equal false, rule.reload.published
     assert_not SessionSlot.exists?(open_slot.id)
@@ -219,7 +223,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     texts = capture_sms { coach = add(sports: %w[tennis]) }
 
     assert_equal first.id, coach.id
-    assert_equal %w[tennis], coach.sports
+    assert_equal %w[tennis], coach.sport_keys
     assert_equal 1, texts.size
     assert_equal true, coach.invite_sms_sent
   end
@@ -233,7 +237,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   test "an invited coach of another provider still gives 409" do
-    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: [])
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved")
     Branch.create!(provider: other, name: "B", status: "active")
     Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming], details: { gender: "female" })
     texts = capture_sms { assert_api_error(409) { add } }

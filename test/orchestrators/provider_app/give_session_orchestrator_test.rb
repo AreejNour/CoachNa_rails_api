@@ -66,10 +66,10 @@ class ProviderApp::GiveSessionOrchestratorTest < ActiveSupport::TestCase
   end
 
   test "the new coach is removed, or stops teaching it, meanwhile" do
-    @academy.update!(sports: [])
-    @omar.update!(sports: %w[football])
-    interrupted(-> { @omar.update!(sports: %w[tennis]) }) { assert_refused(400, "invalid coach") { give } }
-    @omar.update!(sports: %w[football])
+    @academy.sport_ids = []
+    @omar.sport_ids = [ sport_id("football") ]
+    interrupted(-> { @omar.sport_ids = [ sport_id("tennis") ] }) { assert_refused(400, "invalid coach") { give } }
+    @omar.sport_ids = [ sport_id("football") ]
     interrupted(-> { @omar.update!(status: "removed") }) { assert_refused(400, "invalid coach") { give } }
     assert_equal [ @sara.id, 0 ], [ @slot.reload.coach_id, OutboxMessage.count ]
   end

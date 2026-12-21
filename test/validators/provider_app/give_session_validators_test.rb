@@ -39,10 +39,10 @@ class ProviderApp::GiveSessionValidatorsTest < ActiveSupport::TestCase
     assert_refused(400, "invalid coach") { check(to: @owner) }
   end
 
-  test "the sport: the academy's own list is for everyone, else the coach's" do
-    @academy.update!(sports: [])
+  test "the sport: the coach's own, never the academy's list" do
+    give_sports(@omar, "tennis")
     assert_refused(400, "invalid coach") { check }
-    @omar.update!(sports: %w[football])
+    give_sports(@omar, "football")
     assert_nil check
   end
 

@@ -11,10 +11,11 @@ module ProviderApp
     # session, only approved ones.
     def self.candidate_scope(provider, slot, old)
       scope = coaches(provider)
-      scope = scope.where("gym_users.sports @> ?::jsonb", [ slot.sport ].to_json) if slot.sport && provider.sports.empty?
+      # The coach's own sports (sports table design, rule 1), never the academy's list.
+      scope = scope.where(id: CoachSport.where(sport_id: slot.sport_id).select(:gym_user_id)) if slot.sport_id
       # Somebody is booked: only a coach clients could have chosen themselves.
       if slot.bookings.where(status: %w[booked pending_payment]).exists?
-        scope = scope.where("coach_takes_clients(gym_users.provider_id, gym_users.id, CAST(? AS text))", slot.sport)
+        scope = scope.where("coach_takes_clients(gym_users.provider_id, gym_users.id, CAST(? AS uuid))", slot.sport_id)
       end
       old ? scope.where.not(id: old.id) : scope
     end

@@ -5,11 +5,13 @@ module SessionListData
   include Trips
 
   def make_academy
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    @academy.sport_ids = [ sport_id("swimming") ]
     @branch, @zayed = %w[Main Zayed].map { Branch.create!(provider: @academy, name: _1, status: "active") }
     @owner, @sara, @omar = %w[Owner Sara Omar].map.with_index do |name, i|
       GymUser.create!(provider: @academy, name: name, phone: "+20101236000#{i}", password_hash: "x", is_owner: i.zero?, status: "active")
     end
+    [ @owner, @sara, @omar ].each { _1.sport_ids = [ sport_id("swimming") ] }
   end
 
   def session(coach: nil, at: 1.day.from_now, **attrs)
@@ -41,6 +43,8 @@ module SessionListData
       INSERT INTO gym_users (id, provider_id, name, phone, status, is_owner, created_at, updated_at)
         SELECT gen_random_uuid(), p.id, 'M' || n, '+2077' || lpad(n::text, 8, '0'), 'active', false, now(), now()
         FROM (SELECT id, row_number() OVER () AS at FROM providers WHERE name LIKE 'Busy %') p JOIN generate_series(1, 20000) n ON n % 2000 + 1 = p.at;
+      INSERT INTO provider_sports (provider_id, sport_id) SELECT id, md5('coachna-sport:padel')::uuid FROM providers WHERE name LIKE 'Busy %';
+      INSERT INTO coach_sports (gym_user_id, sport_id) SELECT id, md5('coachna-sport:padel')::uuid FROM gym_users WHERE phone LIKE '+2077%';
       INSERT INTO clients (id, phone, password_hash, full_name) SELECT gen_random_uuid(), '+2066' || lpad(n::text, 8, '0'), 'x', 'Client ' || n FROM generate_series(1, 20000) n;
       INSERT INTO client_children (client_id, first_name, date_of_birth, gender) SELECT id, 'Kid', '2017-01-01', 'male' FROM clients;
       INSERT INTO availability_rules (id, provider_id, branch_id, kind, weekday, start_time, end_time, capacity, published, audience, created_at, updated_at)

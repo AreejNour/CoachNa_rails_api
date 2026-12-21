@@ -8,7 +8,7 @@ module AdminWeeklyTimes
   def form(rule = nil, **changes)
     base = { branch_id: @main.id, coach_id: @sara.id, kind: "group", weekday: "0", start_time: "17:00", end_time: "18:00", capacity: "8", audience: "mixed", note: "", published: "1" }
     base.merge!(branch_id: rule.branch_id, coach_id: rule.coach_id.to_s, kind: rule.kind, weekday: rule.weekday.to_s, start_time: rule.start_time.strftime("%H:%M"),
-                end_time: rule.end_time.strftime("%H:%M"), capacity: rule.capacity.to_s, audience: rule.audience, sport: rule.sport, note: rule.note.to_s,
+                end_time: rule.end_time.strftime("%H:%M"), capacity: rule.capacity.to_s, audience: rule.audience, sport: rule.sport_key, note: rule.note.to_s,
                 published: rule.published ? "1" : "0") if rule
     base.merge(changes)
   end

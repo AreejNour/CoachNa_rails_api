@@ -17,7 +17,7 @@ module ProviderApp
 
     def entry(entry)
       file = entry.shown
-      { documentId: entry.document.id, sport: entry.document.sport, name: entry.document.name, showToClients: entry.document.show_to_clients,
+      { documentId: entry.document.id, sport: entry.document.sport_key, name: entry.document.name, showToClients: entry.document.show_to_clients,
         fileId: file&.id, status: entry.status, reason: file&.rejection_reason, isPdf: file&.pdf? || false, hasApproved: !entry.approved.nil? }
     end
   end

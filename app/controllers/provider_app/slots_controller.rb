@@ -4,7 +4,7 @@ module ProviderApp
       from = (ProviderApp::ScheduleTime::ZONE.parse(params[:from].to_s) rescue nil)
       to   = (ProviderApp::ScheduleTime::ZONE.parse(params[:to].to_s) rescue nil)
 
-      slots = own_rows(current_provider.session_slots).open.upcoming.standing.order(:starts_at)
+      slots = own_rows(current_provider.session_slots).open.upcoming.standing.includes(:sport).order(:starts_at)
       slots = slots.where("starts_at >= ?", from) if from
       slots = slots.where("starts_at <= ?", to)   if to
 
@@ -71,8 +71,14 @@ module ProviderApp
 
     private
 
-    # The sport the session will get: the one chosen, or the only one its coach can give. Nil when neither is known.
+    # The sport id the session will get: the one chosen, or the only one its coach can give. Nil when neither is known.
     def asked_sport
+      return @asked_sport if defined?(@asked_sport)
+
+      @asked_sport = find_asked_sport
+    end
+
+    def find_asked_sport
       sport = ProviderApp::SessionSport.parse(params[:sport])
       return sport if sport || !(academy_coach? || params.key?(:coachId) || current_provider.kind == "trainer")
 

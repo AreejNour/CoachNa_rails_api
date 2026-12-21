@@ -6,9 +6,10 @@ module Admin
     SENDERS = %w[academy_coach].freeze
     Input = Data.define(:sport, :name_en, :name_ar, :from_academy_coach, :show_to_clients)
 
-    # `sport`: nil when editing, where only the names and senders count.
+    # `sport`: the Sport the form names, found by its key (nil when there is none); when editing, the document's own, as only the
+    # names and senders count.
     def self.call!(params, sport:)
-      raise Invalid, "Choose a sport." unless sport.nil? || ProviderApp::Sports::KEYS.include?(sport)
+      raise Invalid, "Choose a sport." unless sport.is_a?(Sport)
 
       names = %i[name_en name_ar].to_h { |key| [ key, CoachApp::Input.clean_text(params[key].to_s).squish ] }
       raise Invalid, "Write the name in English and in Arabic." if names.values.any?(&:empty?)

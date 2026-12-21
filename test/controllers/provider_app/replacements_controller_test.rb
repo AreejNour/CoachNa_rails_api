@@ -83,7 +83,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
 
   test "another provider's request is 404" do
     req = make_request(client: @client, sub: @package)
-    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: %w[swimming])
+    other = give_sports(Provider.create!(name: "Other", kind: "academy", status: "approved"), "swimming")
     boss = GymUser.create!(provider: other, name: "Boss", phone: "+201012370777", password_hash: HASH, is_owner: true, status: "active")
     answer req, "accept", boss
     assert_response :not_found

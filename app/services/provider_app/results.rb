@@ -31,7 +31,7 @@ module ProviderApp
       marks = bookings(held).group(:attendance).count
       zone = ScheduleTime::ZONE
       {
-        coach: { id: member.id, name: member.name, isOwner: member.is_owner, removed: member.status == "removed", sports: member.sports },
+        coach: { id: member.id, name: member.name, isOwner: member.is_owner, removed: member.status == "removed", sports: member.sport_keys },
         sessions: held.count, clients: people(held),
         attendance: { attended: marks["attended"].to_i, missed: marks["missed"].to_i, unmarked: marks[nil].to_i },
         # Sessions on each Cairo day that had any.

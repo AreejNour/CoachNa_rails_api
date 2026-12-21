@@ -11,7 +11,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   setup do
     CoachApp::QueuePublisher.adapter = CoachApp::QueuePublisher::TestAdapter.new
     @seq = 0
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @other = Branch.create!(provider: @academy, name: "Zayed", status: "active")
     @owner = member("Omar", is_owner: true)
@@ -25,7 +25,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   def phone = format("+2010777%05d", @seq += 1)
 
   def member(name, **attrs)
-    GymUser.create!({ provider: @academy, name: name, phone: phone, status: "active", coaches: true, sports: %w[swimming] }.merge(attrs)).tap do |user|
+    give_sports(GymUser.create!({ provider: @academy, name: name, phone: phone, status: "active", coaches: true }.merge(attrs)), "swimming").tap do |user|
       [ @branch, @other ].each { |b| user.coach_branches.create!(branch_id: b.id) }
     end
   end
@@ -186,7 +186,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   def one_off(**over)
     at = 6.days.from_now.change(usec: 0)
     SessionSlot.create!({ provider: @academy, branch: @branch, coach_id: @sara.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 6,
-                          booked_count: 0, status: "open", audience: "mixed", sport: "swimming" }.merge(over))
+                          booked_count: 0, status: "open", audience: "mixed", sport_id: sport_id("swimming") }.merge(over))
   end
 
   test "a type no longer offered closes the booked session without touching its seats" do
@@ -244,7 +244,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     assert at < 30.days.from_now
     travel_to(at - 2.days) do
       result = ProviderApp::SessionCreate.call(provider: @academy, created_by: @owner, attrs: {
-        branch_id: @branch.id, coach_id: @sara.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, audience: "mixed", sport: "swimming" })
+        branch_id: @branch.id, coach_id: @sara.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, audience: "mixed", sport_id: sport_id("swimming") })
       assert_equal "open", result[:slot].status
     end
   end

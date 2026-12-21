@@ -773,7 +773,7 @@ CREATE TABLE public.subscriptions (
     sessions_used integer DEFAULT 0 NOT NULL,
     schedule_hold boolean DEFAULT false NOT NULL,
     child_id uuid,
-    sport text
+    sport_id uuid
 );
 
 
@@ -1980,7 +1980,6 @@ CREATE TABLE public.providers (
     profile_submitted_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    sports jsonb DEFAULT '[]'::jsonb NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
     audiences text[] DEFAULT '{mixed,women,men,kids}'::text[] NOT NULL,
     people_of_determination boolean DEFAULT false NOT NULL,
@@ -2047,7 +2046,7 @@ CREATE TABLE public.availability_rules (
     note text,
     published boolean DEFAULT false NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
-    sport text,
+    sport_id uuid,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
@@ -2090,7 +2089,7 @@ CREATE TABLE public.session_slots (
     cancelled_coach_leaving boolean DEFAULT false NOT NULL,
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
     coach_changed_by_admin boolean DEFAULT false NOT NULL,
-    sport text,
+    sport_id uuid,
     closed_at timestamp with time zone
 );
 
@@ -2113,7 +2112,6 @@ CREATE TABLE public.gym_users (
     status character varying DEFAULT 'active'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    sports jsonb DEFAULT '[]'::jsonb NOT NULL,
     coaches boolean DEFAULT true NOT NULL,
     gender text,
     coaching_since integer,
@@ -2275,7 +2273,7 @@ CREATE TABLE public.provider_packages (
     session_count integer,
     booking_type character varying,
     party_size integer,
-    sport text
+    sport_id uuid
 );
 
 CREATE TABLE public.documents (
@@ -2474,12 +2472,72 @@ CREATE TABLE public.provider_photos (
 CREATE INDEX provider_photos_provider_idx ON public.provider_photos USING btree (provider_id, "position");
 CREATE INDEX provider_photos_branch_idx ON public.provider_photos USING btree (branch_id, "position");
 
--- Sport documents, and who takes clients (Node migration 0111).
+-- Node-owned (0116, CoachNa_api drizzle/0116_sports_table.sql): the sports. The admin panel writes them; seeded ids are
+-- md5('coachna-sport:' || key)::uuid. `key` never changes and is what the apps send; `shown` = false hides a sport from
+-- clients only. Every table stores the sport's id; NULL on a weekly time, session, package or subscription = not known.
+CREATE TABLE public.sports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  key text NOT NULL,
+  name_en text NOT NULL,
+  name_ar text NOT NULL,
+  icon text NOT NULL DEFAULT 'award',
+  position integer NOT NULL,
+  shown boolean NOT NULL DEFAULT true,
+  photo_key text,
+  photo_mime text,
+  updated_by_admin_id uuid REFERENCES public.admins(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT sports_key_unique UNIQUE (key),
+  CONSTRAINT sports_key_valid CHECK (key ~ '^[a-z][a-z0-9_]{1,39}$'),
+  CONSTRAINT sports_names CHECK (char_length(name_en) BETWEEN 1 AND 40 AND char_length(name_ar) BETWEEN 1 AND 40)
+);
+INSERT INTO public.sports (id, key, name_en, name_ar, icon, position)
+SELECT md5('coachna-sport:' || k)::uuid, k, en, ar, icon, pos FROM (VALUES
+  ('swimming', 'Swimming', 'السباحة', 'waves', 1),
+  ('football', 'Football', 'كرة القدم', 'goal', 2),
+  ('padel', 'Padel', 'البادل', 'medal', 3),
+  ('tennis', 'Tennis', 'التنس', 'circle-dot', 4),
+  ('fitness', 'Fitness & strength', 'اللياقة والقوة', 'dumbbell', 5),
+  ('basketball', 'Basketball', 'كرة السلة', 'trophy', 6),
+  ('volleyball', 'Volleyball', 'الكرة الطائرة', 'volleyball', 7),
+  ('martial_arts', 'Martial arts', 'الفنون القتالية', 'hand-fist', 8),
+  ('gymnastics', 'Gymnastics', 'الجمباز', 'person-standing', 9),
+  ('athletics', 'Athletics', 'ألعاب القوى', 'footprints', 10),
+  ('yoga', 'Yoga', 'اليوجا', 'flower', 11)
+) v(k, en, ar, icon, pos);
+-- An academy's own sports, or a private coach's one sport.
+CREATE TABLE public.provider_sports (
+  provider_id uuid NOT NULL REFERENCES public.providers(id) ON DELETE CASCADE,
+  sport_id uuid NOT NULL REFERENCES public.sports(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider_id, sport_id)
+);
+CREATE INDEX provider_sports_sport_idx ON public.provider_sports (sport_id);
+-- An academy coach's own sports (also the owner's, when the owner coaches).
+CREATE TABLE public.coach_sports (
+  gym_user_id uuid NOT NULL REFERENCES public.gym_users(id) ON DELETE CASCADE,
+  sport_id uuid NOT NULL REFERENCES public.sports(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (gym_user_id, sport_id)
+);
+CREATE INDEX coach_sports_sport_idx ON public.coach_sports (sport_id);
+-- The sport of a weekly time, session, package and subscription. Each index also finds who uses a sport.
+ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+ALTER TABLE ONLY public.provider_packages ADD CONSTRAINT provider_packages_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+ALTER TABLE ONLY public.subscriptions ADD CONSTRAINT subscriptions_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+CREATE INDEX availability_rules_sport_idx ON public.availability_rules (sport_id);
+CREATE INDEX session_slots_sport_idx ON public.session_slots (sport_id);
+CREATE INDEX provider_packages_sport_idx ON public.provider_packages (sport_id);
+CREATE INDEX subscriptions_sport_idx ON public.subscriptions (sport_id);
+
+-- Sport documents, and who takes clients (Node migration 0111; by sport id since 0116).
 -- The documents CoachNa requires for each sport: admin's own list, in place of the two fixed swimming cards (0102).
 -- Written by Rails. Who sends one: the academy itself, each of its coaches, a private coach, or any mix.
 CREATE TABLE public.sport_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  sport text NOT NULL,
+  sport_id uuid NOT NULL REFERENCES public.sports(id),
   name_en text NOT NULL,
   name_ar text NOT NULL,
   from_academy boolean NOT NULL DEFAULT false,
@@ -2493,8 +2551,8 @@ CREATE TABLE public.sport_documents (
   CONSTRAINT sport_documents_names CHECK (char_length(name_en) BETWEEN 1 AND 60 AND char_length(name_ar) BETWEEN 1 AND 60)
 );
 -- No two documents of a sport share a name, whatever the case. A removed one gives its name back. They also find a sport's documents.
-CREATE UNIQUE INDEX sport_documents_name_en_unique ON public.sport_documents (sport, lower(name_en)) WHERE archived_at IS NULL;
-CREATE UNIQUE INDEX sport_documents_name_ar_unique ON public.sport_documents (sport, lower(name_ar)) WHERE archived_at IS NULL;
+CREATE UNIQUE INDEX sport_documents_name_en_unique ON public.sport_documents (sport_id, lower(name_en)) WHERE archived_at IS NULL;
+CREATE UNIQUE INDEX sport_documents_name_ar_unique ON public.sport_documents (sport_id, lower(name_ar)) WHERE archived_at IS NULL;
 -- The files sent for them. No gym_user_id: the academy's or private coach's own. Served only through the servers, which
 -- check each time who asks. A new file waits beside the approved one, which counts until then.
 CREATE TABLE public.sport_document_files (
@@ -2520,11 +2578,13 @@ CREATE UNIQUE INDEX sport_document_files_one_open ON public.sport_document_files
 CREATE INDEX sport_document_files_provider_idx ON public.sport_document_files (provider_id);
 CREATE INDEX sport_document_files_coach_idx ON public.sport_document_files (gym_user_id);
 CREATE INDEX sport_document_files_document_idx ON public.sport_document_files (sport_document_id);
+-- Query shape: same as 0111, the coach's own list read from coach_sports, no fallback to the academy's list (D2).
+-- Approved 2026-12-21.
 -- Whether clients may see and book this coach for this sport: the one place that says so, asked by Node and Rails.
 -- Always for a private coach or gym. At an academy: an approved member who coaches (no coach = the owner), with no
--- required document of the sport missing an approved file. A time without a sport counts as every sport its coach teaches.
--- The way it looks documents up (what is missing, at each call): approved by the project owner 2026-12-20.
-CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport text) RETURNS boolean
+-- required document of the sport missing an approved file. A time without a sport counts as every sport its coach
+-- teaches (that coach's coach_sports). Node migration 0116.
+CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT p.kind <> 'academy' OR EXISTS (
     SELECT 1 FROM public.gym_users m
@@ -2534,8 +2594,8 @@ LANGUAGE sql STABLE AS $$
       AND NOT EXISTS (
         SELECT 1 FROM public.sport_documents d
         WHERE d.archived_at IS NULL AND d.from_academy_coach
-          AND d.sport = ANY (CASE WHEN of_sport IS NOT NULL THEN ARRAY[of_sport]
-                                  ELSE ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_array_length(p.sports) > 0 THEN p.sports ELSE m.sports END)) END)
+          AND d.sport_id = ANY (CASE WHEN of_sport IS NOT NULL THEN ARRAY[of_sport]
+                                     ELSE ARRAY(SELECT cs.sport_id FROM public.coach_sports cs WHERE cs.gym_user_id = m.id) END)
           AND NOT EXISTS (
             SELECT 1 FROM public.sport_document_files f
             WHERE f.provider_id = p.id AND f.gym_user_id = m.id AND f.sport_document_id = d.id AND f.status = 'approved'
@@ -2544,15 +2604,6 @@ LANGUAGE sql STABLE AS $$
   )
   FROM public.providers p WHERE p.id = of_provider
 $$;
-
--- One photo per sport for the client app's Find training screen (Node-owned, migration 0078).
-CREATE TABLE public.sport_photos (
-    sport text NOT NULL PRIMARY KEY,
-    image_key text NOT NULL,
-    image_mime text NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT sport_photos_image_mime_valid CHECK ((image_mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text])))
-);
 
 -- Node-owned (CoachNa_api drizzle/0061_home_banners.sql): the photo carousel on the client app's Home.
 -- The admin panel writes it (Admin::HomeBannersController); the Node API serves the live ones.
@@ -2602,20 +2653,6 @@ CREATE TABLE public.app_features (
 
 ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_pkey PRIMARY KEY (key);
 ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_updated_by_admin_id_fkey FOREIGN KEY (updated_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
-
--- Node-owned (CoachNa_api drizzle/0114_app_sports.sql): which sports clients see, one row per sport; a missing row
--- counts as shown. The admin panel writes it (Admin::FeaturesController#update_sport); the Node API reads it.
-CREATE TABLE public.app_sports (
-    sport text NOT NULL,
-    shown boolean DEFAULT true NOT NULL,
-    updated_by_admin_id uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT app_sports_sport_valid CHECK ((sport = ANY (ARRAY['football'::text, 'swimming'::text, 'tennis'::text, 'padel'::text, 'basketball'::text, 'volleyball'::text, 'martial_arts'::text, 'gymnastics'::text, 'athletics'::text, 'fitness'::text, 'yoga'::text])))
-);
-
-ALTER TABLE ONLY public.app_sports ADD CONSTRAINT app_sports_pkey PRIMARY KEY (sport);
-ALTER TABLE ONLY public.app_sports ADD CONSTRAINT app_sports_updated_by_admin_id_fkey FOREIGN KEY (updated_by_admin_id) REFERENCES public.admins(id) ON DELETE SET NULL;
 
 -- Node-owned (CoachNa_api drizzle/0070_private_cancel_move.sql): one side's proposal of a new time after a
 -- private session is cancelled; the other side accepts (a new one-off session on the same subscription) or declines.

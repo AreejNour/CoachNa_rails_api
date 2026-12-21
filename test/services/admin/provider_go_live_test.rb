@@ -2,7 +2,7 @@ require "test_helper"
 
 class Admin::ProviderGoLiveTest < ActiveSupport::TestCase
   setup do
-    @provider = Provider.create!(name: "Captain Omar", kind: "trainer", status: "approved", sports: [ "padel" ])
+    @provider = give_sports(Provider.create!(name: "Captain Omar", kind: "trainer", status: "approved"), "padel")
   end
 
   test "a bare provider misses everything the client listing needs" do

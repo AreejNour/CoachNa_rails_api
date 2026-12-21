@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/trips"
 
 class ProviderApp::StaffControllerTest < ActionDispatch::IntegrationTest
+  include Trips
+
   setup do
     @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
     @branch   = Branch.create!(provider: @provider, name: "Branch", status: "active")
@@ -66,5 +69,26 @@ class ProviderApp::StaffControllerTest < ActionDispatch::IntegrationTest
     owner.update!(coaches: false)
     get "/provider/staff", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }, as: :json
     assert_equal [ invited.id ], data["staff"].map { _1["id"] }
+  end
+  # CLAUDE.md section 8: the number of queries stays the same for 1 member and for 10 (each member's sports preloaded).
+  test "an academy's staff list sends as many queries for 10 members as for 1" do
+    sent = [ 1, 10 ].map.with_index do |size, n|
+      academy = Provider.create!(name: "Academy #{n}", kind: "academy", status: "incomplete")
+      Branch.create!(provider: academy, name: "Main", status: "active")
+      owner = GymUser.create!(provider: academy, name: "Owner", phone: "+20109988#{n}000", is_owner: true, status: "active",
+                              coaches: false, password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S")
+      size.times do |i|
+        member = GymUser.create!(provider: academy, name: "Coach #{i}", phone: "+20109988#{n}#{(i + 1).to_s.rjust(3, '0')}",
+                                 status: "active", coaches: true)
+        give_sports(member, :swimming, :padel)
+      end
+      headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(owner.id)}" }
+      queries = trips { get "/provider/staff", headers: headers, as: :json }
+      assert_equal size, data["staff"].size
+      assert data["staff"].all? { _1["sports"] == %w[swimming padel] }
+      queries.size
+    end
+
+    assert_equal sent.first, sent.last
   end
 end

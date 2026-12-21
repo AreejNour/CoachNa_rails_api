@@ -5,7 +5,7 @@ class ProviderApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: [])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
     @owner = member(@academy, "Owner", "+201012363099", is_owner: true)
     @sara = member(@academy, "Sara", "+201012363001")
   end

@@ -2,6 +2,9 @@ class AvailabilityRule < ApplicationRecord
   belongs_to :provider
   belongs_to :branch
   belongs_to :coach, class_name: "GymUser", optional: true
+  # NULL: not known, goes with every sport. The apps get the key.
+  belongs_to :sport, optional: true
+  def sport_key = sport&.key
 
   has_many :session_slots, foreign_key: :rule_id, dependent: :nullify
 

@@ -22,7 +22,7 @@ class ProviderApp::DeleteAccountDtoTest < ActiveSupport::TestCase
     dto = assert_no_trips { ProviderApp::DeleteAccountDto.new(loaded) }
     assert dto.owner?
     assert_equal [ free.id ], dto.empty_sessions.map(&:id)
-    assert_equal [ rule.id, @sara.id, true, "swimming" ], dto.weekly_times.sole.then { [ _1.id, _1.coach_id, _1.published, _1.sport ] }
+    assert_equal [ rule.id, @sara.id, true, sport_id("swimming") ], dto.weekly_times.sole.then { [ _1.id, _1.coach_id, _1.published, _1.sport_id ] }
     assert_equal sub.id, dto.packages.sole.id
     assert_equal Payment.find_by(subscription_id: sub.id).id, dto.packages.sole.payment_id
     assert dto.packages.sole.payment_version.present?
@@ -52,16 +52,17 @@ class ProviderApp::DeleteAccountDtoTest < ActiveSupport::TestCase
     assert_not account(@sara).owner?
   end
 
-  test "the sports packages can be: the place's own, or what the coaches teach without the one leaving" do
-    @provider.update!(sports: [])
-    @owner.update!(sports: %w[football])
-    @sara.update!(sports: %w[swimming tennis])
-    @omar.update!(sports: %w[swimming])
+  test "the sports packages can be at an academy: what the coaches teach without the one leaving, never the academy's list" do
+    ids = ->(*keys) { keys.map { sport_id(_1) }.sort }
+    give_sports(@provider)
+    give_sports(@owner, "football")
+    give_sports(@sara, "swimming", "tennis")
+    give_sports(@omar, "swimming")
     dto = account(@sara)
-    assert_equal %w[football swimming tennis], dto.package_sports
-    assert_equal %w[football swimming], dto.package_sports(leaving: @sara.id)
-    @provider.update!(sports: %w[padel])
-    assert_equal %w[padel], account(@sara).package_sports(leaving: @sara.id)
+    assert_equal ids.("football", "swimming", "tennis"), dto.package_sports.sort
+    assert_equal ids.("football", "swimming"), dto.package_sports(leaving: @sara.id).sort
+    give_sports(@provider, "padel")
+    assert_equal ids.("football", "swimming"), account(@sara).package_sports(leaving: @sara.id).sort
   end
 
   test "an account already deleted or removed" do

@@ -2,7 +2,7 @@ module ProviderApp
   class StaffController < BaseController
     def index
       authorize!("staff.manage")
-      users = staff_scope.includes(user_branch_roles: :role)
+      users = staff_scope.includes({ user_branch_roles: :role }, { coach_sports: :sport })
       render_success({ staff: users.map { ProviderApp::GymUserJson.call(_1) } })
     end
 

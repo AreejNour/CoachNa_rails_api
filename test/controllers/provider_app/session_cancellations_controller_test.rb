@@ -5,7 +5,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, status: "active")
@@ -120,7 +120,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   end
 
   test "another provider's slot is 404" do
-    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: %w[swimming])
+    other = give_sports(Provider.create!(name: "Other", kind: "academy", status: "approved"), "swimming")
     theirs = slot_at(Time.utc(2030, 12, 15, 15, 0), provider: other, branch: Branch.create!(provider: other, name: "O", status: "active"))
     cancel theirs
     assert_response :not_found

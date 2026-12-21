@@ -11,7 +11,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   setup do
     travel_to Time.utc(2030, 12, 1, 10, 0)
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @other_branch = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
@@ -241,7 +241,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     busy headers: sara
     assert_response :forbidden
 
-    other = Provider.create!(name: "Other", kind: "academy", status: "approved", sports: %w[swimming])
+    other = give_sports(Provider.create!(name: "Other", kind: "academy", status: "approved"), "swimming")
     theirs = slot_at(Time.utc(2030, 12, 15, 15, 0), provider: other, branch: Branch.create!(provider: other, name: "O", status: "active"))
     reschedule theirs
     assert_response :not_found

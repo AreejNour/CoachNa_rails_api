@@ -6,7 +6,7 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
   SVC = ProviderApp::SessionAudienceClients
 
   setup do
-    @provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @owner = GymUser.create!(provider: @provider, name: "Omar", phone: "+201088800001", password_hash: HASH, is_owner: true, status: "active")
     @branch = Branch.create!(provider: @provider, name: "Maadi", status: "active", gender_policy: "mixed", working_hours: {})
     CoachBranch.create!(gym_user: @owner, branch: @branch)

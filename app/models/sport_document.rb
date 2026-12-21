@@ -3,6 +3,9 @@
 class SportDocument < ApplicationRecord
   NAME_MAX = 60
 
+  belongs_to :sport
+  def sport_key = sport&.key
+
   scope :active, -> { where(archived_at: nil) }
 
   def name = { en: name_en, ar: name_ar }

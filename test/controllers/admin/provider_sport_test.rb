@@ -7,7 +7,7 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
   setup do
     AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
-    @provider = Provider.create!(name: "Sports Academy", kind: "academy", status: "approved", sports: [])
+    @provider = Provider.create!(name: "Sports Academy", kind: "academy", status: "approved")
     @branch = Branch.create!(provider: @provider, name: "Zayed", status: "active")
     @seq = 0
     @owner = member("Owner", [], is_owner: true, coaches: false)
@@ -16,8 +16,8 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
 
   def member(name, sports, **o)
     @seq += 1
-    m = GymUser.create!(provider: @provider, name: name, phone: format("+2010668%05d", @seq), password_hash: HASH,
-                        status: "active", sports: sports, coaches: true, **o)
+    m = give_sports(GymUser.create!(provider: @provider, name: name, phone: format("+2010668%05d", @seq), password_hash: HASH,
+                        status: "active", coaches: true, **o), *sports)
     m.coach_branches.create!(branch_id: @branch.id)
     m
   end
@@ -34,7 +34,7 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_includes response.body, "This coach teaches several sports. Choose the sport of this slot."
     post admin_provider_rules_path(@provider), params: slot(sport: "yoga")
-    assert_equal [ "yoga" ], @provider.availability_rules.pluck(:sport)
+    assert_equal [ "yoga" ], @provider.availability_rules.includes(:sport).map(&:sport_key)
     get admin_provider_schedule_path(@provider)
     assert_includes response.body, "Yoga"
     get edit_admin_provider_rule_path(@provider, @provider.availability_rules.first)
@@ -48,7 +48,7 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
     post admin_provider_sessions_path(@provider), params: { session: form }
     assert_includes response.body, "Sara teaches several sports. Choose the sport of this session."
     post admin_provider_sessions_path(@provider), params: { session: form.merge(sport: "swimming") }
-    assert_equal [ "swimming" ], @provider.session_slots.pluck(:sport)
+    assert_equal [ "swimming" ], @provider.session_slots.includes(:sport).map(&:sport_key)
     get admin_provider_session_path(@provider, @provider.session_slots.first)
     assert_includes response.body, "Swimming"
   end
@@ -59,16 +59,16 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Choose the sport of this package"
     post admin_provider_packages_path(@provider), params: { package: form.merge(sport: "yoga") }
     pkg = @provider.provider_packages.first
-    assert_equal "yoga", pkg.sport
+    assert_equal "yoga", pkg.sport_key
     patch admin_provider_package_path(@provider, pkg), params: { package: form.merge(sport: "swimming") }
-    assert_equal "swimming", pkg.reload.sport
-    pkg.update!(sport: nil)
+    assert_equal "swimming", pkg.reload.sport_key
+    pkg.update!(sport_id: nil)
     get admin_provider_path(@provider)
     assert_includes response.body, "Not chosen"
   end
 
   test "nothing is asked when there is one sport" do
-    @provider.update!(sports: %w[swimming])
+    [ @provider, @sara ].each { give_sports(_1, "swimming") }
     [ new_admin_provider_rule_path(@provider), admin_provider_new_session_path(@provider), new_admin_provider_package_path(@provider) ].each do |path|
       get path
       assert_select "select[name$='[sport]']", 0

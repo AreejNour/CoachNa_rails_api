@@ -78,8 +78,8 @@ class ProviderApp::CoachBranchesTest < ActiveSupport::TestCase
   def only_branch_academy(kind: "academy")
     provider = Provider.create!(name: "Late #{kind}", kind: kind, status: "approved")
     phone = -> { format("+2010777%05d", SecureRandom.random_number(100_000)) }
-    owner = GymUser.create!(provider: provider, name: "Owner", phone: phone.call, is_owner: true, status: "active", coaches: true, sports: %w[football])
-    coach = GymUser.create!(provider: provider, name: "Sara", phone: phone.call, status: "invited", sports: %w[padel])
+    owner = give_sports(GymUser.create!(provider: provider, name: "Owner", phone: phone.call, is_owner: true, status: "active", coaches: true), "football")
+    coach = give_sports(GymUser.create!(provider: provider, name: "Sara", phone: phone.call, status: "invited"), "padel")
     [ provider, owner, coach ]
   end
 

@@ -102,6 +102,7 @@ Rails.application.routes.draw do
     get "me/deletion",              to: "me#deletion"
     post "me/deletion/keep",        to: "me#keep"
     patch "profile",                to: "profiles#update"
+    get   "sports",                 to: "sport_list#index"
     patch "sports",                 to: "sports#update"
     patch "about",                  to: "abouts#update"
     patch "audience",               to: "audiences#update"

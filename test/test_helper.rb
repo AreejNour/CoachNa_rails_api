@@ -13,19 +13,35 @@ require "rails/test_help"
 # Most tests are about coaches clients can already book, so a member made here directly is approved. What CoachNa has not
 # decided yet is made through ProviderApp::AcademyCoaches, or says "waiting" itself (coach_approval_test.rb).
 GymUser.attribute :approval_status, :string, default: "approved"
-# The two documents every database starts with (Node migration 0111).
-[ [ "Lifeguard card", "بطاقة المنقذ" ], [ "Swim instructor card", "بطاقة مدرب السباحة" ] ].each_with_index do |(en, ar), i|
-  SportDocument.active.find_by(sport: "swimming", name_en: en) ||
-    SportDocument.create!(sport: "swimming", name_en: en, name_ar: ar, from_academy_coach: true, show_to_clients: true, created_at: Time.utc(2026, 1, 1) + i)
+# A seeded sport's fixed id, md5('coachna-sport:' || key)::uuid (Node migration 0116), without a query.
+module TestSportIds
+  def self.of(key)
+    hex = ::Digest::MD5.hexdigest("coachna-sport:#{key}")
+    [ hex[0, 8], hex[8, 4], hex[12, 4], hex[16, 4], hex[20, 12] ].join("-")
+  end
 end
-# An approved coach has every document of their sports.
-GymUser.after_create do
-  if provider.kind == "academy" && approval_status == "approved"
-    SportDocument.active.where(from_academy_coach: true, sport: ProviderApp::CoachDocumentsDto.sports(self)).find_each do |document|
+
+# The two documents every database starts with (Node migration 0111).
+swimming_id = TestSportIds.of("swimming")
+[ [ "Lifeguard card", "بطاقة المنقذ" ], [ "Swim instructor card", "بطاقة مدرب السباحة" ] ].each_with_index do |(en, ar), i|
+  SportDocument.active.find_by(sport_id: swimming_id, name_en: en) ||
+    SportDocument.create!(sport_id: swimming_id, name_en: en, name_ar: ar, from_academy_coach: true, show_to_clients: true, created_at: Time.utc(2026, 1, 1) + i)
+end
+# An approved academy coach has every document of the sports they start with. Sports are given after the coach is saved
+# (`sport_ids=`, coach_sports), so the documents are added the first time a member gets sports. A sport added later waits
+# for its documents, as in the app.
+GymUser.prepend(Module.new do
+  def sport_ids=(ids)
+    first = !coach_sports.exists?
+    super
+    return unless first && provider.kind == "academy" && approval_status == "approved"
+
+    sent = sport_document_files.pluck(:sport_document_id)
+    SportDocument.active.where(from_academy_coach: true, sport_id: ids).where.not(id: sent).find_each do |document|
       sport_document_files.create!(sport_document: document, provider: provider, file_key: "test/#{document.id}.jpg", file_mime: "image/jpeg", status: "approved")
     end
   end
-end
+end)
 
 module ActiveSupport
   class TestCase
@@ -33,6 +49,16 @@ module ActiveSupport
     fixtures :all
 
     # Add more helper methods to be used by all tests here...
+
+    # A seeded sport's fixed id, md5('coachna-sport:' || key)::uuid, without a query.
+    def sport_id(key) = TestSportIds.of(key)
+
+    # Gives a provider (provider_sports) or an academy member (coach_sports) exactly these sports, by key; returns it.
+    # The record must be saved first.
+    def give_sports(member_or_provider, *keys)
+      member_or_provider.sport_ids = keys.flatten.map { |key| sport_id(key.to_s) }
+      member_or_provider
+    end
 
     # Every feature on, so a test is about its own subject; the feature tests switch off what they need.
     setup { switch_features }

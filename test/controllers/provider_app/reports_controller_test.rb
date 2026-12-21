@@ -3,7 +3,7 @@ require "test_helper"
 # Staff report a client's message or a review, and block the chat with a client.
 class ProviderApp::ReportsControllerTest < ActionDispatch::IntegrationTest
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = staff("Omar Owner", 1, is_owner: true)
     @sara = staff("Sara Coach", 2)

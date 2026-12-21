@@ -107,13 +107,13 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
 
     assert_equal %w[trainer approved], [ provider.kind, provider.status ]
     assert_equal 15.0, provider.commission_percent.to_f
-    assert_equal [ "padel" ], provider.sports
+    assert_equal [ "padel" ], provider.sport_keys
     assert_not_nil provider.reviewed_at
     assert_not_nil provider.profile_submitted_at
     owner = provider.owner
     assert_equal [ "invited", nil, true, true ], [ owner.status, owner.password_hash, owner.is_owner, owner.coaches ]
     assert_equal [ "Captain Omar", "+201001234567", "omar@example.com", [], nil ],
-                 [ owner.name, owner.phone, owner.email, owner.sports, owner.phone_verified_at ]
+                 [ owner.name, owner.phone, owner.email, owner.sport_keys, owner.phone_verified_at ]
     branch = provider.branches.sole
     assert_equal [ "active", "giza", "sheikh_zayed", "Zayed Padel" ], [ branch.status, branch.governorate, branch.area, branch.name ]
     change = provider.provider_status_changes.sole
@@ -131,7 +131,7 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
   test "a trainer owner always coaches with no own sports" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: params(owner_coaches: "0", owner_sports: [ "yoga" ]))
 
-    assert_equal [ true, [] ], [ provider.owner.coaches, provider.owner.sports ]
+    assert_equal [ true, [] ], [ provider.owner.coaches, provider.owner.sport_keys ]
   end
 
   test "blank branch name uses the provider name" do
@@ -140,18 +140,19 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal "Captain Omar", provider.branches.sole.name
   end
 
-  test "creates an academy with no sport and a coaching owner with sports" do
+  test "creates an academy with a coaching owner with sports; the owner's sports join the academy's list" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params)
 
-    assert_equal [ "academy", [] ], [ provider.kind, provider.sports ]
-    assert_equal [ true, %w[football swimming] ], [ provider.owner.coaches, provider.owner.sports ]
+    # TEMPORARY until sports step 3: the owner's own sports join the academy's list.
+    assert_equal [ "academy", %w[swimming football] ], [ provider.kind, provider.sport_keys ]
+    assert_equal [ true, %w[swimming football] ], [ provider.owner.coaches, provider.owner.sport_keys ]
     assert_equal "Nile Academy", provider.branches.sole.name
   end
 
-  test "creating an academy never sets an academy sport" do
+  test "creating an academy keeps its own list, with the owner's sports added" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(sports: [ "tennis" ], owner_sports: [ "yoga" ]))
 
-    assert_equal [ [], [ "yoga" ] ], [ provider.sports, provider.owner.sports ]
+    assert_equal [ %w[tennis yoga], [ "yoga" ] ], [ provider.sport_keys, provider.owner.sport_keys ]
   end
 
   test "an old academy-sport form still needs the coaching owner's sport" do
@@ -161,7 +162,7 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
   test "academy owner who does not coach needs no sports" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(owner_coaches: "0", owner_sports: []))
 
-    assert_equal [ false, [] ], [ provider.owner.coaches, provider.owner.sports ]
+    assert_equal [ false, [] ], [ provider.owner.coaches, provider.owner.sport_keys ]
   end
 
   test "a coaching academy owner is assigned to the first branch" do

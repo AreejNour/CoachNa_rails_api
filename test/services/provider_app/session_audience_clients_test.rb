@@ -6,10 +6,10 @@ class ProviderApp::SessionAudienceClientsTest < ActiveSupport::TestCase
   SVC = ProviderApp::SessionAudienceClients
 
   setup do
-    @provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming],
-                                 single_group_price_piastres: 20_000, single_private_price_piastres: nil)
-    @other = Provider.create!(name: "Other Academy", kind: "academy", status: "approved", sports: %w[swimming],
-                              single_group_price_piastres: 20_000, single_private_price_piastres: 30_000)
+    @provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved",
+                                 single_group_price_piastres: 20_000, single_private_price_piastres: nil), "swimming")
+    @other = give_sports(Provider.create!(name: "Other Academy", kind: "academy", status: "approved",
+                              single_group_price_piastres: 20_000, single_private_price_piastres: 30_000), "swimming")
     @seq = 0
   end
 

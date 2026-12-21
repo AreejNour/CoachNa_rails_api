@@ -1,15 +1,18 @@
 # Query shape: three queries of plain rows, approved by the project owner 2026-12-19: the session with its coaches, its clients,
-# and what its coach has at that hour.
+# and what its coach has at that hour. Sports table: D1 join approved 2026-12-21; the added coach_sports
+# subquery (the new coach's sport ids, by primary key, where the old `sports` column was read; sport_id goes to coach_takes_clients):
+# approved 2026-12-22 (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
 module ProviderApp
   # Everything needed to give one session to another coach, to move it or to cancel it.
   class SessionChangeContext < ApplicationContext
     # `session`: a SessionSlot with its branch and weekly time loaded, or nil. `*version`: of their rows. `new_coach`, `new_branch`:
     # nil when nobody or nothing here has that id. `takes_clients`: whether a client could have chosen the new coach for this sport.
+    # `new_coach_sport_ids`: the new coach's own sports (coach_sports); [] without one.
     # `places`: booked or being paid for. `starts_at`, `ends_at`: the hour it goes to. `at_that_hour`: the other open sessions then of
     # whoever will run it. `same_weekly_start`: the session its weekly time already has at that start, if any.
-    Loaded = Data.define(:session, :version, :owner, :coach, :coach_version, :new_coach, :new_coach_version, :takes_clients, :new_branch, :same_weekly_start,
-                         :starts_at, :ends_at, :places, :at_that_hour) do
-      def self.nothing = new(**members.to_h { [ _1, nil ] }, places: [], at_that_hour: [])
+    Loaded = Data.define(:session, :version, :owner, :coach, :coach_version, :new_coach, :new_coach_version, :new_coach_sport_ids, :takes_clients, :new_branch,
+                         :same_weekly_start, :starts_at, :ends_at, :places, :at_that_hour) do
+      def self.nothing = new(**members.to_h { [ _1, nil ] }, new_coach_sport_ids: [], places: [], at_that_hour: [])
     end
     # One booking, with its client. The rest only when the session moves or is cancelled: `subscription` is what it was bought with,
     # `payment` a paid one nobody has flagged for a refund yet. `busy_then`, when it moves: whether the same person has another
@@ -20,9 +23,9 @@ module ProviderApp
     Paid = Data.define(:id, :version, :amount_piastres, :refunded)
     Other = Data.define(:id, :version, :kind, :starts_at, :booked_count, :branch_name)
 
-    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport booked_count rule_starts_at].freeze
+    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport_id booked_count rule_starts_at].freeze
     PERSON = %w[id name status is_owner].freeze
-    CANDIDATE = [ *PERSON, "coaches", "sports" ].freeze
+    CANDIDATE = [ *PERSON, "coaches" ].freeze
     PLACE = %w[id name status].freeze
 
     def self.columns(table, names, prefix) = names.map { "#{table}.#{_1} AS #{prefix}_#{_1}" }.join(", ")
@@ -32,8 +35,9 @@ module ProviderApp
       SELECT #{columns("s", SESSION, "session")}, s.xmin::text AS version, p.name AS branch_name, r.published AS rule_published,
              #{columns("o", PERSON, "owner")}, #{columns("c", PERSON, "coach")}, c.xmin::text AS coach_version,
              #{columns("n", CANDIDATE, "new")}, n.xmin::text AS new_version, #{columns("w", PLACE, "new_branch")},
+             (SELECT COALESCE(jsonb_agg(cs.sport_id), '[]') FROM coach_sports cs WHERE cs.gym_user_id = n.id) AS new_sport_ids,
              m.id AS same_start_id, m.xmin::text AS same_start_version,
-             CASE WHEN n.id IS NOT NULL THEN coach_takes_clients(s.provider_id, n.id, CAST(s.sport AS text)) END AS takes_clients
+             CASE WHEN n.id IS NOT NULL THEN coach_takes_clients(s.provider_id, n.id, s.sport_id) END AS takes_clients
       FROM session_slots s
       JOIN branches p ON p.id = s.branch_id
       LEFT JOIN availability_rules r ON r.id = s.rule_id
@@ -113,7 +117,7 @@ module ProviderApp
         from = starts_at || session.starts_at
         to = from + (session.ends_at - session.starts_at)
         Loaded.new(session: session, version: row["version"], owner: person(row, "owner"), coach: coach, coach_version: row["coach_version"],
-                   new_coach: new_coach, new_coach_version: row["new_version"], takes_clients: row["takes_clients"],
+                   new_coach: new_coach, new_coach_version: row["new_version"], new_coach_sport_ids: JSON.parse(row["new_sport_ids"]), takes_clients: row["takes_clients"],
                    new_branch: (Branch.instantiate(PLACE.to_h { [ _1, row["new_branch_#{_1}"] ] }) if row["new_branch_id"]),
                    same_weekly_start: ({ id: row["same_start_id"], version: row["same_start_version"] } if row["same_start_id"]),
                    starts_at: from, ends_at: to, places: places(session, from, to, moving: !starts_at.nil?, cancelling: cancelling),

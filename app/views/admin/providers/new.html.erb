@@ -3,6 +3,7 @@
 <% title = academy ? "New academy" : "New private coach" %>
 <% chosen_sports = Array(f[:sports]) %>
 <% chosen_owner_sports = Array(f[:owner_sports]) %>
+<% all_sports = Sport.ordered.to_a %>
 <% doc_accept = ".jpg,.jpeg,.png,.pdf" %>
 <div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= title %></div>
 
@@ -104,18 +105,23 @@
     </div>
 
     <div class="card">
-      <div class="card-head"><h2><%= academy ? "Owner" : "Sport" %></h2></div>
+      <div class="card-head"><h2><%= academy ? "Sports and owner" : "Sport" %></h2></div>
       <div class="card-body pad">
         <% if academy %>
-          <p class="muted">An academy teaches what its coaches teach: each coach picks their own sports.</p>
+          <div class="form-row">
+            <label>Academy's sports <small class="muted">What clients find it by. Each coach picks their own from these.</small></label>
+            <% all_sports.each do |sport| %>
+              <label class="check"><input type="checkbox" name="provider[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>> <%= sport.name_en %></label>
+            <% end %>
+          </div>
           <div class="form-row">
             <input type="hidden" name="provider[owner_coaches]" value="0">
             <label class="check"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
           </div>
           <div class="form-row" id="owner-sports">
             <label>Owner's sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></label>
-            <% ProviderApp::Sports::KEYS.each do |key| %>
-              <label class="check"><input type="checkbox" name="provider[owner_sports][]" value="<%= key %>" <%= "checked" if chosen_owner_sports.include?(key) %>> <%= key.humanize %></label>
+            <% all_sports.each do |sport| %>
+              <label class="check"><input type="checkbox" name="provider[owner_sports][]" value="<%= sport.key %>" <%= "checked" if chosen_owner_sports.include?(sport.key) %>> <%= sport.name_en %></label>
             <% end %>
           </div>
         <% else %>
@@ -123,8 +129,8 @@
             <label for="provider_sports">Sport</label>
             <select id="provider_sports" name="provider[sports][]" required>
               <option value="">Choose</option>
-              <% ProviderApp::Sports::KEYS.each do |key| %>
-                <option value="<%= key %>" <%= "selected" if chosen_sports.include?(key) %>><%= key.humanize %></option>
+              <% all_sports.each do |sport| %>
+                <option value="<%= sport.key %>" <%= "selected" if chosen_sports.include?(sport.key) %>><%= sport.name_en %></option>
               <% end %>
             </select>
           </div>

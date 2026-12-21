@@ -12,8 +12,8 @@ module ProviderApp
 
     module_function
 
-    # filters: q, coach_id, branch_id, sport, kind, status, from, to (ISO, `to` left out), before (the last page's
-    # `nextBefore`).
+    # filters: q, coach_id, branch_id, sport (an id, SessionSport.parse), kind, status, from, to (ISO, `to` left out), before (the
+    # last page's `nextBefore`).
     def call(provider:, scope:, filters:)
       owner = provider.gym_users.find_by(is_owner: true)
       slots = filtered(scope, filters, owner)
@@ -23,7 +23,7 @@ module ProviderApp
         page = page.where("(session_slots.starts_at, session_slots.id) < (?, ?)", at, id)
       end
       rows = page.limit(PAGE_SIZE + 1)
-                 .includes(:branch, :coach, :rule, bookings: [ :client, :child, :replacement_requests, { switched_to: { slot: %i[branch coach] } } ]).to_a
+                 .includes(:branch, :coach, :rule, :sport, bookings: [ :client, :child, :replacement_requests, { switched_to: { slot: %i[branch coach] } } ]).to_a
       shown = rows.first(PAGE_SIZE)
       { sessions: shown.map { SessionList.json(_1, owner) }, total: slots.count,
         nextBefore: rows.size > PAGE_SIZE ? "#{shown.last.starts_at.utc.iso8601(6)}_#{shown.last.id}" : nil }
@@ -35,7 +35,7 @@ module ProviderApp
                    .where("session_slots.starts_at < ? OR session_slots.status = 'cancelled'", now)
       slots = SessionList.filter_by_coach(slots, f[:coach_id], owner) if f[:coach_id].present?
       slots = slots.where(branch_id: f[:branch_id]) if f[:branch_id].present?
-      slots = slots.where(sport: f[:sport]) if f[:sport].present?
+      slots = slots.where(sport_id: f[:sport]) if f[:sport].present?
       slots = slots.where(kind: one_of(f[:kind], SlotParams::KINDS)) if f[:kind].present?
       slots = slots.where("session_slots.starts_at >= ?", time(f[:from])) if f[:from].present?
       slots = slots.where("session_slots.starts_at < ?", time(f[:to])) if f[:to].present?

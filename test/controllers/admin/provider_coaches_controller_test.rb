@@ -54,7 +54,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
     assert_equal "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”.", flash[:notice]
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
-    assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+    assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
   test "add tells the admin when the invite WhatsApp message could not be sent" do
@@ -108,6 +108,20 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Choose at least one sport"
   end
 
+  test "the coach form offers only the academy's sports, with their names" do
+    academy = Admin::ProviderCreation.call(admin: @admin, params: {
+      kind: "academy", name: "Swim Academy", owner_name: "Swim Owner", phone: "1055557777", country: "EG", sports: %w[swimming padel],
+      branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_coaches: "0"
+    })
+    sign_in
+    get new_admin_provider_coach_path(academy)
+    assert_response :ok
+    offered = css_select('input[name="coach[sports][]"]').map { _1["value"] }
+    assert_equal %w[swimming padel], offered
+    assert_includes response.body, "Swimming"
+    assert_includes response.body, "Padel"
+  end
+
   test "edit name, sports and works at" do
     maadi = add_branch
     coach = add_coach(branch_ids: [ @main.id ])
@@ -120,7 +134,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_path(@academy)
     assert_equal "Coach saved.", flash[:notice]
     coach.reload
-    assert_equal [ "Sarah", %w[tennis], [ maadi.id ] ], [ coach.name, coach.sports, coach.coach_branches.pluck(:branch_id) ]
+    assert_equal [ "Sarah", %w[tennis], [ maadi.id ] ], [ coach.name, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
   test "un-ticking a branch with slots is refused" do
@@ -179,10 +193,10 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     coach = add_coach
     @academy.owner.update!(coaches: false)
     package = ProviderPackage.create!(provider: @academy, name: "Yoga pack", duration_days: 30, price_piastres: 80_000,
-                                      session_count: 8, booking_type: "group", sport: "yoga")
+                                      session_count: 8, booking_type: "group", sport_id: Sport.find_by!(key: "yoga").id)
     client = Client.create!(phone: "+201066699002", password_hash: "h", full_name: "Holder")
     Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @academy.id, provider_package_id: package.id,
-                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport: "yoga",
+                         status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000, sport_id: Sport.find_by!(key: "yoga").id,
                          starts_at: 1.day.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 0)
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
@@ -232,7 +246,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports_given: "1" } }
     assert_response :unprocessable_entity
     assert_includes response.body, "Choose at least one sport"
-    assert_equal %w[yoga], coach.reload.sports
+    assert_equal %w[yoga], coach.reload.sport_keys
   end
 
   test "update and remove on a deactivated academy are refused" do

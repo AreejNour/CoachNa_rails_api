@@ -4,6 +4,9 @@ class GymUser < ApplicationRecord
   attr_accessor :invite_sms_sent
   has_many :user_branch_roles
   has_many :sport_document_files
+  # An academy coach's own sports (0-5): #sport_keys, #sport_ids, #sport_ids=.
+  include HasSports
+  has_sports :coach_sports, :gym_user_id
   has_many :coach_branches, dependent: :destroy
   has_many :assigned_branches, through: :coach_branches, source: :branch
 

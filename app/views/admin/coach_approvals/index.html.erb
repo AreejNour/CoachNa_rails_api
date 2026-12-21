@@ -23,7 +23,7 @@
           <tr class="clickable" data-href="<%= admin_coach_approval_path(coach) %>">
             <td class="name"><%= coach.name %> <%= content_tag(:span, "Owner", class: "pill muted") if coach.is_owner %></td>
             <td><%= coach.provider.name %> <%= status_pill(coach.provider.status) %></td>
-            <td><%= coach.sports.map(&:humanize).join(", ").presence || "—" %></td>
+            <td><%= coach.sport_names.join(", ").presence || "—" %></td>
             <td><small><%= coach.approval_waiting_since.in_time_zone(PromoCode::TIME_ZONE).strftime("%b %d, %Y") %></small></td>
             <td><%= link_to(@tab == "ready" ? "Review" : "Open", admin_coach_approval_path(coach)) %></td>
           </tr>

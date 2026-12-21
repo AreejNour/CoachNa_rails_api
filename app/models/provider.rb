@@ -32,6 +32,9 @@ class Provider < ApplicationRecord
   has_many :availability_rules, dependent: :destroy
   has_many :session_slots, dependent: :destroy
   has_many :training_reviews
+  # A private coach's one sport, or an academy's list: #sport_keys, #sport_ids, #sport_ids=.
+  include HasSports
+  has_sports :provider_sports, :provider_id
   has_many :branch_reviews
   has_many :gym_reviews
 

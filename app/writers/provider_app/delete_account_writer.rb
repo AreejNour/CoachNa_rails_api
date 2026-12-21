@@ -51,7 +51,7 @@ module ProviderApp
         WHERE t.id = w.id AND t.xmin::text = w.version AND t.refund_needed_at IS NULL
       SQL
       expect(@rows.retag_catalog, run(<<~SQL, rows: json(@rows.retag_catalog)))
-        UPDATE provider_packages t SET sport = w.sport, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport text)
+        UPDATE provider_packages t SET sport_id = w.sport_id, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport_id uuid)
         WHERE t.id = w.id AND t.xmin::text = w.version
       SQL
     end

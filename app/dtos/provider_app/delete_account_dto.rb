@@ -10,16 +10,19 @@ module ProviderApp
     end
     # A client booked in a session that goes with the place.
     Seat = Data.define(:client_id, :client_name, :email, :session, :branch_name)
-    WeeklyTime = Data.define(:id, :coach_id, :published, :sport, :version)
+    WeeklyTime = Data.define(:id, :coach_id, :published, :sport_id, :version)
     # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none). `sessions_left`: the client can
     # still book with it; false for one loaded only because a session of it is ahead (all booked, or a single session).
-    Package = Data.define(:id, :client_id, :sport, :ends_at, :sessions_left, :payment_id, :version, :payment_version)
-    CatalogPackage = Data.define(:id, :sport, :version)
-    Coach = Data.define(:id, :sports, :is_owner)
+    Package = Data.define(:id, :client_id, :sport_id, :ends_at, :sessions_left, :payment_id, :version, :payment_version)
+    CatalogPackage = Data.define(:id, :sport_id, :version)
+    # `sport_ids`: the coach's own (coach_sports).
+    Coach = Data.define(:id, :sport_ids, :is_owner)
     # The first sessions shown when deleting is refused.
     SHOWN = 50
 
-    attr_reader :now, :user, :provider, :members, :sessions, :seats, :weekly_times, :packages, :catalog, :coaching, :sport_file_keys, :document_paths
+    # `place_sport_ids`: the place's own sports (provider_sports).
+    attr_reader :now, :user, :provider, :members, :sessions, :seats, :weekly_times, :packages, :catalog, :coaching, :sport_file_keys, :document_paths,
+                :place_sport_ids
 
     def initialize(loaded)
       @now, @user, @provider, @members = loaded.now, loaded.user, loaded.provider, loaded.members
@@ -27,12 +30,13 @@ module ProviderApp
       @sessions = loaded.sessions.map { session(_1) }.sort_by(&:starts_at)
       by_id = @sessions.index_by(&:id)
       @seats = loaded.seats.map { Seat.new(client_id: _1["client_id"], client_name: _1["client_name"], email: _1["email"], session: by_id.fetch(_1["slot_id"]), branch_name: _1["branch_name"]) }
-      @weekly_times = loaded.rules.map { WeeklyTime.new(**_1.symbolize_keys.slice(:id, :coach_id, :published, :sport), version: version(_1["id"])) }
+      @weekly_times = loaded.rules.map { WeeklyTime.new(**_1.symbolize_keys.slice(:id, :coach_id, :published, :sport_id), version: version(_1["id"])) }
       @packages = loaded.packages.map { package(_1) }
-      @catalog = loaded.catalog.map { CatalogPackage.new(id: _1["id"], sport: _1["sport"], version: version(_1["id"])) }
-      @coaching = loaded.coaching.map { Coach.new(id: _1["id"], sports: _1["sports"], is_owner: _1["is_owner"]) }
+      @catalog = loaded.catalog.map { CatalogPackage.new(id: _1["id"], sport_id: _1["sport_id"], version: version(_1["id"])) }
+      @coaching = loaded.coaching.map { Coach.new(id: _1["id"], sport_ids: _1["sport_ids"], is_owner: _1["is_owner"]) }
       @sport_file_keys = loaded.sport_files.to_h { [ _1["id"], _1["file_key"] ] }
       @document_paths = loaded.documents.to_h { [ _1["id"], _1["file_path"] ] }
+      @place_sport_ids = loaded.place_sports
     end
 
     def gym? = provider.kind == "gym"
@@ -46,11 +50,12 @@ module ProviderApp
     def shown_taken = taken_sessions.first(SHOWN)
     def empty_sessions = sessions.reject(&:taken?)
 
-    # What anyone who coaches here teaches, in the fixed order (SessionSport.package_choices), without +leaving+.
+    # The sport ids a package can be, as SessionSport.package_choices says (sports table design, rule 1): a private coach's one
+    # sport; at an academy, what anyone who coaches here teaches, without +leaving+. In no set order.
     def package_sports(leaving: nil)
-      return provider.sports if provider.sports.any?
+      return place_sport_ids unless academy?
 
-      Sports::KEYS & coaching.reject { _1.id == leaving }.flat_map(&:sports)
+      coaching.reject { _1.id == leaving }.flat_map(&:sport_ids).uniq
     end
 
     # The row's version when it was read (see DeleteAccountContext).
@@ -65,7 +70,7 @@ module ProviderApp
 
     def package(row)
       payment = row["payment_id"]
-      Package.new(id: row["id"], client_id: row["client_id"], sport: row["sport"], ends_at: row["ends_at"] && Time.zone.parse(row["ends_at"]),
+      Package.new(id: row["id"], client_id: row["client_id"], sport_id: row["sport_id"], ends_at: row["ends_at"] && Time.zone.parse(row["ends_at"]),
                   sessions_left: row["sessions_left"] == true, payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment))
     end
   end

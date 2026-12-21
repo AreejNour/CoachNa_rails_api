@@ -11,7 +11,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
 
   setup do
     travel_to Time.utc(2030, 12, 1, 10, 0)
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @other_branch = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
@@ -209,7 +209,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "only the academy owner: private coach provider and academy coach get 403, other provider 404" do
-    private_provider = Provider.create!(name: "Solo", kind: "private_coach", status: "approved", sports: %w[swimming])
+    private_provider = give_sports(Provider.create!(name: "Solo", kind: "private_coach", status: "approved"), "swimming")
     pb = Branch.create!(provider: private_provider, name: "B", status: "active")
     solo = GymUser.create!(provider: private_provider, name: "Solo", phone: "+201012370077", password_hash: HASH,
                            is_owner: true, status: "active")
@@ -307,7 +307,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     @slot.update!(capacity: 200)
     book(@slot)
     GymUser.where(provider: @academy).update_all(approval_status: "approved")
-    @academy.update!(sports: %w[football])
+    give_sports(@academy, "football")
     slot_at(@start, coach: @omar) # an empty time to cancel
     one = trips { change }.size
     assert_response :ok

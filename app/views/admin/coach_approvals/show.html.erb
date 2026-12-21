@@ -18,7 +18,7 @@
     <dl class="kv">
       <dt>Phone</dt><dd><%= @coach.phone %></dd>
       <dt>Man or woman</dt><dd><%= { "female" => "Woman", "male" => "Man" }[@coach.gender] || "Not given" %></dd>
-      <dt>Sports</dt><dd><%= @coach.sports.map(&:humanize).join(", ").presence || "—" %></dd>
+      <dt>Sports</dt><dd><%= @coach.sport_names.join(", ").presence || "—" %></dd>
       <dt>Works at</dt><dd><%= (ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || []).filter_map { branches[_1] }.join(", ").presence || "—" %></dd>
       <dt>Details</dt><dd><%= coach_details_line(@coach) %></dd>
       <dt>Account</dt><dd><%= @coach.status == "invited" ? "Invited, not activated yet" : @coach.status.humanize %></dd>

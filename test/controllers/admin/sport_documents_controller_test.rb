@@ -15,14 +15,20 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     post "/admin/sport-documents", params: { sport_document: { sport: sport, name_en: name_en, name_ar: name_ar, from: from, **more } }
   end
 
-  def academy(n, status: "approved", sports: %w[football], coaches: 1, **attrs)
+  # `sports`: the academy's own list (provider_sports). `coach_sports`: what each of its coaches teaches.
+  def academy(n, status: "approved", sports: %w[football], coach_sports: sports, coaches: 1, **attrs)
     place = Provider.create!(kind: "academy", name: "A#{n}", status: status, **attrs)
+    place.sport_ids = sports.map { sport_id(_1) }
     owner = place.gym_users.create!(name: "Owner #{n}", phone: "+2014#{n.to_s.rjust(8, "0")}", status: "active", is_owner: true, coaches: false, email: "o#{n}@example.com")
-    coaches.times { |i| place.gym_users.create!(name: "C", phone: "+2015#{(n * 10 + i).to_s.rjust(8, "0")}", status: "active", coaches: true, sports: sports, approval_status: "waiting") }
+    coaches.times do |i|
+      coach = place.gym_users.create!(name: "C", phone: "+2015#{(n * 10 + i).to_s.rjust(8, "0")}", status: "active", coaches: true, approval_status: "waiting")
+      coach.sport_ids = coach_sports.map { sport_id(_1) }
+    end
     owner
   end
 
-  def football = SportDocument.active.where(sport: "football").order(:created_at)
+  def football = SportDocument.active.where(sport_id: sport_id("football")).order(:created_at)
+  def sport(key) = Sport.find_by!(key: key)
 
   test "nothing without signing in" do
     delete "/admin/logout"
@@ -32,15 +38,27 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_empty football
   end
 
-  test "every sport is on the page, with its documents; the menu leads there" do
+  test "every sport of the sports table is on the page, in its order, with its documents; the menu leads there" do
+    Sport.where(key: "tennis").update_all(name_en: "Lawn tennis")
     get "/admin/sport-documents"
     assert_response :success
-    assert_select ".card", ProviderApp::Sports::KEYS.size
+    assert_select ".card", Sport.count
+    assert_equal %w[swimming football padel tennis], css_select(".card").first(4).map { _1["id"] }
     assert_select "#swimming .name", 2
     assert_select "#football", /No documents needed/
+    assert_select "#tennis h2", /Lawn tennis/
     assert_select "a[href='/admin/sport-documents']", /Sport documents/
     get "/admin/sport-documents/new", params: { sport: "tennis" }
-    assert_select "h1", /Tennis/
+    assert_select "h1", /Lawn tennis/
+    assert_select "input[name='sport_document[sport]'][value=tennis]"
+  end
+
+  test "adding a document to padel stores padel's id" do
+    add(sport: "padel")
+    assert_redirected_to "/admin/sport-documents"
+    assert_equal "First aid added to Padel. Owners of academies with this sport have been told.", flash[:notice]
+    document = SportDocument.active.find_by!(name_en: "First aid")
+    assert_equal [ sport_id("padel"), "padel" ], [ document.sport_id, document.sport_key ]
   end
 
   test "both names and a sender are required, up to 60 characters, and what was typed stays" do
@@ -69,11 +87,11 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_empty football
     add
     assert_equal 1, football.count
-    assert_equal 2, SportDocument.where(sport: "football").count
+    assert_equal 2, SportDocument.where(sport_id: sport_id("football")).count
   end
 
   test "a second click that got past the check adds nothing" do
-    input = Admin::SportDocumentInputValidator.call!({ name_en: "First aid", name_ar: "إسعافات", from: %w[academy_coach] }, sport: "football")
+    input = Admin::SportDocumentInputValidator.call!({ name_en: "First aid", name_ar: "إسعافات", from: %w[academy_coach] }, sport: sport("football"))
     swap_method(Admin::SportDocumentsContext, :documents, -> { [] }) do
       Admin::AddSportDocumentOrchestrator.call(input)
       assert_raises(Admin::SportDocumentWriter::Taken) { ActiveRecord::Base.transaction(requires_new: true) { Admin::AddSportDocumentOrchestrator.call(input) } }
@@ -85,7 +103,7 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     academy(1)
     document = sport_document("First aid")
     patch "/admin/sport-documents/#{document.id}", params: { sport_document: { sport: "tennis", name_en: "First aid card", name_ar: "بطاقة", from: %w[academy_coach], show_to_clients: "1" } }
-    assert_equal [ "football", "First aid card", "بطاقة", false ], document.reload.then { [ _1.sport, _1.name_en, _1.name_ar, _1.show_to_clients ] }
+    assert_equal [ "football", "First aid card", "بطاقة", false ], document.reload.then { [ _1.sport_key, _1.name_en, _1.name_ar, _1.show_to_clients ] }
     assert_equal 0, OutboxMessage.count
     patch "/admin/sport-documents/#{document.id}", params: { sport_document: { name_en: "First aid card", name_ar: "بطاقة", from: %w[academy_coach] } }
     assert_redirected_to "/admin/sport-documents"
@@ -104,14 +122,15 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/admin/sport-documents"
   end
 
-  test "a new document is told once to each owner with a coach of the sport, in the app, and opens the team" do
-    told = [ academy(1, coaches: 3), academy(2, status: "incomplete"), academy(3, status: "pending_review"), academy(4, sports: %w[football tennis]) ]
-    one_sport = academy(5, sports: %w[football])
-    one_sport.provider.update!(sports: %w[tennis]) # the academy's one sport wins
-    academy(6, status: "suspended")
-    academy(7, sports: %w[tennis])
-    academy(8, coaches: 0)
-    Provider.create!(kind: "trainer", name: "T", status: "approved", sports: %w[football]).gym_users.create!(name: "T", phone: "+201600000000", status: "active", is_owner: true, coaches: true, sports: %w[football])
+  test "a new document is told once to each owner of an academy with the sport in its list, in the app, and opens the team" do
+    told = [ academy(1, coaches: 3), academy(2, status: "incomplete"), academy(3, status: "pending_review"), academy(4, sports: %w[football tennis]),
+             academy(5, coaches: 0), academy(6, sports: %w[football tennis], coach_sports: %w[tennis]) ] # the academy's list counts
+    academy(7, status: "suspended")
+    academy(8, sports: %w[tennis])
+    academy(9, sports: %w[tennis], coach_sports: %w[football]) # a coach's sport outside the list doesn't
+    trainer = Provider.create!(kind: "trainer", name: "T", status: "approved")
+    trainer.sport_ids = [ sport_id("football") ]
+    trainer.gym_users.create!(name: "T", phone: "+201600000000", status: "active", is_owner: true, coaches: true)
     add
     assert_equal told.map(&:id).sort, Notification.where(type: "coach_status").pluck(:recipient_id).sort
     push = OutboxMessage.where(kind: "push").first.payload
@@ -121,7 +140,7 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "as many trips for one owner as for sixty" do
-    input = ->(name) { Admin::SportDocumentInputValidator.call!({ name_en: name, name_ar: name, from: %w[academy_coach] }, sport: "football") }
+    input = ->(name) { Admin::SportDocumentInputValidator.call!({ name_en: name, name_ar: name, from: %w[academy_coach] }, sport: sport("football")) }
     academy(1)
     one = trips { Admin::AddSportDocumentOrchestrator.call(input.("One")) }.size
     (2..60).each { academy(_1) }

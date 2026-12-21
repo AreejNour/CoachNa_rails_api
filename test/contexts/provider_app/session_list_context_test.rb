@@ -74,7 +74,7 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
 
   test "everything a session needs is loaded, and as the models read it" do
     rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, member_seats: 3, published: true, audience: "mixed")
-    slot = session(coach: @sara, rule: rule, sport: "swimming", reschedule_note: "x", rescheduled_from: 1.day.ago)
+    slot = session(coach: @sara, rule: rule, sport_id: sport_id("swimming"), reschedule_note: "x", rescheduled_from: 1.day.ago)
     parent = book(slot)
     child = ClientChild.create!(client: parent.client, first_name: "Youssef", date_of_birth: "2018-01-01", gender: "male", allergies: [ "peanuts" ])
     parent.update!(child: child, left_session: { "returned" => true })
@@ -108,6 +108,6 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
     150.times { |i| session(coach: [ @sara, @omar, nil ][i % 3], at: (i + 2).hours.from_now).tap { |slot| 2.times { book(slot) } } }
     ActiveRecord::Base.lease_connection.execute("ANALYZE session_slots; ANALYZE bookings")
     assert_operator load_list.sessions.size, :>=, 150
-    assert_empty full_scans { load_list }
+    assert_empty full_scans { load_list } - %w[sports] # 11 rows, read whole on purpose for the key (sports table, D1)
   end
 end

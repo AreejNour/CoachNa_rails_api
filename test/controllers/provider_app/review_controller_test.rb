@@ -17,7 +17,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
 
   def make_fully_satisfied
     @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
-    @provider.update!(sports: %w[football])
+    give_sports(@provider, "football")
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
       session_count: 8, booking_type: "private", party_size: 1

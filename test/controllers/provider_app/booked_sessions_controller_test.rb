@@ -8,7 +8,8 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
+    @academy.sport_ids = [ sport_id("swimming") ]
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012360099", password_hash: HASH,
                              is_owner: true, status: "active")
@@ -189,7 +190,8 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "another provider's bookings never appear" do
-    other = Provider.create!(name: "Other Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    other = Provider.create!(name: "Other Academy", kind: "academy", status: "approved")
+    other.sport_ids = [ sport_id("swimming") ]
     other_branch = Branch.create!(provider: other, name: "Other", status: "active")
     book(slot_for(nil, at: 1.day.from_now, provider: other, branch: other_branch), name: "Nour Ali")
 
@@ -220,6 +222,25 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     99.times { |i| book(slot_for(@sara.id, at: (i + 2).hours.from_now), name: "Client #{i}") }
     assert_operator ask.call, :<=, 4
     assert_equal 100, sessions.size
+  end
+
+  test "each session's sport as its key, with the list's own queries" do
+    padel = slot_for(nil, at: 1.day.from_now).tap { _1.update!(sport_id: sport_id("padel")) }
+    plain = slot_for(nil, at: 2.days.from_now)
+    [ padel, plain ].each { book(_1, name: "Nour Ali") }
+    get "/provider/sessions", headers: @headers, as: :json
+    assert_equal [ [ padel.id, "padel" ], [ plain.id, nil ] ], sessions.map { _1.values_at("slotId", "sport") }
+  end
+
+  test "history filters by a sport's key; an unknown key is a 400" do
+    past = slot_for(nil, at: 2.hours.ago).tap { _1.update!(sport_id: sport_id("padel")) }
+    other = slot_for(nil, at: 3.hours.ago)
+    [ past, other ].each { book(_1, name: "Nour Ali") }
+    get "/provider/sessions/history?sport=padel", headers: @headers, as: :json
+    assert_response :ok
+    assert_equal [ [ past.id, "padel" ] ], data["sessions"].map { _1.values_at("slotId", "sport") }
+    get "/provider/sessions/history?sport=chess", headers: @headers, as: :json
+    assert_response :bad_request
   end
 
   test "an academy coach gets their own sessions, whoever they ask for" do

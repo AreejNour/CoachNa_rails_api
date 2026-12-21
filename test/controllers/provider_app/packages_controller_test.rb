@@ -62,6 +62,37 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     assert pkg["id"].present?
   end
 
+  test "the sport comes and goes as its key and is saved as its id; an unknown key is a 400" do
+    @provider.sport_ids = [ sport_id("padel") ]
+    package = { name: "Padel 8", durationDays: 30, pricePiastres: 50_000, sessionCount: 8, bookingType: "group" }
+    do_post(package.merge(sport: "padel"))
+    assert_response :created
+    assert_equal "padel", data["package"]["sport"]
+    assert_equal sport_id("padel"), ProviderPackage.find(data["package"]["id"]).sport_id
+    get "/provider/packages", headers: auth_headers, as: :json
+    assert_equal [ "padel" ], data["packages"].map { _1["sport"] }
+    do_post(package.merge(sport: "chess"))
+    assert_failure :bad_request, "validation failed"
+  end
+
+  test "GET index reads each package's sport with the packages, for 1 package or 5" do
+    @provider.sport_ids = [ sport_id("padel") ]
+    make = ->(i) { ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30, price_piastres: 10_000, sport_id: sport_id("padel")) }
+    make.(0)
+    count = -> { trips_to("sports") { get "/provider/packages", headers: auth_headers, as: :json } }
+    one = count.call
+    (1..4).each { make.(_1) }
+    assert_equal one, count.call
+    assert_equal [ "padel" ] * 5, data["packages"].map { _1["sport"] }
+  end
+
+  def trips_to(table, &block)
+    sent = 0
+    counter = ->(*, payload) { sent += 1 if payload[:sql].include?("FROM \"#{table}\"") }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+    sent
+  end
+
   test "POST create a group package returns 201 with partySize null" do
     do_post({
       name: "Group Training",

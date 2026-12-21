@@ -16,8 +16,9 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     @auth = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
   end
 
-  def member(name, **attrs)
-    @provider.gym_users.create!(name: name, phone: "+2010#{rand(10_000_000..99_999_999)}", status: "active", approval_status: "waiting", password_hash: "x", **attrs)
+  def member(name, sports: [], **attrs)
+    user = @provider.gym_users.create!(name: name, phone: "+2010#{rand(10_000_000..99_999_999)}", status: "active", approval_status: "waiting", password_hash: "x", **attrs)
+    sports.any? ? give_sports(user, *sports) : user
   end
 
   LIFEGUARD, INSTRUCTOR = "Lifeguard card", "Swim instructor card"
@@ -43,8 +44,8 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   def files = SportDocumentFile.where(gym_user_id: @coach.id)
   def waiting = files.find_by!(status: "waiting")
   def file(name) = files.where(sport_document: swimming(name)).order(:created_at).last
-  def rule!(coach = @coach) = @provider.availability_rules.create!(branch: @branch, coach: coach, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 8, published: true, sport: coach.sports.first)
-  def takes? = ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, "swimming")
+  def rule!(coach = @coach) = @provider.availability_rules.create!(branch: @branch, coach: coach, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 8, published: true, sport_id: coach.sport_ids.first)
+  def takes? = ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, sport_id("swimming"))
   def pushes = OutboxMessage.where(kind: "push").order(:created_at).map { _1.payload["title"]["en"] }
   def emails = OutboxMessage.where(kind: "email").map { _1.payload.slice("to", "template") }
 
@@ -128,7 +129,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     add_file(LIFEGUARD, upload("%PDF-1.7 not a photo", type: "application/pdf", name: "a.pdf"))
     assert_response :bad_request
-    @coach.update!(sports: %w[tennis])
+    give_sports(@coach, "tennis")
     add_file(LIFEGUARD)
     assert_response :not_found
   end
@@ -153,13 +154,14 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
 
   test "somebody new on a removed coach's number starts again" do
     add_file(LIFEGUARD)
-    @coach.update!(status: "removed", sports: [], approval_status: "approved")
+    @coach.update!(status: "removed", approval_status: "approved")
+    give_sports(@coach)
     coach = ProviderApp::AcademyCoaches.add!(@provider, name: "New Person", phone: @coach.phone, sports: %w[swimming], details: { gender: "male" })
     assert_equal [ @coach.id, "waiting", 0 ], [ coach.id, coach.approval_status, files.count ]
   end
 
   test "a session for a waiting coach is kept, with nobody put in it or told" do
-    attrs = { branch_id: @branch.id, coach_id: @coach.id, kind: "private", starts_at: 2.days.from_now.change(min: 0), ends_at: 2.days.from_now.change(min: 0) + 1.hour, capacity: 1, audience: "mixed", sport: "swimming" }
+    attrs = { branch_id: @branch.id, coach_id: @coach.id, kind: "private", starts_at: 2.days.from_now.change(min: 0), ends_at: 2.days.from_now.change(min: 0) + 1.hour, capacity: 1, audience: "mixed", sport_id: sport_id("swimming") }
     @coach.coach_branches.create!(branch: @branch)
     error = assert_raises(ApiError) { ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs, created_by: @owner, client_id: SecureRandom.uuid) }
     assert_equal "coach not approved", error.message
@@ -187,7 +189,8 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   end
 
   test "an approved coach's new file is in the team's list again, and the owner hears when the team adds the last one" do
-    @coach.update!(sports: %w[tennis swimming], approval_status: "approved")
+    @coach.update!(approval_status: "approved")
+    give_sports(@coach, "tennis", "swimming")
     assert_empty Admin::CoachApprovalQueue.waiting
     add_file(LIFEGUARD)
     assert_equal [ [ @coach.id ], [] ], Admin::CoachApprovalQueue.split.then { [ _1.ready, _1.missing ] }.map { |list| list.map(&:id) }
@@ -199,7 +202,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   end
 
   test "the owner isn't told clients can book while something else is missing" do
-    @coach.update!(sports: %w[tennis])
+    give_sports(@coach, "tennis")
     rule!
     decision.approve!(coach: @coach, admin: @admin)
     assert_match(/still missing/, OutboxMessage.where(kind: "push").last.payload["body"]["en"])
@@ -303,9 +306,9 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
 
   test "two sports, one document missing: the other sport stays open, and removing the document opens it at once" do
     ready!
-    @coach.update!(sports: %w[swimming football])
+    give_sports(@coach, "swimming", "football")
     papers = sport_document("First aid")
-    open = ->(sport) { ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, sport) }
+    open = ->(sport) { ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, sport && sport_id(sport)) }
     assert_equal [ true, false, false ], [ open.("swimming"), open.("football"), open.(nil) ]
     assert_equal [ "First aid" ], documents_of(@coach).waiting_for.map { _1.document.name_en }
     papers.update!(archived_at: Time.current)
@@ -360,7 +363,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   test "the queue takes as many trips for one coach as for twenty" do
     count = -> { ActiveRecord::Base.uncached { trips { Admin::CoachApprovalQueue.split }.size } }
     one = count.()
-    20.times { |i| sport_file(@provider.gym_users.create!(name: "C#{i}", phone: "+2013#{i.to_s.rjust(8, "0")}", status: "active", coaches: true, sports: %w[swimming], approval_status: "waiting"), swimming) }
+    20.times { |i| sport_file(give_sports(@provider.gym_users.create!(name: "C#{i}", phone: "+2013#{i.to_s.rjust(8, "0")}", status: "active", coaches: true, approval_status: "waiting"), "swimming"), swimming) }
     assert_equal one, count.()
     team = -> { ActiveRecord::Base.uncached { trips { get "/provider/coaches", headers: @auth }.size } }
     team.()

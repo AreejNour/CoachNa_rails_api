@@ -5,7 +5,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: [])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
     @owner = member(@academy, "Owner", "+201012364099", is_owner: true)
     @sara = member(@academy, "Sara", "+201012364001")
     @package = ProviderPackage.create!(provider: @academy, name: "Group swim", duration_days: 30, price_piastres: 120_000, session_count: 8, booking_type: "group")
@@ -122,7 +122,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
 
   test "nobody else's: another provider, an academy coach, a gym" do
     payment = pay
-    other = Provider.create!(name: "Other", kind: "trainer", status: "approved", sports: %w[tennis])
+    other = give_sports(Provider.create!(name: "Other", kind: "trainer", status: "approved"), "tennis")
     boss = member(other, "Boss", "+201012364050", is_owner: true)
     assert_equal [], list(as_user: boss)
     get "/provider/payments/#{payment.id}", headers: auth(boss)

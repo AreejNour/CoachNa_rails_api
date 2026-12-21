@@ -1,5 +1,6 @@
 # Query shape: two queries of plain rows, approved by the project owner 2026-12-18. The first (with CTEs) finds the sessions,
-# the second their bookings. One query would need JSON, which is slower for a long list.
+# the second their bookings. One query would need JSON, which is slower for a long list. 2026-12-21 (sports table, D1): the first
+# joins `sports` in its outer select only, for the key the app gets; `sports` (11 rows) is read whole on purpose.
 module ProviderApp
   # A provider's sessions between two dates that have clients, with everything SessionRowDto shows, oldest first.
   class SessionListContext < ApplicationContext
@@ -7,7 +8,7 @@ module ProviderApp
     # child, latest replacement request and the booking the client switched to. Only the columns below are read.
     Loaded = Data.define(:sessions, :owner)
 
-    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport capacity booked_count
+    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport_id capacity booked_count
                  cancelled_at cancelled_by cancel_reason rescheduled_from reschedule_note coach_changed_from_name coach_change_note
                  cancelled_by_admin rescheduled_by_admin coach_changed_by_admin].freeze
     BOOKING = %w[id slot_id client_id child_id status party_size attendance attendance_marked_at attendance_marked_by_admin
@@ -28,8 +29,9 @@ module ProviderApp
     # which reads the whole table once the list is long.
     SHOWN_SQL = <<~SQL.freeze
       SELECT #{columns("l", SESSION)}, #{columns("p", PLACE, "branch")}, #{columns("c", PERSON, "coach")},
-             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}
+             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}, sp.key AS sport_key
       FROM listed l
+      LEFT JOIN sports sp ON sp.id = l.sport_id
       CROSS JOIN LATERAL (SELECT * FROM branches WHERE id = l.branch_id OFFSET 0) p
       LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE id = l.coach_id OFFSET 0) c ON true
       LEFT JOIN LATERAL (SELECT * FROM availability_rules WHERE id = l.rule_id OFFSET 0) r ON true
@@ -104,7 +106,8 @@ module ProviderApp
 
       def session(row, bookings)
         rule = AvailabilityRule.instantiate("id" => row["rule_id"], "member_seats" => row["rule_member_seats"]) if row["rule_id"]
-        with(SessionSlot.instantiate(row.slice(*SESSION)), rule: rule, bookings: bookings,
+        sport = Sport.instantiate("id" => row["sport_id"], "key" => row["sport_key"]) if row["sport_id"]
+        with(SessionSlot.instantiate(row.slice(*SESSION)), rule: rule, bookings: bookings, sport: sport,
              branch: joined(Branch, row, "branch", PLACE), coach: joined(GymUser, row, "coach", PERSON))
       end
 

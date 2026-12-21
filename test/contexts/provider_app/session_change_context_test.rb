@@ -55,8 +55,9 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     session(coach: @omar, at: @slot.starts_at)
     ActiveRecord::Base.lease_connection.execute("ANALYZE")
     assert_empty full_scans { context }
-    assert_empty full_scans { ProviderApp::SessionListContext.one(provider_id: @academy.id, session_id: @slot.id) }
-    assert_empty full_scans { give }
+    # `sports` (11 rows) is read whole on purpose for the key the app gets (sports table, D1).
+    assert_empty full_scans { ProviderApp::SessionListContext.one(provider_id: @academy.id, session_id: @slot.id) } - %w[sports]
+    assert_empty full_scans { give } - %w[sports]
   end
 
   test "moving: three trips for one client and for a hundred, and no table read in full" do
@@ -72,7 +73,7 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     ActiveRecord::Base.lease_connection.execute("ANALYZE")
     assert_equal 3, trips { assert_equal 100, load.call.places.size }.size
     assert_empty full_scans { load.call }
-    assert_empty full_scans { move(at: later) }
+    assert_empty full_scans { move(at: later) } - %w[sports] # read whole on purpose (D1)
   end
 
   test "cancelling: two trips for one client and for a hundred, and no table read in full" do
@@ -86,7 +87,7 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     ActiveRecord::Base.lease_connection.execute("ANALYZE")
     assert_equal 2, trips { assert_equal 100, load.call.places.size }.size
     assert_empty full_scans { load.call }
-    assert_empty full_scans { cancel }
+    assert_empty full_scans { cancel } - %w[sports] # read whole on purpose (D1)
   end
 
   test "moving: what each client bought, paid and has at the new hour" do

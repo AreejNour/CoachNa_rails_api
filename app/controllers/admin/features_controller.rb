@@ -4,7 +4,7 @@ module Admin
   class FeaturesController < BaseController
     def index
       @features = AppFeature.includes(:updated_by_admin).index_by(&:key)
-      @sports = AppSport.includes(:updated_by_admin).index_by(&:sport)
+      @sports = Sport.ordered.includes(:updated_by_admin).to_a
     end
 
     def update
@@ -17,7 +17,7 @@ module Admin
 
     def update_sport
       input = SportSwitchInputValidator.call!(params)
-      SportSwitchWriter.save!(sport: input.sport, shown: input.shown, admin_id: current_admin.id)
+      raise ApiError.new(404, "sport not found") unless SportSwitchWriter.save!(sport: input.sport, shown: input.shown, admin_id: current_admin.id)
       redirect_to admin_features_path,
                   notice: "#{helpers.sport_name(input.sport)} #{input.shown ? "shown to" : "hidden from"} clients. The app follows within a minute."
     rescue ApiError => error

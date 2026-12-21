@@ -4,7 +4,7 @@
 <%= form_with url: url, method: method, scope: :sport_document do %>
   <div class="card">
     <div class="card-body pad">
-      <% unless d.persisted? %><input type="hidden" name="sport_document[sport]" value="<%= d.sport %>"><% end %>
+      <% unless d.persisted? %><input type="hidden" name="sport_document[sport]" value="<%= d.sport_key %>"><% end %>
       <div class="form-row">
         <div class="form-pair">
           <div>

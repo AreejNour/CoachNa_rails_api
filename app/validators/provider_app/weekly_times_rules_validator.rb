@@ -6,6 +6,7 @@ module ProviderApp
     def initialize(week, input) = (@week, @input = week, input)
 
     def call!
+      sports_known!
       refuse!(409, "schedule not editable in current state") unless @week.provider.week_editable?
       refuse!(404, "branch not found") unless @week.branch
       refuse!(404, "coach not found") unless @input.coach_id.nil? || (@week.coach&.coaches && @week.coach.status != "removed")
@@ -18,6 +19,9 @@ module ProviderApp
     end
 
     private
+
+    # Every sport key sent is one CoachNa has (a 400 on `sport`, as before), from what the context read.
+    def sports_known! = [ *@input.week&.range_sports&.map(&:last), *@input.groups.map(&:sport) ].compact.uniq.each { @week.sport_id_of!(_1) }
 
     def groups_found? = (@input.time_ids - edited_times.map(&:id)).empty?
     def edited_times = @edited_times ||= @week.times.select { _1.group? && @input.time_ids.include?(_1.id) }

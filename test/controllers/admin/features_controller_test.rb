@@ -73,38 +73,39 @@ class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the page lists the 11 sports, all shown when nothing was changed" do
-    AppSport.delete_all
+  def padel = Sport.find_by!(key: "padel")
+
+  test "the page lists the 11 sports from the sports table, in their order, all shown as seeded" do
+    Sport.where(key: "padel").update_all(name_en: "Padel ball")
     sign_in
     get "/admin/features"
 
     assert_response :ok
     assert_select "#sports h2", /Sports shown to clients/
-    assert_equal [ "Football", "Swimming", "Tennis", "Padel", "Basketball", "Volleyball", "Martial arts", "Gymnastics",
-                   "Athletics", "Fitness & strength", "Yoga" ], css_select("#sports tbody .name").map(&:text)
+    assert_equal [ "Swimming", "Football", "Padel ball", "Tennis", "Fitness & strength", "Basketball", "Volleyball", "Martial arts",
+                   "Gymnastics", "Athletics", "Yoga" ], css_select("#sports tbody .name").map(&:text)
     assert_equal [ "Shown" ] * 11, css_select("#sports tbody .pill").map(&:text)
   end
 
-  test "hiding a sport and showing it again" do
+  test "hiding a sport sets sports.shown, and showing it again" do
     sign_in
     switch_sport("padel", "0")
     assert_redirected_to "/admin/features"
     assert_equal "Padel hidden from clients. The app follows within a minute.", flash[:notice]
-    sport = AppSport.find("padel")
-    assert_not sport.shown
-    assert_equal @admin.id, sport.updated_by_admin_id
+    assert_not padel.shown
+    assert_equal @admin.id, padel.updated_by_admin_id
+    assert_equal 1, Sport.where(shown: false).count
 
     get "/admin/features"
-    assert_equal "Hidden", css_select("#sports tbody .pill")[3].text
-    assert_select "#sports tbody tr:nth-child(4)", /Team Lead/
+    assert_equal "Hidden", css_select("#sports tbody .pill")[2].text
+    assert_select "#sports tbody tr:nth-child(3)", /Team Lead/
 
     switch_sport("padel", "1")
     assert_equal "Padel shown to clients. The app follows within a minute.", flash[:notice]
-    assert AppSport.find("padel").shown
+    assert padel.shown
   end
 
   test "refuses an unknown sport or value, and a signed-out admin, changing nothing" do
-    AppSport.delete_all
     switch_sport("padel", "0")
     assert_redirected_to "/admin/login"
     sign_in
@@ -114,6 +115,7 @@ class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
       switch_sport("padel", value)
       assert_response :bad_request
     end
-    assert_equal 0, AppSport.count
+    assert_equal 0, Sport.where(shown: false).count
+    assert_nil padel.updated_by_admin_id
   end
 end

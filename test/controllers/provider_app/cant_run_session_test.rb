@@ -26,7 +26,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
 
   def session(at, kind: "private", coach: nil, branch: @branch, capacity: 1, **attrs)
     SessionSlot.create!({ provider: @academy, branch: branch, kind: kind, coach_id: coach&.id, starts_at: at, ends_at: at + 1.hour, capacity: capacity,
-                          sport: "swimming" }.merge(attrs))
+                          sport_id: sport_id("swimming") }.merge(attrs))
   end
 
   def book(slot = @slot, name: "Nour Ali", sub: nil, status: "booked", client: nil)
@@ -163,7 +163,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     move coachId: @lina.id, branchId: @zamalek.id
     assert_response :ok
     @slot.reload
-    assert_equal [ @lina.id, @zamalek.id, "Sara Coach", "swimming" ], [ @slot.coach_id, @slot.branch_id, @slot.coach_changed_from_name, @slot.sport ]
+    assert_equal [ @lina.id, @zamalek.id, "Sara Coach", "swimming" ], [ @slot.coach_id, @slot.branch_id, @slot.coach_changed_from_name, @slot.sport_key ]
     body = client_notes(client, "session_rescheduled").sole.body_en
     assert_includes body, "at Main with Swim Academy moved from"
     assert_includes body, "It is now at Zamalek. Your coach is now Lina Coach."
@@ -172,9 +172,9 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
   end
 
   test "to the owner it is stored as no coach; a stranger, another sport or another place is refused" do
-    @academy.update!(sports: [])
-    @owner.update!(sports: %w[swimming])
-    @lina.update!(sports: %w[football])
+    give_sports(@academy)
+    give_sports(@owner, "swimming")
+    give_sports(@lina, "football")
     move coachId: @lina.id
     assert_equal [ 400, "invalid coach" ], [ response.status, error ]
     move coachId: SecureRandom.uuid
@@ -245,7 +245,8 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_response :ok
     get "/provider/sessions/#{@slot.id}/move_check", params: { startsAt: @new.iso8601 }, headers: auth(@sara)
     assert_response :forbidden
-    @academy.update!(kind: "gym", sports: [])
+    @academy.update!(kind: "gym")
+    give_sports(@academy)
     sub = make_sub(make_client, ends_at: Time.utc(2030, 12, 2))
     booking = book(client: sub.client, sub: sub)
     move at: 2.hours.from_now

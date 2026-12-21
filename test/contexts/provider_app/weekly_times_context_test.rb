@@ -17,8 +17,8 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
   end
 
   test "weekly times and sessions come back as the model reads them, field by field" do
-    rule = weekly(sport: "swimming", note: "Bring a towel", member_seats: 2)
-    slot = session(rule, sport: "swimming", rescheduled_at: 1.hour.ago, rule_starts_at: 2.days.from_now, reschedule_note: "x", cancelled_by_admin: true)
+    rule = weekly(sport_id: sport_id("swimming"), note: "Bring a towel", member_seats: 2)
+    slot = session(rule, sport_id: sport_id("swimming"), rescheduled_at: 1.hour.ago, rule_starts_at: 2.days.from_now, reschedule_note: "x", cancelled_by_admin: true)
     loaded = load_context
     assert_equal AvailabilityRule.find(rule.id).attributes, loaded.times.sole.attributes
     assert_equal SessionSlot.find(slot.id).attributes, loaded.sessions.sole.attributes
@@ -146,6 +146,6 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
     400.times { |n| session(rule, at: (n + 1).hours.from_now, coach: @sara, coach_changed_at: Time.current) }
     Crowd.add(@client, @sub)
     scans = full_scans { assert_equal [ rule.id ], load_context.times.map(&:id) }
-    assert_empty scans - %w[roles user_branch_roles] # Crowd adds nothing to these two
+    assert_empty scans - %w[roles user_branch_roles sports] # Crowd adds nothing to the first two; `sports` (11 rows) is read whole on purpose
   end
 end

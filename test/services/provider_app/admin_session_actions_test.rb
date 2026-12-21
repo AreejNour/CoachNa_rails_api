@@ -10,7 +10,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   setup do
     travel_to Time.utc(2030, 12, 1, 10, 0)
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, status: "active", coaches: true)

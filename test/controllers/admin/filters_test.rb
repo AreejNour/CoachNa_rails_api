@@ -10,7 +10,7 @@ class Admin::FiltersTest < ActionDispatch::IntegrationTest
   end
 
   def academy(name, status: "approved")
-    Provider.create!(name: name, kind: "academy", status: status, sports: %w[swimming]).tap do |provider|
+    give_sports(Provider.create!(name: name, kind: "academy", status: status), "swimming").tap do |provider|
       @phones = (@phones || 0) + 1
       GymUser.create!(provider: provider, name: "Owner #{name}", phone: format("+20155%07d", @phones), password_hash: HASH, is_owner: true)
     end

@@ -4,7 +4,7 @@ module ProviderApp
     def self.ids(provider)
       return [] unless provider.kind == "academy"
 
-      swimmers = provider.sports.include?("swimming") ? provider.gym_users.coaching : provider.gym_users.coaching.where("sports @> ?::jsonb", [ "swimming" ].to_json)
+      swimmers = provider.gym_users.coaching.where(id: CoachSport.joins(:sport).where(sports: { key: "swimming" }).select(:gym_user_id))
       provider.branches.where(id: CoachBranch.where(gym_user_id: swimmers.select(:id)).select(:branch_id)).pluck(:id)
     end
 

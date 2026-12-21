@@ -27,7 +27,7 @@ class Admin::WeeklyTimeContextTest < ActiveSupport::TestCase
   end
 
   test "rows come back as the models read them, people without their password" do
-    rule = weekly(sport: "swimming", note: "Bring a towel", member_seats: 2)
+    rule = weekly(sport_id: sport_id("swimming"), note: "Bring a towel", member_seats: 2)
     slot = session(rule, rescheduled_at: 1.hour.ago, rule_starts_at: 2.days.from_now, reschedule_note: "x")
     loaded = load_time(rule)
     assert_equal AvailabilityRule.find(rule.id).attributes, loaded.times.sole.attributes
@@ -131,7 +131,8 @@ class Admin::WeeklyTimeContextTest < ActiveSupport::TestCase
     book(coming(rule).first)
     book(session(at: 4.days.from_now))
     Crowd.add(@client, @sub)
-    assert_empty full_scans { load_time(rule) }
-    assert_empty full_scans { load_time }
+    # `sports` (11 rows) is read whole on purpose, to put the sport ids in position order.
+    assert_empty full_scans { load_time(rule) } - %w[sports]
+    assert_empty full_scans { load_time } - %w[sports]
   end
 end

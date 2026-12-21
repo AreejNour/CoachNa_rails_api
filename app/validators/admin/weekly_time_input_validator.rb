@@ -7,13 +7,14 @@ module Admin
     NOTE_MAX = 280
     CAPACITY_MAX = 1000
     WEEKDAYS = (0..6)
-    # `from`, `to`: minutes of the day. `member_seats`, `audience` and `sport` are nil when the form doesn't send them, which
+    # `from`, `to`: minutes of the day. `member_seats`, `audience` and `sport` (a key) are nil when the form doesn't send them, which
     # keeps what the time has. `capacity`: the seats clients can book.
     Input = Data.define(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :note, :published, :audience, :sport) do
       def group? = kind == "group"
     end
 
-    # `academy`: only there the form chooses a coach; nobody is the owner.
+    # `academy`: only there the form chooses a coach; nobody is the owner. The sport stays its key, checked for its form only (no
+    # database, CLAUDE.md 3.2): ProviderApp::WeeklyTimesDto#sport_id_of! turns it into an id; an unknown key is a 400 there.
     def self.call!(form, academy:) = new(form, academy).call!
 
     def initialize(form, academy) = (@form, @academy = form, academy)
@@ -30,7 +31,7 @@ module Admin
       Input.new(branch_id: @form[:branch_id].to_s.downcase, coach_id: (@form[:coach_id].presence&.downcase if @academy), kind: kind, weekday: weekday, from: from, to: to,
                 capacity: capacity, member_seats: member_seats, note: note, published: @form[:published] == "1",
                 audience: @form[:audience].presence&.then { one_of(AvailabilityRule::AUDIENCES, _1, :audience) },
-                sport: @form[:sport].presence&.then { one_of(ProviderApp::Sports::KEYS, _1, :sport) })
+                sport: @form[:sport].presence&.then { _1.match?(ProviderApp::WeeklyTimesInputValidator::SPORT_KEY) ? _1 : invalid!(:sport) })
     end
 
     private

@@ -49,7 +49,7 @@ module ProviderApp
         ends_at:    ends_at,
         capacity:   capacity,
         audience:   audience,
-        sport:      SessionSport.parse(params[:sport]) # settled by SessionCreate, once the coach is known
+        sport_id:   SessionSport.parse(params[:sport]) # settled by SessionCreate, once the coach is known
       }
     end
   end

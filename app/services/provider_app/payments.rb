@@ -18,7 +18,7 @@ module ProviderApp
         page = all.where("(#{WHEN}, payments.id) < (?, ?)", at, id)
       end
       rows = page.order(Arel.sql("#{WHEN} DESC, payments.id DESC")).limit(PAGE_SIZE + 1)
-                 .includes(:refunds, subscription: %i[client child provider_package promo_code]).to_a
+                 .includes(:refunds, subscription: %i[client child provider_package promo_code sport]).to_a
       shown = rows.first(PAGE_SIZE)
       { summary: at ? nil : summary(all), payments: shown.map { json(_1) },
         nextBefore: rows.size > PAGE_SIZE ? "#{time_of(shown.last).utc.iso8601(6)}_#{shown.last.id}" : nil }
@@ -75,7 +75,7 @@ module ProviderApp
         id: payment.id, paidAt: time_of(payment).iso8601, status: status(payment),
         clientFirstName: sub.client.full_name.to_s.split.first || "", childFirstName: sub.child&.first_name,
         kind: sub.provider_package_id ? "package" : "single", packageName: sub.provider_package&.name,
-        sessions: sub.sessions_total, days: sub.provider_package&.duration_days, sport: sub.sport,
+        sessions: sub.sessions_total, days: sub.provider_package&.duration_days, sport: sub.sport_key,
         paidPiastres: share.gross, commissionPiastres: share.commission, sharePiastres: share.net,
         refundedPiastres: payment.refunded_piastres, commissionPercent: sub.commission_percent.to_f
       }

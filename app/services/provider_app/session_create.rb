@@ -21,10 +21,10 @@ module ProviderApp
         raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
       end
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
-      attrs[:sport] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport])
+      attrs[:sport_id] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport_id])
 
       # A coach CoachNa hasn't approved can have sessions, but nobody is put in them or told about them.
-      shown = ProviderApp::SportDocumentService.takes_clients?(provider, attrs[:coach_id], attrs[:sport])
+      shown = ProviderApp::SportDocumentService.takes_clients?(provider, attrs[:coach_id], attrs[:sport_id])
       raise ApiError.new(409, "coach not approved") if client_id.present? && !shown
 
       slot = nil
@@ -53,7 +53,7 @@ module ProviderApp
           notified = 1
         # Clients only see approved providers and open branches, so nobody is told of a session they can't find. Gyms as before.
         elsif provider.status == "approved" && shown && (provider.kind == "gym" || slot.branch.status == "active")
-          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport)
+          told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport_id)
           told.each { push_open!(provider, slot, _1[:client_id]) }
           notified = told.size
         end
@@ -102,7 +102,7 @@ module ProviderApp
 
       slot.lock!
       # A package pays only for a session that starts before it ends.
-      subs = eligible(provider, client.id, child&.id, [ now, slot.starts_at ].max, slot.sport).order(:ends_at, :id).to_a
+      subs = eligible(provider, client.id, child&.id, [ now, slot.starts_at ].max, slot.sport_id).order(:ends_at, :id).to_a
       sub = subs.first || raise(ApiError.new(409, "client cannot be booked"))
       sub.lock!
       raise ApiError.new(409, "client cannot be booked") if sub.sessions_used >= sub.sessions_total
@@ -111,7 +111,7 @@ module ProviderApp
                                 provider_id: provider.id, party_size: 1, status: "booked", **ProviderApp::CancelRules.copy(provider))
       slot.update!(booked_count: slot.booked_count + 1)
       sub.update!(sessions_used: sub.sessions_used + 1)
-      left = eligible(provider, client.id, child&.id, now, slot.sport).sum("subscriptions.sessions_total - subscriptions.sessions_used")
+      left = eligible(provider, client.id, child&.id, now, slot.sport_id).sum("subscriptions.sessions_total - subscriptions.sessions_used")
       [ booking, left ]
     end
 
@@ -121,13 +121,13 @@ module ProviderApp
              .where("session_slots.starts_at < ? AND session_slots.ends_at > ?", slot.ends_at, slot.starts_at).exists?
     end
 
-    # Packages with sessions left that are still running at `at`.
+    # Packages with sessions left that are still running at `at`, that go with the sport id `sport` (nil: any).
     def self.eligible(provider, client_id, child_id, at, sport)
       subs = Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
                   .where(client_id: client_id, child_id: child_id, partner_type: "training", provider_id: provider.id, status: "active")
                   .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", at)
                   .where("pp.booking_type = 'private'")
-      sport ? subs.where(sport: [ nil, sport ]) : subs
+      sport ? subs.where(sport_id: [ nil, sport ]) : subs
     end
 
     def self.push_open!(provider, slot, client_id)

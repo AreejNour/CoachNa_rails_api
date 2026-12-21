@@ -176,7 +176,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   end
 
   test "a training single-session payment's refund emails the client, naming the provider" do
-    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     sub = Subscription.create!(client: @client, coach: nil, partner_type: "training", provider_id: provider.id,
                                provider_package_id: nil, status: "active", price_piastres: 15_000, commission_percent: 10,
                                commission_piastres: 1_500, starts_at: Time.current, ends_at: 3.days.from_now)
@@ -202,7 +202,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   def pushes = Notification.where(recipient_type: "client", recipient_id: @client.id, type: "refund").to_a
 
   def provider_payment(type: "training", package: SecureRandom.uuid, sessions: 0)
-    provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     sub = Subscription.create!(client: @client, coach: nil, partner_type: type, provider_id: provider.id,
                                provider_package_id: package, status: "active", price_piastres: 15_000, commission_percent: 10,
                                commission_piastres: 1_500, starts_at: Time.current, ends_at: 30.days.from_now)
@@ -269,7 +269,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   # ---- ending a training purchase: who is told that its sessions are gone
 
   def academy
-    @academy ||= Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming]).tap do |provider|
+    @academy ||= give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming").tap do |provider|
       @branch = Branch.create!(provider: provider, name: "Main", status: "active")
       @owner, @sara, @lina = [ [ "Omar", true ], [ "Sara", false ], [ "Lina", false ] ].each_with_index.map do |(name, owner), i|
         GymUser.create!(provider: provider, name: name, phone: "+20101237009#{i}", is_owner: owner, status: "active")

@@ -1,40 +1,51 @@
 module ProviderApp
-  # The sports a private coach or academy can teach: a fixed list CoachNa controls. Apps show
-  # translated labels for these keys.
+  # The sports a private coach or academy can teach: the `sports` table (Node migration 0116), which CoachNa controls.
+  # The apps send and receive keys; inside the server a sport is its id.
+  #
+  # Key to id: one indexed lookup (`sports.key` unique index) per request that sends sports. Approved 2026-12-21 (D4).
   module Sports
-    KEYS = %w[football swimming tennis padel basketball volleyball martial_arts gymnastics athletics fitness yoga].freeze
-    MAX  = 5
+    MAX = 5
 
-    # A private coach picks exactly one sport. An academy has none of its own: each coach has 1-5 (see
-    # #parse_coach) and the academy teaches what they teach. An empty list from an older app is accepted.
-    # Gyms don't have sports. Anything else is a 400.
+    # The id of one key from a request; an unknown key is a 400.
+    def self.id_of!(key) = ids_of!([ key ]).first
+
+    # The ids of these keys, in the order sent, in one query (none for an empty list); an unknown key is a 400.
+    def self.ids_of!(keys)
+      CoachApp::Input.invalid! unless keys.is_a?(Array) && keys.all? { |key| key.is_a?(String) }
+      return [] if keys.empty?
+
+      found = Sport.where(key: keys.uniq).pluck(:key, :id).to_h
+      keys.map { |key| found[key] || CoachApp::Input.invalid! }
+    end
+
+    # A private coach picks exactly one sport. An academy sends its list: any number, no duplicates.
+    # Gyms don't have sports. Anything else is a 400. Returns ids.
     def self.parse(value, kind:)
-      CoachApp::Input.invalid! unless value.is_a?(Array) && value.all? { |key| KEYS.include?(key) }
-      CoachApp::Input.invalid! unless value.uniq.size == value.size
+      CoachApp::Input.invalid! unless value.is_a?(Array) && value.uniq.size == value.size
 
       case kind
       when "trainer" then CoachApp::Input.invalid! unless value.size == 1
-      when "academy" then CoachApp::Input.invalid! unless value.empty?
+      when "academy" then nil
       else CoachApp::Input.invalid!
       end
-      value
+      ids_of!(value)
     end
 
-    # A coach's own sports (per-coach academies): 0-5 known keys, no duplicates.
+    # A coach's own sports (academies): 0-5 known keys, no duplicates. Returns ids.
     def self.parse_coach(value)
-      CoachApp::Input.invalid! unless value.is_a?(Array) && value.all? { |key| KEYS.include?(key) }
-      CoachApp::Input.invalid! unless value.uniq.size == value.size && value.size <= MAX
-      value
+      CoachApp::Input.invalid! unless value.is_a?(Array) && value.uniq.size == value.size && value.size <= MAX
+      ids_of!(value)
     end
 
     # Whether a provider's sports are enough to submit for review. An academy needs at least one
     # coaching member, and every coaching member needs a sport.
+    # TEMPORARY until step 3: the academy's own list (provider_sports) is not asked for yet.
     def self.complete?(provider)
       case provider.kind
-      when "trainer" then provider.sports.size == 1
+      when "trainer" then provider.sport_ids.size == 1
       when "academy"
-        coaching = provider.gym_users.coaching.to_a
-        coaching.any? && coaching.all? { |member| member.sports.any? }
+        coaching = provider.gym_users.coaching.includes(:coach_sports).to_a
+        coaching.any? && coaching.all? { |member| member.coach_sports.any? }
       else true
       end
     end

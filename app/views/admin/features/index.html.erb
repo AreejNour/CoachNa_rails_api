@@ -48,15 +48,15 @@
   <table>
     <thead><tr><th>Sport</th><th>Status</th><th>Last changed</th><th class="right">Actions</th></tr></thead>
     <tbody>
-      <% ProviderApp::Sports::KEYS.each do |key| %>
-        <% sport = @sports[key] %>
-        <% shown = sport.nil? || sport.shown %>
-        <% name = sport_name(key) %>
+      <% @sports.each do |sport| %>
+        <% key = sport.key %>
+        <% shown = sport.shown %>
+        <% name = sport_name(sport) %>
         <tr>
           <td><div class="hstack"><%= admin_icon("award") %> <span class="name"><%= name %></span></div></td>
           <td><span class="pill <%= shown ? "ok" : "muted" %>"><%= shown ? "Shown" : "Hidden" %></span></td>
           <td>
-            <% if sport&.updated_by_admin %>
+            <% if sport.updated_by_admin %>
               <%= sport.updated_by_admin.name %><br><small class="muted"><%= sport.updated_at.in_time_zone("Africa/Cairo").strftime("%b %d, %Y %H:%M") %></small>
             <% else %>
               <small class="muted">Not changed yet</small>

@@ -10,7 +10,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
 
   setup do
     travel_to Time.utc(2030, 12, 1, 10, 0)
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Maadi", status: "active")
     @owner = member("Owner", "+201012380099", is_owner: true, coaches: true)
     @sara = member("Sara", "+201012380001")
@@ -81,7 +81,8 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   test "a gym's clients get what they got before" do
-    @academy.update!(kind: "gym", sports: [])
+    @academy.update!(kind: "gym")
+    give_sports(@academy)
     cancel_session(@academy, @slot, by: @owner)
     assert_empty messages
     assert_equal 1, OutboxMessage.where(kind: "email").count

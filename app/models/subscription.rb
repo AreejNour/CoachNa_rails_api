@@ -9,6 +9,9 @@ class Subscription < ApplicationRecord
   belongs_to :promo_code, optional: true
   # A private coach's or academy's package; nil for one session bought on its own.
   belongs_to :provider_package, optional: true
+  # NULL: not known, goes with every sport. The apps get the key.
+  belongs_to :sport, optional: true
+  def sport_key = sport&.key
 
   # Coach subscriptions only — gym memberships get their own admin view later.
   scope :coaches_only, -> { where(partner_type: "coach") }

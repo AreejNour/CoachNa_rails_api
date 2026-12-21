@@ -134,12 +134,12 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
   end
 
   test "the same number of statements for 1 session as for 100" do
-    other = Provider.create!(name: "Twin", kind: "academy", status: "approved", sports: %w[swimming])
+    other = give_sports(Provider.create!(name: "Twin", kind: "academy", status: "approved"), "swimming")
     session
     one = trips { save(rows_for(@owner)) }.size
     @provider, @catalog = other, nil
     @main = Branch.create!(provider: other, name: "Main", status: "active", session_minutes: 60)
-    @owner = member("Owner 2", is_owner: true, coaches: true)
+    @owner = give_sports(member("Owner 2", is_owner: true, coaches: true), "swimming")
     100.times { |i| session(coach: @owner, at: (i + 3).days.from_now) }
     assert_equal one, trips { save(rows_for(@owner)) }.size
   end

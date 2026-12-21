@@ -4,7 +4,8 @@ module ProviderApp
   class SaveWeeklyTimesOrchestrator
     ATTEMPTS = 3
     SOMEONE_ELSE_SAVED = [ WeeklyTimesWriter::Changed, ActiveRecord::Deadlocked, ActiveRecord::SerializationFailure ].freeze
-    Result = Data.define(:times, :kept_booked, :closed_private, :booked_private)
+    # `sport_keys`: sport id => key, for the answer.
+    Result = Data.define(:times, :kept_booked, :closed_private, :booked_private, :sport_keys)
 
     def self.call(...) = new(...).call
 
@@ -43,7 +44,8 @@ module ProviderApp
       WeeklyTimesWriter.save!(WeeklyTimesMapper.call(week, times, sessions))
 
       Result.new(times: times.all.select { _1.branch_id == week.branch.id && week.of_coach?(_1) },
-                 kept_booked: sessions.kept_booked, closed_private: sessions.closed_private, booked_private: sessions.booked_private)
+                 kept_booked: sessions.kept_booked, closed_private: sessions.closed_private, booked_private: sessions.booked_private,
+                 sport_keys: week.sport_keys)
     end
   end
 end

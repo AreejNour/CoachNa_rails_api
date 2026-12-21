@@ -47,7 +47,11 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
   end
 
   test "a refusal halfway through undoes what was saved before it" do
-    @owner.update!(sports: %w[swimming tennis])
+    # An academy whose coaching owner teaches two sports: each group has to say which.
+    @provider.update!(kind: "academy")
+    @owner.update!(coaches: true)
+    CoachBranch.create!(gym_user: @owner, branch: @branch)
+    [ @provider, @owner ].each { give_sports(_1, "swimming", "tennis") }
     assert_no_difference -> { AvailabilityRule.count } do
       save(groups: [ group(sport: "swimming"), group(startTime: "19:00", endTime: "20:00") ])
       assert_response :bad_request
@@ -91,7 +95,8 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
   end
 
   test "an academy owner saves private time and groups together for another coach, but not for two coaches at once" do
-    @provider.update!(kind: "academy", sports: %w[swimming])
+    @provider.update!(kind: "academy")
+    give_sports(@provider, "swimming")
     sara, omar = [ [ "Sara", "+201099880041" ], [ "Omar", "+201099880042" ] ].map do |name, phone|
       GymUser.create!(provider: @provider, name: name, phone: phone, password_hash: HASH, status: "active").tap { CoachBranch.create!(gym_user: _1, branch: @branch) }
     end
@@ -107,7 +112,7 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
   end
 
   test "an academy: the owner may save where the coach works, a coach may not save at all" do
-    academy = Provider.create!(name: "Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    academy = give_sports(Provider.create!(name: "Academy", kind: "academy", status: "approved"), "swimming")
     main, zayed = %w[Main Zayed].map { Branch.create!(provider: academy, name: _1, status: "active") }
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201099880032", password_hash: HASH, is_owner: true, coaches: true, status: "active")
     sara = GymUser.create!(provider: academy, name: "Sara", phone: "+201099880033", password_hash: HASH, coaches: true, status: "active")

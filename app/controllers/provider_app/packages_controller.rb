@@ -2,7 +2,7 @@ module ProviderApp
   class PackagesController < BaseController
     def index
       context  = ProviderApp::PackageFit.context(current_provider) unless current_provider.kind == "gym"
-      packages = current_provider.provider_packages.active.order(:created_at)
+      packages = current_provider.provider_packages.active.includes(:sport).order(:created_at)
                                  .map { ProviderApp::PackageJson.call(_1, provider: current_provider, context: context) }
       render_success({ packages: packages })
     end

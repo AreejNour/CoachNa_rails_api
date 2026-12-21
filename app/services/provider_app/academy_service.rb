@@ -17,11 +17,16 @@ module ProviderApp
 
     def initialize(week) = @week = week
 
-    # The provider's own sports when it has any, else the coach's.
+    # The sport ids a weekly time can have (sports table design, rule 1): a private coach's one sport; at an academy, the
+    # coach's own (no coach = the owner); a gym none. From what the context loaded: no query.
     def allowed
       provider = @week.provider
       coach = @week.coach || @week.owner
-      sports = @week.gym? ? [] : provider.sports.presence || coach&.sports || []
+      sports = case provider.kind
+      when "trainer" then @week.place_sport_ids
+      when "academy" then coach ? @week.sport_ids_of(coach) : []
+      else []
+      end
       Allowed.new(provider: provider, sports: sports)
     end
   end

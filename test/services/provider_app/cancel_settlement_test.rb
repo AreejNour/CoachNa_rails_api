@@ -8,7 +8,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @provider = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @provider, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @provider, name: "Owner", phone: "+201012370099", password_hash: HASH, is_owner: true, status: "active")
     coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, status: "active")

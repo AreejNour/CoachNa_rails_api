@@ -38,7 +38,7 @@ module ProviderApp
     end
 
     # => [{client_id:, source: :package | :single}], distinct; :package wins.
-    # `sport`: the session's, when known: only those whose package (or single session) goes with it.
+    # `sport`: the session's sport id, when known: only those whose package (or single session) goes with it.
     # `now` can be the session's own start: then only packages that are still running by then count.
     def self.told(provider:, kind:, audience:, now: Time.current, sport: nil)
       kind = kind.to_s
@@ -110,7 +110,7 @@ module ProviderApp
 
     # SessionSport.same? for the subscription `s`.
     def self.sport_sql(sport)
-      sport ? "(s.sport IS NULL OR s.sport = #{connection.quote(sport)})" : "TRUE"
+      sport ? "(s.sport_id IS NULL OR s.sport_id = CAST(#{connection.quote(sport)} AS uuid))" : "TRUE"
     end
 
     # What a single session costs now, or nil when none is sold. Reads the live price (the provider object may be stale).

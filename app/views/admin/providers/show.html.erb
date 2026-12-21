@@ -114,7 +114,7 @@
   </div>
 <% end %>
 
-<% packages = @provider.provider_packages.order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
+<% packages = @provider.provider_packages.includes(:sport).order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
 <% fits = package_fit_results(@provider, packages) %>
 <% misfits = package_fit_misfits(packages, fits) %>
 <% if misfits.any? %>
@@ -338,7 +338,7 @@
 <% end %>
 
 <% if @provider.kind == "academy" %>
-  <% members = @provider.gym_users.current.includes(:provider).order(Arel.sql("is_owner DESC"), :created_at).to_a %>
+  <% members = @provider.gym_users.current.includes(:provider, coach_sports: :sport).order(Arel.sql("is_owner DESC"), :created_at).to_a %>
   <% coach_documents = ProviderApp::CoachDocumentsDto.load(members) %>
   <% assigned = ProviderApp::CoachBranches.active_ids_by_member(members) %>
   <% branch_names = @provider.branches.active.pluck(:id, :name).to_h %>
@@ -361,7 +361,7 @@
       <% end %>
       <% members.each do |member| %>
         <% sports_text = if !member.coaches then "Doesn't coach"
-                         else member.sports.map(&:humanize).join(", ").presence || "—" end %>
+                         else member.sport_names.join(", ").presence || "—" end %>
         <dl class="kv">
           <dt>Coach</dt><dd><%= member.name %> <%= content_tag(:span, "Owner", class: "pill muted") if member.is_owner %></dd>
           <dt>Phone</dt><dd><%= member.phone %></dd>
@@ -434,14 +434,15 @@
     <% if active_count.zero? %>
       <p class="empty">No packages yet — clients can't book until there is one.</p>
     <% end %>
+    <% many_sports = ProviderApp::SessionSport.package_choices(@provider).many? if packages.any? { _1.sport_id.nil? } %>
     <% packages.each do |pk| %>
       <% archived = pk.archived_at.present? %>
       <dl class="kv" <%= raw('style="opacity:.55"') if archived %>>
         <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
         <% if pk.session_count %>
           <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
-          <% if pk.sport %><dt>Sport</dt><dd><%= pk.sport.humanize %></dd>
-          <% elsif ProviderApp::SessionSport.package_choices(@provider).many? %><dt>Sport</dt><dd><span class="pill warn">Not chosen</span> Clients can use it for any sport.</dd><% end %>
+          <% if pk.sport %><dt>Sport</dt><dd><%= pk.sport.name_en %></dd>
+          <% elsif many_sports %><dt>Sport</dt><dd><span class="pill warn">Not chosen</span> Clients can use it for any sport.</dd><% end %>
         <% end %>
         <dt>Duration</dt><dd><%= pk.duration_days %> days</dd>
         <dt>Price</dt><dd><%= egp(pk.price_piastres) %></dd>

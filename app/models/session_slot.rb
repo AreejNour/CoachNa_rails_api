@@ -3,6 +3,9 @@ class SessionSlot < ApplicationRecord
   belongs_to :branch
   belongs_to :coach, class_name: "GymUser", optional: true
   belongs_to :rule, class_name: "AvailabilityRule", optional: true
+  # NULL: not known, goes with every sport. The apps get the key.
+  belongs_to :sport, optional: true
+  def sport_key = sport&.key
   has_many :bookings, foreign_key: :slot_id
 
   STATUSES = %w[open cancelled].freeze

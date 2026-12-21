@@ -9,9 +9,9 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     @token = ProviderApp::AccessToken.sign(@owner.id)
   end
 
-  def make_provider(kind:, status: "incomplete", sports: [])
+  def make_provider(kind:, status: "incomplete")
     @seq = (@seq || 0) + 1
-    provider = Provider.create!(name: "P#{@seq}", kind: kind, status: status, sports: sports)
+    provider = Provider.create!(name: "P#{@seq}", kind: kind, status: status)
     Branch.create!(provider: provider, name: "Main", status: "active")
     GymUser.create!(provider: provider, name: "Owner #{@seq}", phone: "+20108877#{@seq.to_s.rjust(4, '0')}",
                     password_hash: HASH, is_owner: true, status: "active")
@@ -81,6 +81,19 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Sara M", %w[swimming tennis] ], data["coach"].values_at("name", "sports")
   end
 
+  # TEMPORARY until sports step 3: a sport the academy's list lacks is added to it, not refused.
+  test "giving a coach a sport the academy lacks adds it to the academy's list" do
+    @academy.sport_ids = Sport.where(key: %w[swimming padel]).ids
+    add_coach
+    id = data["coach"]["id"]
+
+    patch "/provider/coaches/#{id}", params: { sports: %w[football] }, headers: headers, as: :json
+
+    assert_response :ok
+    assert_equal %w[football], data["coach"]["sports"]
+    assert_equal %w[swimming football padel], @academy.reload.sport_keys
+  end
+
   test "the owner unticks I also coach" do
     patch "/provider/coaches/#{@owner.id}", params: { coaches: false }, headers: headers, as: :json
 
@@ -98,7 +111,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     coach.reload
-    assert_equal [ "removed", [] ], [ coach.status, coach.sports ]
+    assert_equal [ "removed", [] ], [ coach.status, coach.sport_keys ]
     assert_equal 0, ProviderRefreshToken.where(gym_user_id: coach.id).count
   end
 
@@ -211,8 +224,8 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   def patch_coach(coach, body) = patch("/provider/coaches/#{coach.id}", params: body, headers: headers, as: :json)
 
   def make_coach(branches: [])
-    coach = GymUser.create!(provider: @academy, name: "Sara", phone: "+2010#{rand(10**8).to_s.rjust(8, '0')}", status: "invited",
-                            sports: %w[swimming])
+    coach = GymUser.create!(provider: @academy, name: "Sara", phone: "+2010#{rand(10**8).to_s.rjust(8, '0')}", status: "invited")
+    coach.sport_ids = [ Sport.find_by!(key: "swimming").id ]
     branches.each { coach.coach_branches.create!(branch: _1) }
     coach
   end
@@ -320,7 +333,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "owner can set their own branchIds" do
     two_branches
-    @owner.update!(sports: %w[swimming])
+    @owner.sport_ids = [ Sport.find_by!(key: "swimming").id ]
 
     patch_coach(@owner, { branchIds: [ @main.id, @zayed.id ] })
 

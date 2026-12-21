@@ -79,6 +79,31 @@ class ProviderApp::DeleteAccountContextTest < ActiveSupport::TestCase
     assert_equal [ @owner.id, @sara.id, @omar.id ].sort, loaded.coaching.map { _1["id"] }.sort
   end
 
+  test "sports as ids: the coaches', the place's, and those of weekly times and packages" do
+    @sara.sport_ids = [ sport_id("padel"), sport_id("swimming") ]
+    rule = weekly(sport_id: sport_id("padel"))
+    sub = package(sport: "padel")
+    loaded = load_account(@sara)
+    assert_equal [ sport_id("padel"), sport_id("swimming") ].sort, loaded.coaching.find { _1["id"] == @sara.id }["sport_ids"].sort
+    assert_equal [ sport_id("swimming") ], loaded.place_sports
+    assert_equal sport_id("padel"), loaded.rules.find { _1["id"] == rule.id }["sport_id"]
+    assert_equal sport_id("padel"), loaded.packages.find { _1["id"] == sub.id }["sport_id"]
+    assert_equal sport_id("swimming"), loaded.catalog.sole["sport_id"]
+  end
+
+  test "a coach leaving with the only sport of a package clients use keeps its sport in use answer" do
+    with_password(@sara, @omar)
+    @owner.sport_ids = [ sport_id("football") ]
+    @sara.sport_ids = [ sport_id("tennis") ]
+    @omar.sport_ids = [ sport_id("football") ]
+    package(sport: "tennis")
+    package(sport: "football")
+    check = ->(user) { account_of(user).then { ProviderApp::DeleteAccountRulesValidator.call!(_1, ask_delete, ProviderApp::DeletionDateService.new(_1).call) } }
+    error = assert_raises(ApiError) { check.(@sara) }
+    assert_equal [ 409, "sport in use", 1 ], [ error.status, error.message, error.extra[:packages] ]
+    assert_nil check.(@omar)
+  end
+
   test "sport documents of everyone who goes, documents only with the owner" do
     sara_file, omar_file = sport_file(@sara), sport_file(@omar)
     doc = document

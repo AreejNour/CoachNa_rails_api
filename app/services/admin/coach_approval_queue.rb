@@ -10,7 +10,7 @@ module Admin
       GymUser.coaching.joins(:provider).where(providers: { kind: "academy", status: %w[pending_review approved] })
              .where("gym_users.approval_status = 'waiting' OR (gym_users.approval_status = 'approved' AND gym_users.id IN (?))",
                     SportDocumentFile.where(status: "waiting").where.not(gym_user_id: nil).select(:gym_user_id))
-             .includes(:provider).order(:approval_waiting_since, :id)
+             .includes(:provider, coach_sports: :sport).order(:approval_waiting_since, :id)
     end
 
     # An approved coach is ready for a file that can be checked now, even if another is still missing; a document of a sport they

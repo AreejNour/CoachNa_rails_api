@@ -198,7 +198,7 @@ module ProviderApp
     # One deleted a moment ago at this very start is taken back instead: one row changed, not two.
     def add(time, starts_at)
       facts = { branch_id: time.branch_id, coach_id: time.coach_id, rule_id: time.id, kind: time.kind, starts_at: starts_at, ends_at: starts_at + time.seconds,
-                capacity: time.group? ? time.capacity : 1, audience: time.audience, sport: time.sport, closed_at: nil }
+                capacity: time.group? ? time.capacity : 1, audience: time.audience, sport_id: time.sport_id, closed_at: nil }
       back = deleted_at(time, starts_at)
       session = back&.with(**facts) || Session.new(**facts, id: SecureRandom.uuid, rule_starts_at: nil, booked_count: 0, status: "open", cancelled_at: nil,
                                                           rescheduled_at: nil, coach_changed_at: nil, bookings: NO_BOOKINGS, version: nil)
@@ -213,9 +213,9 @@ module ProviderApp
     # Empty sessions take the time's sport. A booked one keeps what its client chose, and gets it only if it had none.
     # Sessions given to another coach keep theirs.
     def follow_sport(time)
-      return if time.sport.nil?
+      return if time.sport_id.nil?
 
-      of(time).each { change(_1, sport: time.sport) if coming?(_1) && _1.coach_id == time.coach_id && (_1.booked_count.zero? || _1.sport.nil?) }
+      of(time).each { change(_1, sport_id: time.sport_id) if coming?(_1) && _1.coach_id == time.coach_id && (_1.booked_count.zero? || _1.sport_id.nil?) }
     end
 
     # Sessions with bookings take the group's new seats too, never fewer than are booked. Not those left at an old hour or

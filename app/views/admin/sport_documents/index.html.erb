@@ -5,12 +5,12 @@
   </div>
 </div>
 
-<% ProviderApp::Sports::KEYS.each do |sport| %>
-  <% documents = @by_sport.fetch(sport, []) %>
-  <div class="card" id="<%= sport %>">
+<% @sports.each do |sport| %>
+  <% documents = @by_sport.fetch(sport.id, []) %>
+  <div class="card" id="<%= sport.key %>">
     <div class="card-head">
       <h2><%= admin_icon("award") %> <%= sport_name(sport) %> <% if documents.empty? %><small class="muted">No documents needed</small><% end %></h2>
-      <%= link_to new_admin_sport_document_path(sport: sport), class: "btn", "aria-label": "Add document to #{sport_name(sport)}" do %><%= admin_icon("plus") %> Add document<% end %>
+      <%= link_to new_admin_sport_document_path(sport: sport.key), class: "btn", "aria-label": "Add document to #{sport_name(sport)}" do %><%= admin_icon("plus") %> Add document<% end %>
     </div>
     <% if documents.any? %>
       <div class="scroll-x">

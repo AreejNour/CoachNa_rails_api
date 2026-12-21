@@ -7,6 +7,7 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
   setup do
     @admin = AdminUser.create!(name: "Team", email: "t#{SecureRandom.hex(4)}@example.com", password: "secret-pass-1")
     @provider = Provider.create!(kind: "academy", name: "Blue Wave", status: "approved", social_links: { instagram: "@bluewave" })
+    @provider.sport_ids = %w[swimming padel tennis].map { sport_id(_1) }
     @branch = @provider.branches.create!(name: "Pool", status: "active", governorate: "cairo", area: "maadi", pool_features: %w[heated], pool_note: "29 degrees")
     @owner = member("Nour", is_owner: true, coaches: false)
     @swimmer = member("Sara Fathy", sports: %w[swimming])
@@ -14,7 +15,10 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     @swimmer.coach_branches.create!(branch: @branch)
   end
 
-  def member(name, **attrs) = @provider.gym_users.create!(name: name, phone: "+2010#{rand(10_000_000..99_999_999)}", status: "active", approval_status: "waiting", **attrs)
+  def member(name, sports: [], **attrs)
+    @provider.gym_users.create!(name: name, phone: "+2010#{rand(10_000_000..99_999_999)}", status: "active", approval_status: "waiting", **attrs)
+             .tap { _1.sport_ids = sports.map { |key| sport_id(key) } }
+  end
   def sign_in = post("/admin/login", params: { email: @admin.email, password: "secret-pass-1" })
 
   test "nothing without signing in" do
@@ -34,6 +38,27 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td.name", /Sara Fathy/
     get "/admin/coach-approvals", params: { tab: "all" }
     assert_select "td.name", 2
+  end
+
+  test "sports are named from the sports table, in its order, on the list and on the coach's page" do
+    @tennis.sport_ids = [ sport_id("tennis"), sport_id("padel") ]
+    Sport.where(key: "tennis").update_all(name_en: "Lawn tennis")
+    sign_in
+    get "/admin/coach-approvals", params: { tab: "all" }
+    assert_select "td", "Padel, Lawn tennis"
+    assert_select "td", "Swimming"
+    get "/admin/coach-approvals/#{@tennis.id}"
+    assert_select "dd", "Padel, Lawn tennis"
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select "h3", "Swimming"
+  end
+
+  test "an academy coach is asked only for the documents of their own sports, not of the academy's other ones" do
+    sport_document("Padel licence", sport: "padel")
+    assert_equal [ "Lifeguard card", "Swim instructor card" ], documents_of(@swimmer).entries.map { _1.document.name_en }
+    assert_empty documents_of(@tennis).entries
+    @tennis.sport_ids = [ sport_id("padel") ]
+    assert_equal [ "Padel licence" ], documents_of(@tennis.reload).entries.map { _1.document.name_en }
   end
 
   test "from the page: add a file, approve and reject, with the words to fix" do

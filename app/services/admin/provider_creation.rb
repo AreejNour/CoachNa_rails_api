@@ -51,7 +51,7 @@ module Admin
         created = Provider.transaction do
           now = Time.current
           provider = Provider.create!(
-            name: attrs[:name], kind: attrs[:kind], status: "approved", sports: attrs[:sports],
+            name: attrs[:name], kind: attrs[:kind], status: "approved",
             audiences: attrs[:audiences], people_of_determination: attrs[:people_of_determination], commission_percent: attrs[:commission_percent], reviewed_at: now, profile_submitted_at: now,
             single_group_price_piastres: attrs[:single_group_price_piastres],
             single_private_price_piastres: attrs[:single_private_price_piastres]
@@ -63,8 +63,11 @@ module Admin
           owner = GymUser.create!(
             provider: provider, name: attrs[:owner_name], phone: attrs[:phone], email: attrs[:email],
             password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
-            coaches: attrs[:owner_coaches], sports: attrs[:owner_sports]
+            coaches: attrs[:owner_coaches]
           )
+          # TEMPORARY until sports step 3: the owner's own sports join the academy's list (SessionSport.add_to_list!).
+          provider.sport_ids = attrs[:sports] | attrs[:owner_sports]
+          owner.sport_ids = attrs[:owner_sports] if attrs[:owner_sports].any?
           # An academy rule/slot with no coach means the owner, which needs the owner at that branch.
           # A trainer's schedule is not checked against branches; a non-coaching owner gets none.
           if attrs[:kind] == "academy" && attrs[:owner_coaches]
@@ -187,15 +190,12 @@ module Admin
     end
     private_class_method :owner_name
 
-    # A trainer's sport lives on the provider; its owner always coaches with no own sports. An academy has
-    # no sport of its own (an old form's academy sport is ignored): a coaching owner needs 1-5 of their own.
+    # Sport ids. A trainer's one sport lives on the provider; its owner always coaches with no own sports. An academy
+    # may be given its list (any number, none included); a coaching owner needs 1-5 of their own.
     def self.sports(errors, attrs, params)
-      if attrs[:kind] == "academy"
-        attrs[:sports] = []
-      else
-        check(errors, "Choose the sport.") do
-          attrs[:sports] = ProviderApp::Sports.parse(list(params[:sports]), kind: attrs[:kind])
-        end
+      attrs[:sports] = []
+      check(errors, attrs[:kind] == "academy" ? "Check the academy's sports." : "Choose the sport.") do
+        attrs[:sports] = ProviderApp::Sports.parse(list(params[:sports]), kind: attrs[:kind])
       end
       attrs[:owner_coaches] = attrs[:kind] == "trainer" || params[:owner_coaches].to_s != "0"
       attrs[:owner_sports] = []

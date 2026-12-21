@@ -1,14 +1,23 @@
 # Query shape: four queries of plain rows, approved by the project owner 2026-12-20: the people, the sessions, the weekly times
-# and the branches. Reading every coming session of the coach, as their own save does, was slower for a busy one.
+# and the branches. Reading every coming session of the coach, as their own save does, was slower for a busy one. Sports table: D1
+# join approved 2026-12-21; the added coach_sports/provider_sports/sports subqueries in the people query (each person's sport ids
+# and the place's, so that ProviderApp::AcademyService needs no query; and every sport's key by id, `sports` read whole, so that
+# the form's key becomes an id with no query; still four queries): approved 2026-12-22
+# (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
 module Admin
   # What changing one weekly time needs, as ProviderApp::WeeklyTimesDto reads it: its own sessions, its coach's weekly times at
   # every branch, and, when a group is offered, the sessions its coach is booked for (only those can be in a group's way).
   class WeeklyTimeContext < ApplicationContext
     Week = ProviderApp::WeeklyTimesContext
 
-    # The owner, and the coach when that is somebody else.
+    # The owner, and the coach when that is somebody else, with their sport ids and the place's, in the sports' position order.
     PEOPLE_SQL = <<~SQL.freeze
-      SELECT m.*, EXISTS (SELECT 1 FROM coach_branches c WHERE c.gym_user_id = m.id AND c.branch_id = CAST(:branch_id AS uuid)) AS assigned
+      SELECT m.*, EXISTS (SELECT 1 FROM coach_branches c WHERE c.gym_user_id = m.id AND c.branch_id = CAST(:branch_id AS uuid)) AS assigned,
+             (SELECT COALESCE(jsonb_agg(cs.sport_id ORDER BY sp.position), '[]') FROM coach_sports cs JOIN sports sp ON sp.id = cs.sport_id
+               WHERE cs.gym_user_id = m.id) AS sport_ids,
+             (SELECT COALESCE(jsonb_agg(ps.sport_id ORDER BY sp.position), '[]') FROM provider_sports ps JOIN sports sp ON sp.id = ps.sport_id
+               WHERE ps.provider_id = :provider_id) AS place_sport_ids,
+             (SELECT COALESCE(jsonb_object_agg(sp.id, sp.key), '{}'::jsonb) FROM sports sp) AS sport_keys
       FROM gym_users m WHERE m.provider_id = :provider_id AND (m.is_owner OR m.id = CAST(:coach_id AS uuid))
     SQL
 
@@ -73,7 +82,9 @@ module Admin
       def loaded(people, sessions, times, branches, **asked)
         Week::Loaded.new(
           **asked, roles: [],
-          branches: branches.map { Branch.instantiate(_1) }, members: people.map { GymUser.instantiate(_1.except("assigned", "password_hash")) },
+          branches: branches.map { Branch.instantiate(_1) }, members: people.map { GymUser.instantiate(_1.except("assigned", "password_hash", "sport_ids", "place_sport_ids", "sport_keys")) },
+          coach_sports: people.to_h { [ _1["id"], JSON.parse(_1["sport_ids"]) ] }, place_sports: people.first ? JSON.parse(people.first["place_sport_ids"]) : [],
+          sport_keys: people.first ? JSON.parse(people.first["sport_keys"]) : {},
           assigned_ids: people.select { _1["assigned"] }.pluck("id"),
           versions: (times + sessions).to_h { [ _1["id"], _1["row_version"] ] },
           bookings: sessions.to_h { [ _1["id"], Week::Bookings.new(any: _1["any_booking"], booked: _1["booked"], held: _1["held"]) ] },

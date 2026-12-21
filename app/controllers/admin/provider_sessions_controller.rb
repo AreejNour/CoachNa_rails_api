@@ -230,7 +230,8 @@ module Admin
       @audience = @provider.audiences.include?(@form[:audience]) ? @form[:audience] : ProviderApp::ProviderAudience.default_for(@provider)
       @kind = kind
       taught = ProviderApp::SessionSport.choices(@provider, (@form[:coach_id].presence if @provider.kind == "academy"))
-      sport = taught.include?(@form[:sport]) ? @form[:sport] : (taught.first if taught.one?)
+      asked = Sport.find_by(key: @form[:sport])&.id if @form[:sport].present? # the preview only: an unknown key is no sport
+      sport = taught.include?(asked) ? asked : (taught.first if taught.one?)
       starts_at = starts_at_from(date: @form[:date], time: @form[:start]).presence
       covering = [ Time.current, (Time.iso8601(starts_at) if starts_at) ].compact.max
       @at_hidden = hidden_branch?(@branches.find { |b| b.id == @form[:branch_id] })

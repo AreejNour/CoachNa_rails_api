@@ -10,13 +10,13 @@ class ProviderApp::WeeklyTimesDtoTest < ActiveSupport::TestCase
   end
 
   test "weekly times and sessions by name, without a query" do
-    rule = weekly(at: "17:30", to: "19:00", member_seats: 2, sport: "swimming", note: "x")
+    rule = weekly(at: "17:30", to: "19:00", member_seats: 2, sport_id: sport_id("swimming"), note: "x")
     slot = session(rule, rescheduled_at: 1.hour.ago)
     book(slot)
     loaded = load_context
     week = assert_no_trips { ProviderApp::WeeklyTimesDto.new(loaded, provider: @provider, user: @owner) }
     time = week.times.sole
-    assert_equal [ rule.id, 1050, 1140, 5400, 8, 2, "swimming", "x", true ], [ time.id, time.from, time.to, time.seconds, time.capacity, time.member_seats, time.sport, time.note, time.published ]
+    assert_equal [ rule.id, 1050, 1140, 5400, 8, 2, sport_id("swimming"), "x", true ], [ time.id, time.from, time.to, time.seconds, time.capacity, time.member_seats, time.sport_id, time.note, time.published ]
     one = week.sessions.sole
     assert_equal [ slot.id, rule.id, true, true, true, false, true ], [ one.id, one.rule_id, one.open?, one.booked?, one.held?, one.untouched?, one.moved? ]
   end
@@ -54,7 +54,8 @@ class ProviderApp::WeeklyTimesDtoTest < ActiveSupport::TestCase
 
   test "the answer: by weekday and hour, as AvailabilityRuleJson writes them" do
     late, early, monday = weekly(at: "19:00", to: "20:00"), weekly, weekly(weekday: 1, at: "08:00", to: "09:00")
-    result = ProviderApp::SaveWeeklyTimesOrchestrator::Result.new(times: load_week.times, kept_booked: 1, closed_private: 2, booked_private: 3)
+    week = load_week
+    result = ProviderApp::SaveWeeklyTimesOrchestrator::Result.new(times: week.times, kept_booked: 1, closed_private: 2, booked_private: 3, sport_keys: week.sport_keys)
     json = assert_no_trips { ProviderApp::WeeklyTimesResponseDto.new(result).as_json }
     assert_equal [ early, late, monday ].map { ProviderApp::AvailabilityRuleJson.call(_1) }, json[:rules]
     assert_equal [ 1, 2, 3 ], json.values_at(:keptBooked, :closedPrivate, :bookedPrivate)

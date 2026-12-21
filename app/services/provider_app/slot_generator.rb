@@ -33,7 +33,7 @@ module ProviderApp
           slot.booked_count = 0
           slot.status       = "open"
           slot.audience     = rule.audience
-          slot.sport        = rule.sport
+          slot.sport_id     = rule.sport_id
         end
       end
     end

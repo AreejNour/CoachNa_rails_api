@@ -35,7 +35,7 @@ module Admin
     def index
       @branches = @provider.branches.active.order(:created_at).to_a
       @filter_branch = @branches.find { |b| b.id == params[:branch] } if @provider.kind == "academy"
-      rules = @provider.availability_rules.includes(:branch).order(:weekday, :start_time).to_a
+      rules = @provider.availability_rules.includes(:branch, :sport).order(:weekday, :start_time).to_a
       rules = rules.select { |r| r.branch_id == @filter_branch.id } if @filter_branch
       @sections = @provider.kind == "academy" ? academy_sections(rules) : branch_sections(rules)
     end
@@ -58,7 +58,7 @@ module Admin
       r = @rule
       @form = { branch_id: r.branch_id, coach_id: r.coach_id.to_s, weekday: r.weekday.to_s,
                 start_time: r.start_time.strftime("%H:%M"), end_time: r.end_time.strftime("%H:%M"), kind: r.kind,
-                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, sport: r.sport, note: r.note, published: r.published ? "1" : "0" }
+                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, sport: r.sport_key, note: r.note, published: r.published ? "1" : "0" }
     end
 
     def update

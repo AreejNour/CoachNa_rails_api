@@ -51,7 +51,7 @@ module ProviderApp
       end
 
       { session_count: count, booking_type: booking_type, party_size: party_size,
-        sport: SessionSport.parse(params[:sport]) } # settled by SessionSport.package_attrs
+        sport_id: SessionSport.parse(params[:sport]) } # settled by SessionSport.package_attrs
     end
     private_class_method :session_fields
   end

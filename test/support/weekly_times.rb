@@ -8,11 +8,13 @@ module WeeklyTimes
   ZONE = ProviderApp::ScheduleTime::ZONE
 
   def make_place(kind: "academy", **attrs)
-    @provider = Provider.create!(name: "Place", kind: kind, status: "approved", sports: (kind == "gym" ? [] : %w[swimming]), **attrs)
+    @provider = Provider.create!(name: "Place", kind: kind, status: "approved", **attrs)
+    @provider.sport_ids = [ sport_id("swimming") ] unless kind == "gym"
     @main, @zayed = %w[Main Zayed].map { Branch.create!(provider: @provider, name: _1, status: "active", session_minutes: 60) }
     @owner = member("Owner", is_owner: true, coaches: true)
     @sara = member("Sara", coaches: true)
     @omar = member("Omar", coaches: true)
+    [ @owner, @sara, @omar ].each { _1.sport_ids = [ sport_id("swimming") ] } if kind == "academy"
     [ @owner, @sara ].each { CoachBranch.find_or_create_by!(gym_user_id: _1.id, branch_id: @main.id) }
     @client = Client.create!(phone: phone, password_hash: HASH, full_name: "Nour")
     @sub = Subscription.create!(client: @client, coach: nil, partner_type: "training", provider_id: @provider.id, status: "active", price_piastres: 1,
@@ -24,7 +26,7 @@ module WeeklyTimes
 
   def weekly(coach: @sara, branch: @main, kind: "group", weekday: 0, at: "17:00", to: "18:00", **attrs)
     base = { provider: @provider, branch: branch, coach: coach, kind: kind, weekday: weekday, start_time: at, end_time: to, capacity: (8 if kind == "group"), published: true,
-             audience: "mixed", sport: @provider.sports.first }
+             audience: "mixed", sport_id: (sport_id("swimming") unless @provider.kind == "gym") }
     AvailabilityRule.create!(base.merge(attrs))
   end
 

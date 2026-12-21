@@ -10,7 +10,8 @@ class Admin::SportFileRacesTest < ActiveSupport::TestCase
 
   setup do
     @academy = Provider.create!(kind: "academy", name: "Races", status: "approved")
-    @coach = @academy.gym_users.create!(name: "Sara", phone: "+201799999999", status: "active", coaches: true, sports: %w[swimming], approval_status: "waiting")
+    @coach = @academy.gym_users.create!(name: "Sara", phone: "+201799999999", status: "active", coaches: true, approval_status: "waiting")
+                       .tap { _1.sport_ids = [ sport_id("swimming") ] }
     @admins = Array.new(2) { |i| AdminUser.create!(name: "T#{i}", email: "races#{i}@example.com", password: "secret-pass-1") }
   end
 

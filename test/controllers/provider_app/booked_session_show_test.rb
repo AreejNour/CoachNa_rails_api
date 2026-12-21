@@ -5,7 +5,7 @@ class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012361099", password_hash: HASH,
                              is_owner: true, status: "active")
@@ -126,7 +126,7 @@ class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
     show(slot_for(@omar.id, at: 1.day.from_now), as_user: @sara)
     assert_response :not_found
 
-    other = Provider.create!(name: "Other", kind: "trainer", status: "approved", sports: %w[tennis])
+    other = give_sports(Provider.create!(name: "Other", kind: "trainer", status: "approved"), "tennis")
     show(slot_for(nil, at: 1.day.from_now, provider: other, branch: Branch.create!(provider: other, name: "B", status: "active")))
     assert_response :not_found
 

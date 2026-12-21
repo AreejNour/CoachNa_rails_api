@@ -27,7 +27,7 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_equal %w[swimming], response.parsed_body["data"]["provider"]["sports"]
-    assert_equal %w[swimming], @provider.reload.sports
+    assert_equal %w[swimming], @provider.reload.sport_keys
   end
 
   test "a private coach cannot set two sports" do
@@ -36,22 +36,51 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
     assert_invalid
   end
 
-  test "an academy has no sport of its own: sending one is refused" do
+  def academy_with_ahmed
     sign_in_as(kind: "academy")
-    put_sports(%w[swimming])
-    assert_invalid
-    assert_equal [], @provider.reload.sports
+    @provider.sport_ids = Sport.where(key: %w[swimming padel]).ids
+    @ahmed = GymUser.create!(provider: @provider, name: "Ahmed", phone: "+201066660003", status: "active", coaches: true)
+    @ahmed.sport_ids = [ Sport.find_by!(key: "swimming").id ]
   end
 
-  test "an academy sending no sports (an older app) changes nothing" do
+  test "an academy saves its list of sports" do
     sign_in_as(kind: "academy")
-    coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201066660003", status: "invited", sports: %w[tennis])
-
-    put_sports([])
+    put_sports(%w[padel swimming])
 
     assert_response :ok
-    assert_equal [], @provider.reload.sports
-    assert_equal %w[tennis], coach.reload.sports
+    # Saved, but the coach app is still sent [] for an academy until sports step 3 (ProviderJson.sports).
+    assert_equal [], response.parsed_body["data"]["provider"]["sports"]
+    assert_equal %w[swimming padel], @provider.reload.sport_keys
+  end
+
+  test "an academy can't remove a sport a coach teaches: 409 naming the coaches" do
+    academy_with_ahmed
+    put_sports(%w[padel])
+
+    assert_response :conflict
+    assert_equal "sport taught", response.parsed_body["error"]
+    assert_equal [ "Ahmed" ], response.parsed_body["coaches"]
+    assert_equal %w[swimming padel], @provider.reload.sport_keys
+  end
+
+  test "an owner who doesn't coach neither blocks a removal nor is named" do
+    academy_with_ahmed
+    owner = @provider.gym_users.owner.sole
+    owner.update!(coaches: false)
+    owner.sport_ids = [ Sport.find_by!(key: "padel").id ]
+    put_sports(%w[swimming])
+
+    assert_response :ok
+    assert_equal %w[swimming], @provider.reload.sport_keys
+  end
+
+  test "an academy removes a sport nobody teaches" do
+    academy_with_ahmed
+    put_sports(%w[swimming])
+
+    assert_response :ok
+    assert_equal %w[swimming], @provider.reload.sport_keys
+    assert_equal %w[swimming], @ahmed.sport_keys
   end
 
   test "a private coach still needs at least one sport" do
@@ -66,7 +95,7 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
       put_sports(value)
       assert_invalid
     end
-    assert_equal [], @provider.reload.sports
+    assert_equal [], @provider.reload.sport_keys
   end
 
   test "a gym cannot set sports" do

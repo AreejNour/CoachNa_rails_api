@@ -17,6 +17,7 @@ module Admin
     private
 
     def check_form
+      @week.sport_id_of!(@input.sport) # a key CoachNa has, else a 400 on `sport`, from what the context read
       refuse!(404, "branch not found") unless @week.branch
       refuse!(404, "coach not found") unless @input.coach_id.nil? || (@week.coach&.coaches && @week.coach.status != "removed")
       refuse!(409, "branch is hidden") if @input.published && hidden?

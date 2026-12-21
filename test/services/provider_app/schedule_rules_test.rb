@@ -10,7 +10,7 @@ class ProviderApp::ScheduleRulesTest < ActiveSupport::TestCase
   end
 
   test "an academy's coach only at the branches they work at; a private coach anywhere" do
-    acad = Provider.create!(name: "Acad", kind: "academy", status: "approved", sports: %w[swimming])
+    acad = give_sports(Provider.create!(name: "Acad", kind: "academy", status: "approved"), "swimming")
     main = Branch.create!(provider: acad, name: "Main", status: "active")
     zayed = Branch.create!(provider: acad, name: "Zayed", status: "active")
     sara = GymUser.create!(provider: acad, name: "Sara", phone: "+201012360001", password_hash: HASH, coaches: true, status: "active")

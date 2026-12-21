@@ -14,7 +14,7 @@ module ProviderApp
         status: slot.shown_status,
         closed: slot.closed?, # takes no new bookings; whoever is in it stays
         audience: slot.audience,
-        sport: slot.sport,
+        sport: slot.sport_key,
         capacity: slot.capacity,
         # Seats the weekly group keeps for the coach's own members, outside `capacity`.
         memberSeats: slot.rule&.member_seats.to_i,

@@ -55,7 +55,7 @@ class ProviderApp::MoveSessionOrchestratorTest < ActiveSupport::TestCase
     ids = [ "00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-bfff-ffffffffffff" ]
     [ ids, ids.reverse ].each do |given, mate|
       was = 3.days.from_now
-      given = session(id: given, coach: @sara, at: was, rule: rule, kind: "group", sport: "football")
+      given = session(id: given, coach: @sara, at: was, rule: rule, kind: "group", sport_id: sport_id("football"))
       mate = session(id: mate, coach: @omar, at: @later, rule: rule)
       move(slot: given, at: @later)
       assert_equal [ rule.id, was, @later ], given.reload.then { [ _1.rule_id, _1.rule_starts_at, _1.starts_at ] }

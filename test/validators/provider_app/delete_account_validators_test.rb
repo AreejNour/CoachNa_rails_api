@@ -77,10 +77,10 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
   end
 
   test "a coach may not leave when clients still use a package of a sport only they teach here" do
-    @provider.update!(sports: [])
-    @owner.update!(sports: %w[football])
-    @sara.update!(sports: %w[tennis])
-    @omar.update!(sports: %w[football])
+    give_sports(@provider)
+    give_sports(@owner, "football")
+    give_sports(@sara, "tennis")
+    give_sports(@omar, "football")
     package(sport: "tennis")
     package(sport: "football")
     error = assert_raises(ApiError) { check(@sara) }
@@ -89,9 +89,9 @@ class ProviderApp::DeleteAccountValidatorsTest < ActiveSupport::TestCase
   end
 
   test "a package that was stranded already does not stop anyone" do
-    @provider.update!(sports: [])
-    @owner.update!(sports: %w[football])
-    @sara.update!(sports: %w[football])
+    give_sports(@provider)
+    give_sports(@owner, "football")
+    give_sports(@sara, "football")
     package(sport: "tennis")
     assert_nil check(@sara)
   end

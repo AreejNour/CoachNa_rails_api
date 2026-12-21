@@ -48,7 +48,7 @@ module Admin
       pk = @package
       @form = { name: pk.name, session_count: pk.session_count, booking_type: pk.booking_type,
                 party_size: pk.party_size, duration_days: pk.duration_days,
-                sport: pk.sport, price_egp: piastres_to_egp(pk.price_piastres) }
+                sport: pk.sport_key, price_egp: piastres_to_egp(pk.price_piastres) }
     end
 
     def update

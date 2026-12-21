@@ -14,10 +14,10 @@ module ProviderApp
     # One coach's documents, in the order they were added to the list.
     CoachDocuments = Data.define(:entries) do
       def complete? = entries.all?(&:sent?)
-      # For one sport, or for all the coach teaches.
-      def approved?(sport = nil) = waiting_for(sport).empty?
+      # For one sport id, or for all the coach teaches.
+      def approved?(sport_id = nil) = waiting_for(sport_id).empty?
       # What still keeps clients away.
-      def waiting_for(sport = nil) = entries.select { _1.approved.nil? && (sport.nil? || _1.document.sport == sport) }
+      def waiting_for(sport_id = nil) = entries.select { _1.approved.nil? && (sport_id.nil? || _1.document.sport_id == sport_id) }
       def entry(document_id) = entries.find { _1.document.id == document_id }
       def file(id) = entries.flat_map(&:files).find { _1.id == id }
       def entry_of(file_id) = entries.find { |entry| entry.files.any? { _1.id == file_id } }
@@ -31,19 +31,18 @@ module ProviderApp
 
     def self.load(coaches) = new(coaches: coaches, loaded: CoachDocumentsContext.load(coaches: coaches))
 
-    # `loaded`: from CoachDocumentsContext. The coaches come with their provider.
+    # `loaded`: from CoachDocumentsContext. An academy coach is asked only for the documents of their own sports (coach_sports),
+    # never of the academy's other ones (sports table design, rule 1).
     def initialize(coaches:, loaded:)
       files = loaded.files.group_by { [ _1.gym_user_id, _1.sport_document_id ] }
       @by_coach = coaches.to_h do |coach|
-        asked = loaded.documents.select { CoachDocumentsDto.sports(coach).include?(_1.sport) }
+        taught = loaded.taught.fetch(coach.id, [])
+        asked = loaded.documents.select { taught.include?(_1.sport_id) }
         [ coach.id, CoachDocuments.new(entries: asked.map { entry(_1, files.fetch([ coach.id, _1.id ], [])) }) ]
       end
     end
 
     def for(coach) = @by_coach.fetch(coach.id)
-
-    # What a coach teaches here: the academy's one sport when it has one, else their own.
-    def self.sports(coach) = coach.provider.sports.presence || coach.sports
 
     private
 

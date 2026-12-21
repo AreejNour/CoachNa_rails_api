@@ -25,9 +25,10 @@ module GiveSession
 
   def make_given(**attrs)
     make_academy
-    @academy.update!(sports: %w[football])
+    @academy.sport_ids = [ sport_id("football") ]
+    [ @owner, @sara, @omar ].each { _1.sport_ids = [ sport_id("football") ] }
     GymUser.where(provider: @academy).update_all(approval_status: "approved", coaches: true)
-    @slot = session(coach: @sara, at: 3.days.from_now, kind: "group", capacity: 200, sport: "football", **attrs)
+    @slot = session(coach: @sara, at: 3.days.from_now, kind: "group", capacity: 200, sport_id: sport_id("football"), **attrs)
   end
 
   # As the Node API does: a booked or paying client also takes a seat.

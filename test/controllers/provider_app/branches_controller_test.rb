@@ -76,7 +76,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
     @branch.destroy!
     @provider.update!(kind: "academy")
     Role.seed_system!(@provider)
-    @gym_user.update!(coaches: true, sports: %w[football])
+    @gym_user.update!(coaches: true)
+    give_sports(@gym_user, "football")
 
     do_post({ name: "First" })
 
@@ -86,7 +87,8 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
 
   test "hiding a branch links whoever is left without one to the only one still open" do
     @provider.update!(kind: "academy")
-    @gym_user.update!(coaches: true, sports: %w[football])
+    @gym_user.update!(coaches: true)
+    give_sports(@gym_user, "football")
     second = Branch.create!(provider: @provider, name: "Second", status: "active")
     @gym_user.coach_branches.create!(branch: second)
 
@@ -515,7 +517,7 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
 
   # --- academy coaches list only the branches they are assigned to ---
   def academy_with_coach
-    acad = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: %w[swimming])
+    acad = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
     @main = Branch.create!(provider: acad, name: "Main", status: "active")
     @zayed = Branch.create!(provider: acad, name: "Zayed", status: "active")
     hash = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S"

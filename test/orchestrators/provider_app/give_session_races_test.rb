@@ -12,7 +12,7 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
   end
 
   test "two sessions at one hour to one coach: exactly one gets there" do
-    other = session(coach: @owner, at: @slot.starts_at, kind: "group", sport: "football")
+    other = session(coach: @owner, at: @slot.starts_at, kind: "group", sport_id: sport_id("football"))
     tries = 0
     real = ProviderApp::SessionChangeWriter.method(:save!)
     swap_method(ProviderApp::SessionChangeWriter, :save!, ->(rows) { tries += 1; real.call(rows) }) do
@@ -97,7 +97,7 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
   end
 
   test "two sessions moved to one hour of one coach: exactly one gets there" do
-    other = session(coach: @sara, at: @slot.starts_at + 1.day, kind: "group", sport: "football")
+    other = session(coach: @sara, at: @slot.starts_at + 1.day, kind: "group", sport_id: sport_id("football"))
     was = [ @slot, other ].to_h { [ _1.id, _1.starts_at ] }
     later = 9.days.from_now.change(usec: 0)
     tries = 0

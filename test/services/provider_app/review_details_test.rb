@@ -10,9 +10,10 @@ class ProviderApp::ReviewDetailsTest < ActiveSupport::TestCase
   def details(provider = @academy) = ProviderApp::ReviewDetails.call(provider.reload)
   def names(key) = details[key].map { _1[:name] }
 
-  def person(name, **over)
+  def person(name, sports: [], **over)
     @phones = (@phones || 0) + 1
-    GymUser.create!({ provider: @academy, name: name, phone: "+20105777000#{@phones}", status: "active", coaches: true }.merge(over))
+    user = GymUser.create!({ provider: @academy, name: name, phone: "+20105777000#{@phones}", status: "active", coaches: true }.merge(over))
+    sports.any? ? give_sports(user, *sports) : user
   end
 
   def add_time(coach, branch: @main, published: true, weekday: 1)
@@ -30,15 +31,19 @@ class ProviderApp::ReviewDetailsTest < ActiveSupport::TestCase
     assert_equal %w[id_front id_back certification], details(trainer)[:missingDocuments]
   end
 
-  test "names the coaches without a sport, only when each coach has their own" do
-    person("Mona")
+  test "names the coaches without a sport of their own; the academy's list doesn't count for them" do
+    mona = person("Mona")
     person("Ahmed", sports: %w[tennis])
     assert_equal %w[Mona], names(:coachesWithoutSport)
     assert_equal %w[tennis], details[:summary][:sports]
 
-    @academy.update!(sports: %w[swimming])
+    give_sports(@academy, "swimming")
+    assert_equal %w[Mona], names(:coachesWithoutSport)
+    assert_equal %w[swimming tennis], details[:summary][:sports]
+
+    give_sports(mona, "football")
     assert_empty names(:coachesWithoutSport)
-    assert_equal %w[swimming], details[:summary][:sports]
+    assert_equal %w[swimming football tennis], details[:summary][:sports]
   end
 
   test "names the coaches clients can't book yet" do

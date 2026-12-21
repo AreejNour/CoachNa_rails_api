@@ -13,6 +13,8 @@ module ProviderApp
 
     def gym? = @provider.kind == "gym"
     def new_coach_takes_clients? = @context.takes_clients
+    # The new coach's own sports (coach_sports), as loaded.
+    def new_coach_sport_ids = @context.new_coach_sport_ids
     def held? = places.any?
 
     # Only when it changes: the coach or the branch it goes to.

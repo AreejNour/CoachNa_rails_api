@@ -5,7 +5,7 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: [])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
     @main = Branch.create!(provider: @academy, name: "Main", status: "active")
     @zayed = Branch.create!(provider: @academy, name: "Zayed", status: "active")
     @owner = member("Owner", "+201012365099", is_owner: true)
@@ -113,7 +113,7 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a private coach's reviews carry no coach" do
-    trainer = Provider.create!(name: "Youssef", kind: "trainer", status: "approved", sports: %w[tennis])
+    trainer = give_sports(Provider.create!(name: "Youssef", kind: "trainer", status: "approved"), "tennis")
     me = GymUser.create!(provider: trainer, name: "Youssef", phone: "+201012365050", password_hash: HASH, status: "active", is_owner: true)
     TrainingReview.create!(client: @mona, provider: trainer, rating: 3, status: "visible")
     results(path: "/coaches/#{me.id}", as_user: me)
@@ -123,7 +123,7 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
   test "the owner only, and only their own coaches" do
     results(as_user: @sara)
     assert_response :forbidden
-    other = Provider.create!(name: "Other", kind: "trainer", status: "approved", sports: %w[tennis])
+    other = give_sports(Provider.create!(name: "Other", kind: "trainer", status: "approved"), "tennis")
     boss = GymUser.create!(provider: other, name: "Boss", phone: "+201012365051", password_hash: HASH, status: "active", is_owner: true)
     results(path: "/coaches/#{@sara.id}", as_user: boss)
     assert_response :not_found

@@ -12,7 +12,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
 
   test "trainer with gender_policy + sport + 1 active package + all 3 docs has nothing missing" do
     @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
-    @provider.update!(sports: %w[football])
+    give_sports(@provider, "football")
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
       session_count: 8, booking_type: "private", party_size: 1
@@ -34,7 +34,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
 
   test "trainer with gender_policy + package but only 2 docs still missing documents" do
     @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
-    @provider.update!(sports: %w[tennis])
+    give_sports(@provider, "tennis")
     ProviderPackage.create!(
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
       session_count: 8, booking_type: "private", party_size: 1
@@ -75,9 +75,9 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   def complete_academy(docs:)
-    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete", sports: [])
-    GymUser.create!(provider: academy, name: "Owner", phone: "+201055500#{rand(100..999)}", is_owner: true, status: "active",
-                    coaches: true, sports: %w[swimming])
+    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete")
+    give_sports(GymUser.create!(provider: academy, name: "Owner", phone: "+201055500#{rand(100..999)}", is_owner: true, status: "active",
+                    coaches: true), "swimming")
     Branch.create!(provider: academy, name: "Main", status: "active", gender_policy: "mixed", governorate: "giza", area: "october")
     ProviderPackage.create!(provider: academy, name: "Group", duration_days: 30, price_piastres: 10_000,
                             session_count: 8, booking_type: "group", party_size: nil)
@@ -98,15 +98,15 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
 
   test "an academy needs a sport for every coaching member" do
     academy = complete_academy(docs: %w[id_front id_back commercial_registration])
-    academy.gym_users.first.update!(sports: [])
+    give_sports(academy.gym_users.first)
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
   end
 
   test "a private coach with two sports has a sports gap" do
-    @provider.update!(sports: %w[football tennis])
+    give_sports(@provider, "football", "tennis")
     assert_includes ProviderApp::ReviewStatus.missing(@provider), "sports"
 
-    @provider.update!(sports: %w[tennis])
+    give_sports(@provider, "tennis")
     assert_not_includes ProviderApp::ReviewStatus.missing(@provider), "sports"
   end
 
@@ -117,15 +117,16 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
   test "a per-coach academy needs every coaching member to have a sport" do
     academy = complete_academy(docs: %w[id_front id_back commercial_registration])
-    academy.update!(sports: [])
+    give_sports(academy)
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201055550001", is_owner: true, status: "active")
-    coach = GymUser.create!(provider: academy, name: "Sara", phone: "+201055550002", status: "invited", sports: %w[tennis])
+    coach = give_sports(GymUser.create!(provider: academy, name: "Sara", phone: "+201055550002", status: "invited"), "tennis")
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)
 
-    owner.update!(sports: %w[football])
+    give_sports(owner, "football")
     assert_equal [], ProviderApp::ReviewStatus.missing(academy)
 
-    coach.update!(status: "removed", sports: [])
+    coach.update!(status: "removed")
+    give_sports(coach)
     assert_equal [], ProviderApp::ReviewStatus.missing(academy)
   end
 

@@ -29,11 +29,11 @@ module ProviderApp
 
     # What a save can change.
     def time_row(time)
-      { **time.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport, :published, :note), start_time: clock(time.from), end_time: clock(time.to) }
+      { **time.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note), start_time: clock(time.from), end_time: clock(time.to) }
     end
 
     def session_row(session)
-      session.to_h.slice(:branch_id, :coach_id, :rule_id, :rule_starts_at, :kind, :ends_at, :capacity, :status, :cancelled_at, :closed_at, :audience, :sport)
+      session.to_h.slice(:branch_id, :coach_id, :rule_id, :rule_starts_at, :kind, :ends_at, :capacity, :status, :cancelled_at, :closed_at, :audience, :sport_id)
     end
 
     def clock(minutes) = format("%02d:%02d", minutes / 60, minutes % 60)

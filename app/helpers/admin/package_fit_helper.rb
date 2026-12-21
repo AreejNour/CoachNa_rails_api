@@ -13,7 +13,7 @@ module Admin
       sessions.to_h do |pk|
         [ pk.id, ProviderApp::PackageFit.call(provider: provider, session_count: pk.session_count,
                                               booking_type: pk.booking_type, duration_days: pk.duration_days,
-                                              sport: pk.sport, context: context) ]
+                                              sport: pk.sport_id, context: context) ]
       end
     end
 

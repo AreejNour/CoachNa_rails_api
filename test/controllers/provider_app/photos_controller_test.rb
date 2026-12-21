@@ -11,7 +11,7 @@ class ProviderApp::PhotosControllerTest < ActionDispatch::IntegrationTest
 
   def make_provider(kind: "academy", status: "approved")
     @seq = (@seq || 0) + 1
-    provider = Provider.create!(name: "P#{@seq}", kind: kind, status: status, sports: [])
+    provider = Provider.create!(name: "P#{@seq}", kind: kind, status: status)
     Branch.create!(provider: provider, name: "Main", status: "active")
     GymUser.create!(provider: provider, name: "Owner", phone: "+20108866#{@seq.to_s.rjust(4, "0")}", password_hash: "x",
                     is_owner: true, status: "active")

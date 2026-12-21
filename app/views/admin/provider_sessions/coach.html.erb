@@ -12,7 +12,7 @@
   <div class="card">
     <div class="card-body pad">
       <% if @candidates.empty? %>
-        <p class="empty"><%= @slot.sport ? "No other coach here teaches #{@slot.sport.humanize.downcase}." : "There is no other coach at this academy." %></p>
+        <p class="empty"><%= @slot.sport ? "No other coach here teaches #{@slot.sport.name_en.downcase}." : "There is no other coach at this academy." %></p>
       <% end %>
       <% @candidates.each do |c| %>
         <div class="form-row">

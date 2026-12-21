@@ -231,9 +231,12 @@ module AdminHelper
       user.languages.map(&:humanize).join(", ").presence ].compact.join(" · ").presence || "—"
   end
 
-  # "Martial arts" for a sport key.
-  def sport_name(key)
-    key == "fitness" ? "Fitness & strength" : key.humanize
+  # "Martial arts": a sport's English name from the sports table, for a Sport or its key. Keys are looked up in every sport,
+  # read once per page; a key not in the table is shown as it is.
+  def sport_name(sport)
+    return sport.name_en if sport.is_a?(Sport)
+
+    (@admin_sports_by_key ||= Sport.all.index_by(&:key))[sport.to_s]&.name_en || sport.to_s
   end
 
   # "From 1 Jun 2026, 09:00 · until 30 Jun 2026, 23:59" in Cairo time, or "Always".

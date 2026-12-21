@@ -1,6 +1,8 @@
 module ProviderApp
   # The request to save a coach's weekly times at one branch: the private week, groups, or both. Only what the request
   # itself says; whether it may be done is for WeeklyTimesRulesValidator. Every refusal is a 400 "validation failed".
+  # A sport stays its key here, checked for its form only (no database, CLAUDE.md 3.2): WeeklyTimesDto#sport_id_of! turns it into
+  # an id from what the context read, and an unknown key is a 400 on `sport` there.
   class WeeklyTimesInputValidator
     MAX_GROUPS = 20
     MAX_RANGES_PER_DAY = 4
@@ -13,7 +15,7 @@ module ProviderApp
       def deleted? = weekdays.empty?
     end
     # `days`: { weekday => [[from, to]] }. `busy`: [[weekday, from]]. `range_audiences`, `range_sports`: [[weekday, from, to, value]],
-    # for the ranges that say one.
+    # for the ranges that say one (a sport key).
     Week = Data.define(:branch_id, :coach_id, :session_minutes, :audience, :days, :busy, :range_audiences, :range_sports)
     Input = Data.define(:week, :groups) do
       def parts = [ week, *groups ].compact
@@ -47,7 +49,7 @@ module ProviderApp
       days = days(raw[:days])
       Week.new(branch_id: id(raw[:branchId]), coach_id: id(raw[:coachId]), session_minutes: raw[:sessionMinutes], audience: audience(raw[:audience]),
                days: days, busy: busy(raw[:busy]),
-               range_audiences: range_values(raw[:days], :audience) { audience(_1) }, range_sports: range_values(raw[:days], :sport) { one_of(Sports::KEYS, _1, :sport) })
+               range_audiences: range_values(raw[:days], :audience) { audience(_1) }, range_sports: range_values(raw[:days], :sport) { sport_key(_1) })
     end
 
     def group(raw)
@@ -62,7 +64,7 @@ module ProviderApp
       from, to = minutes(raw[:startTime]), minutes(raw[:endTime])
       invalid!(:start_time) unless from
       invalid!(:end_time) unless to && from < to
-      sport = one_of(Sports::KEYS, raw[:sport], :sport) unless raw[:sport].nil? || raw[:sport] == ""
+      sport = sport_key(raw[:sport]) unless raw[:sport].nil? || raw[:sport] == ""
 
       Group.new(time_ids: ids.map(&:downcase).uniq, branch_id: id(raw[:branchId]), coach_id: id(raw[:coachId]), weekdays: weekdays, from: from, to: to,
                 audience: audience(raw[:audience]), sport: sport, seats: seats, member_seats: members)
@@ -100,6 +102,8 @@ module ProviderApp
       raw.map { [ _1[:weekday], grid_minutes(_1[:start]) ] }
     end
 
+    SPORT_KEY = /\A[a-z][a-z0-9_]{1,39}\z/
+    def sport_key(raw) = raw.is_a?(String) && raw.match?(SPORT_KEY) ? raw : invalid!(:sport)
     def id(raw) = raw.is_a?(String) ? raw.downcase.presence : raw
     def audience(raw) = one_of(AvailabilityRule::AUDIENCES, raw, :audience)
     def one_of(allowed, value, field) = allowed.include?(value) ? value : invalid!(field)

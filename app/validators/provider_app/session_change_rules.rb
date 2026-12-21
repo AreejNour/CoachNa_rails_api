@@ -14,12 +14,13 @@ module ProviderApp
     # could have chosen themselves.
     def can_take_it?
       coach = @change.new_coach
-      coach && coach.coaches && coach.status != "removed" && coach.id != @change.coach&.id && teaches?(coach) &&
+      coach && coach.coaches && coach.status != "removed" && coach.id != @change.coach&.id && new_coach_teaches? &&
         (!@change.held? || @change.new_coach_takes_clients?)
     end
 
-    # Where the academy has its own list of sports, every coach teaches them.
-    def teaches?(coach) = session.sport.nil? || @change.provider.sports.any? || coach.sports.include?(session.sport)
+    # The new coach's own sports count, never the academy's list (sports table design, rule 1), as loaded. A session with no
+    # sport goes with every coach.
+    def new_coach_teaches? = session.sport_id.nil? || @change.new_coach_sport_ids.include?(session.sport_id)
 
     def coach_free!
       clash = @change.clashes.first

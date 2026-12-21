@@ -28,7 +28,7 @@ module ProviderApp
         cancel_sessions: @clear.cancel.map { read(_1) }, delete_sessions: @clear.delete.map { read(_1) },
         end_packages: @packages.packages.map { read(_1) },
         flag_payments: @packages.payments.map { { id: _1.payment_id, version: _1.payment_version } },
-        retag_catalog: @packages.catalog.map { { id: _1.id, version: _1.version, sport: _1.sport } },
+        retag_catalog: @packages.catalog.map { { id: _1.id, version: _1.version, sport_id: _1.sport_id } },
         forget_people: @erase.people.map(&:id), forget_phones: @erase.people.map(&:phone).compact.uniq,
         forget_sport_files: @erase.sport_file_keys.keys, forget_documents: @erase.document_paths.keys,
         sport_file_keys: @erase.sport_file_keys.values.compact, document_paths: @erase.document_paths.values.compact,

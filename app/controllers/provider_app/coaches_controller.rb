@@ -6,7 +6,7 @@ module ProviderApp
     before_action :require_editable!, only: %i[create destroy]
 
     def index
-      coaches = current_provider.gym_users.current.includes(:provider).order(is_owner: :desc, created_at: :asc).to_a
+      coaches = current_provider.gym_users.current.includes(:provider, coach_sports: :sport).order(is_owner: :desc, created_at: :asc).to_a
       documents = CoachDocumentsDto.load(coaches)
       assigned = CoachBranches.active_ids_by_member(coaches)
       render_success({ coaches: coaches.map { json(_1, assigned[_1.id] || [], documents.for(_1)) } })
@@ -63,7 +63,7 @@ module ProviderApp
         status: coach.status,
         isOwner: coach.is_owner,
         coaches: coach.coaches,
-        sports: coach.sports,
+        sports: coach.sport_keys,
         branchIds: branch_ids,
         approval: (CoachApprovalResponseDto.new(coach, documents).as_json if coach.coaches),
         **CoachDetails.json(coach)

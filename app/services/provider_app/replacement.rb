@@ -196,7 +196,7 @@ module ProviderApp
 
       target = ProviderApp::SessionReschedule.coach_slots(orig)
                                              .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, closed_at: nil)
-                                             .where("booked_count < capacity").where(orig.sport ? { sport: [ nil, orig.sport ] } : {})
+                                             .where("booked_count < capacity").where(orig.sport_id ? { sport_id: [ nil, orig.sport_id ] } : {})
                                              .order(:id).lock.first
       return create_session!(req, now) unless target
 
@@ -208,7 +208,7 @@ module ProviderApp
     def self.check_time!(req, booking, now)
       # A new session, so the coach must be one clients can book: CoachNa may have taken the approval back since it was asked.
       orig = booking.slot
-      raise ApiError.new(409, "coach not approved") unless ProviderApp::SportDocumentService.takes_clients?(orig.provider, orig.coach_id, orig.sport)
+      raise ApiError.new(409, "coach not approved") unless ProviderApp::SportDocumentService.takes_clients?(orig.provider, orig.coach_id, orig.sport_id)
 
       lead = req.starts_at - now
       raise ApiError.new(409, "invalid time") if lead < MIN_LEAD || lead > WINDOW
@@ -250,7 +250,7 @@ module ProviderApp
 
       slot = SessionSlot.create!(provider_id: req.provider_id, branch_id: orig.branch_id, coach_id: orig.coach_id, rule_id: nil,
                                  kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, capacity: 1, booked_count: 1,
-                                 status: "open", audience: orig.audience, sport: orig.sport)
+                                 status: "open", audience: orig.audience, sport_id: orig.sport_id)
       book!(req, slot)
     rescue ActiveRecord::RecordNotUnique
       raise ApiError.new(409, "coach busy")

@@ -49,7 +49,7 @@ module Admin
     end
 
     def edit
-      @form = { name: @coach.name, sports: @coach.sports, also_coaches: @coach.coaches ? "1" : "0",
+      @form = { name: @coach.name, sports: @coach.sport_keys, also_coaches: @coach.coaches ? "1" : "0",
                 gender: @coach.gender, experience_years: ProviderApp::CoachDetails.experience_years(@coach),
                 languages: @coach.languages,
                 branch_ids: ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || [] }

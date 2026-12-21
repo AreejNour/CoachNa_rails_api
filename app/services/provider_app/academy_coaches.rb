@@ -33,8 +33,8 @@ module ProviderApp
             coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: [])
             old_files = start_over!(coach)
           end
-          coach.update!(name: name, sports: sports, status: "invited", password_hash: nil, coaches: true, is_owner: false,
-                        **details)
+          coach.update!(name: name, status: "invited", password_hash: nil, coaches: true, is_owner: false, **details)
+          save_sports!(provider, coach, sports)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
         end
         old_files.each { Admin::BannerImage.delete(_1) }
@@ -49,25 +49,26 @@ module ProviderApp
         attrs = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
         CoachApp::Input.field(:gender) { CoachApp::Input.invalid! } if attrs.key?(:gender) && attrs[:gender].nil?
         attrs[:name]    = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) } unless name == KEEP
-        attrs[:sports]  = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
+        sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
-        CoachApp::Input.invalid! if attrs.empty? && branch_ids == KEEP
+        CoachApp::Input.invalid! if attrs.empty? && sports == KEEP && branch_ids == KEEP
         # Starting to coach in a one-branch academy needs no choice: that branch, unless the member already has one.
         if attrs[:coaches] == true && branch_ids == KEEP && !coach.coach_branches.exists?
           only = default_branch_ids(provider)
           branch_ids = only if only.any?
         end
         # Whoever coaches at an academy teaches at least one sport.
-        if attrs.fetch(:coaches, coach.coaches) && attrs.fetch(:sports, coach.sports).empty?
+        if attrs.fetch(:coaches, coach.coaches) && (sports == KEEP ? coach.sport_ids : sports).empty?
           CoachApp::Input.field(:sports) { CoachApp::Input.invalid! }
         end
 
         save = proc do
           coach.update!(attrs) if attrs.any?
+          save_sports!(provider, coach, sports) unless sports == KEEP
           CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
         end
-        attrs.key?(:sports) || attrs.key?(:coaches) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
+        sports != KEEP || attrs.key?(:coaches) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
         coach
       end
 
@@ -77,9 +78,11 @@ module ProviderApp
         booked = booked_upcoming_count(provider, coach)
         raise ApiError.new(409, "coach has booked sessions", count: booked) if booked.positive?
 
-        # Refused (409 "sport in use") when clients would be left with a sport nobody here teaches.
-        SessionSport.changing!(provider) do
-          coach.update!(status: "removed", sports: [])
+        # Refused (409 "sport in use") when clients would be left with a sport nobody here teaches. The coach's own
+        # sessions are closed by the removal (stop_future_sessions), so they don't count.
+        SessionSport.changing!(provider, leaving: coach.id) do
+          coach.update!(status: "removed")
+          coach.sport_ids = []
           RefreshTokens.revoke_all(coach.id)
           stop_future_sessions(provider, coach)
         end
@@ -146,8 +149,15 @@ module ProviderApp
         ids.size == 1 ? ids : []
       end
 
-      # A coach's own sports: 1-5 known keys (an empty list is refused by the callers).
+      # A coach's own sports: 1-5 known keys, as ids (an empty list is refused by the callers).
       def coach_sports(_provider, value) = Sports.parse_coach(value)
+
+      # Inside SessionSport.changing! (its lock, approved 2026-12-21, D5). A sport the academy's list lacks is added to
+      # it (temporary until sports step 3, SessionSport.add_to_list!).
+      def save_sports!(provider, coach, sport_ids)
+        coach.sport_ids = sport_ids
+        SessionSport.add_to_list!(provider, sport_ids)
+      end
 
       # Only the owner's "I also coach" can be switched; a coach is always a coach.
       def coaches_flag(coach, value)

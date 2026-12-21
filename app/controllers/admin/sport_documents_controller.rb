@@ -5,28 +5,31 @@ module Admin
 
     before_action :load_document, only: %i[edit update destroy]
 
+    # Every sport of the sports table, in its order. The URLs name a sport by its key.
     def index
-      @by_sport = SportDocumentsContext.documents.group_by(&:sport)
+      @sports = SportDocumentsContext.sports
+      @by_sport = SportDocumentsContext.documents.group_by(&:sport_id)
     end
 
     def new
-      @document = SportDocument.new(sport: params[:sport].presence_in(ProviderApp::Sports::KEYS) || ProviderApp::Sports::KEYS.first, from_academy_coach: true)
+      @document = SportDocument.new(sport: SportDocumentsContext.sport(params[:sport]) || SportDocumentsContext.sports.first, from_academy_coach: true)
     end
 
     def create
-      input = SportDocumentInputValidator.call!(form, sport: form[:sport].to_s)
+      sport = SportDocumentsContext.sport(form[:sport])
+      input = SportDocumentInputValidator.call!(form, sport: sport)
       AddSportDocumentOrchestrator.call(input)
-      redirect_to admin_sport_documents_path, notice: "#{input.name_en} added to #{helpers.sport_name(input.sport)}. Owners with a coach of this sport have been told."
+      redirect_to admin_sport_documents_path, notice: "#{input.name_en} added to #{helpers.sport_name(input.sport)}. Owners of academies with this sport have been told."
     rescue Invalid, SportDocumentWriter::Taken => e
-      @document = SportDocument.new(sport: form[:sport].to_s.presence_in(ProviderApp::Sports::KEYS) || ProviderApp::Sports::KEYS.first, show_to_clients: form[:show_to_clients] == "1")
+      @document = SportDocument.new(sport: sport || SportDocumentsContext.sports.first, show_to_clients: form[:show_to_clients] == "1")
       show_again(:new, e)
     end
 
     def edit; end
 
     def update
-      input = SportDocumentInputValidator.call!(form, sport: nil)
-      others = SportDocumentsContext.documents.select { _1.sport == @document.sport && _1.id != @document.id }
+      input = SportDocumentInputValidator.call!(form, sport: @document.sport)
+      others = SportDocumentsContext.documents.select { _1.sport_id == @document.sport_id && _1.id != @document.id }
       SportDocumentRulesValidator.call!(others, input, sport: @document.sport)
       return gone unless SportDocumentWriter.edit!(@document.id, SportDocumentMapper.edited(input, now: Time.current))
 
@@ -53,7 +56,7 @@ module Admin
     end
 
     def load_document
-      @document = SportDocument.active.find_by(id: params[:id]) || gone
+      @document = SportDocument.active.includes(:sport).find_by(id: params[:id]) || gone
     end
 
     def gone = redirect_to(admin_sport_documents_path, alert: "This document was removed already.")

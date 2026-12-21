@@ -5,7 +5,7 @@ class ProviderApp::SessionHistoryControllerTest < ActionDispatch::IntegrationTes
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
-    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved", sports: [])
+    @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
     @main = Branch.create!(provider: @academy, name: "Main", status: "active")
     @zayed = Branch.create!(provider: @academy, name: "Zayed", status: "active")
     @owner = member("Owner", "+201012362099", is_owner: true)
@@ -72,8 +72,8 @@ class ProviderApp::SessionHistoryControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "filters by coach, branch, sport, type and dates" do
-    a = slot(2.days.ago, coach: @sara, sport: "swimming")
-    b = slot(3.days.ago, branch: @zayed, kind: "private", sport: "fitness")
+    a = slot(2.days.ago, coach: @sara, sport_id: sport_id("swimming"))
+    b = slot(3.days.ago, branch: @zayed, kind: "private", sport_id: sport_id("fitness"))
     { { coachId: @sara.id } => [ a ], { coachId: @owner.id } => [ b ], { branchId: @zayed.id } => [ b ], { sport: "swimming" } => [ a ],
       { kind: "private" } => [ b ], { from: 60.hours.ago.iso8601 } => [ a ], { to: 60.hours.ago.iso8601 } => [ b ] }.each do |query, want|
       history(query)

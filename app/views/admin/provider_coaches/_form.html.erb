@@ -1,6 +1,8 @@
 <% f = @form || {} %>
 <% branches = @provider.branches.active.order(:created_at).to_a %>
 <% chosen_sports = Array(f[:sports]) %>
+<%# Only the academy's own list (sports table design, rule 8). %>
+<% academy_sports = Sport.where(id: @provider.provider_sports.select(:sport_id)).ordered.to_a %>
 <% chosen_branches = Array(f[:branch_ids]) %>
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't save:</strong> <%= @error %></div>
@@ -41,9 +43,10 @@
       <div class="form-row">
         <input type="hidden" name="coach[sports_given]" value="1">
         <label>Sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></label>
-        <% ProviderApp::Sports::KEYS.each do |key| %>
-          <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= key %>" <%= "checked" if chosen_sports.include?(key) %>> <%= key.humanize %></label>
+        <% academy_sports.each do |sport| %>
+          <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>> <%= sport.name_en %></label>
         <% end %>
+        <% if academy_sports.empty? %><div class="muted">This academy has no sports yet.</div><% end %>
       </div>
 
       <div class="form-row">
