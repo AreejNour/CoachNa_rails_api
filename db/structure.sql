@@ -2095,6 +2095,8 @@ CREATE TABLE public.session_slots (
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
 CREATE INDEX index_session_slots_on_provider_id ON public.session_slots USING btree (provider_id);
+-- An academy coach's chats list: the clients of the sessions they coach (Node migration 0117).
+CREATE INDEX session_slots_coach_idx ON public.session_slots USING btree (coach_id) WHERE (coach_id IS NOT NULL);
 CREATE UNIQUE INDEX index_session_slots_on_rule_id_starts_at ON public.session_slots USING btree (rule_id, starts_at) WHERE (rule_id IS NOT NULL);
 CREATE INDEX session_slots_branch_kind_start_idx ON public.session_slots USING btree (provider_id, branch_id, kind, starts_at) WHERE (status <> 'cancelled'::text);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
