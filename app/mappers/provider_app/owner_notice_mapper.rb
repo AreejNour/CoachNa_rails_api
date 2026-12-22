@@ -1,33 +1,14 @@
 module ProviderApp
-  # Notices for academy owners as rows: the one in the app's list, its push, and an email when the notice asks for one and there is an
-  # address.
+  # Notices for academy owners as rows: one notification request each (Notify), saved with CoachApp::Outbox.save_all! in the
+  # caller's transaction. The notification service writes the in-app row and sends the push and the email.
   class OwnerNoticeMapper
     Rows = Data.define(:notifications, :messages)
 
     class << self
-      # `notices`: from CoachNoticeService. One without an owner is left out.
+      # `notices`: requests from CoachNoticeService. Nil (no owner) is left out.
       def call(notices, now:)
-        kept = notices.select(&:owner).map { [ SecureRandom.uuid, _1 ] }
-        messages = kept.flat_map { |id, notice| [ [ "push", push(id, notice) ], ([ "email", email(notice) ] if notice.email && notice.owner.email.present?) ].compact }
         # Each a moment after the one before, so they keep their order.
-        Rows.new(notifications: kept.map { |id, notice| notification(id, notice, now) },
-                 messages: messages.map.with_index { |(kind, payload), i| { id: SecureRandom.uuid, kind: kind, payload: payload, created_at: now + Rational(i, 1_000_000) } })
-      end
-
-      private
-
-      def notification(id, notice, now)
-        { id: id, recipient_type: "provider", recipient_id: notice.owner.id, type: notice.type, title: notice.title[:ar], title_en: notice.title[:en],
-          body: notice.body[:ar], body_en: notice.body[:en], data: notice.data, created_at: now }
-      end
-
-      def push(id, notice)
-        { recipient: { type: "provider", id: notice.owner.id }, title: notice.title, body: notice.body, data: notice.data, notificationId: id }
-      end
-
-      def email(notice)
-        { to: notice.owner.email, template: "academy_coach_update",
-          data: { firstName: notice.owner.name.to_s.split.first, titleAr: notice.title[:ar], titleEn: notice.title[:en], bodyAr: notice.body[:ar], bodyEn: notice.body[:en], fix: notice.fix } }
+        Rows.new(notifications: [], messages: notices.compact.map.with_index { |request, i| Notify.row(**request, at: now + Rational(i, 1_000_000)) })
       end
     end
   end

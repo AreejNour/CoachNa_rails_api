@@ -1,6 +1,6 @@
 class GymUser < ApplicationRecord
   belongs_to :provider
-  # Set by AcademyCoaches.add! (not stored): whether the invite (WhatsApp or SMS) went out.
+  # Set by AcademyCoaches.add! and Admin::ProviderCreation (not stored): whether the WhatsApp invite was queued.
   attr_accessor :invite_sms_sent
   has_many :user_branch_roles
   has_many :sport_document_files

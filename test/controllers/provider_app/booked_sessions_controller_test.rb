@@ -46,7 +46,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt past kind status closed audience sport capacity memberSeats bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin clientCancels leftClients switchedClients bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status closed audience sport capacity memberSeats bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin finished finishedAt finishedBy clientCancels leftClients switchedClients bookings], sessions.first.keys
   end
 
   test "booking items carry the client's coming answer or null" do
@@ -233,8 +233,8 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "history filters by a sport's key; an unknown key is a 400" do
-    past = slot_for(nil, at: 2.hours.ago).tap { _1.update!(sport_id: sport_id("padel")) }
-    other = slot_for(nil, at: 3.hours.ago)
+    past = slot_for(nil, at: 2.hours.ago).tap { _1.update!(sport_id: sport_id("padel"), finished_at: 1.hour.ago) }
+    other = slot_for(nil, at: 3.hours.ago).tap { _1.update!(finished_at: 1.hour.ago) }
     [ past, other ].each { book(_1, name: "Nour Ali") }
     get "/provider/sessions/history?sport=padel", headers: @headers, as: :json
     assert_response :ok

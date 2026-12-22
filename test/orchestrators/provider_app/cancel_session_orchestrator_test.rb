@@ -12,6 +12,10 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
   end
 
+  # The notification requests written (`notify` rows), in order; their words are the Node catalog's (src/notify/catalog/sessions.ts).
+  def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+  def told(id) = requests.select { _1.dig("to", "id") == id }
+
   def four_kinds
     buyer
     buyer(single: true)
@@ -39,7 +43,8 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
                  @slot.reload.then { [ _1.status, _1.cancelled_at, _1.cancel_reason, _1.cancelled_by, _1.cancelled_by_admin, _1.cancelled_coach_leaving, _1.booked_count ] }
     assert_equal before, Booking.where(slot_id: @slot.id).order(:id).map(&:attributes)
     assert_equal [ 1, 2 ], [ result.notified, Subscription.find(package.subscription_id).sessions_used ]
-    assert_empty Notification.where(recipient_id: paying.client_id)
+    assert_empty told(paying.client_id)
+    assert_empty Notification.all
   end
 
   test "who hears, and a parent with a child once, with what is left in the end" do
@@ -47,11 +52,14 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     with_child(place)
     place.client.update!(email: "nour@example.com")
     cancel(by: @admin)
-    assert_equal %w[push whatsapp email push push], OutboxMessage.order(:created_at).pluck(:kind)
-    note = Notification.find_by!(recipient_type: "client")
-    assert_includes note.body_en, "The session is back in your package: 7 of 8 left."
-    assert_equal({ "screen" => "training_bookings" }, note.data)
-    assert_equal [ @owner.id, @sara.id ], Notification.where(recipient_type: "provider").pluck(:recipient_id).sort_by { _1 == @owner.id ? 0 : 1 }
+    assert_equal %w[notify notify notify], OutboxMessage.order(:created_at).pluck(:kind)
+    assert_empty Notification.all
+    client, *staff = requests
+    assert_equal [ "session.cancelled.client", %w[in_app push email whatsapp], { "type" => "client", "id" => place.client_id }, { "bookingId" => place.id } ],
+                 client.values_at("type", "channels", "to", "refs")
+    assert_equal({ "startsAt" => @slot.starts_at.utc.iso8601(3), "coachId" => @sara.id, "outcome" => { "type" => "package", "left" => 7, "total" => 8 }, "chooseInstead" => false },
+                 client["facts"])
+    assert_equal [ [ "session.cancelled.staff_by_admin", @owner.id ], [ "session.cancelled.staff_by_admin", @sara.id ] ], staff.map { [ _1["type"], _1.dig("to", "id") ] }
   end
 
   test "the owner's own cancel: its coach hears, not the owner; a gym's people get no WhatsApp and keep no list" do
@@ -62,8 +70,9 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     @academy.update!(kind: "gym")
     seat
     cancel(leaving: false)
-    assert_equal %w[push push], OutboxMessage.order(:created_at).pluck(:kind)
-    assert_equal [ "client" ], Notification.pluck(:recipient_type)
+    # The client and the coach are asked for; the catalog sends a gym's client no WhatsApp and its people no in-app row.
+    assert_equal [ %w[session.cancelled.client client], %w[session.cancelled.staff provider] ], requests.map { [ _1["type"], _1.dig("to", "type") ] }
+    assert_equal @sara.id, requests.last.dig("to", "id")
   end
 
   # Runs `meanwhile` between the read and the write, in a transaction of its own, the first time. Returns how many times it wrote.
@@ -77,7 +86,7 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     paying = buyer(used: 3, status: "pending_payment")
     result = nil
     assert_equal 2, interrupted(-> { paying.update!(status: "booked") }) { result = cancel }
-    assert_equal [ 1, 2, 1 ], [ result.notified, Subscription.find(paying.subscription_id).sessions_used, Notification.where(recipient_id: paying.client_id).count ]
+    assert_equal [ 1, 2, 1 ], [ result.notified, Subscription.find(paying.subscription_id).sessions_used, told(paying.client_id).size ]
   end
 
   test "a client books an empty session meanwhile: a new time is required, and they keep it" do

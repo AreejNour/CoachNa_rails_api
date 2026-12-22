@@ -53,20 +53,19 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     post "/provider/sessions/#{slot.id}/coach", params: { coachId: to.id }.merge(body), headers: headers, as: :json
   end
 
-  def provider_pushes
-    OutboxMessage.where(kind: "push").select { _1.payload.dig("recipient", "type") == "provider" }
-  end
+  # The notification requests written (Notify.row); Node words and sends them (src/notify/catalog/sessions.ts).
+  def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+  def told(type) = requests.select { _1.dig("to", "type") == type }
+  def staff_told = told("provider").map { _1.dig("to", "id") }
 
-  test "owner changes the coach: columns set, client push + in-app + email, pushes to new and old coach" do
+  test "owner changes the coach: columns set, each booked or paying client told once, the new and the old coach told" do
     with_mail = book(@slot, email: "nour@example.com")
     pending = book(@slot, name: "Layla Hassan", status: "pending_payment")
     lapsed = book(@slot, name: "Omar Said", email: "omar@example.com", status: "cancelled")
 
-    assert_difference -> { Notification.where(recipient_type: "client").count }, 2 do
-      assert_difference -> { OutboxMessage.where(kind: "push").count }, 4 do
-        assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
-          change note: "  Sara is unwell  "
-        end
+    assert_difference -> { OutboxMessage.where(kind: "notify").count }, 4 do
+      assert_no_difference -> { OutboxMessage.where.not(kind: "notify").count + Notification.count } do
+        change note: "  Sara is unwell  "
       end
     end
 
@@ -82,35 +81,22 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal "Sara is unwell", @slot.coach_change_note
     assert_equal @owner.id, @slot.coach_changed_by
 
-    notes = Notification.where(type: "session_coach_changed")
-    assert_equal [ pending.id, with_mail.id ].sort, notes.map(&:recipient_id).sort
-    assert_not_includes notes.map(&:recipient_id), lapsed.id
-    note = notes.find_by(recipient_id: with_mail.id)
-    assert_equal "مدرب جديد لحصتك", note.title
-    assert_equal "New coach for your session", note.title_en
-    assert_equal "training_bookings", note.data["screen"]
-    assert_equal "Your private session on Sun 15 Dec, 5:00 PM at Main is now with Omar (was Sara). Note: Sara is unwell", note.body_en
-    assert_includes note.body, "حصتك الخاصة يوم الأحد ١٥ ديسمبر، ٥:٠٠ م في Main أصبحت مع Omar بدلًا من Sara."
-    assert_includes note.body, "ملاحظة: Sara is unwell"
+    clients = told("client")
+    assert_equal [ "session.coach_changed.client" ], clients.pluck("type").uniq
+    assert_equal [ pending.id, with_mail.id ].sort, clients.map { _1.dig("to", "id") }.sort
+    assert_not_includes clients.map { _1.dig("to", "id") }, lapsed.id
+    mine = clients.find { _1.dig("to", "id") == with_mail.id }
+    assert_equal %w[in_app push email whatsapp], mine["channels"]
+    assert_equal({ "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: with_mail.id).id }, mine["refs"])
+    assert_equal({ "startsAt" => @start.utc.iso8601(3), "branchId" => @branch.id, "coachId" => @omar.id, "newCoachId" => @omar.id,
+                   "oldCoachName" => "Sara", "note" => "Sara is unwell" }, mine["facts"])
+    # Only a booked place is opened by a tap.
+    assert_equal({ "slotId" => @slot.id }, clients.find { _1.dig("to", "id") == pending.id }["refs"])
 
-    email = OutboxMessage.where(kind: "email").last.payload
-    assert_equal "nour@example.com", email["to"]
-    assert_equal "session_coach_changed", email["template"]
-    assert_equal "Nour", email["firstName"]
-    assert_equal({ "kind" => "private", "whenAr" => "الأحد ١٥ ديسمبر، ٥:٠٠ م", "whenEn" => "Sun 15 Dec, 5:00 PM",
-                   "branchName" => "Main", "providerName" => "Swim Academy", "newCoachName" => "Omar",
-                   "oldCoachName" => "Sara", "note" => "Sara is unwell" }, email["data"])
-
-    pushes = provider_pushes
-    assert_equal [ @omar.id, @sara.id ].sort, pushes.map { _1.payload["recipient"]["id"] }.sort
-    new_push = pushes.find { _1.payload["recipient"]["id"] == @omar.id }.payload
-    assert_equal({ "ar" => "تم إسناد حصة إليك", "en" => "Session assigned to you" }, new_push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @omar.id }, new_push["data"])
-    assert_equal "Private · Sun 15 Dec, 5:00 PM · Main", new_push["body"]["en"]
-    old_push = pushes.find { _1.payload["recipient"]["id"] == @sara.id }.payload
-    assert_equal({ "ar" => "تم نقل حصتك لمدرب آخر", "en" => "Session moved to another coach" }, old_push["title"])
-    assert_equal "Private · Sun 15 Dec, 5:00 PM · Main · now with Omar", old_push["body"]["en"]
-    assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @sara.id }, old_push["data"])
+    staff = told("provider")
+    assert_equal [ [ "session.assigned.staff", @omar.id ], [ "session.unassigned.staff", @sara.id ] ], staff.map { [ _1["type"], _1.dig("to", "id") ] }
+    assert_equal({ "startsAt" => @start.utc.iso8601(3), "branchId" => @branch.id, "coachId" => @omar.id }, staff.first["facts"])
+    assert_equal({ "startsAt" => @start.utc.iso8601(3), "branchId" => @branch.id, "coachId" => @sara.id, "newCoachId" => @omar.id }, staff.last["facts"])
   end
 
   test "owner hands their own session to a coach: no push to the owner, only the coach; owner's id stored as NULL" do
@@ -119,14 +105,14 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal @sara.id, mine.reload.coach_id
     assert_equal "Owner", mine.coach_changed_from_name
-    assert_equal [ @sara.id ], provider_pushes.map { _1.payload["recipient"]["id"] }
+    assert_equal [ @sara.id ], staff_told
 
     OutboxMessage.delete_all
     change mine, to: @owner
     assert_response :ok
     assert_nil mine.reload.coach_id
     assert_equal "Sara", mine.coach_changed_from_name
-    assert_equal [ @sara.id ], provider_pushes.map { _1.payload["recipient"]["id"] }
+    assert_equal [ @sara.id ], staff_told
   end
 
   test "posting the current coach (or the owner for a NULL slot) is invalid" do

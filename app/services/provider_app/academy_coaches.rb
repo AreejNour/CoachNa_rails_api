@@ -36,9 +36,12 @@ module ProviderApp
           coach.update!(name: name, status: "invited", password_hash: nil, coaches: true, is_owner: false, **details)
           save_sports!(provider, coach, sports)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
+          # Queued with the add (never for a rolled-back one); the Node worker sends it by WhatsApp (Task 19).
+          invite!(coach)
         end
         old_files.each { Admin::BannerImage.delete(_1) }
-        send_invite(provider, coach)
+        # The invite is queued: it goes out with retries, and a failure shows in the outbox row and the worker's log.
+        coach.invite_sms_sent = true
         coach
       rescue ActiveRecord::RecordNotUnique
         raise ApiError.new(409, "phone already registered")
@@ -107,14 +110,10 @@ module ProviderApp
         keys
       end
 
-      # After the commit (never for a rolled-back add). A failed send must not undo the add: the owner can
-      # add the coach again to resend. +invite_sms_sent+ tells the caller whether it went out.
-      def send_invite(provider, coach)
-        CoachApp::OtpSender.deliver_invite(coach.phone, kind: :coach_invite, provider_name: provider.name)
-        coach.invite_sms_sent = true
-      rescue ApiError => error
-        Rails.logger.warn("[academy_coaches] invite failed for coach #{coach.id}: #{error.message}")
-        coach.invite_sms_sent = false
+      # The WhatsApp invite naming the academy, with the coach app's links (notify invite.coach). Adding the coach again
+      # sends it again.
+      def invite!(coach)
+        Notify.call!(type: "invite.coach", channels: %w[whatsapp], to: { type: "provider", id: coach.id }, refs: { gymUserId: coach.id })
       end
 
       # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).

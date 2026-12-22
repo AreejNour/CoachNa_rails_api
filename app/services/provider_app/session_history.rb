@@ -1,5 +1,5 @@
 module ProviderApp
-  # Every past or cancelled session that had a client, newest first, a page at a time, with the filters of the
+  # Every finished or cancelled session that had a client, newest first, a page at a time, with the filters of the
   # app's "Session history". `scope` is the provider's slots (already narrowed for an academy coach).
   module SessionHistory
     PAGE_SIZE = 30
@@ -30,9 +30,9 @@ module ProviderApp
     end
 
     def filtered(scope, f, owner)
-      now = Time.current
+      # A session waiting to be marked finished stays on Today and Schedule (decision D9).
       slots = scope.where(HAD_CLIENT)
-                   .where("session_slots.starts_at < ? OR session_slots.status = 'cancelled'", now)
+                   .where("session_slots.finished_at IS NOT NULL OR session_slots.status = 'cancelled'")
       slots = SessionList.filter_by_coach(slots, f[:coach_id], owner) if f[:coach_id].present?
       slots = slots.where(branch_id: f[:branch_id]) if f[:branch_id].present?
       slots = slots.where(sport_id: f[:sport]) if f[:sport].present?

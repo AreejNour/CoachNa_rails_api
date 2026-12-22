@@ -44,6 +44,9 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
                                                      headers: headers, as: :json
   end
 
+  # The notification requests written (Notify.row); Node words and sends them (src/notify/catalog/sessions.ts).
+  def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+
   def busy(slot = @slot, headers: @headers)
     get "/provider/sessions/#{slot.id}/busy", headers: headers, as: :json
   end
@@ -64,13 +67,13 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_nil b.confirm_reminded_at
   end
 
-  test "owner moves: times shifted, columns set, push per booked and pending client, email only with an address" do
+  test "owner moves: times shifted, columns set, each booked or paying client told, with the facts Node words it from" do
     with_mail = book(@slot, email: "nour@example.com")
     pending = book(@slot, name: "Layla Hassan", status: "pending_payment")
     lapsed = book(@slot, name: "Omar Said", email: "omar@example.com", status: "cancelled")
 
-    assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
-      assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
+    assert_difference -> { OutboxMessage.where(kind: "notify").count }, 2 do
+      assert_no_difference -> { OutboxMessage.where.not(kind: "notify").count + Notification.count } do
         reschedule note: "  Pool is closed  "
       end
     end
@@ -91,26 +94,18 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_nil @slot.rule_starts_at
     assert_equal "open", @slot.status
 
-    notes = Notification.where(type: "session_rescheduled")
-    assert_equal [ pending.id, with_mail.id ].sort, notes.map(&:recipient_id).sort
-    assert_not_includes notes.map(&:recipient_id), lapsed.id
-    note = notes.find_by(recipient_id: with_mail.id)
-    assert_equal "تم تغيير موعد الحصة", note.title
-    assert_equal "Session time changed", note.title_en
-    assert_equal "training_bookings", note.data["screen"]
-    assert_equal "Your private session at Main with Swim Academy moved from Sun 15 Dec, 5:00 PM to Mon 16 Dec, 6:00 PM. " \
-                 "Note: Pool is closed", note.body_en
-    assert_includes note.body, "من الأحد ١٥ ديسمبر، ٥:٠٠ م إلى الاثنين ١٦ ديسمبر، ٦:٠٠ م"
-    assert_includes note.body, "ملاحظة: Pool is closed"
-
-    email = OutboxMessage.where(kind: "email").last.payload
-    assert_equal "nour@example.com", email["to"]
-    assert_equal "session_rescheduled", email["template"]
-    assert_equal "Nour", email["firstName"]
-    assert_equal({ "kind" => "private", "branchName" => "Main", "providerName" => "Swim Academy",
-                   "oldWhenAr" => "الأحد ١٥ ديسمبر، ٥:٠٠ م", "oldWhenEn" => "Sun 15 Dec, 5:00 PM",
-                   "newWhenAr" => "الاثنين ١٦ ديسمبر، ٦:٠٠ م", "newWhenEn" => "Mon 16 Dec, 6:00 PM",
-                   "note" => "Pool is closed" }, email["data"])
+    # The owner runs it and did it: no staff notice.
+    told = requests
+    assert_equal [ "session.rescheduled.client" ], told.pluck("type").uniq
+    assert_equal [ pending.id, with_mail.id ].sort, told.map { _1.dig("to", "id") }.sort
+    assert_not_includes told.map { _1.dig("to", "id") }, lapsed.id
+    mine = told.find { _1.dig("to", "id") == with_mail.id }
+    assert_equal %w[in_app push email whatsapp], mine["channels"]
+    assert_equal({ "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: with_mail.id).id }, mine["refs"])
+    assert_equal({ "startsAt" => "2030-12-16T16:00:00.000Z", "oldStartsAt" => "2030-12-15T15:00:00.000Z", "oldBranchId" => @branch.id, "note" => "Pool is closed" },
+                 mine["facts"])
+    # A held seat opens nothing.
+    assert_equal({ "slotId" => @slot.id }, told.find { _1.dig("to", "id") == pending.id }["refs"])
   end
 
   test "a rule slot records rule_starts_at once; a second move keeps it and rescheduled_from is the first move's time" do
@@ -322,17 +317,12 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   test "the slot's coach is pushed on a move, not when they are the actor" do
     coached = slot_at(Time.utc(2030, 12, 17, 15, 0), coach: @sara)
-    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
-      assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
-        reschedule coached, at: Time.utc(2030, 12, 18, 15, 0)
-      end
-    end
-    push = OutboxMessage.where(kind: "push").last.payload
-    assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
-    assert_equal({ "ar" => "تم تغيير موعد الحصة", "en" => "Session time changed" }, push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id, "coachId" => @sara.id }, push["data"])
+    reschedule coached, at: Time.utc(2030, 12, 18, 15, 0)
+    assert_equal [ { "v" => 1, "type" => "session.rescheduled.staff", "channels" => %w[in_app push], "to" => { "type" => "provider", "id" => @sara.id },
+                     "refs" => { "slotId" => coached.id }, "facts" => { "startsAt" => "2030-12-18T15:00:00.000Z", "branchId" => @branch.id, "coachId" => @sara.id } } ],
+                 requests
 
-    assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
+    assert_no_difference -> { OutboxMessage.count } do
       reschedule @slot # NULL coach = the acting owner
     end
   end

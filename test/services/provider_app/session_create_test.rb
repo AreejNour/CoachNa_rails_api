@@ -1,7 +1,9 @@
 require "test_helper"
+require "support/trips"
 
 # One-off sessions: tells the right clients, or books a private session straight in for one client.
 class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
+  include Trips
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
 
   setup do
@@ -37,9 +39,11 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
   end
 
   def create(client_id: nil, **o) = ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(**o), created_by: @owner, client_id: client_id)
-  def pushes = OutboxMessage.where(kind: "push").order(:created_at).map(&:payload)
+  # The notify requests written (Node words them: src/notify/catalog/session-staff.ts, whose tests hold the old text).
+  def notices(type = nil) = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload).select { type.nil? || _1["type"] == type }
+  def iso(time) = time.utc.iso8601(3)
 
-  test "open group session creates the slot and pushes one notification per told client with screen training_slot" do
+  test "open group session creates the slot and asks Notify to tell each told client, in one insert" do
     a = client
     b = client
     client # no package: not told
@@ -50,11 +54,11 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal 2, result[:notified]
     assert_nil result[:booked_client_id]
     assert_equal "open", result[:slot].status
-    assert_equal 2, pushes.size
-    assert_equal [ a.id, b.id ].sort, pushes.map { _1.dig("recipient", "id") }.sort
-    data = pushes.first["data"]
-    assert_equal({ "screen" => "training_slot", "providerId" => @provider.id, "branchId" => @branch.id, "slotId" => result[:slot].id }, data)
-    assert_equal 2, Notification.where(type: "training_session_new").count
+    assert_equal 2, notices.size
+    assert_equal [ a.id, b.id ].sort, notices.map { _1.dig("to", "id") }.sort
+    assert_equal({ "v" => 1, "type" => "session.new.client", "channels" => %w[in_app push], "to" => { "type" => "client", "id" => notices.first.dig("to", "id") },
+                   "refs" => { "slotId" => result[:slot].id }, "facts" => { "startsAt" => iso(result[:slot].starts_at), "capacity" => 6 } }, notices.first)
+    assert_equal 0, Notification.count # Node writes the in-app rows now
   end
 
   test "at a hidden branch the session is added and nobody is told; a client booked into it is" do
@@ -66,10 +70,10 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     result = create
     assert_equal "open", result[:slot].status
     assert_equal 0, result[:notified]
-    assert_empty pushes
+    assert_empty notices
 
     booked = create(client_id: c.id, kind: "private", capacity: 1, starts_at: @start + 2.hours, ends_at: @start + 3.hours)
-    assert_equal [ c.id ], pushes.map { _1.dig("recipient", "id") }
+    assert_equal [ c.id ], notices.map { _1.dig("to", "id") }
     assert_equal c.id, booked[:booked_client_id]
   end
 
@@ -91,7 +95,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal c.id, ask.call[:booked_client_id]
   end
 
-  test "booked for a client inserts a booked booking, increments counts, and pushes only that client with the left count" do
+  test "booked for a client inserts a booked booking, increments counts, and tells only that client with the left count" do
     c = client
     other = client
     pkg = package("private")
@@ -106,12 +110,11 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     b = Booking.find_by!(slot_id: slot.id)
     assert_equal [ c.id, "booked", 1, s.id ], [ b.client_id, b.status, b.party_size, b.subscription_id ]
     assert_equal 3, s.reload.sessions_used
-    assert_equal 1, pushes.size
-    p = pushes.first
-    assert_equal c.id, p.dig("recipient", "id")
-    assert_equal({ "screen" => "training_bookings", "slotId" => slot.id }, p["data"])
-    assert_equal "training_session_booked", Notification.last.type
-    assert_match "5 left", p.dig("body", "en")
+    assert_equal 1, notices.size
+    p = notices.first
+    assert_equal [ "session.booked_by_staff.client", %w[in_app push], { "type" => "client", "id" => c.id } ], p.values_at("type", "channels", "to")
+    assert_equal({ "bookingId" => b.id }, p["refs"])
+    assert_equal({ "startsAt" => iso(slot.starts_at), "left" => 5 }, p["facts"])
   end
 
   test "booking uses the earliest-ending eligible private package" do
@@ -123,7 +126,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal early.id, Booking.find_by!(slot_id: result[:slot].id).subscription_id
     assert_equal 1, early.reload.sessions_used
     assert_equal 0, late.reload.sessions_used
-    assert_match "15 left", pushes.last.dig("body", "en")
+    assert_equal 15, notices.last.dig("facts", "left")
   end
 
   test "client with no sessions left gives 409 and leaves no slot and no outbox rows" do
@@ -186,16 +189,16 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     u
   end
 
-  def coach_pushes(user) = pushes.select { _1.dig("recipient", "id") == user.id }
+  def coach_pushes(user) = notices("session.added.staff").select { _1.dig("to", "id") == user.id }
 
-  test "owner adding a session for an academy coach pushes session_added to that coach" do
+  test "owner adding a session for an academy coach tells that coach (session.added.staff)" do
     sara = coach_user
     OutboxMessage.delete_all
-    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id), created_by: @owner)
+    slot = ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id), created_by: @owner)[:slot]
     msgs = coach_pushes(sara)
     assert_equal 1, msgs.size
-    assert_equal({ "ar" => "تمت إضافة حصة جديدة لك", "en" => "New session added for you" }, msgs.first["title"])
-    assert_includes msgs.first["body"]["en"], "Zayed"
+    assert_equal [ %w[in_app push], { "type" => "provider", "id" => sara.id }, { "slotId" => slot.id } ], msgs.first.values_at("channels", "to", "refs")
+    assert_equal({ "startsAt" => iso(slot.starts_at), "coachId" => sara.id }, msgs.first["facts"])
   end
 
   test "admin adding a session for the owner (no coach) pushes the owner" do
@@ -221,7 +224,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
       a = { branch_id: branch.id, coach_id: nil, kind: "group", starts_at: t, ends_at: t + 1.hour, capacity: 6, audience: "mixed" }
       ProviderApp::SessionCreate.call(provider: gym, attrs: a, created_by: admin)
     end
-    assert_empty pushes.select { _1.dig("recipient", "id") == owner.id }
+    assert_empty notices.select { _1.dig("to", "id") == owner.id }
     e = assert_raises(ApiError) do
       ProviderApp::SessionCreate.call(provider: gym, created_by: admin,
         attrs: { branch_id: branch.id, coach_id: nil, kind: "group", starts_at: 1.minute.ago, ends_at: 1.hour.from_now, capacity: 6, audience: "mixed" })
@@ -250,28 +253,16 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_empty coach_pushes(@owner)
   end
 
-  test "push copy matches the plan's EN and AR lines" do
-    a = client
-    sub(a, package("group"))
+  # The words (copy, places grammar, digits in names) are Node's now: src/notify/catalog/session-staff.test.ts holds Rails' old text,
+  # and test/notify/session_staff_compare_test.rb proves old and new send the same. Here: the facts they are worded from.
+  test "a group session's places are a fact; a private session has none" do
+    sub(client, package("group"))
+    sub(client, package("private"))
     OutboxMessage.delete_all
-    create(starts_at: @start.in_time_zone(ProviderApp::ScheduleTime::ZONE).change(hour: 17), ends_at: @start.in_time_zone(ProviderApp::ScheduleTime::ZONE).change(hour: 18))
-    t = pushes.first
-    assert_equal "New session at Swim Academy", t.dig("title", "en")
-    assert_equal "حصة جديدة في Swim Academy", t.dig("title", "ar")
-    time = ->(l) { ProviderApp::SessionTimeText.format(SessionSlot.last.starts_at, l) }
-    assert_equal "Group session · #{time.(:en)} · Zayed · 6 places", t.dig("body", "en")
-    assert_equal "حصة جماعية · #{time.(:ar)} · Zayed · ٦ أماكن", t.dig("body", "ar")
-
-    c = client
-    sub(c, package("private"), used: 3)
-    OutboxMessage.delete_all
-    create(client_id: c.id, kind: "private", capacity: 1, starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)
-    b = pushes.first
-    slot = SessionSlot.order(:created_at).last
-    assert_equal "Omar booked you a private session", b.dig("title", "en")
-    assert_equal "Omar حجز لك حصة خاصة", b.dig("title", "ar")
-    assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :en)} · Zayed. 1 session used from your package — 4 left.", b.dig("body", "en")
-    assert_equal "#{ProviderApp::SessionTimeText.format(slot.starts_at, :ar)} · Zayed. تم استخدام حصة من باقتك — متبقٍ ٤.", b.dig("body", "ar")
+    group = create(capacity: 12)[:slot]
+    priv = create(kind: "private", capacity: 1, starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)[:slot]
+    assert_equal({ "startsAt" => iso(group.starts_at), "capacity" => 12 }, notices.find { _1.dig("refs", "slotId") == group.id }["facts"])
+    assert_equal({ "startsAt" => iso(priv.starts_at) }, notices.find { _1.dig("refs", "slotId") == priv.id }["facts"])
   end
 
   def advisory_locks = SessionSlot.connection.select_values("SELECT objid FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
@@ -297,26 +288,6 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal 409, e.status
     assert_equal 0, s.reload.sessions_used
     assert_equal 0, OutboxMessage.count
-  end
-
-  test "group copy says 1 place and leaves digits in names alone" do
-    @branch.update!(name: "Mall 2")
-    a = client
-    sub(a, package("group"))
-    OutboxMessage.delete_all
-    create(capacity: 1)
-    t = pushes.first
-    assert_match(/ · Mall 2 · 1 place\z/, t.dig("body", "en"))
-    assert_match(/ · Mall 2 · مكان واحد\z/, t.dig("body", "ar"))
-  end
-
-  test "arabic places grammar: 1, 2, 3-10 and 11+" do
-    sub(client, package("group"))
-    { 1 => "مكان واحد", 2 => "مكانان", 5 => "٥ أماكن", 12 => "١٢ مكانًا" }.each_with_index do |(cap, phrase), i|
-      OutboxMessage.delete_all
-      create(capacity: cap, starts_at: @start + i.days, ends_at: @start + i.days + 1.hour)
-      assert pushes.first.dig("body", "ar").end_with?(" · #{phrase}"), "capacity #{cap}: #{pushes.first.dig('body', 'ar')}"
-    end
   end
 
   test "an unassigned coach is refused and no slot is made" do
@@ -368,6 +339,23 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     longest = sub(c, package("private"), ends_at: @start + 9.days)
     create(client_id: c.id, kind: "private", capacity: 1)
     assert_equal [ 0, 1, 0 ], [ short, long, longest ].map { _1.reload.sessions_used }
+  end
+
+  # R24: one Notify.many! for every client told, so telling 100 costs the same statements as telling 1.
+  test "telling 1 client or 100 sends the same number of statements" do
+    pkg = package("group")
+    counts = [ 1, 100 ].each_with_index.map do |n, i|
+      SessionSlot.where(provider_id: @provider.id).delete_all
+      Subscription.where(provider_id: @provider.id).delete_all
+      n.times { sub(client, pkg) }
+      OutboxMessage.delete_all
+      result = nil
+      sent = trips { result = create(starts_at: @start + i.days, ends_at: @start + i.days + 1.hour) }
+      assert_equal n, result[:notified]
+      assert_equal n, notices("session.new.client").size
+      sent.size
+    end
+    assert_equal counts.first, counts.last, "statements for 1 client vs 100: #{counts.inspect}"
   end
 
   test "a client whose package ends before the session is not told about it" do

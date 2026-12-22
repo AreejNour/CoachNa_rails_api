@@ -7,7 +7,8 @@ module ProviderApp
 
     def activate
       render_success(Activation.activate(phone: params[:phone], country: params[:country],
-                                         code: params[:code], password: params[:password]))
+                                         code: params[:code], password: params[:password],
+                                         language: params[:language]))
     end
   end
 end

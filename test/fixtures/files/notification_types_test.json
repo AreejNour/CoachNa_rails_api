@@ -1,0 +1,28 @@
+{
+  "test_all": {
+    "to": ["client", "provider"],
+    "from": ["provider"],
+    "channels": ["push", "email"],
+    "refs": {
+      "sessionId": { "type": "uuid" },
+      "branchId": { "type": "uuid", "optional": true }
+    },
+    "facts": {
+      "name": { "type": "string", "min": 1, "max": 5 },
+      "count": { "type": "integer" },
+      "price": { "type": "number" },
+      "paid": { "type": "boolean" },
+      "startsAt": { "type": "iso_time" },
+      "kind": { "type": "enum", "values": ["a", "b"] },
+      "note": { "type": "string", "optional": true },
+      "who": { "type": "object", "fields": { "age": { "type": "integer" }, "tag": { "type": "string", "optional": true } } },
+      "tags": { "type": "array", "min": 1, "max": 2, "items": { "type": "string", "max": 3 } }
+    }
+  },
+  "test_small": {
+    "to": ["client"],
+    "channels": ["push"],
+    "refs": { "sessionId": { "type": "uuid" } },
+    "facts": {}
+  }
+}

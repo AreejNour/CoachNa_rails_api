@@ -7,8 +7,8 @@ module ProviderApp
       e164 = CoachApp::Input.phone(phone, country)
       refuse_registered(e164)
 
-      otp = Otp.create(e164)
-      CoachApp::OtpSender.deliver(e164, otp[:code], lang)
+      # Queued for the worker with the code row, in one transaction; answers at once (CodeQueue).
+      otp = CodeQueue.issue!(Otp, e164, lang)
       { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
     end
 
@@ -23,7 +23,7 @@ module ProviderApp
     end
 
     # A missing or blank kind signs up a private coach ("trainer"), the only kind the app offers today.
-    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: nil, owner_name: nil)
+    def self.verify(phone:, country:, code:, password:, name:, email: nil, kind: nil, owner_name: nil, language: nil)
       code     = normalized_code(code)
       password = CoachApp::Password.digest(CoachApp::Input.password(password))
       name     = CoachApp::Input.full_name(name)
@@ -49,7 +49,8 @@ module ProviderApp
             password_hash: password,
             phone_verified_at: Time.current,
             is_owner: true,
-            status: "active"
+            status: "active",
+            language: AccountLanguage.for_kind(kind, language)
           )
           CoachBranches.assign_only!(provider)
           Role.seed_system!(provider)

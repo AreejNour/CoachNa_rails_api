@@ -671,14 +671,13 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
   # ---- admin review fixes ----
 
+  # The invites queued meanwhile (notify invite.owner / invite.coach, Task 19), as [phone, kind, place name].
   def capture_texts
-    texts = []
-    original = CoachApp::OtpSender.method(:deliver_invite)
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |phone, kind:, provider_name:| texts << [ phone, kind, provider_name ] }
+    before = OutboxMessage.where(kind: "notify").pluck(:id)
     yield
-    texts
-  ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
+    OutboxMessage.where(kind: "notify").where.not(id: before).order(:created_at).map(&:payload)
+                 .select { _1["type"].start_with?("invite.") }
+                 .map { |p| GymUser.find(p.dig("to", "id")).then { [ _1.phone, p["type"] == "invite.owner" ? :owner_ready : :coach_invite, _1.provider.name ] } }
   end
 
   def png = Rack::Test::UploadedFile.new(StringIO.new("\x89PNG\r\n\x1A\n".b), "image/png", true, original_filename: "id.png")

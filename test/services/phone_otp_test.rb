@@ -11,6 +11,14 @@ class PhoneOtpTest < ActiveSupport::TestCase
     assert_equal [ status, message ], [ error.status, error.message ]
   end
 
+  test "create answers the code, its lifetime and the id of its row (Task 18)" do
+    otp = signup_otp.create(PHONE)
+
+    assert_equal %i[code expires_in_seconds verification_id], otp.keys.sort
+    row = PhoneVerification.find(otp[:verification_id])
+    assert_equal [ PHONE, Digest::SHA256.hexdigest(otp[:code]) ], [ row.phone, row.code_hash ]
+  end
+
   test "rows carry the purpose, signup by default" do
     signup_otp.create(PHONE)
     reset_otp.create(PHONE)

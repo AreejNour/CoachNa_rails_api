@@ -1,46 +1,40 @@
 module ProviderApp
-  # What an academy's owner hears about CoachNa's decisions on their coaches and the documents. The words avoid "he" and "she".
+  # What an academy's owner hears about Tamareeno's decisions on their coaches and the documents: notification requests for Notify
+  # (OwnerNoticeMapper turns them into rows). The words are in Node's src/notify/catalog/places.ts; names are read when it is sent.
+  # Nil when the academy has no owner to tell.
   class CoachNoticeService
-    # `email`: whether it is emailed too. `fix`: it asks the owner to change something.
-    Notice = Data.define(:owner, :type, :title, :body, :data, :email, :fix)
-
-    # What an approved coach still needs before clients can book.
-    APPROVED = {
-      academy_waits: { ar: "سيرى العملاء الحصص بعد الموافقة على الأكاديمية أيضًا.", en: "Clients will see the sessions once your academy is approved too." },
-      no_times: { ar: "أضف المواعيد الأسبوعية ليتمكن العملاء من الحجز.", en: "Add weekly times so clients can book." },
-      gaps: { ar: "ما زال ينقص شيء ليجدك العملاء. افتح التطبيق لمعرفته.", en: "Something is still missing before clients can find you. Open the app to see it." },
-      open: { ar: "يمكن للعملاء الحجز الآن.", en: "Clients can book now." }
-    }.freeze
+    # Emailed too, when the owner has an address.
+    CHANNELS = %w[in_app push email].freeze
+    # What an approved coach still needs before clients can book (Admin::CoachApprovalDecision#standing).
+    STANDINGS = %i[academy_waits no_times gaps open].freeze
 
     def initialize(coach, owner:) = (@coach, @owner = coach, owner)
 
-    # `standing`: a key of APPROVED.
-    def approved(standing) = notice({ ar: "تمت الموافقة على #{name}", en: "#{name} is approved" }, APPROVED.fetch(standing))
-    def rejected(reason) = notice({ ar: "مطلوب تعديل: #{name}", en: "#{name} needs a change" }, { ar: reason, en: reason }, fix: true)
+    # `standing`: one of STANDINGS.
+    def approved(standing)
+      raise KeyError, "unknown standing #{standing.inspect}" unless STANDINGS.include?(standing)
 
-    # An approved coach's last missing document of a sport. `sport`: a Sport, whose names come from the sports table.
-    def sport_opened(sport)
-      notice({ ar: "حصص #{sport.name_ar} مع #{name} متاحة الآن", en: "#{name} can now take #{sport.name_en.downcase} clients" },
-             { ar: "تمت الموافقة على كل مستندات #{sport.name_ar}.", en: "Every #{sport.name_en.downcase} document is approved." })
+      request("academy_coach.approved", { gymUserId: @coach.id }, standing: standing.to_s)
     end
 
-    def file_rejected(document, reason)
-      notice({ ar: "#{name}: مطلوب تعديل في #{document.name_ar}", en: "#{name}: #{document.name_en} needs a change" }, { ar: reason, en: reason }, fix: true)
-    end
+    def rejected(reason) = request("academy_coach.rejected", { gymUserId: @coach.id }, reason: reason)
 
-    # Admin asks a sport for a new document: to each owner of an academy with that sport in its list. `sport`: the document's Sport.
-    def self.document_added(owner, document, sport)
-      Notice.new(owner: owner, type: "coach_status", title: { ar: "مستند جديد مطلوب في #{sport.name_ar}", en: "#{sport.name_en} needs a new document" },
-                 body: { ar: "#{document[:name_ar]}. أضفه لكل مدرب في هذه الرياضة ليتمكن العملاء من الحجز.", en: "#{document[:name_en]}. Add it for each coach of this sport, so clients can book." },
-                 data: { screen: "provider_coaches" }, email: false, fix: false)
+    # An approved coach's last missing document of a sport. `document`: the sport document whose file did it; its sport opened.
+    def sport_opened(document) = request("academy_coach.sport_opened", { sportDocumentId: document.id, gymUserId: @coach.id })
+
+    def file_rejected(document, reason) = request("academy_coach.file_rejected", { sportDocumentId: document.id, gymUserId: @coach.id }, reason: reason)
+
+    # Admin asks a sport for a new document: to each owner of an academy with that sport in its list. `document`: its new row.
+    def self.document_added(owner, document)
+      { type: "sport_document.added", channels: %w[in_app push], to: { type: "provider", id: owner.id }, refs: { sportDocumentId: document[:id] }, facts: {} }
     end
 
     private
 
-    def name = @coach.name
+    def request(type, refs, **facts)
+      return if @owner.nil?
 
-    def notice(title, body, fix: false)
-      Notice.new(owner: @owner, type: "coach_status", title: title, body: body, data: { screen: "provider_coach", coachId: @coach.id }, email: true, fix: fix)
+      { type: type, channels: CHANNELS, to: { type: "provider", id: @owner.id }, refs: refs, facts: facts }
     end
   end
 end

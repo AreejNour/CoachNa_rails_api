@@ -10,6 +10,12 @@
       <%= s[:kind] == "group" ? "Group" : "Private" %><%= " · #{sport_name(s[:sport])}" if s[:sport] %> · <%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></p>
     <% if s[:status] == "cancelled" %>
       <p><span class="pill danger">Cancelled</span></p>
+    <% elsif s[:finished] %>
+      <% finisher = { "coach" => "its coach", "owner" => "the owner", "admin" => "Tamareeno", "auto" => "automatically, 24 hours after its end" } %>
+      <p><span class="pill ok">Finished</span> <small class="muted">Marked by <%= finisher.fetch(s[:finishedBy], s[:finishedBy]) %> · <%= slot_when(Time.iso8601(s[:finishedAt])) %></small></p>
+    <% elsif @can_mark %>
+      <p class="muted">Not marked as finished yet. Clients can mark their attendance once it is; it finishes by itself 24 hours after its end.</p>
+      <%= button_to admin_provider_session_finish_path(@provider, s[:slotId]), method: :post, class: "btn" do %><%= render "admin/provider_sessions/icon", name: "check" %> Mark as finished<% end %>
     <% elsif !@can_mark %>
       <% if s[:closed] %><p><span class="pill warn">Takes no new bookings</span></p><% end %>
       <p class="muted">This session hasn't started yet. You can mark attendance once it has.</p>

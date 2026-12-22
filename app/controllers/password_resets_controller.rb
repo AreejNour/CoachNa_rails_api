@@ -12,6 +12,7 @@ class PasswordResetsController < ApplicationController
 
   def confirm
     render_success(PasswordReset.confirm(phone: params[:phone], country: params[:country], email: params[:email],
-                                         code: params[:code], new_password: params[:newPassword]))
+                                         code: params[:code], new_password: params[:newPassword],
+                                         language: params[:language]))
   end
 end

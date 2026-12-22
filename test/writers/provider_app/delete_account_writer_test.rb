@@ -64,9 +64,12 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal Time.current, Payment.find_by(subscription_id: sub.id).refund_needed_at
     assert_equal "Your coming sessions were cancelled", Notification.where(recipient_id: @client.id).sole.title_en
     sent = OutboxMessage.all.index_by(&:kind)
-    assert_equal %w[email push whatsapp], sent.keys.sort
-    assert_equal [ "nour@example.com", "Place", "Main", true ], [ sent["email"].payload["to"], *sent["email"].payload["data"].values_at("providerName", "branchName", "closed") ]
-    assert_equal slot.id, sent["whatsapp"].payload["slotId"]
+    assert_equal %w[notify push], sent.keys.sort
+    # The email and WhatsApp go as one request; Node's session.cancelled.closed says why (src/notify/catalog/sessions.ts).
+    request = sent["notify"].payload
+    assert_equal [ "session.cancelled.closed", %w[email whatsapp], { "type" => "client", "id" => @client.id }, { "slotId" => slot.id } ],
+                 request.values_at("type", "channels", "to", "refs")
+    assert_equal({ "startsAt" => slot.starts_at.utc.iso8601(3), "coachId" => slot.coach_id, "branchName" => "Main", "providerName" => "Place" }.compact, request["facts"])
   end
 
   test "a private coach's booked clients are told without their name or their branch's" do
@@ -78,7 +81,8 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     save(rows_for(@owner))
     said = OutboxMessage.all.map { _1.payload.to_json }.join
     assert_not_includes said, "Lina"
-    assert_equal 3, OutboxMessage.count
+    assert_equal %w[notify push], OutboxMessage.pluck(:kind).sort
+    assert_equal({ "unnamed" => true }, OutboxMessage.find_by(kind: "notify").payload["facts"].slice("unnamed", "branchName", "providerName"))
   end
 
   test "a payment that lands between the read and the save is not lost" do

@@ -37,7 +37,7 @@ class ProviderApp::GiveSessionOrchestratorTest < ActiveSupport::TestCase
     result = nil
     assert_equal 2, interrupted(-> { seat }) { result = give }
     assert_equal 1, result.notified
-    assert_equal 1, Notification.where(recipient_type: "client").count
+    assert_equal 1, OutboxMessage.where(kind: "notify").count { _1.payload.dig("to", "type") == "client" }
   end
 
   test "the new coach gets a session at that hour meanwhile" do

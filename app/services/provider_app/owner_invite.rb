@@ -1,17 +1,15 @@
 module ProviderApp
-  # The WhatsApp message (or SMS, per SMS_DRIVER) telling the owner of an account the team created (still "invited", no password) to activate
-  # it in the coach app. Sent after the account is committed; a failed send never undoes anything, and
-  # the admin can resend from the provider page. Returns true when the text went out.
+  # The WhatsApp message telling the owner of an account the team created (still "invited", no password) to activate it in the
+  # coach app (notify invite.owner; the Node worker sends it, Task 19). Queued after the account is committed; the admin can
+  # resend from the provider page. Returns true when it was queued (it then goes out with retries; a failure shows in the
+  # outbox row and the worker's log), false when the owner has nothing to activate.
   module OwnerInvite
     def self.deliver(provider)
       owner = provider.owner
       return false unless owner && owner.status == "invited"
 
-      CoachApp::OtpSender.deliver_invite(owner.phone, kind: :owner_ready, provider_name: provider.name)
+      Notify.call!(type: "invite.owner", channels: %w[whatsapp], to: { type: "provider", id: owner.id }, refs: { gymUserId: owner.id })
       true
-    rescue ApiError => error
-      Rails.logger.warn("[owner_invite] invite failed for provider #{provider.id}: #{error.message}")
-      false
     end
   end
 end

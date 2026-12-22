@@ -116,14 +116,10 @@ class CoachApp::AkedlyTest < ActiveSupport::TestCase
     [ "482913", "key123", PHONE ].each { refute_includes log, _1 }
   end
 
-  test "it needs the key and the integration id; invites go to the log" do
+  test "it needs the key and the integration id" do
     with_env(ENV_AKEDLY) { assert_nil CoachApp::OtpSender.validate_settings! }
     with_env(ENV_AKEDLY.merge("AKEDLY_PIPELINE_ID" => "")) do
       assert_match(/AKEDLY_PIPELINE_ID must be set/, assert_raises(RuntimeError) { CoachApp::OtpSender.validate_settings! }.message)
     end
-    http = FakeHttp.new(answer(200, {}))
-    log = capture_log { with_http(http) { CoachApp::OtpSender.deliver_invite(PHONE, kind: :coach_invite, provider_name: "Nile") } }
-    assert_empty http.requests
-    assert_includes log, "[invite] coach_invite"
   end
 end

@@ -7,12 +7,12 @@ module ProviderApp
       e164 = CoachApp::Input.phone(phone, country)
       find_invited!(e164)
 
-      otp = Otp.create(e164)
-      CoachApp::OtpSender.deliver(e164, otp[:code], lang)
+      # Queued for the worker with the code row, in one transaction; answers at once (CodeQueue).
+      otp = CodeQueue.issue!(Otp, e164, lang)
       { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
     end
 
-    def self.activate(phone:, country:, code:, password:)
+    def self.activate(phone:, country:, code:, password:, language: nil)
       normalized = CoachApp::PhoneNumber.ascii_digits(CoachApp::Input.text(code)).strip
       password   = CoachApp::Password.digest(CoachApp::Input.password(password))
       e164       = CoachApp::Input.phone(phone, country)
@@ -23,6 +23,7 @@ module ProviderApp
         user = find_invited!(e164)
         user.update!(password_hash: password, phone_verified_at: Time.current, status: "active")
         tell_owner!(user)
+        AccountLanguage.save_on_sign_in(user, language)
       end
 
       {
@@ -44,13 +45,8 @@ module ProviderApp
       owner = coach.provider.gym_users.find_by(is_owner: true)
       return if owner.nil? || owner.id == coach.id
 
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "provider", id: owner.id },
-                   title: { ar: "انضم #{coach.name} إلى فريقك", en: "#{coach.name} joined your team" },
-                   body: { ar: "يمكنه الآن رؤية حصصه ومراسلة عملائه.", en: "They can now see their sessions and message their clients." },
-                   data: { screen: "provider_coaches", coachId: coach.id } },
-        type: "coach_joined"
-      )
+      # The words are in Node's src/notify/catalog/places.ts (academy_coach.joined); the coach's name is read when it is sent.
+      Notify.call!(type: "academy_coach.joined", channels: %w[in_app push], to: { type: "provider", id: owner.id }, refs: { gymUserId: coach.id })
     end
     private_class_method :find_invited!, :tell_owner!
   end

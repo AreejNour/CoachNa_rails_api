@@ -10,7 +10,9 @@ class AuthController < ApplicationController
 
     gym_user = GymUser.current.find_by(phone: e164)
     if gym_user&.can_sign_in? && CoachApp::Password.verify(password, gym_user.password_hash)
-      return render_success(UnifiedSignIn.for_gym_user(gym_user))
+      data = UnifiedSignIn.for_gym_user(gym_user)
+      AccountLanguage.save_on_sign_in(gym_user, params[:language])
+      return render_success(data)
     end
 
     raise ApiError.new(401, "invalid credentials")

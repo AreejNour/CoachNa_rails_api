@@ -9,14 +9,13 @@ module PasswordReset
 
   def self.request_code(phone: nil, country: nil, email: nil, lang: nil)
     by, value = target(phone, country, email)
-    otp = otp_for(by).create(value)
-    deliver(by, value, otp[:code], lang) if accounts(by, value).any?
+    otp = by == :phone && CodeQueue.ready? ? queue_code(value, lang) : send_code(by, value, lang)
     { expiresInSeconds: otp[:expires_in_seconds], devCode: (otp[:code] unless Rails.env.production?) }.compact
   end
 
   # Returns what /auth/login answers. The new password is checked first so a bad one doesn't use
   # up the code; the code, the new password and the end of every session commit together.
-  def self.confirm(code:, new_password:, phone: nil, country: nil, email: nil)
+  def self.confirm(code:, new_password:, phone: nil, country: nil, email: nil, language: nil)
     by, value = target(phone, country, email)
     code      = CoachApp::Input.text(code)
     password  = CoachApp::Input.password(new_password)
@@ -34,6 +33,7 @@ module PasswordReset
       if gym_user
         gym_user.update!(password_hash: digest)
         ProviderApp::RefreshTokens.revoke_all(gym_user.id)
+        AccountLanguage.save_on_sign_in(gym_user, language)
       end
     end
 
@@ -60,6 +60,36 @@ module PasswordReset
     [ coaches.find_by(match), (gym_user if gym_user&.can_sign_in?) ]
   end
   private_class_method :accounts
+
+  # A phone code goes through the `code` queue (CodeQueue): the code row and, for an account, its outbox row commit
+  # together, and nobody waits for the send. A number without an account gets a code row and nothing queued.
+  def self.queue_code(phone, lang)
+    ActiveRecord::Base.transaction do
+      otp = PHONE_OTP.create(phone)
+      enqueue_hidden(otp, lang) if accounts(:phone, phone).any?
+      otp
+    end
+  end
+  private_class_method :queue_code
+
+  # A failed enqueue answers like an unknown number (a 500 would tell the number has an account): its savepoint is undone,
+  # the code row stays, and the log has the error class only, never the code or the number.
+  def self.enqueue_hidden(otp, lang)
+    ActiveRecord::Base.transaction(requires_new: true) do
+      CodeQueue.enqueue!(verification_id: otp[:verification_id], code: otp[:code], lang: lang)
+    end
+  rescue ActiveRecord::ActiveRecordError, CodeSeal::Error => e
+    Rails.logger.warn("[password_reset] code not queued: #{e.class}")
+  end
+  private_class_method :enqueue_hidden
+
+  # An email code, or (TEMPORARY, CodeQueue.ready?) a phone code sent directly when CODE_QUEUE_KEY is missing outside production.
+  def self.send_code(by, value, lang)
+    otp = otp_for(by).create(value)
+    deliver(by, value, otp[:code], lang) if accounts(by, value).any?
+    otp
+  end
+  private_class_method :send_code
 
   # A failed send looks like a sent one to the caller; the log has the reason, never the code or address.
   def self.deliver(by, value, code, lang)

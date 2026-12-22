@@ -20,7 +20,7 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
     end
   end
 
-  def told(**) = decide(**)[1].map { [ _1.type, _1.to[:id] ] }
+  def told(**) = decide(**)[1].map { [ _1[:type], _1.dig(:to, :id) ] }
 
   test "its new values" do
     values = decide(note: "ill").first.values
@@ -45,12 +45,12 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
   end
 
   test "who hears: both coaches, never the one who did it; the owner when CoachNa did" do
-    assert_equal [ [ "session_assigned", @omar.id ], [ "session_unassigned", @sara.id ] ], told
-    assert_equal [ [ "session_unassigned", @sara.id ] ], told(to: @owner)
-    assert_equal [ [ "session_assigned", @omar.id ], [ "session_unassigned", @sara.id ], [ "session_coach_changed_by_admin", @owner.id ] ], told(by: @admin)
-    assert_equal [ [ "session_assigned", @owner.id ], [ "session_unassigned", @sara.id ] ], told(by: @admin, to: @owner)
+    assert_equal [ [ "session.assigned.staff", @omar.id ], [ "session.unassigned.staff", @sara.id ] ], told
+    assert_equal [ [ "session.unassigned.staff", @sara.id ] ], told(to: @owner)
+    assert_equal [ [ "session.assigned.staff", @omar.id ], [ "session.unassigned.staff", @sara.id ], [ "session.coach_changed.staff_by_admin", @owner.id ] ], told(by: @admin)
+    assert_equal [ [ "session.assigned.staff", @owner.id ], [ "session.unassigned.staff", @sara.id ] ], told(by: @admin, to: @owner)
     @sara.update!(status: "removed")
-    assert_equal [ [ "session_assigned", @omar.id ] ], told
+    assert_equal [ [ "session.assigned.staff", @omar.id ] ], told
   end
 
   test "a client with two places is told once, about their first booked one" do
@@ -58,19 +58,28 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
     kid = ClientChild.create!(client_id: first.client_id, first_name: "Ali", date_of_birth: "2017-01-01", gender: "male")
     first.update!(child: kid)
     booked = Booking.create!(client: first.client, slot: @slot, provider: @academy, subscription_id: SecureRandom.uuid, status: "booked", created_at: 1.hour.ago)
-    notices = decide[1].select { _1.to[:type] == "client" }
-    assert_equal [ booked.id ], notices.map { _1.data[:bookingId] }
+    notices = decide[1].select { _1.dig(:to, :type) == "client" }
+    assert_equal [ booked.id ], notices.map { _1.dig(:refs, :bookingId) }
   end
 
-  test "each message has its rows: the push knows its notification, and they keep their order" do
+  # The words are Node's (src/notify/catalog/sessions.ts); the requests carry ids and what the message states (D9).
+  test "each notice is one notify row, in order, with the facts Node words it from" do
     client = seat.client
-    client.update!(email: "nour@example.com")
     rows = decide(note: "ill").last
-    assert_equal %w[push whatsapp email push push], rows.messages.pluck(:kind)
-    assert_equal rows.notifications.pluck(:id), rows.messages.select { _1[:kind] == "push" }.map { _1[:payload][:notificationId] }
+    assert_empty rows.notifications
+    assert_equal %w[notify notify notify], rows.messages.pluck(:kind)
     assert_equal rows.messages.pluck(:created_at), rows.messages.pluck(:created_at).uniq.sort
-    assert_equal [ "nour@example.com", "Nour" ], rows.messages[2][:payload].values_at(:to, :firstName)
-    client.update!(email: "")
-    assert_equal %w[push whatsapp push push], decide.last.messages.pluck(:kind)
+    to_client, to_omar, to_sara = rows.messages.pluck(:payload)
+    assert_equal({ "v" => 1, "type" => "session.coach_changed.client", "channels" => %w[in_app push email whatsapp],
+                   "to" => { "type" => "client", "id" => client.id }, "refs" => { "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: client.id, slot_id: @slot.id).id },
+                   "facts" => { "startsAt" => @slot.starts_at.utc.iso8601(3), "branchId" => @slot.branch_id, "coachId" => @omar.id, "newCoachId" => @omar.id,
+                                "oldCoachName" => "Sara", "note" => "ill" } }, to_client)
+    assert_equal [ "session.assigned.staff", { "type" => "provider", "id" => @omar.id }, { "slotId" => @slot.id },
+                   { "startsAt" => @slot.starts_at.utc.iso8601(3), "branchId" => @slot.branch_id, "coachId" => @omar.id } ],
+                 to_omar.values_at("type", "to", "refs", "facts")
+    assert_equal({ "startsAt" => @slot.starts_at.utc.iso8601(3), "branchId" => @slot.branch_id, "coachId" => @sara.id, "newCoachId" => @omar.id }, to_sara["facts"])
+    # Given to the owner: the WhatsApp check has no coach; their name is still read by id.
+    owner_facts = decide(to: @owner).last.messages.first[:payload]["facts"]
+    assert_equal [ nil, @owner.id ], owner_facts.values_at("coachId", "newCoachId")
   end
 end

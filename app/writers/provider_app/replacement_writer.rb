@@ -103,13 +103,9 @@ module ProviderApp
       SQL
     end
 
-    # The client's in-app row and its push, as CoachApp::Outbox.push! writes them.
+    # The client's notification request (Notify.row): the notification service writes the in-app row and sends the push.
     def messages
-      notice = @plan.notice
-      row = { id: SecureRandom.uuid, recipient_type: "client", recipient_id: notice[:recipient][:id], type: "session_replacement_accepted",
-              title: notice[:title][:ar], title_en: notice[:title][:en], body: notice[:body][:ar], body_en: notice[:body][:en], data: notice[:data], created_at: now }
-      push = { id: SecureRandom.uuid, kind: "push", payload: notice.merge(notificationId: row[:id]).deep_stringify_keys, created_at: now }
-      { notifications: [ row ], messages: [ push ] }
+      { notifications: [], messages: [ Notify.row(**@plan.notice, at: now) ] }
     end
 
     def expect(statement) = (raise Changed unless connection.update(statement) == 1)

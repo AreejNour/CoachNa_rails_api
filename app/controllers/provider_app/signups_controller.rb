@@ -12,7 +12,7 @@ module ProviderApp
       data = Signup.verify(
         phone: params[:phone], country: params[:country], code: params[:code],
         password: params[:password], name: params[:name], email: params[:email], kind: params[:kind],
-        owner_name: params[:ownerName]
+        owner_name: params[:ownerName], language: params[:language]
       )
       render_success(data, status: :created)
     end

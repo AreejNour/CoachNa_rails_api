@@ -49,9 +49,9 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     cancel_session(@provider, @slot, by: by, reason: reason, leaving: true)
   end
 
-  def push_body_en(client) = Notification.where(recipient_id: client.id, type: "session_cancelled").last.body_en
-  def push_body_ar(client) = Notification.where(recipient_id: client.id, type: "session_cancelled").last.body
-  def email_data = OutboxMessage.where(kind: "email").last.payload["data"]
+  # The client's "session cancelled" request (a `notify` row); its words are the Node catalog's (src/notify/catalog/sessions.test.ts).
+  def told(client) = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "session.cancelled.client" && _1["to"]["id"] == client.id }.sole
+  def outcome(client) = told(client)["facts"]["outcome"]
 
   test "package booking: one session returns and the notice says how many are left" do
     c = client
@@ -59,9 +59,8 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     book(c, sub)
     cancel
     assert_equal 1, sub.reload.sessions_used
-    assert_includes push_body_en(c), "The session is back in your package: 7 of 8 left."
-    assert_includes push_body_ar(c), "عادت الحصة إلى باقتك: متبقٍ ٧ من ٨."
-    assert_equal({ "type" => "package", "left" => 7, "total" => 8 }, email_data["outcome"])
+    assert_equal({ "type" => "package", "left" => 7, "total" => 8 }, outcome(c))
+    assert_equal false, told(c)["facts"]["chooseInstead"]
   end
 
   test "package ending in 3 days gets seven days from now; an ended one comes back to active" do
@@ -90,7 +89,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     book(c, sub)
     cancel
     assert_equal 0, sub.reload.sessions_used
-    assert_includes push_body_en(c), "8 of 8 left."
+    assert_equal({ "type" => "package", "left" => 8, "total" => 8 }, outcome(c))
   end
 
   test "single paid session is flagged for refund and the notice says the amount" do
@@ -101,9 +100,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     cancel
     assert_not_nil payment.reload.refund_needed_at
     assert_equal "paid", payment.status
-    assert_includes push_body_en(c), "We'll refund EGP 250 to your card and email you when it's done."
-    assert_includes push_body_ar(c), "سنرد ٢٥٠ جنيه إلى بطاقتك ونرسل لك رسالة عند الانتهاء."
-    assert_equal({ "type" => "refund", "amountPiastres" => 25_000 }, email_data["outcome"])
+    assert_equal({ "type" => "refund", "amountPiastres" => 25_000 }, outcome(c))
   end
 
   test "a single session's client is told they can choose another session instead, and the notice opens that booking" do
@@ -112,10 +109,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     pay(sub)
     booking = book(c, sub)
     cancel
-    note = Notification.where(recipient_id: c.id, type: "session_cancelled").last
-    assert_includes note.body_en, "We'll refund EGP 250 to your card and email you when it's done. You can also choose another session in the app instead of the refund."
-    assert_includes note.body, "يمكنك أيضًا اختيار حصة أخرى من التطبيق بدلًا من استرداد المبلغ."
-    assert_equal booking.id, note.data["bookingId"]
+    assert_equal [ true, { "bookingId" => booking.id } ], told(c).values_at("facts", "refs").then { [ _1["chooseInstead"], _2 ] }
   end
 
   test "not at an academy CoachNa closed: nothing to choose there" do
@@ -125,9 +119,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     book(c, sub)
     @provider.update!(status: "deactivated")
     cancel_session(@provider, @slot, by: @admin, reason: "Closed")
-    note = Notification.where(recipient_id: c.id, type: "session_cancelled").last
-    refute_includes note.body_en, "choose another session"
-    assert_nil note.data["bookingId"]
+    assert_equal false, told(c)["facts"]["chooseInstead"]
   end
 
   test "a payment with a fractional amount shows two decimals" do
@@ -136,8 +128,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     pay(sub, amount: 12_550)
     book(c, sub)
     cancel
-    assert_includes push_body_en(c), "EGP 125.50 to your card"
-    assert_includes push_body_ar(c), "سنرد ١٢٥٫٥٠ جنيه إلى بطاقتك"
+    assert_equal({ "type" => "refund", "amountPiastres" => 12_550 }, outcome(c))
   end
 
   test "already refunded, not paid, or already flagged payments are not flagged and carry no outcome" do
@@ -159,8 +150,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     assert_nil p1.reload.refund_needed_at
     assert_nil p2.reload.refund_needed_at
     assert_equal at, p3.reload.refund_needed_at
-    [ refunded, pending, flagged ].each { assert_not_includes push_body_en(_1), "refund" }
-    assert OutboxMessage.where(kind: "email").all? { _1.payload["data"]["outcome"].nil? }
+    [ refunded, pending, flagged ].each { assert_nil outcome(_1) }
   end
 
   test "a second cancel changes nothing" do
@@ -192,7 +182,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     book(c, sub)
     cancel(by: admin)
     assert_equal 0, sub.reload.sessions_used
-    assert_includes push_body_en(c), "4 of 4 left."
+    assert_equal({ "type" => "package", "left" => 4, "total" => 4 }, outcome(c))
   end
 
   test "a booking whose subscription is unknown settles to nothing" do

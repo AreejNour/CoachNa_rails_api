@@ -291,22 +291,25 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   end
 
   def sent_to(type) = OutboxMessage.where(kind: "push").map(&:payload).select { _1.dig("recipient", "type") == type }
+  # The staff are told through Notify (Node words it: src/notify/catalog/session-staff.ts, whose tests hold the old text).
+  def staff_told = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "session.client_removed.staff" }
 
   test "ending a package tells each session's coach and the owner once" do
     travel_to Time.utc(2030, 1, 1, 10, 0)
     academy
     pay = training_payment(package: true, coaches: [ @sara, @sara, @lina, nil ])
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
-    told = sent_to("provider").to_h { [ _1.dig("recipient", "id"), _1 ] }
-    assert_equal 3, sent_to("provider").size
+    assert_empty sent_to("provider")
+    told = staff_told.to_h { [ _1.dig("to", "id"), _1 ] }
+    assert_equal 3, staff_told.size
     assert_equal [ @owner.id, @sara.id, @lina.id ].sort, told.keys.sort
-    assert_equal "Nour Hassan's 4 upcoming sessions are off", told[@owner.id]["title"]["en"]
-    assert_equal "Nour Hassan's 2 upcoming sessions are off", told[@sara.id]["title"]["en"]
-    assert_equal "Nour Hassan's session is off", told[@lina.id]["title"]["en"]
-    assert_includes told[@lina.id]["body"]["en"], "Private · Wed"
-    assert_includes told[@sara.id]["body"]["en"], "First: Private · Mon"
-    assert_equal "provider_sessions", told[@sara.id]["data"]["screen"]
-    assert_no_match(/[0-9]/, told[@owner.id]["title"]["ar"])
+    slots = Booking.where(client_id: @client.id).joins(:slot).order("session_slots.starts_at").to_a
+    first = ->(id) { told[id]["facts"].values_at("count", "startsAt", "slotIds") }
+    assert_equal [ 4, "2030-01-07T16:00:00.000Z", slots.map(&:slot_id) ], first.(@owner.id)
+    assert_equal [ 2, "2030-01-07T16:00:00.000Z", slots.first(2).map(&:slot_id) ], first.(@sara.id)
+    assert_equal [ 1, "2030-01-09T16:00:00.000Z", [ slots[2].slot_id ] ], first.(@lina.id)
+    assert_equal({ "bookingId" => slots.first.id }, told[@sara.id]["refs"])
+    assert_equal %w[in_app push], told[@sara.id]["channels"]
   end
 
   test "a refunded single session tells its client in the app and by email that it was cancelled" do
@@ -318,7 +321,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     assert_equal [ "We refunded EGP 150", "Your session with Swim Academy. It was cancelled." ], [ push["title"]["en"], push["body"]["en"] ]
     assert_equal @client.id, push["recipient"]["id"]
     assert_equal [ "session", "true", "1" ], emails.last.payload["data"].values_at("kind", "subscriptionEnded", "cancelledSessions")
-    assert_equal [ @owner.id, @sara.id ].sort, sent_to("provider").map { _1.dig("recipient", "id") }.sort
+    assert_equal [ @owner.id, @sara.id ].sort, staff_told.map { _1.dig("to", "id") }.sort
   end
 
   test "a refund that cancels no session tells no coach" do
@@ -326,6 +329,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     pay = training_payment(package: false, coaches: [])
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
     assert_empty sent_to("provider")
+    assert_empty staff_told
     assert_equal "Your session with Swim Academy.", sent_to("client").sole["body"]["en"]
   end
 end

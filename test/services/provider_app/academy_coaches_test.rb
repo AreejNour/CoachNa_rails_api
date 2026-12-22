@@ -207,10 +207,13 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     target.define_singleton_method(name, original)
   end
 
+  # The invites queued meanwhile (notify invite.coach, Task 19), as [phone, kind, place name].
   def capture_sms
-    texts = []
-    with_stub(CoachApp::OtpSender, :deliver_invite, ->(phone, kind:, provider_name:) { texts << [ phone, kind, provider_name ] }) { yield }
-    texts
+    before = OutboxMessage.where(kind: "notify").pluck(:id)
+    yield
+    OutboxMessage.where(kind: "notify").where.not(id: before).order(:created_at).map(&:payload)
+                 .select { _1["type"] == "invite.coach" }
+                 .map { |p| GymUser.find(p.dig("to", "id")).then { [ _1.phone, :coach_invite, _1.provider.name ] } }
   end
 
   test "add sends the coach invite naming the academy" do
@@ -265,11 +268,12 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_empty texts
   end
 
-  test "a failed SMS does not undo the add" do
-    with_stub(CoachApp::OtpSender, :deliver_invite, ->(*, **) { raise ApiError.new(502, "could not send code") }) do
-      coach = add
-      assert_equal false, coach.invite_sms_sent
-      assert coach.persisted?
-    end
+  test "the invite is queued in the add's transaction with exactly the contract's keys" do
+    coach = add
+    row = OutboxMessage.where(kind: "notify").sole
+
+    assert_equal({ "v" => 1, "type" => "invite.coach", "channels" => [ "whatsapp" ], "to" => { "type" => "provider", "id" => coach.id },
+                   "refs" => { "gymUserId" => coach.id }, "facts" => {} }, row.payload)
+    assert_equal true, coach.invite_sms_sent
   end
 end

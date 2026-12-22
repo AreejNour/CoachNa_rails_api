@@ -158,8 +158,10 @@ class ProviderApp::AcceptReplacementOrchestratorTest < ActiveSupport::TestCase
 
   test "the comparison sees a mistake" do
     request = make_request(client: @client, sub: make_sub(@client), coach: @sara)
-    broken = ->(**) { nil } # the client is never told
-    old, new = swap_method(CoachApp::Outbox, :save_all!, broken) { both(request, @sara) }
+    real = ProviderApp::ReplacementWriter.method(:save!)
+    # The client is told in the wrong time text: only the new way's notification request differs.
+    broken = ->(plan, by:) { real.call(plan.with(notice: plan.notice.merge(facts: { clock: "node" })), by: by) }
+    old, new = swap_method(ProviderApp::ReplacementWriter, :save!, broken) { both(request, @sara) }
     assert_not_equal old, new
   end
 

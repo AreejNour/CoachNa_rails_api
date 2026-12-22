@@ -145,11 +145,13 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     trainer.sport_ids = [ sport_id("football") ]
     trainer.gym_users.create!(name: "T", phone: "+201600000000", status: "active", is_owner: true, coaches: true)
     add
-    assert_equal told.map(&:id).sort, Notification.where(type: "coach_status").pluck(:recipient_id).sort
-    push = OutboxMessage.where(kind: "push").first.payload
-    assert_equal [ "Football needs a new document", "مستند جديد مطلوب في كرة القدم", "provider_coaches" ], [ push["title"]["en"], push["title"]["ar"], push["data"]["screen"] ]
-    assert_match(/\AFirst aid\./, push["body"]["en"])
-    assert_equal 0, OutboxMessage.where(kind: "email").count
+    # One notice each (Notify; the words, naming the sport and the document, are Node's: src/notify/catalog/places.ts).
+    requests = OutboxMessage.where(kind: "notify").where("payload->>'type' = 'sport_document.added'").map(&:payload)
+    assert_equal told.map(&:id).sort, requests.map { _1.dig("to", "id") }.sort
+    document = SportDocument.find_by!(name_en: "First aid")
+    assert_equal [ [ "sport_document.added", %w[in_app push], { "sportDocumentId" => document.id }, {} ] ],
+                 requests.map { _1.values_at("type", "channels", "refs", "facts") }.uniq
+    assert_equal 0, OutboxMessage.where(kind: %w[push email]).count
   end
 
   test "as many trips for one owner as for sixty" do
@@ -158,6 +160,6 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     one = trips { Admin::AddSportDocumentOrchestrator.call(input.("One")) }.size
     (2..60).each { academy(_1) }
     assert_equal one, trips { Admin::AddSportDocumentOrchestrator.call(input.("Two")) }.size
-    assert_equal 61, OutboxMessage.where(kind: "push").count
+    assert_equal 61, OutboxMessage.where(kind: "notify").where("payload->>'type' = 'sport_document.added'").count
   end
 end

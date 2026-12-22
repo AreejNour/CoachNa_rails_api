@@ -46,8 +46,18 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   def file(name) = files.where(sport_document: swimming(name)).order(:created_at).last
   def rule!(coach = @coach) = @provider.availability_rules.create!(branch: @branch, coach: coach, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 8, published: true, sport_id: coach.sport_ids.first)
   def takes? = ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, sport_id("swimming"))
-  def pushes = OutboxMessage.where(kind: "push").order(:created_at).map { _1.payload["title"]["en"] }
-  def emails = OutboxMessage.where(kind: "email").map { _1.payload.slice("to", "template") }
+  # The owner's notices about Sara (Notify requests; the words are Node's, src/notify/catalog/places.ts, tested there): what
+  # happened, and the document or sport it names.
+  def notices = OutboxMessage.where(kind: "notify").where("payload->>'type' LIKE 'academy_coach.%'").order(:created_at)
+  def pushes = notices.map { told(_1.payload) }
+  def emails = notices.select { _1.payload["channels"].include?("email") }.map { _1.payload.dig("to", "id") }
+
+  def told(request)
+    assert_equal [ { "type" => "provider", "id" => @owner.id }, @coach.id ], [ request["to"], request.dig("refs", "gymUserId") ]
+    document = request.dig("refs", "sportDocumentId")&.then { SportDocument.find(_1) }
+    named = request["type"] == "academy_coach.sport_opened" ? document.sport_key : document&.name_en
+    [ request["type"].delete_prefix("academy_coach."), named ].compact.join(": ")
+  end
 
   test "a social link must be a user name or a link to that network" do
     patch "/provider/social-links", params: { instagram: "@bluewave", facebook: "", tiktok: "https://www.tiktok.com/@bluewave" }, headers: @auth, as: :json
@@ -80,8 +90,8 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_empty pushes
     decision.approve!(coach: @coach, admin: @admin)
     assert takes?
-    assert_equal [ "Sara Fathy is approved" ], pushes
-    assert_equal [ { "to" => @owner.email, "template" => "academy_coach_update" } ], emails
+    assert_equal [ "approved" ], pushes
+    assert_equal [ @owner.id ], emails
     assert_equal [ "package" ], Admin::ProviderGoLive.missing(@provider)
   end
 
@@ -91,7 +101,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     decide(:reject, file(INSTRUCTOR), reason: "Expired")
     assert_empty pushes
     decision.reject!(coach: @coach, admin: @admin, reason: decision.suggested_reason(documents_of(@coach)))
-    assert_equal [ "Sara Fathy needs a change" ], pushes
+    assert_equal [ "rejected" ], pushes
     assert_equal "Lifeguard card: Blurry\nSwim instructor card: Expired", @coach.reload.approval_reason
 
     post "/provider/coaches/#{@coach.id}/send", headers: @auth
@@ -114,7 +124,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert takes?
     decide(:reject, waiting, reason: "Blurry")
     assert takes?
-    assert_equal "Sara Fathy: Lifeguard card needs a change", pushes.last
+    assert_equal "file_rejected: Lifeguard card", pushes.last
     add_file(LIFEGUARD)
     decide(:approve, waiting)
     assert_equal 2, files.count
@@ -198,14 +208,14 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_empty Admin::CoachApprovalQueue.waiting
     assert_empty pushes
     team_adds(swimming(INSTRUCTOR))
-    assert_equal [ "Sara Fathy can now take swimming clients" ], pushes
+    assert_equal [ "sport_opened: swimming" ], pushes
   end
 
   test "the owner isn't told clients can book while something else is missing" do
     give_sports(@coach, "tennis")
     rule!
     decision.approve!(coach: @coach, admin: @admin)
-    assert_match(/still missing/, OutboxMessage.where(kind: "push").last.payload["body"]["en"])
+    assert_equal({ "standing" => "gaps" }, notices.last.payload["facts"])
   end
 
   # ---- Files
@@ -321,13 +331,12 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     decide(:reject, file(LIFEGUARD), reason: "It is not yours")
     assert_not takes?
     assert_equal [ "rejected", "It is not yours", @admin.id ], file(LIFEGUARD).then { [ _1.status, _1.rejection_reason, _1.decided_by ] }
-    push = OutboxMessage.where(kind: "push").order(:created_at).last.payload
-    assert_equal [ "Sara Fathy: Lifeguard card needs a change", "It is not yours" ], [ push["title"]["en"], push["body"]["en"] ]
-    assert_equal "Sara Fathy: مطلوب تعديل في بطاقة المنقذ", push["title"]["ar"]
+    assert_equal "file_rejected: Lifeguard card", pushes.last
+    assert_equal({ "reason" => "It is not yours" }, notices.last.payload["facts"])
     add_file(LIFEGUARD)
     decide(:approve, waiting)
     assert takes?
-    assert_equal "Sara Fathy can now take swimming clients", pushes.last
+    assert_equal "sport_opened: swimming", pushes.last
   end
 
   test "taking back an approval while a newer file waits: the old one goes, the new one waits on" do
@@ -336,7 +345,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     decide(:reject, files.find_by(sport_document: swimming, status: "approved"), reason: "False")
     assert_equal %w[waiting], files.where(sport_document: swimming).pluck(:status)
     assert_not takes?
-    assert_equal "Sara Fathy: Lifeguard card needs a change", pushes.last
+    assert_equal "file_rejected: Lifeguard card", pushes.last
   end
 
   test "the owner replaced the file while the page was open, or a colleague decided: nothing is saved, and it says so" do

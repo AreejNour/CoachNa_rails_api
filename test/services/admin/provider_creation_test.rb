@@ -53,14 +53,13 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     end
   end
 
+  # The invites queued meanwhile (notify invite.owner / invite.coach, Task 19), as [phone, kind, place name].
   def capture_texts
-    texts = []
-    original = CoachApp::OtpSender.method(:deliver_invite)
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |phone, kind:, provider_name:| texts << [ phone, kind, provider_name ] }
+    before = OutboxMessage.where(kind: "notify").pluck(:id)
     yield
-    texts
-  ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
+    OutboxMessage.where(kind: "notify").where.not(id: before).order(:created_at).map(&:payload)
+                 .select { _1["type"].start_with?("invite.") }
+                 .map { |p| GymUser.find(p.dig("to", "id")).then { [ _1.phone, p["type"] == "invite.owner" ? :owner_ready : :coach_invite, _1.provider.name ] } }
   end
 
   test "texts the owner to activate after creating the account" do
@@ -72,15 +71,14 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal true, provider.owner.invite_sms_sent
   end
 
-  test "a failed invite text still creates the account" do
-    original = CoachApp::OtpSender.method(:deliver_invite)
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |*, **| raise ApiError.new(502, "could not send code") }
+  test "the owner invite is queued for the Node worker with exactly the contract's keys" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: params)
+    row = OutboxMessage.where(kind: "notify").sole
 
+    assert_equal({ "v" => 1, "type" => "invite.owner", "channels" => [ "whatsapp" ], "to" => { "type" => "provider", "id" => provider.owner.id },
+                   "refs" => { "gymUserId" => provider.owner.id }, "facts" => {} }, row.payload)
     assert_equal "approved", provider.status
-    assert_equal false, provider.owner.invite_sms_sent
-  ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
+    assert_equal true, provider.owner.invite_sms_sent
   end
 
   test "an academy owner has their own name; a private coach owner takes the account name" do

@@ -49,6 +49,9 @@ module ReplacementFixtures
                                       cancel_kind: by)
   end
 
-  def staff_pushes = OutboxMessage.where(kind: "push").select { _1.payload.dig("recipient", "type") == "provider" }
-  def client_notes(client, type = nil) = Notification.where(recipient_id: client.id).then { type ? _1.where(type: type) : _1 }
+  # The notification requests written (Notify), oldest first: the Node catalog words them when it sends them
+  # (src/notify/catalog/replacements.ts, whose tests hold the words).
+  def asked = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+  def staff_pushes = asked.select { _1.dig("to", "type") == "provider" }
+  def client_notes(client, type = nil) = asked.select { _1["to"] == { "type" => "client", "id" => client.id } && (type.nil? || _1["type"] == type) }
 end

@@ -3,30 +3,23 @@ require "net/http"
 module CoachApp
   # Sends sign-up codes. SMS_DRIVER=console (default) writes the code to the log, like the Node API's
   # console driver; SMS_DRIVER=meta sends it as a WhatsApp authentication template straight through Meta's
-  # Cloud API (the cheapest: Meta's price only); SMS_DRIVER=whatsapp does the same through Twilio, and
-  # SMS_DRIVER=twilio sends an SMS.
+  # Cloud API (the cheapest: Meta's price only); SMS_DRIVER=whatsapp does the same through Twilio. There is
+  # no SMS driver.
   module OtpSender
-    DRIVERS = %w[console twilio whatsapp meta akedly].freeze
-    # What SMS_DRIVER=akedly needs: the API key and the integration's id (pipelineID) from app.akedly.io. Codes only: invites
-    # then go to the log, as with the console driver.
+    DRIVERS = %w[console whatsapp meta akedly].freeze
+    # What SMS_DRIVER=akedly needs: the API key and the integration's id (pipelineID) from app.akedly.io.
     AKEDLY_SETTINGS = %w[AKEDLY_API_KEY AKEDLY_PIPELINE_ID].freeze
-    # What SMS_DRIVER=meta needs: the Meta business's system-user token, the WhatsApp number's id, and the app
-    # links the invites carry. The templates are found by name (Meta::TEMPLATES).
-    META_SETTINGS = %w[META_WHATSAPP_TOKEN META_WHATSAPP_PHONE_NUMBER_ID COACH_APP_IOS_URL COACH_APP_ANDROID_URL].freeze
+    # What SMS_DRIVER=meta needs: the Meta business's system-user token and the WhatsApp number's id. The template is
+    # found by name (Meta::TEMPLATES).
+    META_SETTINGS = %w[META_WHATSAPP_TOKEN META_WHATSAPP_PHONE_NUMBER_ID].freeze
     # Everything SMS_DRIVER=whatsapp needs besides the Twilio account SID and token: the WhatsApp
-    # sender, the code templates (shared with coaches_api), the invite templates and the app links
-    # the invites carry.
-    WHATSAPP_SETTINGS = %w[
-      TWILIO_WHATSAPP_FROM TWILIO_WHATSAPP_CONTENT_SID_AR TWILIO_WHATSAPP_CONTENT_SID_EN
-      TWILIO_WHATSAPP_INVITE_COACH_SID TWILIO_WHATSAPP_INVITE_OWNER_SID
-      COACH_APP_IOS_URL COACH_APP_ANDROID_URL
-    ].freeze
+    # sender and the code templates (shared with coaches_api).
+    WHATSAPP_SETTINGS = %w[TWILIO_WHATSAPP_FROM TWILIO_WHATSAPP_CONTENT_SID_AR TWILIO_WHATSAPP_CONTENT_SID_EN].freeze
     TIMEOUT_SECONDS = 10
 
     # `lang` ("ar" or "en"; anything else means "ar") picks the WhatsApp template's language.
     def self.deliver(phone, code, lang = "ar")
       case driver
-      when "twilio" then Twilio.send_code(phone, code)
       when "whatsapp" then WhatsApp.send_code(phone, code, lang)
       when "meta" then Meta.send_code(phone, code, lang)
       when "akedly" then Akedly.send_code(phone, code, lang)
@@ -35,37 +28,11 @@ module CoachApp
       end
     end
 
-    INVITE_TEMPLATES = {
-      coach_invite: "TWILIO_WHATSAPP_INVITE_COACH_SID",
-      owner_ready: "TWILIO_WHATSAPP_INVITE_OWNER_SID"
-    }.freeze
-
-    # Tells someone an account was made for them and how to get the coach app (see InviteText).
-    # WhatsApp sends the kind's template (1 = provider name, 2 = iPhone link, 3 = Android link); SMS
-    # sends the text; the console driver logs it.
-    def self.deliver_invite(phone, kind:, provider_name:)
-      kind = kind.to_sym
-      raise ArgumentError, "unknown invite kind #{kind.inspect}" unless INVITE_TEMPLATES.key?(kind)
-
-      case driver
-      when "whatsapp"
-        WhatsApp.post_template(phone, ENV.fetch(INVITE_TEMPLATES[kind]), {
-          # Meta refuses variables with line breaks, tabs or long runs of spaces.
-          "1" => provider_name.to_s.squish, "2" => InviteText.link("COACH_APP_IOS_URL"), "3" => InviteText.link("COACH_APP_ANDROID_URL")
-        })
-      when "meta"
-        Meta.post_template(phone, Meta::TEMPLATES.fetch(kind), "ar",
-                           [ provider_name.to_s.squish, InviteText.link("COACH_APP_IOS_URL"), InviteText.link("COACH_APP_ANDROID_URL") ])
-      when "twilio" then Twilio.send_body(phone, InviteText.body(kind, provider_name))
-      else Rails.logger.info("[invite] #{kind} for #{phone}: #{InviteText.body(kind, provider_name)}")
-      end
-    end
-
-    # Run at boot: a half-configured Twilio driver should stop the app, not fail on the first sign-up.
+    # Run at boot: a half-configured driver should stop the app, not fail on the first sign-up.
     def self.validate_settings!
       raise "SMS_DRIVER must be one of #{DRIVERS.join(", ")} (got #{driver.inspect})" unless DRIVERS.include?(driver)
       if Rails.env.production? && driver == "console"
-        raise "SMS_DRIVER must be akedly, meta, whatsapp or twilio in production (the console driver logs codes and phone numbers)"
+        raise "SMS_DRIVER must be akedly, meta or whatsapp in production (the console driver logs codes and phone numbers)"
       end
       return if driver == "console"
 
@@ -80,14 +47,10 @@ module CoachApp
       end
 
       required = %w[TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN]
-      required += WHATSAPP_SETTINGS if driver == "whatsapp"
+      required += WHATSAPP_SETTINGS
       required.each do |name|
         raise "#{name} must be set when SMS_DRIVER=#{driver}" if setting(name).nil?
       end
-      return if driver == "whatsapp"
-      return unless setting("TWILIO_MESSAGING_SERVICE_SID").nil? && setting("TWILIO_FROM").nil?
-
-      raise "TWILIO_MESSAGING_SERVICE_SID or TWILIO_FROM must be set when SMS_DRIVER=twilio"
     end
 
     def self.driver = (setting("SMS_DRIVER") || "console").downcase
@@ -96,7 +59,7 @@ module CoachApp
     def self.setting(name) = ENV[name].to_s.strip.presence
     private_class_method :setting
 
-    # One message to Twilio's Messages API. Logs the result with the number masked (never the code or
+    # One WhatsApp message to Twilio's Messages API. Logs the result with the number masked (never the code or
     # the token) and turns any failure into 502 "could not send code". `channel` names the log tag.
     module Http
       def self.post(form, phone, channel)
@@ -141,24 +104,6 @@ module CoachApp
         raise ApiError.new(502, "could not send code")
       end
       private_class_method :fail_with
-    end
-
-    module Twilio
-      def self.send_code(phone, code)
-        minutes = (ENV.fetch("OTP_TTL_SECONDS", 300).to_i / 60.0).ceil
-        send_body(phone, "Tamareeno code: #{code}. Valid #{minutes} minutes. رمز تمارينو: #{code}")
-      end
-
-      def self.send_body(phone, body)
-        Http.post(form(phone, body), phone, "sms")
-      end
-
-      def self.form(phone, body)
-        service = ENV["TWILIO_MESSAGING_SERVICE_SID"].to_s.strip
-        sender = service.empty? ? ["From", ENV.fetch("TWILIO_FROM").strip] : ["MessagingServiceSid", service]
-        { "To" => phone, "Body" => body, sender[0] => sender[1] }
-      end
-      private_class_method :form
     end
 
     # Codes delivered by Akedly (SMS_DRIVER=akedly), an Egyptian code service that sends from its own WhatsApp number, with
@@ -268,7 +213,8 @@ module CoachApp
     # code or the token); any failure is 502 "could not send code".
     module Meta
       GRAPH = "https://graph.facebook.com/v23.0".freeze
-      TEMPLATES = { code: "coachna_code", coach_invite: "coachna_coach_invite", owner_ready: "coachna_owner_ready" }.freeze
+      # The coach and owner invites (coachna_coach_invite, coachna_owner_ready) are sent by coaches_api's notify worker (Task 19).
+      TEMPLATES = { code: "coachna_code" }.freeze
 
       # The authentication template's "Copy code" button carries the code too.
       def self.send_code(phone, code, lang)

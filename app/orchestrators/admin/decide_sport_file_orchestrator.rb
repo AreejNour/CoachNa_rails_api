@@ -48,7 +48,7 @@ module Admin
       return unless @coach.approval_status == "approved"
 
       if @decision == :reject then service.file_rejected(change.document, change.reason)
-      elsif change.opened then service.sport_opened(change.opened)
+      elsif change.opened then service.sport_opened(change.document)
       end
     end
   end

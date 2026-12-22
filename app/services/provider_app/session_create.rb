@@ -1,5 +1,5 @@
 module ProviderApp
-  # Adds one one-off session and tells the right clients (in-app notification + push). A private
+  # Adds one one-off session and tells the right clients (in-app notification + push, through Notify). A private
   # session can also be booked straight in for one client, drawing from their earliest-ending private
   # package that covers its date, exactly as the client booking in the Node API does (slot lock, then subscription lock).
   # Everything runs in one transaction, so a failure leaves no slot, booking or notification.
@@ -44,32 +44,38 @@ module ProviderApp
 
         candidate.save!
         slot = candidate
-        push_coach!(provider, slot, created_by)
+        notices = [ coach_notice(provider, slot, created_by) ].compact
         if client_id.present?
           booking, left = book!(provider, slot, client_id, now)
-          push_booked!(provider, slot, booking, left)
+          notices << booked_notice(slot, booking, left)
           booked_client_id = client_id
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
         # Clients only see approved providers and open branches, so nobody is told of a session they can't find. Gyms as before.
         elsif provider.status == "approved" && shown && (provider.kind == "gym" || slot.branch.status == "active")
           told = ProviderApp::SessionAudienceClients.told(provider: provider, kind: slot.kind, audience: slot.audience, now: slot.starts_at, sport: slot.sport_id)
-          told.each { push_open!(provider, slot, _1[:client_id]) }
+          notices.concat(told.map { new_notice(slot, _1[:client_id]) })
           notified = told.size
         end
+        # One insert for all of them, however many clients are told (R24).
+        Notify.many!(notices)
       end
       { slot: slot, notified: notified, booked_client_id: booked_client_id, booked_name: booked_name }
     end
 
-    # Tells the slot's coach when someone else added the session for them (never the coach adding their own).
-    def self.push_coach!(provider, slot, created_by)
+    # Tells the slot's coach (the owner when it has none) when someone else added the session for them: never the coach adding
+    # their own, a removed coach, or a gym's people (SessionCoachPush's rule). The words: Node's session.added.staff.
+    def self.coach_notice(provider, slot, created_by)
       return if provider.kind == "gym"
 
-      ProviderApp::SessionCoachPush.for_slot!(
-        slot, provider, actor: created_by, type: "session_added",
-        title: { ar: "تمت إضافة حصة جديدة لك", en: "New session added for you" }
-      )
+      coach = ProviderApp::SessionCoachPush.coach_of(slot, provider)
+      return if coach.nil? || coach.status == "removed" || (created_by.is_a?(GymUser) && coach.id == created_by.id)
+
+      { type: "session.added.staff", channels: %w[in_app push], to: { type: "provider", id: coach.id },
+        refs: { slotId: slot.id }, facts: { startsAt: iso(slot.starts_at), coachId: coach.id } }
     end
+
+    def self.iso(time) = time.utc.iso8601(3)
 
     # Serialises creates for one coach (a NULL coach and the owner are the same person, as in
     # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice. Also taken by
@@ -130,53 +136,19 @@ module ProviderApp
       sport ? subs.where(sport_id: [ nil, sport ]) : subs
     end
 
-    def self.push_open!(provider, slot, client_id)
-      group = slot.kind == "group"
-      kind = { ar: group ? "حصة جماعية" : "حصة خاصة", en: group ? "Group session" : "Private session" }
-      body = %i[ar en].to_h do |l|
-        text = "#{kind[l]} · #{ProviderApp::SessionTimeText.format(slot.starts_at, l)} · #{slot.branch.name}"
-        if group
-          text += l == :ar ? " · #{places_ar(slot.capacity)}" : " · #{slot.capacity} #{slot.capacity == 1 ? 'place' : 'places'}"
-        end
-        [ l, text ]
-      end
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "client", id: client_id },
-                   title: { ar: "حصة جديدة في #{provider.name}", en: "New session at #{provider.name}" }, body: body,
-                   data: { screen: "training_slot", providerId: provider.id, branchId: slot.branch_id, slotId: slot.id } },
-        type: "training_session_new"
-      )
+    # A new session, to one client it suits. The words: Node's session.new.client; the places are a group's only.
+    def self.new_notice(slot, client_id)
+      facts = { startsAt: iso(slot.starts_at) }
+      facts[:capacity] = slot.capacity if slot.kind == "group"
+      { type: "session.new.client", channels: %w[in_app push], to: { type: "client", id: client_id }, refs: { slotId: slot.id }, facts: facts }
     end
 
-    # Arabic count grammar: مكان واحد, مكانان, ٣-١٠ أماكن, ١١+ مكانًا.
-    def self.places_ar(n)
-      digits = n.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
-      case n
-      when 1 then "مكان واحد"
-      when 2 then "مكانان"
-      when 3..10 then "#{digits} أماكن"
-      else "#{digits} مكانًا"
-      end
+    # The client (or their child) was booked straight in. The words: Node's session.booked_by_staff.client.
+    def self.booked_notice(slot, booking, left)
+      { type: "session.booked_by_staff.client", channels: %w[in_app push], to: { type: "client", id: booking.client_id },
+        refs: { bookingId: booking.id }, facts: { startsAt: iso(slot.starts_at), left: left.to_i } }
     end
 
-    def self.push_booked!(provider, slot, booking, left)
-      coach = ProviderApp::SessionCoachPush.coach_of(slot, provider)
-      who = coach&.name.to_s.split.first.presence || provider.name
-      left_ar = left.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }
-      time_ar = ProviderApp::SessionTimeText.format(slot.starts_at, :ar)
-      time_en = ProviderApp::SessionTimeText.format(slot.starts_at, :en)
-      child = booking.child&.first_name
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "client", id: booking.client_id },
-                   title: { ar: child ? "#{who} حجز حصة خاصة لـ#{child}" : "#{who} حجز لك حصة خاصة",
-                            en: child ? "#{who} booked #{child} a private session" : "#{who} booked you a private session" },
-                   body: { ar: "#{time_ar} · #{slot.branch.name}. تم استخدام حصة من باقتك — متبقٍ #{left_ar}.",
-                           en: "#{time_en} · #{slot.branch.name}. 1 session used from your package — #{left} left." },
-                   data: { screen: "training_bookings", slotId: slot.id } },
-        type: "training_session_booked"
-      )
-    end
-
-    private_class_method :push_coach!, :book!, :busy?, :eligible, :places_ar, :push_open!, :push_booked!
+    private_class_method :coach_notice, :iso, :book!, :busy?, :eligible, :new_notice, :booked_notice
   end
 end

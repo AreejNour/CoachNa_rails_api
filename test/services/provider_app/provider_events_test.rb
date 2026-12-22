@@ -1,5 +1,7 @@
 require "test_helper"
 
+# The words, screens and emails are Node's (src/notify/catalog/places.ts, tested there against what Rails sent before); this is
+# who is told, and what the request says.
 class ProviderApp::ProviderEventsTest < ActiveSupport::TestCase
   setup do
     @admin = AdminUser.create!(email: "pe_admin@example.com", password: "secret123", name: "Admin")
@@ -13,55 +15,48 @@ class ProviderApp::ProviderEventsTest < ActiveSupport::TestCase
     Admin::ProviderDecision.public_send(action, provider: @provider, admin: @admin, **args)
   end
 
-  def pushes = OutboxMessage.where(kind: "push").map(&:payload)
-  def emails = OutboxMessage.where(kind: "email").map(&:payload)
+  def requests = OutboxMessage.where(kind: "notify").where("payload->>'type' LIKE 'place.%'").map(&:payload)
 
-  test "each decision queues one push to the owner and one email" do
+  test "each decision queues one notice to the owner: in-app, push and email" do
     cases = [
-      [ :approve!, { commission: "20" }, "provider_home", "provider_approved", "pending_review" ],
-      [ :suspend!, { reason: "r" }, "provider_account_inactive", "provider_suspended", nil ],
-      [ :reactivate!, { reason: "r" }, "provider_home", "provider_reactivated", nil ],
-      [ :deactivate!, { reason: "r" }, "provider_account_inactive", "provider_deactivated", nil ]
+      [ :approve!, { commission: "20" }, "place.approved", {}, "pending_review" ],
+      [ :suspend!, { reason: "r" }, "place.suspended", { "reason" => "r" }, nil ],
+      [ :reactivate!, { reason: "r" }, "place.reactivated", { "reason" => "r" }, nil ],
+      [ :deactivate!, { reason: "r" }, "place.deactivated", { "reason" => "r" }, nil ]
     ]
-    cases.each do |action, args, screen, template, status|
+    cases.each do |action, args, type, facts, status|
       @provider.update!(status: status) if status
       OutboxMessage.delete_all
       decide(action, **args)
 
-      assert_equal 1, pushes.size, action.to_s
-      push = pushes.first
-      assert_equal({ "type" => "provider", "id" => @owner.id }, push["recipient"])
-      assert_equal screen, push.dig("data", "screen")
-      assert push.dig("title", "ar").present? && push.dig("title", "en").present?
-      assert_equal [ template ], emails.map { _1["template"] }
-      assert_equal "mona@example.com", emails.first["to"]
+      assert_equal [ [ type, %w[in_app push email], { "type" => "provider", "id" => @owner.id }, { "providerId" => @provider.id }, facts ] ],
+                   requests.map { _1.values_at("type", "channels", "to", "refs", "facts") }, action.to_s
+      assert_equal 0, OutboxMessage.where(kind: %w[push email]).count, "#{action}: no push or email of its own"
     end
   end
 
-  test "request changes and reject map to their screens and carry the reason" do
+  test "request changes and reject carry the reason" do
     decide(:request_changes!, reason: "fix ID")
-    assert_equal "provider_needs_changes", pushes.first.dig("data", "screen")
-    assert_equal "fix ID", emails.first.dig("data", "reason")
+    assert_equal [ "place.needs_changes", { "reason" => "fix ID" } ], requests.first.values_at("type", "facts")
 
     OutboxMessage.delete_all
     @provider.update!(status: "pending_review")
     decide(:reject!, reason: "no")
-    assert_equal "provider_account_inactive", pushes.first.dig("data", "screen")
-    assert_equal "provider_rejected", emails.first["template"]
+    assert_equal [ "place.rejected", { "reason" => "no" } ], requests.first.values_at("type", "facts")
   end
 
-  test "no provider notification row is created (push only goes to devices)" do
+  test "a gym is never told it is hidden, and Rails writes no notification row" do
+    @provider.update!(kind: "gym")
     assert_no_difference "Notification.count" do
       decide(:approve!, commission: "10")
     end
+    assert_equal({}, requests.sole["facts"])
   end
 
-  test "an owner without an email gets the push only" do
-    @owner.update!(email: nil)
+  test "a place without an owner: nothing is queued" do
+    @owner.update!(is_owner: false)
     decide(:approve!, commission: "10")
-
-    assert_equal 1, pushes.size
-    assert_empty emails
+    assert_empty requests
   end
 
   test "a failed transition queues nothing" do

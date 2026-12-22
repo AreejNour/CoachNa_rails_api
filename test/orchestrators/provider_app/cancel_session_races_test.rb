@@ -16,7 +16,8 @@ class ProviderApp::CancelSessionRacesTest < ActiveSupport::TestCase
     SessionSlot.where(id: @slot.id).update_all(status: "open", cancelled_at: nil)
   end
 
-  def told(place) = Notification.where(recipient_id: place.client_id).count
+  # Notification requests to that client (`notify` rows; Node writes the in-app row).
+  def told(place) = OutboxMessage.where(kind: "notify").count { _1.payload.dig("to", "id") == place.client_id }
 
   test "a client cancels at the same moment: the session goes back once" do
     done = []

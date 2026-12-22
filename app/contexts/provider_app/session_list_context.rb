@@ -10,7 +10,7 @@ module ProviderApp
 
     SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport_id capacity booked_count
                  cancelled_at cancelled_by cancel_reason rescheduled_from reschedule_note coach_changed_from_name coach_change_note
-                 cancelled_by_admin rescheduled_by_admin coach_changed_by_admin].freeze
+                 cancelled_by_admin rescheduled_by_admin coach_changed_by_admin finished_at finished_by].freeze
     BOOKING = %w[id slot_id client_id child_id status party_size attendance attendance_marked_at attendance_marked_by_admin
                  coming cancelled_by cancelled_at left_session created_at].freeze
     CHILD = %w[id client_id first_name date_of_birth gender allergies health_conditions coach_note people_of_determination].freeze

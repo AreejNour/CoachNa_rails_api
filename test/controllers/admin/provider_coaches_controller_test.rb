@@ -57,18 +57,14 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
-  test "add tells the admin when the invite WhatsApp message could not be sent" do
+  test "add queues the coach's WhatsApp invite (Task 19)" do
     sign_in
-    original = CoachApp::OtpSender.method(:deliver_invite)
-    CoachApp::OtpSender.define_singleton_method(:deliver_invite) { |*, **| raise ApiError.new(502, "could not send code") }
-    begin
-      post admin_provider_coaches_path(@academy), params: { coach: coach_params }
-    ensure
-      CoachApp::OtpSender.define_singleton_method(:deliver_invite, original)
-    end
-    assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
-    assert_match(/invite WhatsApp message could not be sent/, flash[:notice])
-    assert @academy.gym_users.exists?(phone: "+201011112222")
+    post admin_provider_coaches_path(@academy), params: { coach: coach_params }
+    coach = @academy.gym_users.find_by!(phone: "+201011112222")
+    invite = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "invite.coach" }.sole
+
+    assert_equal [ { "type" => "provider", "id" => coach.id }, { "gymUserId" => coach.id } ], invite.values_at("to", "refs")
+    assert_match(/We sent them a WhatsApp message/, flash[:notice])
   end
 
   test "add in a two-branch academy needs a branch" do

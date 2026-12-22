@@ -44,7 +44,9 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     get "/provider/sessions/#{slot.id}/move_check", params: { startsAt: at.iso8601 }.merge(query), headers: auth(@owner)
   end
 
-  def whatsapps = OutboxMessage.where(kind: "whatsapp").map(&:payload)
+  # The notification requests written (Notify.row); Node words and sends them (src/notify/catalog/sessions.ts, whose tests hold the words).
+  def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+  def told(client, type = nil) = requests.select { _1.dig("to", "id") == client.id && (type.nil? || _1["type"] == type) }
 
   # ---------------------------------------------------------------- when
 
@@ -103,13 +105,11 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_equal 2, sub.reload.sessions_used
     assert_operator sub.ends_at, :>=, 7.days.from_now - 1.second
 
-    notes = client_notes(client)
-    assert_equal [ "session_choose_time" ], notes.map(&:type)
-    assert_includes notes.sole.body_en, "Your package ends before then. The session is back in your package: 6 of 8 left. Reason: Pool closed"
-    wa = whatsapps.find { _1["template"] == "session_choose_time" }
-    assert_equal [ client.id, "package_ends", { "type" => "package", "left" => 6, "total" => 8 } ], [ wa.dig("recipient", "id"), *wa["data"].values_at("why", "outcome") ]
-    email = OutboxMessage.where(kind: "email").map(&:payload).find { _1["to"] == client.email }
-    assert_equal "session_cancelled", email["template"]
+    asked = told(client).sole
+    assert_equal [ "session.choose_time.client", %w[in_app push email whatsapp], { "slotId" => @slot.id, "bookingId" => leaves.id } ],
+                 asked.values_at("type", "channels", "refs")
+    assert_equal({ "startsAt" => @new.utc.iso8601(3), "oldStartsAt" => @start.utc.iso8601(3), "oldBranchId" => @branch.id, "why" => "package_ends",
+                   "outcome" => { "type" => "package", "left" => 6, "total" => 8 }, "note" => "Pool closed" }, asked["facts"])
 
     get "/provider/sessions?days=30", headers: auth(@owner)
     row = data["sessions"].sole
@@ -127,8 +127,8 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     move
     assert_response :ok
     assert_not_nil payment.reload.refund_needed_at
-    assert_equal "Your session was moved", client_notes(client, "session_choose_time").sole.title_en
-    assert_includes client_notes(client, "session_choose_time").sole.body_en, "You already have a session then. We'll refund EGP 250"
+    facts = told(client, "session.choose_time.client").sole["facts"]
+    assert_equal [ "busy", { "type" => "refund", "amountPiastres" => 25_000 } ], facts.values_at("why", "outcome")
     assert_equal [ 0, "open" ], [ @slot.reload.booked_count, @slot.status ]
   end
 
@@ -152,8 +152,9 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_equal [ "cancelled", nil, nil ], [ loses.reload.status, loses.cancelled_by, loses.left_session ], "a released hold, as when it runs out"
     assert_equal [ 0, "pending_payment" ], [ sub.reload.sessions_used, sub.status ], "nothing was taken, so nothing goes back"
     assert_equal 1, @slot.reload.booked_count
-    assert_includes client_notes(client, "session_choose_time").sole.body_en, "Your seat is no longer held"
-    assert_equal 0, OutboxMessage.where(kind: "email").count { _1.payload["to"] == client.email }
+    asked = told(client, "session.choose_time.client").sole
+    # Still paying: no email (nothing was booked), and Node says the seat is no longer held.
+    assert_equal [ %w[in_app push whatsapp], true, { "slotId" => @slot.id } ], [ asked["channels"], asked.dig("facts", "paying"), asked["refs"] ]
   end
 
   # ---------------------------------------------------------------- another coach or branch with it
@@ -164,11 +165,11 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_response :ok
     @slot.reload
     assert_equal [ @lina.id, @zamalek.id, "Sara Coach", "swimming" ], [ @slot.coach_id, @slot.branch_id, @slot.coach_changed_from_name, @slot.sport_key ]
-    body = client_notes(client, "session_rescheduled").sole.body_en
-    assert_includes body, "at Main with Swim Academy moved from"
-    assert_includes body, "It is now at Zamalek. Your coach is now Lina Coach."
-    assert_equal({ "newBranchName" => "Zamalek", "newCoachName" => "Lina Coach" }, whatsapps.sole["data"].slice("newBranchName", "newCoachName"))
-    assert_equal [ @lina.id, @sara.id ].sort, staff_pushes.map { _1.payload.dig("recipient", "id") }.sort
+    facts = told(client, "session.rescheduled.client").sole["facts"]
+    assert_equal [ @branch.id, @zamalek.id, @lina.id, @lina.id ], facts.values_at("oldBranchId", "branchId", "coachId", "newCoachId")
+    staff = requests.select { _1.dig("to", "type") == "provider" }
+    assert_equal [ [ "session.assigned.staff", @lina.id ], [ "session.unassigned.staff", @sara.id ] ], staff.map { [ _1["type"], _1.dig("to", "id") ] }
+    assert_equal [ @new.utc.iso8601(3), @zamalek.id ], staff.first["facts"].values_at("startsAt", "branchId")
   end
 
   test "to the owner it is stored as no coach; a stranger, another sport or another place is refused" do

@@ -49,9 +49,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @payment.reload.refund_needed_at
     assert_equal "open", original.reload.status # not overlapping the new time: left alone
 
-    note = client_notes(@client, "session_replacement_accepted").sole
-    assert_equal "training_bookings", note.data["screen"]
-    assert_equal "New time accepted", note.title_en
+    assert_equal [ { "v" => 1, "type" => "replacement.accepted.client", "channels" => %w[in_app push], "to" => { "type" => "client", "id" => @client.id },
+                     "refs" => { "requestId" => req.id }, "facts" => { "clock" => "rails" } } ], asked
     assert_empty staff_pushes
   end
 
@@ -102,8 +101,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ends.to_i, @package.ends_at.to_i
     assert_equal "active", @package.status
     assert_equal "declined", req.reload.status
-    note = client_notes(@client, "session_replacement_declined").sole
-    assert_equal "training_bookings", note.data["screen"]
+    note = client_notes(@client, "replacement.declined.client").sole
+    assert_equal({ "clock" => "rails", "oldStartsAt" => req.booking.slot.starts_at.utc.iso8601(3) }, note["facts"])
 
     # a second tap answers 200 again and settles nothing more
     assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
@@ -162,9 +161,10 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "expired", error
     assert_equal "expired", req.reload.status
     assert_equal 2, @package.reload.sessions_used # early package: one session returned
-    assert_equal 1, client_notes(@client, "session_replacement_expired").count
+    assert_equal 1, client_notes(@client, "replacement.expired.client").count
     assert_equal 1, staff_pushes.size
-    assert_equal({ "screen" => "provider_sessions", "slotId" => req.booking.slot_id }, staff_pushes.first.payload["data"].slice("screen", "slotId"))
+    assert_equal [ "replacement.expired.staff", { "type" => "provider", "id" => @sara.id }, { "requestId" => req.id }, @sara.id ],
+                 staff_pushes.first.values_at("type", "to", "refs").push(staff_pushes.first.dig("facts", "coachId"))
 
     assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
       answer req, "accept", @sara
@@ -259,8 +259,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, pkg.sessions_used
     assert_operator pkg.ends_at, :>=, 6.days.from_now
     assert_equal "withdrawn", req.reload.status
-    note = client_notes(@client, "session_replacement_withdrawn").sole
-    assert_equal "training_bookings", note.data["screen"]
+    note = client_notes(@client, "replacement.withdrawn.client").sole
+    assert_equal({ "type" => "package", "left" => 6, "total" => 8 }, note.dig("facts", "outcome"))
 
     assert_no_difference [ -> { Notification.count }, -> { OutboxMessage.count } ] do
       answer req, "withdraw", @sara
@@ -399,14 +399,14 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     req.booking.slot.update!(cancel_reason: "Coach is sick")
     answer req, "withdraw", @sara
     assert_response :ok
-    note = client_notes(@client, "session_replacement_withdrawn").sole
-    assert_includes note.body_en, "The session stays cancelled. The session is back in your package: 6 of 8 left."
-    assert_includes note.body, "عادت الحصة إلى باقتك: متبقٍ ٦ من ٨."
-    mail = OutboxMessage.where(kind: "email").sole.payload
-    assert_equal [ @client.email, "session_cancelled", "private", { "type" => "package", "left" => 6, "total" => 8 } ],
-                 [ mail["to"], mail["template"], mail.dig("data", "kind"), mail.dig("data", "outcome") ]
-    assert_equal [ "Swim Academy", "Coach is sick" ], [ mail.dig("data", "providerName"), mail.dig("data", "reason") ]
-    assert mail.dig("data", "whenEn").present? && mail.dig("data", "whenAr").present?
+    # The words ("The session stays cancelled. The session is back in your package: 6 of 8 left.", the email) are the Node
+    # catalog's: src/notify/catalog/replacements.test.ts.
+    given = { "type" => "package", "left" => 6, "total" => 8 }
+    old = req.booking.slot.starts_at.utc.iso8601(3)
+    assert_equal [ [ "replacement.withdrawn.client", %w[in_app push], { "clock" => "rails", "oldStartsAt" => old, "outcome" => given } ],
+                   [ "replacement.session_cancelled.client", %w[email], { "clock" => "rails", "oldStartsAt" => old, "reason" => "Coach is sick", "outcome" => given } ] ],
+                 client_notes(@client).map { _1.values_at("type", "channels", "facts") }
+    assert_equal 0, OutboxMessage.where(kind: %w[email push]).count
   end
 
   test "a lapsed staff proposal on a single session tells the client about the refund" do
@@ -414,18 +414,16 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     pay(single, amount_piastres: 25_000)
     req = make_request(client: @client, sub: single, by: "staff", coach: @sara)
     ProviderApp::Replacement.resolve!(req, "expired", actor: nil)
-    note = client_notes(@client, "session_replacement_expired").sole
-    assert_includes note.body_en, "We'll refund EGP 250 to your card and email you when it's done."
-    assert_includes note.body, "سنرد ٢٥٠ جنيه إلى بطاقتك ونرسل لك رسالة عند الانتهاء."
-    mail = OutboxMessage.where(kind: "email").sole.payload
-    assert_equal({ "type" => "refund", "amountPiastres" => 25_000 }, mail.dig("data", "outcome"))
+    refund = { "type" => "refund", "amountPiastres" => 25_000 }
+    assert_equal [ [ "replacement.expired.client", refund ], [ "replacement.session_cancelled.client", refund ] ],
+                 client_notes(@client).map { [ _1["type"], _1.dig("facts", "outcome") ] }
   end
 
   test "a client request that lapses sends no outcome sentence and no email" do
     req = make_request(client: @client, sub: @package, coach: @sara)
     ProviderApp::Replacement.resolve!(req, "expired", actor: nil)
-    assert_not_includes client_notes(@client, "session_replacement_expired").sole.body_en, "package"
-    assert_equal 0, OutboxMessage.where(kind: "email").count
+    assert_nil client_notes(@client, "replacement.expired.client").sole.dig("facts", "outcome")
+    assert_empty client_notes(@client, "replacement.session_cancelled.client")
   end
 
   # --- a client asks to move a session they keep (cancel_kind "move") ---
@@ -458,7 +456,8 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "cancelled", "client", 0, "open" ], [ old.status, old.cancelled_by, old.slot.booked_count, old.slot.status ]
     assert_equal 3, @package.reload.sessions_used
     assert_nil @payment.reload.refund_needed_at
-    assert_includes client_notes(@client, "session_replacement_accepted").sole.body_en, "Zamalek"
+    # The words name the new session's branch (Zamalek): the catalog reads it from the new booking when it sends.
+    assert_equal [ "replacement.accepted.client" ], client_notes(@client).map { _1["type"] }
   end
 
   test "move accepted when the open slot is gone: a one-off session; also over the old time" do
@@ -492,7 +491,9 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
       assert_equal used, sub.reload.sessions_used
     end
     assert_nil payment.reload.refund_needed_at
-    assert_includes client_notes(@client, "session_replacement_declined").first.body_en, "Your session stays on"
+    # "Your session stays on <its time>": the old time is a fact; the catalog words a move so.
+    assert_equal [ "move" ] * 2, SessionReplacementRequest.where(id: client_notes(@client, "replacement.declined.client").map { _1.dig("refs", "requestId") }).pluck(:cancel_kind)
+    assert client_notes(@client, "replacement.declined.client").all? { _1.dig("facts", "oldStartsAt").present? }
   end
 
   test "move under an hour before the current session, or with that session gone, can't be accepted" do
@@ -516,7 +517,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     cancel_session(@academy, cancelled.booking.slot, by: AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123"), leaving: true)
     move_session(@academy, moved.booking.slot, by: @owner, at: 8.days.from_now.iso8601)
     assert_equal %w[declined declined], [ cancelled.reload.status, moved.reload.status ]
-    assert_empty client_notes(@client, "session_replacement_declined")
+    assert_empty client_notes(@client, "replacement.declined.client")
     assert_equal "booked", moved.booking.reload.status
   end
 

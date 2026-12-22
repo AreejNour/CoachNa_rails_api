@@ -61,6 +61,14 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
 
   def chats = data["chats"]
 
+  # The notify requests written for the client (Node's chat.training_message.client builds and sends the notice).
+  def client_notices = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
+
+  def client_notice(message_id)
+    { "v" => 1, "type" => "chat.training_message.client", "channels" => %w[in_app push],
+      "to" => { "type" => "client", "id" => @nour.id }, "refs" => { "messageId" => message_id }, "facts" => {} }
+  end
+
   test "every route needs a token" do
     get "/provider/chats"
     assert_response :unauthorized
@@ -193,7 +201,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "staff send pushes the client with screen training_chat and providerId; in-app row follows the nutrition rule" do
+  test "staff send asks the notification service to tell the client; each send one request, no row written here" do
     post "/provider/chats/#{@nour.id}/messages", params: { body: "Bring your goggles", clientRef: SecureRandom.uuid }, headers: auth(@sara), as: :json
     assert_response :created
     msg = data["message"]
@@ -205,45 +213,22 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "staff", @sara.id, conv.id ], [ stored.sender_type, stored.sender_id, stored.conversation_id ]
     assert_in_delta Time.current, conv.reload.last_message_at, 5
 
-    push = OutboxMessage.where(kind: "push").last.payload
-    assert_equal({ "type" => "client", "id" => @nour.id }, push["recipient"])
-    assert_equal({ "screen" => "training_chat", "conversationId" => conv.id, "providerId" => @academy.id }, push["data"])
-    assert_equal({ "ar" => "Swim Academy", "en" => "Swim Academy" }, push["title"])
-    assert_equal({ "ar" => "Bring your goggles", "en" => "Bring your goggles" }, push["body"])
-    rows = Notification.where(recipient_type: "client", recipient_id: @nour.id, type: "new_message")
-    assert_equal 1, rows.count
-    assert_equal conv.id, rows.first.data["conversationId"]
+    assert_equal [ client_notice(stored.id) ], client_notices
 
-    # a second message while the first is unread collapses: no new row, no new push
-    assert_no_difference [ "Notification.count", "OutboxMessage.count" ] do
-      post "/provider/chats/#{@nour.id}/messages", params: { body: "and a towel" }, headers: auth(@owner), as: :json
-    end
+    # A second message while the first is unread: one more request; the worker folds it into the unread row
+    # (notifications_unread_chat_idx), so the client gets no second row or push (src/notify/catalog/chat.ts).
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "and a towel" }, headers: auth(@owner), as: :json
     assert_response :created
-
-    # once the client read it, the next message notifies again
-    rows.update_all(read_at: Time.current)
-    post "/provider/chats/#{@nour.id}/messages", params: { body: "third" }, headers: auth(@owner), as: :json
-    assert_equal 2, Notification.where(recipient_id: @nour.id, type: "new_message").count
-  end
-
-  test "collapse reset: once the client's new_message row is read, the next staff send pushes again" do
-    post "/provider/chats/#{@nour.id}/messages", params: { body: "first" }, headers: auth(@sara), as: :json
-    assert_equal 1, OutboxMessage.where(kind: "push").count
-    post "/provider/chats/#{@nour.id}/messages", params: { body: "second, collapsed" }, headers: auth(@sara), as: :json
-    assert_equal 1, OutboxMessage.where(kind: "push").count
-
-    Notification.where(recipient_type: "client", recipient_id: @nour.id, type: "new_message").update_all(read_at: Time.current)
-    post "/provider/chats/#{@nour.id}/messages", params: { body: "third" }, headers: auth(@sara), as: :json
-    assert_equal 2, OutboxMessage.where(kind: "push").count
-    assert_equal 2, Notification.where(recipient_type: "client", recipient_id: @nour.id, type: "new_message").count
-    assert_equal 1, Notification.where(recipient_type: "client", recipient_id: @nour.id, read_at: nil).count
+    assert_equal [ client_notice(stored.id), client_notice(data["message"]["id"]) ], client_notices
+    assert_equal 0, Notification.count
+    assert_equal 0, OutboxMessage.where(kind: "push").count
   end
 
   test "a failure after the photo is stored leaves no file, no message and no push" do
     put_keys = []
     real_put = Storage.current.method(:put)
     swap_method(Storage.current, :put, ->(key, *args, **kw) { put_keys << key; real_put.call(key, *args, **kw) }) do
-      swap_method(CoachApp::Outbox, :push!, ->(**) { raise "queue down" }) do
+      swap_method(Notify, :call!, ->(**) { raise "queue down" }) do
         file = Rack::Test::UploadedFile.new(StringIO.new(JPEG), "image/jpeg", true, original_filename: "a.jpg")
         post "/provider/chats/#{@nour.id}/messages", params: { photo: file }, headers: auth(@sara)
       end
@@ -263,7 +248,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :ok
     assert_equal 1, Message.count
-    assert_equal 1, OutboxMessage.where(kind: "push").count
+    assert_equal [ client_notice(Message.first.id) ], client_notices
   end
 
   test "an academy coach sees the next session with them; the owner sees the academy's" do
@@ -286,16 +271,15 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "", "Sara" ], data["messages"].map { _1["sender"]["name"] }
   end
 
-  test "an inactive client still gets the in-app row but no push" do
+  test "an inactive client: the same request; the notification service sends the in-app row alone" do
     @nour.update!(status: "suspended")
-    assert_difference -> { Notification.where(recipient_id: @nour.id).count }, 1 do
-      assert_no_difference -> { OutboxMessage.count } do
-        post "/provider/chats/#{@nour.id}/messages", params: { body: "hi" }, headers: auth(@sara), as: :json
-      end
-    end
+    post "/provider/chats/#{@nour.id}/messages", params: { body: "hi" }, headers: auth(@sara), as: :json
+    assert_response :created
+    assert_equal [ client_notice(data["message"]["id"]) ], client_notices
+    assert_equal 0, Notification.count
   end
 
-  test "a photo is stored under chat/<conversation>/, pushed as Photo, and served back" do
+  test "a photo is stored under chat/<conversation>/, the client told of it, and served back" do
     file = Rack::Test::UploadedFile.new(StringIO.new(JPEG), "image/jpeg", true, original_filename: "a.jpg")
     post "/provider/chats/#{@nour.id}/messages", params: { photo: file, clientRef: SecureRandom.uuid }, headers: auth(@sara)
     assert_response :created
@@ -304,7 +288,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "/provider/chats/#{@nour.id}/messages/#{msg["id"]}/photo", msg["photoUrl"]
     stored = Message.find(msg["id"])
     assert stored.attachment_key.start_with?("chat/#{stored.conversation_id}/#{stored.id}.jpg")
-    assert_equal({ "ar" => "صورة", "en" => "Photo" }, OutboxMessage.where(kind: "push").last.payload["body"])
+    assert_equal [ client_notice(stored.id) ], client_notices
 
     get msg["photoUrl"], headers: auth(@owner)
     assert_response :ok
@@ -434,12 +418,12 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal few, many
   end
 
-  test "same clientRef twice stores one message and sends one push" do
+  test "same clientRef twice stores one message and tells the client once" do
     ref = SecureRandom.uuid
     2.times { post "/provider/chats/#{@nour.id}/messages", params: { body: "once", clientRef: ref }, headers: auth(@sara), as: :json }
     assert_response :ok
     assert_equal 1, Message.where(sender_type: "staff").count
-    assert_equal 1, OutboxMessage.where(kind: "push").count
+    assert_equal [ client_notice(Message.find_by!(sender_type: "staff").id) ], client_notices
     assert_equal 1, Conversation.training.where(client_id: @nour.id).count
   end
 

@@ -1,0 +1,7 @@
+{
+  "note": "A fixed TEST key only (never use it anywhere else). sealedByRuby was made once with Ruby OpenSSL, sealedByNode once with Node crypto; each side must open the other's.",
+  "key": "lJOg+SWLlmXMLH1QzhBYnGbYzPv3R1PiyMzNwT0X/U0=",
+  "code": "482913",
+  "sealedByNode": "/Mff03ur1gjiZBNTkuDg+kdee3H6jc0Fe6BA//40IbeYVg==",
+  "sealedByRuby": "JOKmeK9IiIhDmF5cvzDZMKMLcQDEWT1+96VeSqOi2rPn+A=="
+}

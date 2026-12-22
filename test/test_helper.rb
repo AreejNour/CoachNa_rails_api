@@ -2,6 +2,14 @@ ENV["RAILS_ENV"] ||= "test"
 ENV["JWT_ACCESS_SECRET"] = "test-access-secret"
 ENV["STORAGE_DRIVER"] = "local"
 ENV["LOCAL_STORAGE_DIR"] = "tmp/test-storage"
+# Tests never reach a real SMS or WhatsApp provider, whatever the shell says: codes go to the log, and a test that needs
+# another driver sets it (with its HTTP stubbed) and puts it back. The same for the WhatsApp messages (WHATSAPP_DRIVER).
+ENV["SMS_DRIVER"] = "console"
+ENV.delete("WHATSAPP_DRIVER")
+# Codes are queued sealed under the shared TEST key (the same as coaches_api src/otp/code-seal.fixture.json). The dev
+# fallback tests take it away for their block (QueuedCodes#without_code_queue_key).
+require "json"
+ENV["CODE_QUEUE_KEY"] = JSON.parse(File.read(File.expand_path("fixtures/files/code_seal.json", __dir__)))["key"]
 require_relative "../config/environment"
 
 # Before rails/test_help, which can reload the schema. A DATABASE_URL in the shell overrides

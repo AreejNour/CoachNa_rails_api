@@ -5,6 +5,9 @@ require "support/session_races"
 class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
   include SessionRaces
 
+  # How many notification requests a client got (Notify.row; Node's src/notify/catalog/sessions.ts).
+  def told_clients(client_id) = OutboxMessage.where(kind: "notify").count { _1.payload.dig("to", "id") == client_id }
+
   def giving(slot)
     academy = Provider.find(@academy.id)
     input = ProviderApp::GiveSessionInputValidator.call!(session_id: slot.id, coach_id: @omar.id)
@@ -38,7 +41,7 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
     end
     clients.each_with_index do |client, i|
       SessionSlot.where(id: @slot.id).update_all(coach_id: @sara.id)
-      Notification.where(recipient_id: client.id).delete_all
+      OutboxMessage.where(kind: "notify").delete_all
       before = nil
       booking = lambda do
         sleep(i % 10 * 0.002)
@@ -51,7 +54,7 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
       end
       result = swap_method(ProviderApp::SessionChangeWriter, :save!, count) { together(giving(@slot), booking) }
       assert_equal %i[given booked], result
-      told = Notification.where(recipient_id: client.id).count
+      told = told_clients(client.id)
       in_time = before == @sara.id
       missed += 1 if told != (in_time ? 1 : 0) # booked with Omar already: nothing to tell
     end
@@ -127,7 +130,7 @@ class ProviderApp::GiveSessionRacesTest < ActiveSupport::TestCase
       assert_equal 2, Subscription.find(place.subscription_id).sessions_used
       assert_equal 0, SessionSlot.find(@slot.id).booked_count
       # Cancelled before it moved: nothing more to hear.
-      assert_equal client == :cancelled ? [ "client", 0 ] : [ "staff", 1 ], [ place.reload.cancelled_by, Notification.where(recipient_id: place.client_id).count ]
+      assert_equal client == :cancelled ? [ "client", 0 ] : [ "staff", 1 ], [ place.reload.cancelled_by, told_clients(place.client_id) ]
       client
     end
     assert_equal %i[cancelled too_late], done.uniq.sort, "one of them always came first"

@@ -2,7 +2,7 @@ module Admin
   # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
   # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
   # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
-  # ProviderApp::CancelSessionOrchestrator / MoveSessionOrchestrator / GiveSessionOrchestrator (shared with the coach app);
+  # ProviderApp::CancelSessionOrchestrator / MoveSessionOrchestrator / GiveSessionOrchestrator / FinishSessionOrchestrator (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
   class ProviderSessionsController < BaseController
@@ -122,6 +122,16 @@ module Admin
       render :coach, status: :unprocessable_entity
     end
 
+    # Marks a session that has started as finished, as its coach would (ProviderApp::FinishSessionOrchestrator, finished_by 'admin');
+    # its clients are asked whether they came.
+    def finish
+      input = ProviderApp::FinishSessionInputValidator.call!(session_id: @slot.id)
+      result = ProviderApp::FinishSessionOrchestrator.call(provider: @provider, by: current_admin, input: input)
+      redirect_to admin_provider_session_path(@provider, @slot.id), notice: "Session marked as finished. #{result.notified == 1 ? "1 client was" : "#{result.notified} clients were"} asked."
+    rescue ApiError => e
+      redirect_to admin_provider_session_path(@provider, @slot.id), alert: finish_error(e)
+    end
+
     def cancel
       @form = { reason: "" }
       load_cancel
@@ -185,6 +195,14 @@ module Admin
     end
 
     def return_path = return_to_param || admin_provider_sessions_path(@provider)
+
+    def finish_error(error)
+      case error.message
+      when "session not started" then "This session hasn't started yet, so it can't be marked as finished."
+      when "session not open" then "This session was cancelled."
+      else "Couldn't mark the session as finished. Try again."
+      end
+    end
 
     def mark_error(error)
       case error.message

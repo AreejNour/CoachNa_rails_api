@@ -16,6 +16,8 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   end
 
   def data = response.parsed_body["data"]
+  # Notification requests (`notify` rows); their words are the Node catalog's (src/notify/catalog/sessions.ts).
+  def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
 
   def slot_at(at, provider: @academy, branch: @branch, kind: "private")
     SessionSlot.create!(provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + 1.hour, capacity: 3)
@@ -62,15 +64,13 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     assert_equal [ "cancelled", true ], [ @slot.reload.status, @slot.cancelled_coach_leaving ]
   end
 
-  test "owner cancels: columns set, notification + push per client, email only with an address" do
+  test "owner cancels: columns set, one notification request per client (Node sends the email only to an address)" do
     @sara.update!(status: "removed") # gets no push of their own
     with_mail = book(@slot, name: "Nour Ali", email: "nour@example.com")
     no_mail = book(@slot, name: "Layla Hassan")
 
-    assert_difference [ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.where(kind: "push").count } ], 2 do
-      assert_difference -> { OutboxMessage.where(kind: "email").count }, 1 do
-        cancel_leaving reason: "  Pool maintenance  "
-      end
+    assert_difference -> { requests.size }, 2 do
+      cancel_leaving reason: "  Pool maintenance  "
     end
 
     assert_response :ok
@@ -84,22 +84,11 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     assert_equal @owner.id, @slot.cancelled_by
     assert_equal %w[booked booked], @slot.bookings.map(&:status)
 
-    notes = Notification.where(type: "session_cancelled")
-    assert_equal [ no_mail.id, with_mail.id ].sort, notes.map(&:recipient_id).sort
-    note = notes.find_by(recipient_id: with_mail.id)
-    assert_equal "تم إلغاء الحصة", note.title
-    assert_equal "Session cancelled", note.title_en
-    assert_equal "training_bookings", note.data["screen"]
-    assert_includes note.body_en, "Pool maintenance"
-    assert_includes note.body_en, "Sun 15 Dec, 5:00 PM"
-    assert_includes note.body, "الأحد ١٥ ديسمبر، ٥:٠٠ م"
-
-    email = OutboxMessage.where(kind: "email").last.payload
-    assert_equal "nour@example.com", email["to"]
-    assert_equal "session_cancelled", email["template"]
-    assert_equal "Nour", email["firstName"]
-    assert_equal({ "kind" => "private", "whenAr" => "الأحد ١٥ ديسمبر، ٥:٠٠ م", "whenEn" => "Sun 15 Dec, 5:00 PM",
-                   "branchName" => "Main", "providerName" => "Swim Academy", "reason" => "Pool maintenance" }, email["data"])
+    assert_equal [ no_mail.id, with_mail.id ].sort, requests.map { _1.dig("to", "id") }.sort
+    request = requests.find { _1.dig("to", "id") == with_mail.id }
+    assert_equal [ "session.cancelled.client", %w[in_app push email whatsapp] ], request.values_at("type", "channels")
+    assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "reason" => "Pool maintenance", "chooseInstead" => false }, request["facts"].except("coachId"))
+    assert_equal %w[notify notify], OutboxMessage.pluck(:kind)
   end
 
   test "zero booked clients: cancels and notifies nobody" do
@@ -181,19 +170,16 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   test "the slot's coach is pushed (and it is kept for their list), unless they are the acting user or the owner's NULL slot" do
     coached = slot_at(Time.utc(2030, 12, 16, 15, 0))
     coached.update!(coach_id: @sara.id)
-    assert_no_difference -> { Notification.where(recipient_type: "client").count } do
-      assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
-        cancel coached
-      end
+    assert_difference -> { requests.size }, 1 do
+      cancel coached
     end
-    push = OutboxMessage.where(kind: "push").last.payload
-    assert_equal [ "session_cancelled" ], Notification.where(recipient_type: "provider", recipient_id: @sara.id).pluck(:type)
-    assert_equal({ "type" => "provider", "id" => @sara.id }, push["recipient"])
-    assert_equal({ "ar" => "تم إلغاء الحصة", "en" => "Session cancelled" }, push["title"])
-    assert_equal({ "screen" => "provider_sessions", "slotId" => coached.id, "coachId" => @sara.id }, push["data"])
+    request = requests.last
+    assert_equal [ "session.cancelled.staff", %w[in_app push], { "type" => "provider", "id" => @sara.id }, { "slotId" => coached.id } ],
+                 request.values_at("type", "channels", "to", "refs")
+    assert_equal({ "startsAt" => "2030-12-16T15:00:00.000Z", "coachId" => @sara.id }, request["facts"])
 
 
-    assert_no_difference -> { OutboxMessage.where(kind: "push").count } do
+    assert_no_difference -> { OutboxMessage.count } do
       cancel @slot # NULL coach = the acting owner
     end
   end

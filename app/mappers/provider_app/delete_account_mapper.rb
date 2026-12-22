@@ -69,17 +69,14 @@ module ProviderApp
     end
 
     # Nobody should turn up to a cancelled session: an email and a WhatsApp message for each, as when the owner cancels one
-    # (SessionNoticeService#cancelled). `closed` and `unnamed` let the Node worker say why, and not name a private coach.
+    # (SessionNoticeService#cancelled), as `notify` rows (Notify.row; Node's session.cancelled.closed). The names go as facts: the
+    # account is erased by then. A private coach is never named, nor their branch.
     def cancelled_session_messages
-      @account.seats.uniq { [ _1.client_id, _1.session.id ] }.flat_map do |seat|
+      @account.seats.uniq { [ _1.client_id, _1.session.id ] }.map do |seat|
         session = seat.session
-        data = { kind: session.kind == "group" ? "group" : "private", whenAr: SessionTimeText.format(session.starts_at, :ar),
-                 whenEn: SessionTimeText.format(session.starts_at, :en), branchName: seat.branch_name, providerName: @account.provider.name, closed: true }
-        data.merge!(branchName: "the usual place", providerName: "your private coach", unnamed: true) unless @account.academy?
-        whatsapp = { recipient: { type: "client", id: seat.client_id }, template: "session_cancelled", slotId: session.id,
-                     startsAt: session.starts_at.iso8601(3), coachId: session.coach_id, data: data }
-        email = { to: seat.email, template: "session_cancelled", data: data, firstName: seat.client_name.to_s.split.first }.compact if seat.email.present?
-        [ outbox("whatsapp", whatsapp), (outbox("email", email) if email) ].compact
+        names = @account.academy? ? { branchName: seat.branch_name, providerName: @account.provider.name } : { unnamed: true }
+        Notify.row(type: "session.cancelled.closed", channels: %w[email whatsapp], to: { type: "client", id: seat.client_id }, refs: { slotId: session.id },
+                   facts: { startsAt: session.starts_at.utc.iso8601(3), coachId: session.coach_id, **names }.compact, at: @now)
       end
     end
 

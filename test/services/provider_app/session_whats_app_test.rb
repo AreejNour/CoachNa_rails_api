@@ -37,47 +37,49 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   def messages = OutboxMessage.where(kind: "whatsapp").map(&:payload)
+  # A client's WhatsApp is one channel of their notification request (Node's src/notify/catalog/sessions.ts).
+  def requests(type) = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload).select { _1["type"] == type }
+  def cancelled_requests = requests("session.cancelled.client")
 
   test "a cancelled session: one message per client, with or without an email address" do
     cancel_session(@academy, @slot, by: @admin, reason: "Pool closed", leaving: true)
-    assert_equal [ @nour.id, @mona.id ].sort, messages.map { _1.dig("recipient", "id") }.sort
-    message = messages.first
-    assert_equal "session_cancelled", message["template"]
-    assert_equal "client", message.dig("recipient", "type")
-    assert_equal @slot.id, message["slotId"]
-    assert_equal({ "kind" => "group", "branchName" => "Maadi", "providerName" => "Swim Academy", "reason" => "Pool closed" },
-                 message["data"].slice("kind", "branchName", "providerName", "reason"))
-    assert_equal "Sun 15 Dec, 5:00 PM", message.dig("data", "whenEn")
+    assert_empty messages
+    requests = cancelled_requests
+    assert_equal [ @nour.id, @mona.id ].sort, requests.map { _1.dig("to", "id") }.sort
+    assert(requests.all? { _1["channels"].include?("whatsapp") && _1.dig("to", "type") == "client" })
+    assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "coachId" => @sara.id, "reason" => "Pool closed", "chooseInstead" => false },
+                 requests.first["facts"])
   end
 
   test "a moved session says both times and the time it is now at" do
     move_session(@academy, @slot, by: @owner, at: "2030-12-16T15:00:00Z")
-    assert_equal 2, messages.size
-    message = messages.first
-    assert_equal "session_rescheduled", message["template"]
-    assert_equal Time.utc(2030, 12, 16, 15), Time.iso8601(message["startsAt"])
-    assert_equal "Sun 15 Dec, 5:00 PM", message.dig("data", "oldWhenEn")
-    assert_equal "Mon 16 Dec, 5:00 PM", message.dig("data", "newWhenEn")
+    assert_empty messages
+    moved = requests("session.rescheduled.client")
+    assert_equal 2, moved.size
+    assert(moved.all? { _1["channels"].include?("whatsapp") })
+    # The worker checks the session still starts at `startsAt` (whatsapp-worker.ts stillTrue).
+    assert_equal({ "startsAt" => "2030-12-16T15:00:00.000Z", "oldStartsAt" => "2030-12-15T15:00:00.000Z", "oldBranchId" => @branch.id, "coachId" => @sara.id },
+                 moved.first["facts"])
   end
 
   test "another coach: both names and who has it now, and the owner is stored as no coach" do
     give_session(@academy, @slot, by: @owner, to: @omar, note: "Sara is away")
-    message = messages.first
-    assert_equal 2, messages.size
-    assert_equal "session_coach_changed", message["template"]
-    assert_equal @omar.id, message["coachId"]
-    assert_equal @start, Time.iso8601(message["startsAt"])
-    assert_equal %w[Omar Sara], message["data"].values_at("newCoachName", "oldCoachName")
+    assert_empty messages
+    given = requests("session.coach_changed.client")
+    assert_equal 2, given.size
+    assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "branchId" => @branch.id, "coachId" => @omar.id, "newCoachId" => @omar.id,
+                   "oldCoachName" => "Sara", "note" => "Sara is away" }, given.first["facts"])
 
-    OutboxMessage.where(kind: "whatsapp").delete_all
+    OutboxMessage.delete_all
     give_session(@academy, @slot.reload, by: @omar, to: @owner)
-    assert messages.first.key?("coachId")
-    assert_nil messages.first["coachId"]
+    facts = requests("session.coach_changed.client").first["facts"]
+    assert_not facts.key?("coachId")
+    assert_equal [ @owner.id, "Omar" ], facts.values_at("newCoachId", "oldCoachName")
   end
 
   test "the outbox never holds a phone number" do
     cancel_session(@academy, @slot, by: @admin, leaving: true)
-    assert_no_match(/2010888/, messages.to_json)
+    assert_no_match(/2010888/, OutboxMessage.all.map(&:payload).to_json)
   end
 
   test "a gym's clients get what they got before" do
@@ -85,12 +87,21 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
     give_sports(@academy)
     cancel_session(@academy, @slot, by: @owner)
     assert_empty messages
-    assert_equal 1, OutboxMessage.where(kind: "email").count
+    # The catalog entry sends a gym's client no WhatsApp (src/notify/catalog/sessions.test.ts); the email still goes.
+    assert_equal 2, cancelled_requests.size
+  end
+
+  test "a moved gym session asks for no WhatsApp" do
+    @academy.update!(kind: "gym")
+    give_sports(@academy)
+    move_session(@academy, @slot, by: @owner, at: "2030-12-16T15:00:00Z")
+    assert_equal [ %w[in_app push email] ] * 2, requests("session.rescheduled.client").map { _1["channels"] }
   end
 
   test "a change that is refused writes nothing" do
     @slot.update_columns(starts_at: 1.hour.ago)
     assert_raises(ApiError) { cancel_session(@academy, @slot, by: @owner) }
     assert_empty messages
+    assert_empty cancelled_requests
   end
 end

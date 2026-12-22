@@ -193,7 +193,10 @@ CREATE TABLE public.clients (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     email text,
     email_verified_at timestamp with time zone,
-    deleted_at timestamp with time zone
+    deleted_at timestamp with time zone,
+    language text,
+    calendar_token text,
+    CONSTRAINT clients_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text])))
 );
 
 
@@ -463,7 +466,7 @@ CREATE TABLE public.outbox_messages (
     attempts integer DEFAULT 0 NOT NULL,
     last_error text,
     failed_at timestamp with time zone,
-    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text, 'whatsapp'::text])))
+    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text, 'whatsapp'::text, 'notify'::text, 'code'::text])))
 );
 
 
@@ -888,6 +891,8 @@ ALTER TABLE ONLY public.clients
 
 ALTER TABLE ONLY public.clients
     ADD CONSTRAINT clients_pkey PRIMARY KEY (id);
+-- The client's private calendar link, looked up by its secret (Node migration 0122).
+CREATE UNIQUE INDEX clients_calendar_token_idx ON public.clients USING btree (calendar_token) WHERE (calendar_token IS NOT NULL);
 
 
 --
@@ -2090,10 +2095,16 @@ CREATE TABLE public.session_slots (
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
     coach_changed_by_admin boolean DEFAULT false NOT NULL,
     sport_id uuid,
-    closed_at timestamp with time zone
+    closed_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    finished_by text,
+    finish_reminded_at timestamp with time zone,
+    CONSTRAINT session_slots_finished_by_valid CHECK ((finished_by = ANY (ARRAY['coach'::text, 'owner'::text, 'auto'::text, 'admin'::text])))
 );
 
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_pkey PRIMARY KEY (id);
+-- Open sessions nobody finished yet, by end time: the worker's reminder and auto-finish sweeps (Node migration 0121).
+CREATE INDEX session_slots_unfinished_end_idx ON public.session_slots USING btree (ends_at) WHERE ((status = 'open'::text) AND (finished_at IS NULL));
 CREATE INDEX index_session_slots_on_provider_id ON public.session_slots USING btree (provider_id);
 -- An academy coach's chats list: the clients of the sessions they coach (Node migration 0117).
 CREATE INDEX session_slots_coach_idx ON public.session_slots USING btree (coach_id) WHERE (coach_id IS NOT NULL);
@@ -2125,6 +2136,8 @@ CREATE TABLE public.gym_users (
     approval_waiting_since timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
     blocked_phone_mark text,
+    language text,
+    CONSTRAINT gym_users_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text]))),
     CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
     CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
 );
@@ -2758,7 +2771,26 @@ CREATE UNIQUE INDEX content_reports_once ON public.content_reports USING btree (
 CREATE INDEX content_reports_status_idx ON public.content_reports USING btree (status, created_at);
 CREATE INDEX content_reports_target_idx ON public.content_reports USING btree (target_type, target_id);
 
+CREATE TABLE public.notification_deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    outbox_id uuid NOT NULL,
+    channel text NOT NULL,
+    status text NOT NULL,
+    reason text,
+    notification_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT notification_deliveries_channel_valid CHECK ((channel = ANY (ARRAY['in_app'::text, 'push'::text, 'email'::text, 'whatsapp'::text]))),
+    CONSTRAINT notification_deliveries_status_valid CHECK ((status = ANY (ARRAY['sent'::text, 'skipped'::text, 'failed'::text])))
+);
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_outbox_channel_unique UNIQUE (outbox_id, channel);
+CREATE UNIQUE INDEX notifications_unread_chat_idx ON public.notifications USING btree (recipient_type, recipient_id, ((data ->> 'conversationId'::text))) WHERE ((type = 'new_message'::text) AND (read_at IS NULL));
+
 -- Foreign keys to tables defined above (kept last so a plain load works).
+ALTER TABLE ONLY public.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_outbox_id_fkey FOREIGN KEY (outbox_id) REFERENCES public.outbox_messages(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.content_reports
     ADD CONSTRAINT content_reports_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.content_reports

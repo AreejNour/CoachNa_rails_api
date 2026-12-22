@@ -15,9 +15,11 @@ class ProviderApp::SessionHistoryControllerTest < ActionDispatch::IntegrationTes
 
   def member(name, phone, **more) = GymUser.create!(provider: @academy, name: name, phone: phone, password_hash: HASH, status: "active", **more)
 
+  # A session that has started was marked finished (at its start): history lists finished or cancelled sessions.
   def slot(at, coach: nil, branch: @main, kind: "group", client: "Mona Ali", booking: {}, **more)
+    finished = at <= Time.current ? { finished_at: at, finished_by: "coach" } : {}
     slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach&.id, kind: kind, starts_at: at,
-                               ends_at: at + 1.hour, capacity: 10, **more)
+                               ends_at: at + 1.hour, capacity: 10, **finished, **more)
     book(slot, client, **booking) if client
     slot
   end

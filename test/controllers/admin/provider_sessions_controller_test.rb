@@ -44,6 +44,8 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   def future(days, hour = 10) = (Time.current + days.days).in_time_zone(ZONE).change(hour: hour, min: 0).utc
 
   def client_pushes = OutboxMessage.where(kind: "push").select { _1.payload.dig("recipient", "type") == "client" }
+  # A session added: clients are told through Notify (Task 12b).
+  def told_clients(type) = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == type && _1.dig("to", "type") == "client" }
 
   test "every page requires login" do
     slot = make_slot(@private, @p_branch, future(3))
@@ -260,7 +262,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ZONE.parse("#{date} 17:30"), slot.starts_at
     assert_equal ZONE.parse("#{date} 18:30"), slot.ends_at
     assert slot.rescheduled_by_admin
-    assert_equal 1, client_pushes.size
+    assert_equal [ "session.rescheduled.client" ], OutboxMessage.where(kind: "notify").map(&:payload).select { _1.dig("to", "type") == "client" }.pluck("type")
   end
 
   test "change time says who can't come first, then moves with another coach" do
@@ -504,7 +506,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Session added. 2 clients told.", flash[:notice]
     assert_equal [ "group", 10, @sara.id ], [ slot.kind, slot.capacity, slot.coach_id ]
     assert_equal 18, slot.starts_at.in_time_zone(ZONE).hour
-    assert_equal 2, client_pushes.size
+    assert_equal 2, told_clients("session.new.client").size
   end
 
   test "admin books a private session for a client" do
@@ -517,7 +519,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Session added and booked for Mona Ali.", flash[:notice]
     assert_equal [ "private", 1, 1 ], [ slot.kind, slot.capacity, slot.booked_count ]
     assert_nil slot.coach_id
-    assert_equal 1, client_pushes.size
+    assert_equal [ client.id ], told_clients("session.booked_by_staff.client").map { _1.dig("to", "id") }
   end
 
   test "client select is always enabled and a private submit with a client books even when rendered as group" do

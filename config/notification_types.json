@@ -1,0 +1,1796 @@
+{
+  "academy_coach.approved": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "standing": {
+        "type": "enum",
+        "values": [
+          "academy_waits",
+          "no_times",
+          "gaps",
+          "open"
+        ]
+      }
+    },
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "academy_coach.file_rejected": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      },
+      "sportDocumentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "academy_coach.joined": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "academy_coach.rejected": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "academy_coach.sport_opened": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {},
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      },
+      "sportDocumentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "booking.cant_come.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "booking.confirm_reminder.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "stage": {
+        "type": "enum",
+        "values": [
+          "first",
+          "day",
+          "last"
+        ]
+      },
+      "startsAt": {
+        "type": "iso_time"
+      },
+      "today": {
+        "type": "boolean"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "booking.new.staff": {
+    "channels": [
+      "in_app"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "booking.switched.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "choose": {
+        "type": "boolean"
+      },
+      "leftBranchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "newCoachName": {
+        "optional": true,
+        "type": "string"
+      },
+      "oldBranchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "chat.training_message.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "messageId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "chat.training_message.staff": {
+    "channels": [
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "messageId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "invite.coach": {
+    "channels": [
+      "whatsapp"
+    ],
+    "facts": {},
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "invite.owner": {
+    "channels": [
+      "whatsapp"
+    ],
+    "facts": {},
+    "refs": {
+      "gymUserId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "payment.timed_out.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "sessions": {
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "subscriptionId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.timed_out_closed.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "subscriptionId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "place.approved": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.deactivated": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.document_rejected": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.needs_changes": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.reactivated": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.rejected": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "place.suspended": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "missing": {
+        "items": {
+          "type": "enum",
+          "values": [
+            "branch",
+            "package",
+            "schedule",
+            "coach"
+          ]
+        },
+        "min": 1,
+        "optional": true,
+        "type": "array"
+      },
+      "reason": {
+        "max": 1000,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.accepted.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "replacement.accepted.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.client_cancelled.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.client_cancelled_proposed.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.declined.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "replacement.declined.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.expired.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "replacement.expired.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "replacement.session_cancelled.client": {
+    "channels": [
+      "email"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      },
+      "reason": {
+        "max": 600,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "replacement.withdrawn.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "replacement.withdrawn.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "clock": {
+        "type": "enum",
+        "values": [
+          "rails",
+          "node"
+        ]
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      }
+    },
+    "refs": {
+      "requestId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "seat_wait.open.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "startTime": {
+        "max": 8,
+        "min": 4,
+        "type": "string"
+      },
+      "weekday": {
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "seatWaitId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.added.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.assigned.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.booked_by_staff.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "left": {
+        "type": "integer"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.cancelled.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email",
+      "whatsapp"
+    ],
+    "facts": {
+      "chooseInstead": {
+        "type": "boolean"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      },
+      "reason": {
+        "max": 600,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.cancelled.closed": {
+    "channels": [
+      "email",
+      "whatsapp"
+    ],
+    "facts": {
+      "branchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "providerName": {
+        "optional": true,
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      },
+      "unnamed": {
+        "optional": true,
+        "type": "boolean"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.cancelled.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.cancelled.staff_by_admin": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.choose_time.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email",
+      "whatsapp"
+    ],
+    "facts": {
+      "note": {
+        "max": 600,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      },
+      "oldBranchId": {
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "type": "iso_time"
+      },
+      "outcome": {
+        "fields": {
+          "amountPiastres": {
+            "optional": true,
+            "type": "integer"
+          },
+          "left": {
+            "optional": true,
+            "type": "integer"
+          },
+          "total": {
+            "optional": true,
+            "type": "integer"
+          },
+          "type": {
+            "type": "enum",
+            "values": [
+              "package",
+              "refund"
+            ]
+          }
+        },
+        "optional": true,
+        "type": "object"
+      },
+      "paying": {
+        "optional": true,
+        "type": "boolean"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      },
+      "why": {
+        "type": "enum",
+        "values": [
+          "package_ends",
+          "busy"
+        ]
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.client_removed.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "count": {
+        "type": "integer"
+      },
+      "slotIds": {
+        "items": {
+          "type": "uuid"
+        },
+        "min": 1,
+        "type": "array"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.coach_changed.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email",
+      "whatsapp"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "type": "uuid"
+      },
+      "note": {
+        "max": 600,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      },
+      "oldCoachName": {
+        "max": 400,
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.coach_changed.staff_by_admin": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.new.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "capacity": {
+        "optional": true,
+        "type": "integer"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.rescheduled.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email",
+      "whatsapp"
+    ],
+    "facts": {
+      "branchId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "note": {
+        "max": 600,
+        "min": 1,
+        "optional": true,
+        "type": "string"
+      },
+      "oldBranchId": {
+        "type": "uuid"
+      },
+      "oldStartsAt": {
+        "type": "iso_time"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.rescheduled.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.rescheduled.staff_by_admin": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.switch_returned.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "fromBranchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "fromStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.switched_away.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "fromBranchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "fromStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.switched_in.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "fromBranchName": {
+        "optional": true,
+        "type": "string"
+      },
+      "fromStartsAt": {
+        "optional": true,
+        "type": "iso_time"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.unassigned.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "branchId": {
+        "type": "uuid"
+      },
+      "coachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "newCoachId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "sport_document.added": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "sportDocumentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  }
+}

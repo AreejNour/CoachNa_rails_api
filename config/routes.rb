@@ -97,6 +97,7 @@ Rails.application.routes.draw do
     delete "devices/:token",        to: "devices#destroy", constraints: { token: /[^\/]+/ }
     get  "me",                      to: "me#show"
     put  "me/email",                to: "me#update_email"
+    put  "me/language",             to: "me#update_language"
     patch "me/password",            to: "me#update_password"
     delete "me",                    to: "me#destroy"
     get "me/deletion",              to: "me#deletion"
@@ -136,6 +137,7 @@ Rails.application.routes.draw do
     get    "slots/private_clients", to: "slots#private_clients"
     get    "sessions",              to: "booked_sessions#index"
     post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
+    post   "sessions/:slot_id/finish", to: "session_finishes#create"
     post   "sessions/:slot_id/cancel_leaving", to: "session_cancellations#leaving"
     get    "sessions/:slot_id/move_check", to: "session_reschedules#check"
     get    "sessions/:slot_id/busy", to: "session_reschedules#busy"
@@ -300,6 +302,7 @@ Rails.application.routes.draw do
       post "sessions/:slot_id/coach", to: "provider_sessions#update_coach"
       get "sessions/:slot_id/cancel", to: "provider_sessions#cancel", as: :session_cancel
       post "sessions/:slot_id/cancel", to: "provider_sessions#confirm_cancel"
+      post "sessions/:slot_id/finish", to: "provider_sessions#finish", as: :session_finish
       resources :rules, controller: "provider_schedule", only: %i[new create edit update destroy] do
         post :publish, on: :member
         post :unpublish, on: :member

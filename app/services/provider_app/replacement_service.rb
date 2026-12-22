@@ -93,13 +93,11 @@ module ProviderApp
     # A session bought alone: its purchase now ends with the new session.
     def single? = @l.subscription && @l.subscription["partner_type"] == "training" && @l.subscription["provider_package_id"].nil?
 
-    # The client hears it, with the branch of the session they now go to.
-    def notice(branch_name)
-      handler = session["coach_id"] ? @l.coach&.fetch(:name) : @l.owner_name
-      facts = { who: handler.to_s.split.first.presence || @l.provider[:name], first: @l.client[:name].to_s.split.first.to_s,
-                place: branch_name ? " · #{branch_name}" : "", move: move?, old: ReplacementNotify.times(time(session["starts_at"])),
-                new: ReplacementNotify.times(starts_at) }
-      { recipient: { type: "client", id: request["client_id"] }, **ReplacementNotify.to_client("accepted", facts), data: { screen: "training_bookings" } }
+    # The client hears it, with the branch of the session they now go to: a notification request (Notify), worded by the Node
+    # catalog when it is sent (src/notify/catalog/replacements.ts), as ReplacementNotify asks for one.
+    def notice(_branch_name)
+      { type: "replacement.accepted.client", channels: %w[in_app push], to: { type: "client", id: request["client_id"] },
+        refs: { requestId: request["id"] }, facts: { clock: "rails" } }
     end
   end
 end

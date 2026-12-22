@@ -20,8 +20,10 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
   def auth(user) = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(user.id)}" }
   def data = response.parsed_body["data"]
 
+  # A session that has started was marked finished (at its start, so the counts are those of the start-time rule before it).
   def held(at, *clients, coach: nil, branch: @main, attendance: nil, **more)
-    slot = SessionSlot.create!({ provider: @academy, branch: branch, coach_id: coach&.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 10 }.merge(more))
+    finished = at <= Time.current ? { finished_at: at, finished_by: "coach" } : {}
+    slot = SessionSlot.create!({ provider: @academy, branch: branch, coach_id: coach&.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 10, **finished }.merge(more))
     clients.each { |c| Booking.create!(client: c, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, status: "booked", attendance: attendance) }
     slot
   end

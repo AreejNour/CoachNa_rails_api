@@ -14,7 +14,7 @@ module Admin
       # Decide
       SportDocumentRulesValidator.call!(documents.select { _1.sport_id == input.sport.id }, input, sport: input.sport)
       row = SportDocumentMapper.added(input, now: now)
-      notices = owners.map { ProviderApp::CoachNoticeService.document_added(_1, row, input.sport) }
+      notices = owners.map { ProviderApp::CoachNoticeService.document_added(_1, row) }
 
       # Save
       SportDocumentWriter.add!(row, ProviderApp::OwnerNoticeMapper.call(notices, now: now))

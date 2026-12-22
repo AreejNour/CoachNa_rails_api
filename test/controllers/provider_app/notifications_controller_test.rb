@@ -96,7 +96,8 @@ class ProviderApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
     [ [ @owner, 1 ], [ boss, 0 ] ].each do |user, rows|
       assert_difference -> { OutboxMessage.where(kind: "push").count }, 1 do
         assert_difference -> { Notification.where(recipient_type: "provider", recipient_id: user.id, type: "coach_status").count }, rows do
-          ProviderApp::ProviderEvents.push_owner!(user, :approved)
+          CoachApp::Outbox.push!(payload: { recipient: { type: "provider", id: user.id }, title: { ar: "ع", en: "T" }, body: { ar: "ن", en: "B" },
+                                            data: { screen: "provider_home" } }, type: "coach_status")
         end
       end
     end
@@ -106,8 +107,9 @@ class ProviderApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
     lina = GymUser.create!(provider: @academy, name: "Lina Adel", phone: "+201012363002", status: "invited")
     code = ProviderApp::Otp.create(lina.phone)[:code]
     ProviderApp::Activation.activate(phone: "01012363002", country: "EG", code: code, password: "Secret@123")
-    row = Notification.find_by!(recipient_id: @owner.id, type: "coach_joined")
-    assert_equal "Lina Adel joined your team", row.title_en
-    assert_equal({ "screen" => "provider_coaches", "coachId" => lina.id }, row.data)
+    # Through the notification service, which writes the row (the words and screen are Node's: src/notify/catalog/places.ts).
+    request = OutboxMessage.where(kind: "notify").sole.payload
+    assert_equal [ "academy_coach.joined", %w[in_app push], { "type" => "provider", "id" => @owner.id }, { "gymUserId" => lina.id } ],
+                 request.values_at("type", "channels", "to", "refs")
   end
 end

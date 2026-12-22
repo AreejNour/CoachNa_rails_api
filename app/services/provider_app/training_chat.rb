@@ -233,7 +233,7 @@ module ProviderApp
       raise ApiError.new(422, "rude words") if Insults.in?(text)
       raise ApiError.new(400, "validation failed") if client_ref.present? && !client_ref.to_s.match?(UUID)
 
-      deliver!(user, provider, client_id, client_ref, now, preview: text, photo: false) do |conv|
+      deliver!(user, provider, client_id, client_ref, now) do |conv|
         conv.messages.create!(sender_type: "staff", sender_id: user.id, body: text, client_ref: client_ref.presence, sent_at: now)
       end
     end
@@ -267,7 +267,7 @@ module ProviderApp
           message = locked.messages.create!(id: id, sender_type: "staff", sender_id: user.id, attachment_key: key,
                                             attachment_mime: mime, client_ref: client_ref.presence, sent_at: now)
           locked.update!(last_message_at: now)
-          notify_client!(locked, provider, client_id, "صورة", true)
+          notify_client!(client_id, message)
           [ json.call(message), true ]
         end
       rescue StandardError
@@ -283,12 +283,12 @@ module ProviderApp
     end
     private_class_method :delete_quietly
 
-    def self.deliver!(user, provider, client_id, client_ref, now, preview:, photo:)
+    def self.deliver!(user, provider, client_id, client_ref, now)
       raise ApiError.new(409, "chat closed") unless open?(provider, client_id, now)
 
       Conversation.transaction do
         conv = ensure_conversation(provider, client_id)
-        # FOR UPDATE: serialises a retry and the client-notification collapse below.
+        # FOR UPDATE: serialises a retry, so the same clientRef is never stored twice.
         conv = Conversation.training.lock.find(conv.id)
         json = TrainingChatJson.new(provider, client_id, user, nil)
         if client_ref.present? && (existing = conv.messages.find_by(client_ref: client_ref))
@@ -298,36 +298,18 @@ module ProviderApp
 
         message = yield conv
         conv.update!(last_message_at: now)
-        notify_client!(conv, provider, client_id, preview, photo)
+        notify_client!(client_id, message)
         [ json.call(message), true ]
       end
     end
     private_class_method :deliver!
 
-    # Same rule as the nutrition coach -> client message: at most one unread `new_message` row per
-    # conversation, so a second message while one is unread sends no new push or row.
-    def self.notify_client!(conv, provider, client_id, preview, photo)
-      unread = Notification
-        .where(recipient_type: "client", recipient_id: client_id, type: "new_message", read_at: nil)
-        .where("data->>'conversationId' = ?", conv.id).exists?
-      return if unread
-
-      data = { screen: "training_chat", conversationId: conv.id, providerId: provider.id }
-      if Client.where(id: client_id, status: "active").exists?
-        body = photo ? { ar: "صورة", en: "Photo" } : { ar: preview[0, 100], en: preview[0, 100] }
-        CoachApp::Outbox.push!(
-          payload: { recipient: { type: "client", id: client_id }, title: { ar: provider.name, en: provider.name },
-                     body: body, data: data },
-          type: "new_message"
-        )
-      else
-        # A client who can't be pushed still gets the in-app row.
-        body_ar = photo ? "صورة" : preview[0, 100]
-        body_en = photo ? "Photo" : preview[0, 100]
-        Notification.create!(recipient_type: "client", recipient_id: client_id, type: "new_message",
-                             title: provider.name, title_en: provider.name, body: body_ar, body_en: body_en,
-                             data: data.stringify_keys)
-      end
+    # The client hears of it through the notification service (Node src/notify/catalog/chat.ts): in-app and push, the in-app
+    # row alone for a client who is not active, nothing once they have read it. At most one unread `new_message` row per
+    # conversation: the unread-chat index folds a second message into the first, with no new push.
+    def self.notify_client!(client_id, message)
+      Notify.call!(type: "chat.training_message.client", channels: %w[in_app push],
+                   to: { type: "client", id: client_id }, refs: { messageId: message.id })
     end
     private_class_method :notify_client!
 

@@ -1,8 +1,9 @@
 module ProviderApp
-  # The owner's figures for a period. A session counts once it has started with at least one client booked; people are
-  # counted once, a child as a person of their own. Ratings are for all time: the number clients see.
+  # The owner's figures for a period. A session counts once it is marked finished (by its coach, the owner, CoachNa, or by itself
+  # 24 hours after its end) with at least one client booked; people are counted once, a child as a person of their own. Ratings
+  # are for all time: the number clients see.
   module Results
-    HELD = "session_slots.status = 'open' AND session_slots.starts_at < :now AND " \
+    HELD = "session_slots.status = 'open' AND session_slots.finished_at IS NOT NULL AND " \
            "EXISTS (SELECT 1 FROM bookings WHERE bookings.slot_id = session_slots.id AND bookings.status = 'booked')".freeze
 
     module_function
@@ -41,7 +42,7 @@ module ProviderApp
     end
 
     def held(provider, f)
-      slots = provider.session_slots.where(HELD, now: Time.current)
+      slots = provider.session_slots.where(HELD)
       slots = slots.where("session_slots.starts_at >= ?", time(f[:from])) if f[:from].present?
       slots = slots.where("session_slots.starts_at < ?", time(f[:to])) if f[:to].present?
       f[:branch_id].present? ? slots.where(branch_id: f[:branch_id]) : slots

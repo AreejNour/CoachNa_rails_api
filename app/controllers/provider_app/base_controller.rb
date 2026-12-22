@@ -5,10 +5,12 @@ module ProviderApp
     before_action :limit_coach_access!
 
     # What an academy coach (a member who isn't the owner) may call: read their own profile and
-    # schedule. Everything else is the owner's. Gyms keep their role-based staff permissions.
+    # schedule, and mark their own sessions as finished. Everything else is the owner's. Gyms keep their role-based staff permissions.
     COACH_ALLOWED = { "me" => %w[show update_email update_password destroy deletion], "availability_rules" => %w[index], "slots" => %w[index create preview private_clients],
                       "branches" => %w[index], "home_banners" => %w[index],
                       "booked_sessions" => %w[index history show],
+                      # Their one action on a session: marking their own as finished (the rules validator checks it is theirs).
+                      "session_finishes" => %w[create],
                       "replacements" => %w[index accept decline withdraw],
                       "chats" => %w[index messages send_message photo read block unblock], "reports" => %w[create], "devices" => %w[create destroy],
                       "notifications" => %w[index read read_all unread_count],

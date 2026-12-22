@@ -60,7 +60,7 @@
               <% if s[:status] == "cancelled" %>
                 <span class="pill danger">Cancelled by <%= s[:clientCancels].any? ? "client" : who.(s[:cancelledByAdmin]) %></span>
               <% else %>
-                <span class="pill ok">Open</span>
+                <% if s[:finished] %><span class="pill ok">Finished</span><% else %><span class="pill ok">Open</span><% end %>
                 <% if s[:closed] && !s[:past] %><br><small>Takes no new bookings</small><% end %>
               <% end %>
               <% if s[:rescheduledFrom] %>

@@ -16,6 +16,11 @@ module ProviderApp
       render_success(me_json)
     end
 
+    # The app language, for messages sent to this account. Gym staff are frozen: it answers but saves nothing.
+    def update_language
+      render_success({ language: AccountLanguage.save!(current_gym_user, params[:language]) })
+    end
+
     # Signs the member out everywhere else; send `refreshToken` to keep this device's session.
     def update_password
       CoachApp::PasswordChange.call!(current_gym_user, current_password: params[:currentPassword],

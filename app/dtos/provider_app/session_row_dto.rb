@@ -30,6 +30,10 @@ module ProviderApp
         cancelledByAdmin: slot.cancelled_by_admin,
         rescheduledByAdmin: slot.rescheduled_by_admin,
         coachChangedByAdmin: slot.coach_changed_by_admin,
+        # Marked finished (by 'coach', 'owner', 'admin', or 'auto' 24 hours after its end); only then clients mark attendance.
+        finished: !slot.finished_at.nil?,
+        finishedAt: slot.finished_at&.iso8601,
+        finishedBy: slot.finished_by,
         # Clients who cancelled themselves (additive; not in `bookings`): open slots, and slots Node closed when a
         # replacement was accepted (no slot-level canceller). Never on a slot staff cancelled.
         clientCancels: client_cancels(slot),

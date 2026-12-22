@@ -13,11 +13,12 @@ class PhoneOtp
     scope(phone).where(consumed_at: nil).update_all(consumed_at: Time.current)
 
     code = generate_code
-    PhoneVerification.create!(
+    row = PhoneVerification.create!(
       phone: phone, account_type: @account_type, purpose: @purpose, code_hash: digest(code),
       expires_at: ttl_seconds.seconds.from_now
     )
-    { code: code, expires_in_seconds: ttl_seconds }
+    # verification_id: the row a queued code names (CodeQueue), so the worker sends it only while it is still open.
+    { code: code, expires_in_seconds: ttl_seconds, verification_id: row.id }
   end
 
   # Checks a code without using it, so the person can fill in their details next.

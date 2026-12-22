@@ -4,7 +4,7 @@ module Admin
   # payment failed, checkout never paid) is left as it is, except training that ran out with sessions still booked
   # ahead (a session moved past the end): those are freed like any other. A training package's or single session's
   # upcoming bookings are cancelled too, so the seats are free for other clients, and their coaches (and the
-  # owner) are told. The client hears from whoever ends it (Admin::PaymentRefund).
+  # owner) are told, through Notify. The client hears from whoever ends it (Admin::PaymentRefund).
   module SubscriptionCancellation
     # Mirrors coaches_api CURRENT_STATUSES (src/db/schema/subscriptions.ts).
     CURRENT_STATUSES = %w[pending_payment awaiting_questionnaire awaiting_plan active].freeze
@@ -57,7 +57,8 @@ module Admin
       end
     end
 
-    # One push each: the owner about all of them, a coach about their own.
+    # One notice each, in one insert: the owner about all of them, a coach about their own (a removed one hears nothing). The words:
+    # Node's session.client_removed.staff, about the first of them; its booking names the purchase's child, else its client.
     def self.tell_staff!(subscription, seats)
       return if seats.empty?
 
@@ -66,36 +67,21 @@ module Admin
       owner = provider.gym_users.find_by(is_owner: true)
       told = slots.group_by { ProviderApp::SessionCoachPush.coach_of(_1, provider) }
       told[owner] = slots
-      name = subscription.child&.first_name || subscription.client.full_name
-      told.each do |user, theirs|
+      Notify.many!(told.filter_map do |user, theirs|
         next if user.nil? || user.status == "removed"
 
-        CoachApp::Outbox.push!(
-          payload: { recipient: { type: "provider", id: user.id }, title: { ar: title_ar(name, theirs.size), en: title_en(name, theirs.size) },
-                     body: { ar: body(theirs, :ar), en: body(theirs, :en) }, data: { screen: "provider_sessions", slotId: theirs.first.id } },
-          type: "session_client_removed"
-        )
-      end
+        first = theirs.first
+        { type: "session.client_removed.staff", channels: %w[in_app push], to: { type: "provider", id: user.id },
+          refs: { bookingId: booking_of(subscription, seats, first).id },
+          facts: { startsAt: first.starts_at.utc.iso8601(3), slotIds: theirs.map(&:id), count: theirs.size } }
+      end)
     end
 
-    def self.title_en(name, count)
-      count == 1 ? "#{name}'s session is off" : "#{name}'s #{count} upcoming sessions are off"
+    # The session's booking on this purchase: the one for the purchase's own person (its child, or the client) first.
+    def self.booking_of(subscription, seats, slot)
+      mine = seats.select { |_, s| s.id == slot.id }.map(&:first)
+      mine.find { _1.child_id == subscription.child_id } || mine.first
     end
-
-    def self.title_ar(name, count)
-      case count
-      when 1 then "أُلغيت حصة #{name}"
-      when 2 then "أُلغيت حصتا #{name} القادمتان"
-      else "أُلغيت حصص #{name} القادمة: #{count.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }}"
-      end
-    end
-
-    def self.body(slots, language)
-      line = ProviderApp::SessionCoachPush.line(slots.first, language)
-      first = { ar: "أولها: ", en: "First: " }[language] if slots.many?
-      why = { ar: "أنهى فريق تمارينو اشتراك العميل، ومكانه متاح الآن.", en: "Tamareeno ended the client's purchase. Their place is free now." }[language]
-      "#{first}#{line}. #{why}"
-    end
-    private_class_method :booked, :lock_upcoming, :free, :tell_staff!, :title_en, :title_ar, :body
+    private_class_method :booked, :lock_upcoming, :free, :tell_staff!, :booking_of
   end
 end

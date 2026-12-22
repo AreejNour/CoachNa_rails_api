@@ -39,7 +39,7 @@ module ProviderApp
       # Decide
       SportFileRulesValidator.add!(documents, @document_id, @input)
       change = SportDocumentService.new(@coach, documents).add(@document_id, by_team: !@by_admin.nil?)
-      notices = change.opened ? [ CoachNoticeService.new(@coach, owner: owner).sport_opened(change.opened) ] : []
+      notices = change.opened ? [ CoachNoticeService.new(@coach, owner: owner).sport_opened(change.document) ] : []
 
       # Save
       @stored ||= store

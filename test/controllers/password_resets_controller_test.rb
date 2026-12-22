@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/queued_codes"
 
 class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
+  include QueuedCodes
+
   COACH_PHONE    = "+201055500011"
   OWNER_PHONE    = "+201055500012"
   ACADEMY_COACH  = "+201055500013"
@@ -21,6 +24,12 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def with_sender(&block) = swap_method(CoachApp::OtpSender, :deliver, @sender, &block)
+
+  # The codes queued for the Node worker to send ([ phone, code, lang ]); the queued path never sends directly.
+  def sent
+    assert_empty @sent, "a queued code was also sent directly"
+    [ COACH_PHONE, OWNER_PHONE, ACADEMY_COACH, UNKNOWN ].flat_map { queued_sends(_1) }
+  end
 
   def with_cache(&block)
     store = ActiveSupport::Cache::MemoryStore.new
@@ -53,13 +62,13 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
 
   def verifies?(record, plain) = CoachApp::Password.verify(plain, record.reload.password_hash)
 
-  test "request answers expiresInSeconds and devCode and sends the code by WhatsApp" do
+  test "request answers expiresInSeconds and devCode and queues the code for WhatsApp" do
     with_sender { ask(local(COACH_PHONE)) }
 
     assert_response :ok
     assert_equal 300, data["expiresInSeconds"]
     assert_match(/\A\d{6}\z/, data["devCode"])
-    assert_equal [ [ COACH_PHONE, data["devCode"], "en" ] ], @sent
+    assert_equal [ [ COACH_PHONE, data["devCode"], "en" ] ], sent
   end
 
   test "an unknown number gets the same answer, a code row, and no message" do
@@ -68,7 +77,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal %w[devCode expiresInSeconds], data.keys.sort
     assert_equal 1, PhoneVerification.where(phone: UNKNOWN, purpose: "reset_password").count
-    assert_empty @sent
+    assert_empty sent
   end
 
   test "known and unknown numbers give identical bodies and statuses for request, cooldown and wrong code" do
@@ -102,18 +111,70 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, PhoneVerification.where(purpose: "reset_password").count
   end
 
-  test "a failed send answers the same and the code is not logged" do
+  test "dev fallback: a failed direct send answers the same and the code is not logged" do
     failing = ->(*) { raise ApiError.new(502, "could not send code") }
-    lines = StringIO.new
-    old_logger = Rails.logger
-    Rails.logger = Logger.new(lines)
-    swap_method(CoachApp::OtpSender, :deliver, failing) { ask(local(COACH_PHONE)) }
-    Rails.logger = old_logger
+    lines = without_code_queue_key do
+      logged { swap_method(CoachApp::OtpSender, :deliver, failing) { ask(local(COACH_PHONE)) } }
+    end
 
     assert_response :ok
     assert_equal %w[devCode expiresInSeconds], data.keys.sort
-    assert_no_match(/#{data["devCode"]}/, lines.string)
-    assert_no_match(/\+201055500011|01055500011/, lines.string)
+    assert_no_match(/#{data["devCode"]}/, lines)
+    assert_no_match(/\+201055500011|01055500011/, lines)
+    assert_empty queued_codes(COACH_PHONE)
+  end
+
+  # --- the code goes through the `code` queue (Task 18)
+
+  test "the queued code is sealed and carries the request's IP, and answers at once" do
+    with_sender { ask(local(OWNER_PHONE), {}, { "REMOTE_ADDR" => "41.33.1.2" }) }
+
+    assert_response :ok
+    assert_equal({ "success" => true, "data" => { "expiresInSeconds" => 300, "devCode" => data["devCode"] } }, response.parsed_body)
+    codes = queued_codes(OWNER_PHONE)
+    assert_equal [ { phone: OWNER_PHONE, code: data["devCode"], lang: "en", ip: "41.33.1.2" } ], codes.map { _1.slice(:phone, :code, :lang, :ip) }
+    assert_equal %w[ip lang sealed v verificationId], codes.first[:keys]
+    assert_equal PhoneVerification.find_by!(phone: OWNER_PHONE, purpose: "reset_password").id, codes.first[:verification_id]
+  end
+
+  test "a failed enqueue answers like an unknown number and logs neither the code nor the number" do
+    answers = [ UNKNOWN, COACH_PHONE ].map do |phone|
+      lines = logged do
+        swap_method(CodeQueue, :enqueue!, ->(**) { raise ActiveRecord::StatementInvalid, "boom" }) { with_sender { ask(local(phone)) } }
+      end
+      assert_no_match(/#{data["devCode"]}/, lines)
+      assert_no_match(/#{Regexp.escape(phone)}|#{local(phone)}/, lines)
+      [ response.status, response.parsed_body.keys.sort, data.keys.sort ]
+    end
+
+    assert_equal answers[0], answers[1]
+    assert_equal [ 200, %w[data success], %w[devCode expiresInSeconds] ], answers[0]
+    assert_empty queued_codes(COACH_PHONE)
+    assert PhoneVerification.exists?(phone: COACH_PHONE, purpose: "reset_password")
+  end
+
+  test "the queued code resets the password" do
+    with_sender { ask(local(COACH_PHONE)) }
+    confirm(local(COACH_PHONE), queued_codes(COACH_PHONE).first[:code])
+
+    assert_response :ok
+    assert verifies?(@coach, NEW)
+  end
+
+  test "reset answers the same either way: queued or sent directly, known or unknown" do
+    answers = [ COACH_PHONE, UNKNOWN ].flat_map do |phone|
+      queued = with_sender { ask(local(phone)); [ response.status, response.parsed_body.keys.sort, data.keys.sort ] }
+      PhoneVerification.where(phone: phone).update_all(created_at: 10.minutes.ago)
+      direct = without_code_queue_key do
+        direct_sends { ask(local(phone)) }
+        [ response.status, response.parsed_body.keys.sort, data.keys.sort ]
+      end
+      [ queued, direct ]
+    end
+
+    assert_equal [ [ 200, %w[data success], %w[devCode expiresInSeconds] ] ], answers.uniq
+    assert_equal 1, queued_codes(COACH_PHONE).size
+    assert_empty queued_codes(UNKNOWN)
   end
 
   test "confirm resets a coach's password and signs in like /auth/login" do
@@ -185,7 +246,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     @member.update!(status: "invited", password_hash: "")
     with_sender { ask(local(ACADEMY_COACH)) }
     assert_response :ok
-    assert_empty @sent
+    assert_empty sent
     code = data["devCode"]
 
     confirm(local(ACADEMY_COACH), code)
@@ -198,7 +259,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
   test "a removed coach is not eligible" do
     @member.update!(status: "removed")
     code = code_for(ACADEMY_COACH)
-    assert_empty @sent
+    assert_empty sent
 
     confirm(local(ACADEMY_COACH), code)
 
@@ -351,7 +412,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     old_refresh = CoachApp::RefreshTokens.issue(@coach.id)
     code = with_sender { email_code("  C-Reset@Example.com ") }
 
-    assert_empty @sent
+    assert_empty sent
     assert_equal [ { "to" => "c-reset@example.com", "template" => "password_reset_code", "data" => { "code" => code } } ], emails
     confirm_email("c-reset@example.com", code)
     assert_response :ok

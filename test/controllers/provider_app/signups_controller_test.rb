@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/queued_codes"
 
 class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
+  include QueuedCodes
+
   LOCAL   = "01012345674"
   E164    = "+201012345674"
   PASSWORD = "Demo@12345"
@@ -207,29 +210,50 @@ class ProviderApp::SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Nour Gym", GymUser.find_by!(phone: E164).name
   end
 
-  def record_code_language
-    sent = []
-    original = CoachApp::OtpSender.method(:deliver)
-    CoachApp::OtpSender.define_singleton_method(:deliver) { |phone, code, lang = nil| sent << [ phone, code, lang ] }
-    yield
-    sent
-  ensure
-    CoachApp::OtpSender.define_singleton_method(:deliver, original)
+  # --- the code goes through the `code` queue (Task 18)
+
+  def request_otp_from(ip, **params)
+    post "/provider/auth/signup/request-otp", params: { phone: LOCAL, country: "EG" }.merge(params), as: :json, headers: { "REMOTE_ADDR" => ip }
   end
 
-  test "request-otp passes lang to the sender" do
-    sent = record_code_language { post "/provider/auth/signup/request-otp", params: { phone: LOCAL, country: "EG", lang: "en" }, as: :json }
+  test "request-otp queues the code sealed, with lang and the request's IP, and answers at once with today's body" do
+    sent = direct_sends { request_otp_from("41.33.1.2", lang: "en") }
 
     assert_response :ok
-    assert_equal [ [ E164, sent.first[1], "en" ] ], sent
+    assert_equal({ "success" => true, "data" => { "expiresInSeconds" => 300, "devCode" => data["devCode"] } }, response.parsed_body)
+    assert_match(/\A\d{6}\z/, data["devCode"])
+    assert_empty sent, "nobody waits for the send"
+    codes = queued_codes(E164)
+    assert_equal [ { phone: E164, code: data["devCode"], lang: "en", ip: "41.33.1.2" } ], codes.map { _1.slice(:phone, :code, :lang, :ip) }
+    assert_equal %w[ip lang sealed v verificationId], codes.first[:keys]
+    assert_equal PhoneVerification.find_by!(phone: E164, account_type: "provider").id, codes.first[:verification_id]
   end
 
-  test "request-otp without lang still sends the code" do
-    sent = record_code_language { post "/provider/auth/signup/request-otp", params: { phone: LOCAL, country: "EG" }, as: :json }
+  test "request-otp without lang queues the code in Arabic" do
+    request_otp_from("41.33.1.3")
 
     assert_response :ok
-    assert_equal 1, sent.size
-    assert_includes [ nil, "ar" ], sent.first[2]
+    assert_equal [ [ E164, data["devCode"], "ar" ] ], queued_sends(E164)
   end
 
+  test "request-otp refused (already registered) queues nothing" do
+    GymUser.create!(provider: Provider.create!(name: "P", kind: "academy", status: "approved"), name: "X", phone: E164, password_hash: "x", status: "active")
+    request_otp
+
+    assert_failure :conflict, "phone already registered"
+    assert_empty queued_codes(E164)
+  end
+
+  test "dev fallback: without CODE_QUEUE_KEY request-otp sends directly, as before, with the same body" do
+    sent = lines = nil
+    without_code_queue_key do
+      lines = logged { sent = direct_sends { request_otp_from("41.33.1.4", lang: "en") } }
+    end
+
+    assert_response :ok
+    assert_equal %w[devCode expiresInSeconds], data.keys.sort
+    assert_equal [ [ E164, data["devCode"], "en" ] ], sent
+    assert_empty queued_codes(E164)
+    assert_includes lines, CodeQueue::DIRECT_SEND_WARNING
+  end
 end

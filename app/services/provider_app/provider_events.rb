@@ -1,51 +1,20 @@
 module ProviderApp
-  # Queue messages (push and email) to a provider's owner for the team's decisions. Call inside the
-  # transaction that makes the change: the rows commit with it and publish after the commit. The push
-  # goes to the owner's gym user (device tokens of type "provider"); the email, to the owner's email.
-  # Wording mirrors CoachApp::CoachEvents, with provider screens.
+  # Tells a provider's owner about the team's decisions through the notification service (Notify): the in-app row (none for a gym),
+  # the push to the owner's gym user, and for a decision the email. The words are in Node's src/notify/catalog/places.ts. Call inside
+  # the transaction that makes the change: the request commits with it and is sent after the commit.
   module ProviderEvents
-    PUSH = CoachApp::CoachEvents::PUSH.transform_values { |spec| spec.dup }.tap do |push|
-      push[:approved][:screen] = "provider_home"
-      push[:needs_changes][:screen] = "provider_needs_changes"
-      push[:rejected][:screen] = "provider_account_inactive"
-      push[:suspended][:screen] = "provider_account_inactive"
-      push[:reactivated][:screen] = "provider_home"
-      push[:deactivated][:screen] = "provider_account_inactive"
-    end.freeze
+    EVENTS = %i[approved needs_changes rejected suspended reactivated deactivated].freeze
 
-    EMAIL = {
-      approved: "provider_approved",
-      needs_changes: "provider_needs_changes",
-      rejected: "provider_rejected",
-      suspended: "provider_suspended",
-      reactivated: "provider_reactivated",
-      deactivated: "provider_deactivated"
-    }.freeze
-
-    # Approved, and still hidden: clients see a private coach or academy from the first weekly time.
-    HIDDEN = {
-      times: { "ar" => "لا يراك العملاء بعد. أضف مواعيدك الأسبوعية.", "en" => "Clients can't see you yet. Add your weekly times." },
-      several: { "ar" => "لا يراك العملاء بعد. افتح التطبيق لمعرفة ما ينقص.", "en" => "Clients can't see you yet. Open the app to see what is missing." }
-    }.freeze
-
+    # `reason`: what the team wrote. Approved and still hidden from clients: what is missing, as it is now (never for a gym).
     def self.notify_owner!(provider, event, reason: nil)
+      raise ArgumentError, "unknown provider event #{event.inspect}" unless EVENTS.include?(event)
+
       owner = provider.gym_users.find_by(is_owner: true)
       return if owner.nil?
 
       gaps = event == :approved && provider.kind != "gym" ? Admin::ProviderGoLive.missing(provider) : []
-      push_owner!(owner, event, body: gaps.any? ? HIDDEN[gaps == [ "schedule" ] ? :times : :several] : nil)
-      email_owner!(owner, event, reason: reason, hidden: gaps.any?)
-    end
-
-    # The notification type "coach_status" is reused: it is the Node/Rails NotificationType for account
-    # status pushes.
-    def self.push_owner!(owner, event, body: nil)
-      spec = PUSH.fetch(event)
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "provider", id: owner.id }, title: spec[:title], body: body || spec[:body],
-                   data: { screen: spec[:screen] } },
-        type: "coach_status"
-      )
+      Notify.call!(type: "place.#{event}", channels: %w[in_app push email], to: { type: "provider", id: owner.id },
+                   refs: { providerId: provider.id }, facts: { reason: reason, missing: gaps.presence }.compact)
     end
 
     # The team rejected one of their documents. The words are the nutrition coach's.
@@ -53,25 +22,8 @@ module ProviderApp
       owner = provider.gym_users.find_by(is_owner: true)
       return if owner.nil?
 
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "provider", id: owner.id }, **CoachApp::CoachEvents::DOCUMENT_NEEDS_REPLACEMENT,
-                   data: { screen: "provider_documents" } },
-        type: "document_rejected"
-      )
-    end
-
-    # Skipped, with a log line naming only the gym user id, when the owner has no email.
-    def self.email_owner!(owner, event, reason: nil, hidden: false)
-      if owner.email.blank?
-        Rails.logger.info("[provider_events] no email for gym user #{owner.id}; skipped #{EMAIL.fetch(event)}")
-        return nil
-      end
-
-      data = { firstName: owner.name.to_s.split.first }
-      data[:reason] = reason if reason
-      data[:hidden] = true if hidden
-      CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "email",
-                                                        payload: { to: owner.email, template: EMAIL.fetch(event), data: data })
+      Notify.call!(type: "place.document_rejected", channels: %w[in_app push], to: { type: "provider", id: owner.id },
+                   refs: { providerId: provider.id })
     end
   end
 end
