@@ -77,22 +77,9 @@ module ProviderApp
         coach
       end
 
-      def remove!(provider, coach)
-        raise ApiError.new(409, "cannot remove the owner") if coach.is_owner
-
-        booked = booked_upcoming_count(provider, coach)
-        raise ApiError.new(409, "coach has booked sessions", count: booked) if booked.positive?
-
-        # Refused (409 "sport in use") when clients would be left with a sport nobody here teaches. The coach's own
-        # sessions are closed by the removal (stop_future_sessions), so they don't count.
-        SessionSport.changing!(provider, leaving: coach.id) do
-          coach.update!(status: "removed")
-          coach.sport_ids = []
-          RefreshTokens.revoke_all(coach.id)
-          stop_future_sessions(provider, coach)
-        end
-        nil
-      end
+      # Removes an academy coach (RemoveCoachOrchestrator, step 9 of the database plan, 2026-12-22): the same result as before, in a
+      # fixed number of queries. 409 for the owner, for booked sessions ahead (with `count`) and for a sport still in use.
+      def remove!(provider, coach) = RemoveCoachOrchestrator.call(provider: provider, coach: coach)
 
       # Upcoming open slots the coach holds that still have a booked or pending-payment client. The removal
       # guard and the admin reassign page both use this, so they agree.
@@ -129,24 +116,6 @@ module ProviderApp
         Rails.logger.warn("[academy_coaches] invite failed for coach #{coach.id}: #{error.message}")
         coach.invite_sms_sent = false
       end
-
-      # A removed coach runs no more sessions: their weekly rules stop publishing and their future
-      # unbooked open slots go. Booked ones stay for the owner to sort out with the client, and take nobody new.
-      def stop_future_sessions(provider, coach)
-        SlotGenerator.lock_upcoming!(provider)
-        rules = provider.availability_rules.where(coach_id: coach.id)
-        # Slots moved or handed to another coach stay (they are not this coach's any more); the removed
-        # coach's own moved/changed empty slots go with the delete below.
-        SlotGenerator.stop!(rules, keep_moved: true)
-        left = provider.session_slots.upcoming.open.where(coach_id: coach.id)
-        # Dates of a colleague's weekly time they were given: cancelled in their place, or they would be added again.
-        left.where(booked_count: 0, rule_id: provider.availability_rules.where(published: true).select(:id)).where.not(id: left.held.select(:id))
-            .update_all(status: "cancelled", cancelled_at: Time.current, updated_at: Time.current)
-        left.never_booked.where(booked_count: 0).delete_all
-        SlotGenerator.retire!(left) unless provider.kind == "gym"
-      end
-
-      def booked_upcoming_count(provider, coach) = booked_upcoming_slots(provider, coach).count
 
       # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).
       def default_branch_ids(provider)

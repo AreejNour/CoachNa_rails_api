@@ -155,6 +155,10 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
 
     assert_locks_in_id_order_first(slot_statements { ProviderApp::SlotGenerator.purge_future_open(rules.first) })
     assert_locks_in_id_order_first(slot_statements { ProviderApp::ProviderAudience.set!(provider, "women") })
-    assert_locks_in_id_order_first(slot_statements { ProviderApp::AcademyCoaches.remove!(provider, coach) })
+    # Removing a coach locks only the academy's row, first (step 9, approved 2026-12-22); its sessions change by row version.
+    locks = []
+    note = ->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR ") }
+    ActiveSupport::Notifications.subscribed(note, "sql.active_record") { ProviderApp::AcademyCoaches.remove!(provider, coach) }
+    assert_equal [ "SELECT id FROM providers WHERE id = '#{provider.id}' FOR NO KEY UPDATE" ], locks
   end
 end
