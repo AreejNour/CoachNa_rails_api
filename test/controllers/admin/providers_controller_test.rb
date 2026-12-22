@@ -483,6 +483,18 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal "Who this is for: Mixed, Women only, Men only, Kids.", flash[:notice]
   end
 
+  test "update_audience says to try again when the sessions keep changing while it saves" do
+    sign_in
+    provider = created_provider
+    busy = ->(**) { raise ApiError.new(409, "schedule changed, try again") }
+    swap_method(ProviderApp::ChangePlaceAudienceOrchestrator, :call, busy) do
+      patch admin_provider_audience_path(provider), params: { audience: "kids" }
+    end
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Sessions of this place changed while saving. Nothing was saved: try again.", flash[:alert]
+    assert_not_equal "kids", provider.reload.audience
+  end
+
   test "update_audience saves several types and refuses none" do
     provider = Provider.create!(name: "Types Academy", kind: "academy", status: "approved")
     sign_in

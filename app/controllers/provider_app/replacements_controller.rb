@@ -7,7 +7,8 @@ module ProviderApp
       render_success(ProviderApp::Replacement.list(provider: current_provider, gym_user: current_gym_user))
     end
 
-    def accept = answer("accept")
+    # Moved to the layers (step 14 part 3, 2026-12-22); decline and withdraw keep Replacement.answer.
+    def accept = render_success(AcceptReplacementOrchestrator.call(provider: current_provider, gym_user: current_gym_user, id: params[:id]))
     def decline = answer("decline")
     def withdraw = answer("withdraw")
 

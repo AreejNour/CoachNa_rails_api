@@ -30,42 +30,9 @@ module ProviderApp
       Provider::AUDIENCES & list
     end
 
-    # Rules and upcoming unbooked slots of a type no longer offered move to the first one that is. Booked and held
-    # sessions keep their type, clients and seats and take nobody new; past ones are never touched. Adding types
-    # rewrites nothing.
-    def set!(provider, value)
-      list = parse(value)
-
-      Provider.transaction do
-        provider.update!(audiences: list)
-        if list.size < Provider::AUDIENCES.size
-          ProviderApp::SlotGenerator.lock_upcoming!(provider)
-          move_removed!(provider)
-          close_held_mismatches!(provider)
-        end
-      end
-      provider
-    end
-
-    def move_removed!(provider)
-      provider.availability_rules.where.not(audience: provider.audiences).order(:id).each do |rule|
-        ProviderApp::SlotGenerator.lock_rule!(rule)
-        ProviderApp::SlotGenerator.purge_future_open(rule, keep_moved: true)
-        rule.update!(audience: provider.audiences.first)
-        ProviderApp::SlotGenerator.settle_kept!(rule)
-        ProviderApp::SlotGenerator.materialize_rule(rule)
-      end
-      # One-off, moved and handed-over slots.
-      provider.session_slots.where(booked_count: 0).where.not(audience: provider.audiences)
-              .where("starts_at > ?", Time.current)
-              .update_all(audience: provider.audiences.first, updated_at: Time.current)
-    end
-    private_class_method :move_removed!
-
-    # `closed_at`, not fewer seats: a seat that frees up later must not be sold again either.
-    def close_held_mismatches!(provider)
-      ProviderApp::SlotGenerator.retire!(provider.session_slots.upcoming.open.held.where.not(audience: provider.audiences))
-    end
-    private_class_method :close_held_mismatches!
+    # Sets the types the place offers, and what that means for its weekly times and sessions ahead (ChangePlaceAudienceOrchestrator):
+    # rules and upcoming unbooked slots of a type no longer offered move to the first one that is. Booked and held sessions keep their
+    # type, clients and seats and take nobody new; past ones are never touched. Adding types rewrites nothing.
+    def set!(provider, value) = ChangePlaceAudienceOrchestrator.call(provider: provider, audiences: parse(value))
   end
 end

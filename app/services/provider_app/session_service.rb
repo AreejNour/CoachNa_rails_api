@@ -113,6 +113,15 @@ module ProviderApp
 
     def given_other_type(time:) = remake(time)
     def given_other_sport(time:) = follow_sport(time)
+
+    # Changing who the place is for, once its weekly times are done. A coming session nobody has a seat in, of a type no longer
+    # offered, takes the first one offered, in any status (also one only being paid for). A coming open one somebody still holds
+    # keeps its type, clients and seats, and takes nobody new. A session with no type is left alone.
+    def place_types_changed(audiences:)
+      offered = ->(session) { session.audience.nil? || audiences.include?(session.audience) }
+      @sessions.values.each { change(_1, audience: audiences.first) if _1.starts_at > @week.now && _1.booked_count.zero? && !offered.(_1) }
+      coming.each { change(_1, closed_at: @week.now) if _1.held? && _1.closed_at.nil? && !offered.(_1) }
+    end
     def started(time:) = remake(time)
 
     # `told`: whether the coach hears of its booked sessions here (groups_saved tells them its own way).
