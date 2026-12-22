@@ -146,7 +146,7 @@ module CoachApp
     module Twilio
       def self.send_code(phone, code)
         minutes = (ENV.fetch("OTP_TTL_SECONDS", 300).to_i / 60.0).ceil
-        send_body(phone, "CoachNa code: #{code}. Valid #{minutes} minutes. رمز CoachNa: #{code}")
+        send_body(phone, "Tamareeno code: #{code}. Valid #{minutes} minutes. رمز تمارينو: #{code}")
       end
 
       def self.send_body(phone, body)

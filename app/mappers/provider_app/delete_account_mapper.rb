@@ -49,8 +49,8 @@ module ProviderApp
       name = @erase.leaving_name
       Message.new(id: SecureRandom.uuid, type: "coach_left", recipient: { type: "provider", id: @erase.tell_owner },
                   title: { ar: "غادر #{name} الأكاديمية", en: "#{name} left the academy" },
-                  body: { ar: "حذف حسابه في كوتشنا. توقفت مواعيده الأسبوعية وحُذفت حصصه الفارغة القادمة.",
-                          en: "They deleted their CoachNa account. Their weekly times stopped and their empty coming sessions were removed." },
+                  body: { ar: "حذف حسابه في تمارينو. توقفت مواعيده الأسبوعية وحُذفت حصصه الفارغة القادمة.",
+                          en: "They deleted their Tamareeno account. Their weekly times stopped and their empty coming sessions were removed." },
                   data: { screen: "provider_coaches" })
     end
 
@@ -85,14 +85,14 @@ module ProviderApp
 
     def academy_closed(name)
       { title: { ar: "انتهت باقتك مع #{name}", en: "Your package with #{name} has ended" },
-        body: { ar: "أغلقت #{name} حسابها في كوتشنا. سيتواصل معك فريق كوتشنا بخصوص استرداد ما دفعته.",
-                en: "#{name} closed their CoachNa account. The CoachNa team will contact you about a refund." } }
+        body: { ar: "أغلقت #{name} حسابها في تمارينو. سيتواصل معك فريق تمارينو بخصوص استرداد ما دفعته.",
+                en: "#{name} closed their Tamareeno account. The Tamareeno team will contact you about a refund." } }
     end
 
     def coach_closed
       { title: { ar: "انتهت باقتك مع مدربك الخاص", en: "Your package with your private coach has ended" },
-        body: { ar: "أغلق مدربك الخاص حسابه في كوتشنا. سيتواصل معك فريق كوتشنا بخصوص استرداد ما دفعته.",
-                en: "Your private coach closed their CoachNa account. The CoachNa team will contact you about a refund." } }
+        body: { ar: "أغلق مدربك الخاص حسابه في تمارينو. سيتواصل معك فريق تمارينو بخصوص استرداد ما دفعته.",
+                en: "Your private coach closed their Tamareeno account. The Tamareeno team will contact you about a refund." } }
     end
 
     # As CoachApp::Outbox.push! writes them: Arabic in title/body, English in title_en/body_en.

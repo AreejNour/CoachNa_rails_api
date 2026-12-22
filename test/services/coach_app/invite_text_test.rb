@@ -14,7 +14,7 @@ class CoachApp::InviteTextTest < ActiveSupport::TestCase
   test "coach invite names the academy in both languages and ends with both links" do
     body = with_env(LINKS) { CoachApp::InviteText.body(:coach_invite, "Stars Academy") }
     assert_equal 2, body.scan("Stars Academy").size
-    assert_includes body, "invited you to coach on CoachNa"
+    assert_includes body, "invited you to coach on Tamareeno"
     assert_includes body, "دعاك للانضمام كمدرب"
     assert body.start_with?("مرحبًا، "), body
     assert_includes body, "iPhone: https://apps.apple.com/x\nAndroid: https://play.google.com/y\n"
@@ -23,8 +23,8 @@ class CoachApp::InviteTextTest < ActiveSupport::TestCase
 
   test "owner invite says the account is ready in both languages and ends with both links" do
     body = with_env(LINKS) { CoachApp::InviteText.body(:owner_ready, "Nile Academy") }
-    assert_includes body, "Your CoachNa account for Nile Academy is ready"
-    assert_includes body, "حساب Nile Academy على CoachNa جاهز"
+    assert_includes body, "Your Tamareeno account for Nile Academy is ready"
+    assert_includes body, "حساب Nile Academy على تمارينو جاهز"
     assert_includes body, "Activate my account"
     assert body.start_with?("مرحبًا، "), body
     assert_includes body, "iPhone: https://apps.apple.com/x\nAndroid: https://play.google.com/y\n"

@@ -17,11 +17,11 @@ module CoachApp
     def self.lines(kind, name)
       case kind
       when :coach_invite
-        "#{name} دعاك للانضمام كمدرب على CoachNa. ثبّت تطبيق CoachNa للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
-          "#{name} invited you to coach on CoachNa. Install the CoachNa coach app, then tap \"Activate my account\" and use this phone number."
+        "#{name} دعاك للانضمام كمدرب على تمارينو. ثبّت تطبيق تمارينو للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
+          "#{name} invited you to coach on Tamareeno. Install the Tamareeno Coach app, then tap \"Activate my account\" and use this phone number."
       when :owner_ready
-        "حساب #{name} على CoachNa جاهز. ثبّت تطبيق CoachNa للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
-          "Your CoachNa account for #{name} is ready. Install the CoachNa coach app, then tap \"Activate my account\" and use this phone number."
+        "حساب #{name} على تمارينو جاهز. ثبّت تطبيق تمارينو للمدربين، ثم اضغط \"تفعيل حسابي\" واستخدم رقم هاتفك هذا.\n" \
+          "Your Tamareeno account for #{name} is ready. Install the Tamareeno Coach app, then tap \"Activate my account\" and use this phone number."
       else
         raise ArgumentError, "unknown invite kind #{kind.inspect}"
       end

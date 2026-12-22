@@ -50,10 +50,10 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_equal "cancelled", @slot.status
     assert_equal @admin.id, @slot.cancelled_by
     assert @slot.cancelled_by_admin
-    assert_equal [ @owner.id, @sara.id ].sort, recipients("CoachNa admin cancelled your session").sort
+    assert_equal [ @owner.id, @sara.id ].sort, recipients("Tamareeno admin cancelled your session").sort
     assert_equal 2, pushes.size
     push = pushes.first
-    assert_equal "ألغى فريق كوتشنا حصتك", push.dig("title", "ar")
+    assert_equal "ألغى فريق تمارينو حصتك", push.dig("title", "ar")
     assert_equal({ "screen" => "provider_sessions", "slotId" => @slot.id, "coachId" => @sara.id }, push["data"])
     assert_match(/\APrivate · .+ · Main\z/, push.dig("body", "en"))
   end
@@ -71,7 +71,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     own = slot(coach: nil, kind: "group")
     own.update_columns(starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)
     cancel(@admin, own)
-    assert_equal [ @owner.id ], recipients("CoachNa admin cancelled your session")
+    assert_equal [ @owner.id ], recipients("Tamareeno admin cancelled your session")
     assert_equal 1, pushes.size
     assert_match(/\AGroup · /, pushes.first.dig("body", "en"))
   end
@@ -79,7 +79,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
   test "removed coach is skipped" do
     @sara.update!(status: "removed")
     cancel(@admin, leaving: true)
-    assert_equal [ @owner.id ], recipients("CoachNa admin cancelled your session")
+    assert_equal [ @owner.id ], recipients("Tamareeno admin cancelled your session")
   end
 
   test "admin moves: flag + admin id, owner and coach pushed once each" do
@@ -91,7 +91,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_equal @admin.id, @slot.rescheduled_by
     assert @slot.rescheduled_by_admin
     assert_equal Time.utc(2030, 12, 16, 15), @slot.starts_at
-    assert_equal [ @owner.id, @sara.id ].sort, recipients("CoachNa admin moved your session").sort
+    assert_equal [ @owner.id, @sara.id ].sort, recipients("Tamareeno admin moved your session").sort
     assert_equal 2, pushes.size
   end
 
@@ -106,14 +106,14 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert @slot.coach_changed_by_admin
     assert_equal [ @omar.id ], recipients("Session assigned to you")
     assert_equal [ @sara.id ], recipients("Session moved to another coach")
-    assert_equal [ @owner.id ], recipients("CoachNa admin changed your session's coach")
+    assert_equal [ @owner.id ], recipients("Tamareeno admin changed your session's coach")
     assert_equal 3, pushes.size
   end
 
   test "admin changes coach to the owner: owner is pushed once" do
     recoach(@admin, @owner)
     assert_equal [ @owner.id ], recipients("Session assigned to you")
-    assert_empty recipients("CoachNa admin changed your session's coach")
+    assert_empty recipients("Tamareeno admin changed your session's coach")
     assert_equal 2, pushes.size
   end
 
@@ -132,7 +132,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_not s2.rescheduled_by_admin
     assert_not s3.coach_changed_by_admin
     assert_equal @owner.id, empty.cancelled_by
-    assert pushes.none? { _1.dig("title", "en").to_s.start_with?("CoachNa admin") }
+    assert pushes.none? { _1.dig("title", "en").to_s.start_with?("Tamareeno admin") }
     assert_equal [ @sara.id, @sara.id, @sara.id ], pushes.map { _1.dig("recipient", "id") }.select { _1 == @sara.id }
   end
 end

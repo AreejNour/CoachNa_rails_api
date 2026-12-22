@@ -69,7 +69,7 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     with_env("SMS_DRIVER" => nil) do
       log = capture_log { CoachApp::OtpSender.deliver_invite(PHONE, kind: :coach_invite, provider_name: "Acad") }
       assert_includes log, "[invite] coach_invite for #{PHONE}:"
-      assert_includes log, "Acad invited you to coach on CoachNa"
+      assert_includes log, "Acad invited you to coach on Tamareeno"
     end
   end
 
@@ -83,7 +83,7 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
       end
     end
     body = URI.decode_www_form(http.requests.first.body).to_h["Body"].force_encoding("UTF-8")
-    assert_includes body, "Your CoachNa account for Nile is ready"
+    assert_includes body, "Your Tamareeno account for Nile is ready"
     assert_includes body, "Android: https://a"
   end
 
@@ -98,7 +98,7 @@ class CoachApp::OtpSenderTest < ActiveSupport::TestCase
     assert_equal PHONE, form["To"]
     assert_equal "+15005550006", form["From"]
     assert_nil form["MessagingServiceSid"]
-    assert_equal "CoachNa code: #{CODE}. Valid 5 minutes. رمز CoachNa: #{CODE}", form["Body"].force_encoding("UTF-8")
+    assert_equal "Tamareeno code: #{CODE}. Valid 5 minutes. رمز تمارينو: #{CODE}", form["Body"].force_encoding("UTF-8")
     assert_includes req.body, "%D8%B1%D9%85%D8%B2"
     assert_equal 10, http.open_timeout
     assert_equal 10, http.read_timeout

@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= admin_page_title %></title>
+  <link rel="icon" href="/logo-tile.svg" type="image/svg+xml">
+  <link rel="icon" href="/logo-tile.svg" type="image/svg+xml">
   <%= csrf_meta_tags %>
   <style>
     :root{
@@ -27,8 +29,7 @@
     aside{background:var(--brand-dark);color:#fff;display:flex;flex-direction:column;
           padding:18px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
     .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;padding:6px 10px 18px}
-    .brand .dot{width:28px;height:28px;border-radius:8px;background:var(--brand);
-         display:grid;place-items:center}
+    .brand img{border-radius:8px;flex:none}
     .brand small{font-weight:500;color:#A9C3BB;font-size:12px}
     nav.side{display:flex;flex-direction:column;gap:2px;flex:1}
     nav.side .grp{font-size:11px;color:#8FB3A8;margin:14px 12px 4px;font-weight:600}
@@ -318,11 +319,11 @@
     </svg>
     <header class="topbar">
       <button type="button" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar"><%= admin_icon("menu") %></button>
-      <b>CoachNa</b> <small>Admin</small>
+      <b>Tamareeno</b> <small>Admin</small>
     </header>
     <div class="shell">
       <aside id="admin-sidebar">
-        <div class="brand"><span class="dot"><%= admin_icon("leaf") %></span> CoachNa <small>Admin</small></div>
+        <div class="brand"><img src="/logo-tile.svg" alt="" width="28" height="28"> Tamareeno <small>Admin</small></div>
         <nav class="side" aria-label="Admin">
           <% counts = admin_attention_counts %>
           <% AdminHelper::ADMIN_NAV.each do |group, links| %>

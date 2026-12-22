@@ -5,10 +5,10 @@ module Admin
   # (same shape as CoachApp::CoachEvents::PUSH).
   module CoachContentNotice
     THROTTLE = 10.minutes
-    TITLE = { "ar" => "CoachNa", "en" => "CoachNa" }.freeze
+    TITLE = { "ar" => "تمارينو", "en" => "Tamareeno" }.freeze
     BODIES = {
-      packages: { "ar" => "حدّث فريق CoachNa باقاتك", "en" => "CoachNa updated your packages" },
-      intake: { "ar" => "حدّث فريق CoachNa أسئلة التقييم الخاصة بك", "en" => "CoachNa updated your intake questions" }
+      packages: { "ar" => "حدّث فريق تمارينو باقاتك", "en" => "Tamareeno updated your packages" },
+      intake: { "ar" => "حدّث فريق تمارينو أسئلة التقييم الخاصة بك", "en" => "Tamareeno updated your intake questions" }
     }.freeze
 
     # Returns true when a push was queued, false when throttled.

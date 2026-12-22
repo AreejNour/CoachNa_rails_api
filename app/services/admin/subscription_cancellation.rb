@@ -93,7 +93,7 @@ module Admin
     def self.body(slots, language)
       line = ProviderApp::SessionCoachPush.line(slots.first, language)
       first = { ar: "أولها: ", en: "First: " }[language] if slots.many?
-      why = { ar: "أنهى فريق كوتشنا اشتراك العميل، ومكانه متاح الآن.", en: "CoachNa ended the client's purchase. Their place is free now." }[language]
+      why = { ar: "أنهى فريق تمارينو اشتراك العميل، ومكانه متاح الآن.", en: "Tamareeno ended the client's purchase. Their place is free now." }[language]
       "#{first}#{line}. #{why}"
     end
     private_class_method :booked, :lock_upcoming, :free, :tell_staff!, :title_en, :title_ar, :body

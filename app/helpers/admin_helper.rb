@@ -343,7 +343,7 @@ module AdminHelper
   # "<Page> · CoachNa Admin": the view's content_for(:title), else the nav section's name.
   def admin_page_title
     page = content_for(:title).presence || NAV_LABELS[admin_nav_section]
-    safe_join([ page, "CoachNa Admin" ].compact, " · ")
+    safe_join([ page, "Tamareeno Admin" ].compact, " · ")
   end
 
   # An icon from the layout's SVG sprite.

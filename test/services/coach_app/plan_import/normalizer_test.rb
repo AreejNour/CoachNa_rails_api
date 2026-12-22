@@ -219,7 +219,7 @@ class CoachApp::PlanImport::NormalizerTest < ActiveSupport::TestCase
     out = run_norm(raw_with(Array.new(31) { text.dup }))
     comps = out[:options][0]["meals"][0]["components"]
     assert_equal 30, comps.length
-    assert_equal "Plan was longer than CoachNa allows — check the rest", comps.last["importFlag"]
+    assert_equal "Plan was longer than Tamareeno allows — check the rest", comps.last["importFlag"]
     assert_nil comps.first["importFlag"]
 
     meals = Array.new(31) { { "title" => "m", "items" => [ text ] } }

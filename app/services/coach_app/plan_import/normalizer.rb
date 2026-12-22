@@ -21,7 +21,7 @@ module CoachApp
           no_unit: "Couldn't read the unit — check this line",
           wrong_unit: "Unit doesn't fit this food — check this line",
           check_amount: "Check this amount",
-          too_long: "Plan was longer than CoachNa allows — check the rest",
+          too_long: "Plan was longer than Tamareeno allows — check the rest",
           unreadable: "(unreadable line)",
           unreadable_flag: "Couldn't read this line — check it"
         },
@@ -31,7 +31,7 @@ module CoachApp
           no_unit: "لم نتمكن من قراءة الوحدة — راجع هذا السطر",
           wrong_unit: "الوحدة لا تناسب هذا الصنف — راجع هذا السطر",
           check_amount: "راجع هذه الكمية",
-          too_long: "الخطة أطول مما يسمح به كوتشنا — راجع الباقي",
+          too_long: "الخطة أطول مما يسمح به تمارينو — راجع الباقي",
           unreadable: "(سطر غير مقروء)",
           unreadable_flag: "لم نتمكن من قراءة هذا السطر — راجعه"
         }

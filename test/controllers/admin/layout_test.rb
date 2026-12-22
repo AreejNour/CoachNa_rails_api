@@ -28,11 +28,12 @@ class Admin::LayoutTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the sidebar and brand use SVG icons, no emoji" do
+  test "the sidebar uses SVG icons and the brand the Tamareeno logo, no emoji" do
     get "/admin"
     aside = css_select("aside").first.to_html
     assert_no_match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/, aside)
-    assert_select "aside .brand svg use"
+    assert_select "aside .brand img[src='/logo-tile.svg']"
+    assert_select "link[rel=icon][href='/logo-tile.svg']"
     assert_select "svg symbol", minimum: 10
   end
 
@@ -66,14 +67,14 @@ class Admin::LayoutTest < ActionDispatch::IntegrationTest
 
   test "page titles fall back to the nav section" do
     get "/admin/support"
-    assert_select "title", text: "Support · CoachNa Admin"
+    assert_select "title", text: "Support · Tamareeno Admin"
     get "/admin/promo-codes"
-    assert_select "title", text: "Promo codes · CoachNa Admin"
+    assert_select "title", text: "Promo codes · Tamareeno Admin"
   end
 
   test "the overview sets its own title" do
     get "/admin"
-    assert_select "title", text: "Overview · CoachNa Admin"
+    assert_select "title", text: "Overview · Tamareeno Admin"
   end
 
   test "the narrow-screen top bar has a menu button" do
@@ -89,11 +90,11 @@ class Admin::LayoutTitleTest < ActionView::TestCase
   def controller_name = "support"
 
   test "the fallback is the nav section" do
-    assert_equal "Support · CoachNa Admin", admin_page_title
+    assert_equal "Support · Tamareeno Admin", admin_page_title
   end
 
   test "a content_for title wins over the fallback" do
     content_for :title, "Ticket #42"
-    assert_equal "Ticket #42 · CoachNa Admin", admin_page_title
+    assert_equal "Ticket #42 · Tamareeno Admin", admin_page_title
   end
 end

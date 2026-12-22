@@ -14,7 +14,7 @@
 <div class="stats">
   <div class="stat"><div class="label">Gross income</div><div class="num"><%= egp.(t.gross_piastres) %></div>
     <% if @overview.providers.any? %><div class="meta">Nutrition <%= egp.(@overview.coaches.sum(&:gross_piastres)) %> · Training <%= egp.(@overview.providers.sum(&:gross_piastres)) %></div><% end %></div>
-  <div class="stat"><div class="label">CoachNa commission</div><div class="num"><%= egp.(t.commission_piastres) %></div></div>
+  <div class="stat"><div class="label">Tamareeno commission</div><div class="num"><%= egp.(t.commission_piastres) %></div></div>
   <div class="stat"><div class="label">Owed to nutrition coaches</div><div class="num"><%= egp.(t.owed_piastres) %></div></div>
 </div>
 
@@ -26,7 +26,7 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Coach</th><th class="right">Income</th><th class="right">CoachNa commission</th><th class="right">Owed</th><th class="right">Paid subs</th></tr>
+        <tr><th>Coach</th><th class="right">Income</th><th class="right">Tamareeno commission</th><th class="right">Owed</th><th class="right">Paid subs</th></tr>
       </thead>
       <tbody>
         <% @overview.coaches.each do |c| %>
@@ -51,7 +51,7 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Provider</th><th class="right">Income</th><th class="right">CoachNa commission</th><th class="right">Provider's share</th><th class="right">Payments</th></tr>
+        <tr><th>Provider</th><th class="right">Income</th><th class="right">Tamareeno commission</th><th class="right">Provider's share</th><th class="right">Payments</th></tr>
       </thead>
       <tbody>
         <% @overview.providers.each do |p| %>

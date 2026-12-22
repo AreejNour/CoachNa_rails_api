@@ -62,8 +62,8 @@ class Admin::CoachPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 45_050, pkg.price_piastres
     assert_equal [ "Weekly plan", "Chat" ], pkg.includes
     push = pushes.sole
-    assert_equal({ "ar" => "CoachNa", "en" => "CoachNa" }, push.payload["title"])
-    assert_equal "CoachNa updated your packages", push.payload["body"]["en"]
+    assert_equal({ "ar" => "تمارينو", "en" => "Tamareeno" }, push.payload["title"])
+    assert_equal "Tamareeno updated your packages", push.payload["body"]["en"]
     assert_equal "packages", push.payload["data"]["adminUpdate"]
     assert_equal "coach_home", push.payload["data"]["screen"]
     assert_equal({ "type" => "coach", "id" => @coach.id }, push.payload["recipient"])

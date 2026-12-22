@@ -3,7 +3,7 @@ require "test_helper"
 class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
   @@seq = 0
 
-  WARNING = "CoachNa loses money on 1 package(s) with this code (worst case EGP 270.00)".freeze
+  WARNING = "Tamareeno loses money on 1 package(s) with this code (worst case EGP 270.00)".freeze
 
   setup do
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team Lead", password: "Secret123")
@@ -193,7 +193,7 @@ class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     post admin_promo_codes_path, params: form_params(value: "10")
     follow_redirect!
-    assert_not_includes @response.body, "CoachNa loses money"
+    assert_not_includes @response.body, "Tamareeno loses money"
   end
 
   test "preview shows the warning without saving" do

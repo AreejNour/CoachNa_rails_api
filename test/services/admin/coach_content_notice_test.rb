@@ -7,7 +7,7 @@ class Admin::CoachContentNoticeTest < ActiveSupport::TestCase
     assert Admin::CoachContentNotice.notify!(@coach, :packages)
     assert_not Admin::CoachContentNotice.notify!(@coach, :packages)
     assert Admin::CoachContentNotice.notify!(@coach, :intake)
-    assert_equal [ "CoachNa updated your intake questions", "CoachNa updated your packages" ],
+    assert_equal [ "Tamareeno updated your intake questions", "Tamareeno updated your packages" ],
                  OutboxMessage.where(kind: "push").map { |m| m.payload["body"]["en"] }.sort
   end
 

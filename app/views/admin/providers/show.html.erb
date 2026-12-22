@@ -31,7 +31,7 @@
 <% ret = request.fullpath %>
 <% if @closed_before.any? %>
   <div class="flash alert" data-closed-before>
-    ⚠️ This phone had an account before that CoachNa had closed, and its owner deleted it:
+    ⚠️ This phone had an account before that Tamareeno had closed, and its owner deleted it:
     <% @closed_before.each do |was| %>
       <%= link_to was.provider.name, admin_provider_path(was.provider) %> (<%= status_label(@closed_status[was.provider_id]) %>, deleted <%= was.deleted_at.strftime("%b %d, %Y") %>)
     <% end %>
@@ -150,7 +150,7 @@
         <dt>Account</dt><dd><%= owner.status == "invited" ? "Invited — not activated yet" : owner.status.humanize %></dd>
       </dl>
       <% if editable && owner.status == "invited" %>
-        <p class="muted">The owner activates in the CoachNa coach app with “Activate my account” and this phone.</p>
+        <p class="muted">The owner activates in the Tamareeno Coach app with “Activate my account” and this phone.</p>
         <%= button_to "📱 Resend invite", admin_provider_owner_invite_path(@provider), method: :post, class: "btn" %>
         <%= form_with url: admin_provider_owner_path(@provider), method: :patch, class: "mt" do %>
           <div class="form-pair">
@@ -631,7 +631,7 @@
             <dt><%= change.created_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%-d %b %Y, %H:%M") %></dt>
             <dd>
               <%= status_pill(change.to_status) %>
-              <small class="muted">by <%= @change_admins[change.admin_id] || "CoachNa" %></small>
+              <small class="muted">by <%= @change_admins[change.admin_id] || "Tamareeno" %></small>
               <% if change.reason.present? %><div><%= change.reason %></div><% end %>
             </dd>
           <% end %>

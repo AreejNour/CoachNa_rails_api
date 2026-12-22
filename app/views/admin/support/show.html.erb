@@ -69,7 +69,7 @@
       <div class="action-form">
         <%= form_with url: admin_reply_support_ticket_path(@ticket), method: :post, multipart: true do %>
           <div class="form-row">
-            <label for="body">Message (shown to the <%= opener_kind.downcase %> as “CoachNa support”)</label>
+            <label for="body">Message (shown to the <%= opener_kind.downcase %> as “Tamareeno support”)</label>
             <textarea name="body" id="body" maxlength="<%= CoachApp::Support::BODY_MAX %>"><%= @typed_body %></textarea>
           </div>
           <div class="form-row">
