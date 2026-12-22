@@ -106,6 +106,30 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     assert_equal({ "type" => "refund", "amountPiastres" => 25_000 }, email_data["outcome"])
   end
 
+  test "a single session's client is told they can choose another session instead, and the notice opens that booking" do
+    c = client
+    sub = single_sub(c)
+    pay(sub)
+    booking = book(c, sub)
+    cancel
+    note = Notification.where(recipient_id: c.id, type: "session_cancelled").last
+    assert_includes note.body_en, "We'll refund EGP 250 to your card and email you when it's done. You can also choose another session in the app instead of the refund."
+    assert_includes note.body, "يمكنك أيضًا اختيار حصة أخرى من التطبيق بدلًا من استرداد المبلغ."
+    assert_equal booking.id, note.data["bookingId"]
+  end
+
+  test "not at an academy CoachNa closed: nothing to choose there" do
+    c = client
+    sub = single_sub(c)
+    pay(sub)
+    book(c, sub)
+    @provider.update!(status: "deactivated")
+    cancel_session(@provider, @slot, by: @admin, reason: "Closed")
+    note = Notification.where(recipient_id: c.id, type: "session_cancelled").last
+    refute_includes note.body_en, "choose another session"
+    assert_nil note.data["bookingId"]
+  end
+
   test "a payment with a fractional amount shows two decimals" do
     c = client
     sub = single_sub(c)

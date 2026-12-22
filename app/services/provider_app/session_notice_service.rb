@@ -123,14 +123,24 @@ module ProviderApp
     end
 
     # With several places on one package, the last one's outcome says how many are left in the end.
+    # A single session's client may take another session with the same payment instead of the refund (coaches_api
+    # switch-options.ts), while the place still runs.
+    CHOOSE_INSTEAD = { ar: "يمكنك أيضًا اختيار حصة أخرى من التطبيق بدلًا من استرداد المبلغ.",
+                       en: "You can also choose another session in the app instead of the refund." }.freeze
+    private_constant :CHOOSE_INSTEAD
+
     def client_cancelled(people, reason)
       client, outcome, place = people.first.booking.client, people.filter_map(&:outcome).last, @change.provider.name
       back = SessionCancellation.outcome_sentences(outcome) if outcome
-      body = { ar: [ "تم إلغاء #{session.kind == "group" ? "الحصة الجماعية" : "الحصة الخاصة"} يوم #{time(:ar)} في #{branch_name} مع #{place}.", ("السبب: #{reason}" if reason), back&.fetch(:ar) ],
-               en: [ "Your #{session.kind == "group" ? "group session" : "private session"} on #{time(:en)} at #{branch_name} with #{place} was cancelled.", ("Reason: #{reason}" if reason), back&.fetch(:en) ] }
+      choose = outcome&.fetch(:type) == "refund" && !@change.gym? && @change.provider.status == "approved"
+      body = { ar: [ "تم إلغاء #{session.kind == "group" ? "الحصة الجماعية" : "الحصة الخاصة"} يوم #{time(:ar)} في #{branch_name} مع #{place}.", ("السبب: #{reason}" if reason), back&.fetch(:ar),
+                     (CHOOSE_INSTEAD[:ar] if choose) ],
+               en: [ "Your #{session.kind == "group" ? "group session" : "private session"} on #{time(:en)} at #{branch_name} with #{place} was cancelled.", ("Reason: #{reason}" if reason), back&.fetch(:en),
+                     (CHOOSE_INSTEAD[:en] if choose) ] }
       facts = cancelled_facts(reason, (SessionCancellation.email_outcome(outcome) if outcome))
       to = { type: "client", id: client.id }
-      Notice.new(to: to, type: "session_cancelled", title: { ar: "تم إلغاء الحصة", en: "Session cancelled" }, body: sentences(body), data: { screen: "training_bookings" },
+      data = { screen: "training_bookings", bookingId: (people.find { _1.outcome&.fetch(:type) == "refund" }&.booking&.id if choose) }.compact
+      Notice.new(to: to, type: "session_cancelled", title: { ar: "تم إلغاء الحصة", en: "Session cancelled" }, body: sentences(body), data: data,
                  whatsapp: whatsapp(to, "session_cancelled", facts), email: email(client, "session_cancelled", facts))
     end
 
