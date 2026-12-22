@@ -35,9 +35,11 @@ class Admin::CoachApprovalContextTest < ActiveSupport::TestCase
            .tap { _1.sport_ids = sports }
   end
 
+  # An approved academy coach already has an approved file of each document (test_helper): only a waiting one is new then.
   def file(provider, member, status: "waiting")
-    SportDocumentFile.create!(sport_document: @doc, provider: provider, gym_user: member, file_key: "k#{@seq += 1}",
-                              file_mime: "image/jpeg", status: status)
+    found = SportDocumentFile.find_by(sport_document: @doc, provider: provider, gym_user: member, status: status) if status == "approved"
+    found || SportDocumentFile.create!(sport_document: @doc, provider: provider, gym_user: member, file_key: "k#{@seq += 1}",
+                                       file_mime: "image/jpeg", status: status)
   end
 
   def assert_same_as_today
@@ -117,6 +119,9 @@ class Admin::CoachApprovalContextTest < ActiveSupport::TestCase
                                      price_piastres: 100, commission_percent: 10, commission_piastres: 10, starts_at: 1.day.ago,
                                      ends_at: 1.day.from_now, sessions_total: 1)
     Crowd.add(crowd_client, crowd_sub)
+    # The crowd's coaches are made waiting (the column's default): as in the app, nearly all are decided.
+    GymUser.where.not(provider_id: academy.id).update_all(approval_status: "approved")
+    ActiveRecord::Base.lease_connection.execute("ANALYZE gym_users")
     scans = full_scans { waiting }
     assert_empty scans & %w[gym_users providers coach_sports]
   end

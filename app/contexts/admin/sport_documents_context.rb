@@ -3,15 +3,23 @@
 # half of all academies, so Postgres reads those tables whole too. It runs only when admin adds a document.
 # Sports table (Node 0116): who to tell reads provider_sports by sport id (sports table design, rule 1), and the sports are one
 # more tiny query, read whole (D3/D4, approved 2026-12-21).
+# Who to tell, from the sport's places and each place and owner by id, so coaches and places are never read whole: 4.9 → 10.3 ms
+# on 2,000 places (a quarter teach swimming), accepted for no whole-table read. Approved 2026-12-22
+# (docs/superpowers/plans/2026-12-22-step-14-part-2.md, D2).
 module Admin
   # The sports, their documents, and who hears of a new one.
   class SportDocumentsContext < ApplicationContext
-    # The owner of each academy that isn't closed and has this sport in its own list (provider_sports).
+    # The owner of each academy that isn't closed and has this sport in its own list (provider_sports): from that sport's
+    # places, each place and then its owners by id, so no table is read whole.
     OWNERS_SQL = <<~SQL.freeze
-      SELECT o.* FROM gym_users o JOIN providers p ON p.id = o.provider_id
-      WHERE o.is_owner AND o.status <> 'removed' AND p.kind = 'academy' AND p.status IN (:open) AND EXISTS (
-        SELECT 1 FROM provider_sports ps WHERE ps.provider_id = p.id AND ps.sport_id = CAST(:sport AS uuid)
-      )
+      SELECT o.* FROM provider_sports ps
+      CROSS JOIN LATERAL (
+        SELECT p.id FROM providers p WHERE p.id = ps.provider_id AND p.kind = 'academy' AND p.status IN (:open) OFFSET 0
+      ) p
+      CROSS JOIN LATERAL (
+        SELECT o.* FROM gym_users o WHERE o.provider_id = p.id AND o.is_owner AND o.status <> 'removed' OFFSET 0
+      ) o
+      WHERE ps.sport_id = CAST(:sport AS uuid)
     SQL
 
     class << self
