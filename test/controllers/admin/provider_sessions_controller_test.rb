@@ -10,7 +10,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     @private = create_provider("Hana Coach")
     @p_branch = @private.branches.sole
-    @academy = create_provider("Stars Academy", kind: "academy", sports: [])
+    @academy = create_provider("Stars Academy", kind: "academy", sports: %w[yoga])
     @a_branch = @academy.branches.sole
     @owner = @academy.gym_users.owner.sole
     @sara = ProviderApp::AcademyCoaches.add!(@academy, name: "Sara", phone: "+201011112222", sports: %w[yoga], branch_ids: nil, details: { gender: "female" }).tap { _1.update!(approval_status: "approved") }

@@ -75,7 +75,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
 
   def complete_academy(docs:)
-    academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete")
+    academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "incomplete"), "swimming")
     give_sports(GymUser.create!(provider: academy, name: "Owner", phone: "+201055500#{rand(100..999)}", is_owner: true, status: "active",
                     coaches: true), "swimming")
     Branch.create!(provider: academy, name: "Main", status: "active", gender_policy: "mixed", governorate: "giza", area: "october")
@@ -117,7 +117,7 @@ class ProviderApp::ReviewStatusTest < ActiveSupport::TestCase
   end
   test "a per-coach academy needs every coaching member to have a sport" do
     academy = complete_academy(docs: %w[id_front id_back commercial_registration])
-    give_sports(academy)
+    give_sports(academy, "swimming", "tennis", "football")
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201055550001", is_owner: true, status: "active")
     coach = give_sports(GymUser.create!(provider: academy, name: "Sara", phone: "+201055550002", status: "invited"), "tennis")
     assert_equal %w[sports], ProviderApp::ReviewStatus.missing(academy)

@@ -8,7 +8,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   include Trips
 
   setup do
-    @provider = Provider.create!(kind: "academy", name: "Blue Wave", status: "approved")
+    @provider = give_sports(Provider.create!(kind: "academy", name: "Blue Wave", status: "approved"), :swimming, :tennis, :football)
     @branch = @provider.branches.create!(name: "Pool", status: "active", governorate: "cairo", area: "maadi")
     @owner = member("Nour Hassan", is_owner: true, coaches: false, email: "nour-#{SecureRandom.hex(4)}@example.com")
     @coach = member("Sara Fathy", sports: %w[swimming])

@@ -676,7 +676,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     texts = capture_texts do
       post admin_providers_path, params: { provider: {
         kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", phone: "1001234567", country: "EG",
-        commission: "15", owner_sports: [ "swimming" ], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
+        commission: "15", sports: [ "swimming" ], owner_sports: [ "swimming" ], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
       } }
     end
     provider = Provider.find_by!(name: "Nile Academy")
@@ -686,7 +686,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal [ "+201001234567" ], texts.map(&:first)
   end
 
-  test "a new academy takes its list of sports; the owner's own sports join it (temporary until sports step 3)" do
+  test "a new academy takes its list of sports, and the owner's sports come from it" do
     sign_in
     get admin_new_provider_path(kind: "academy")
     assert_includes response.body, 'name="provider[sports][]"'
@@ -695,12 +695,24 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     capture_texts do
       post admin_providers_path, params: { provider: {
         kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", phone: "1001234567", country: "EG",
-        commission: "15", sports: %w[padel swimming], owner_sports: %w[tennis], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
+        commission: "15", sports: %w[padel swimming], owner_sports: %w[padel], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
       } }
     end
     provider = Provider.find_by!(name: "Nile Academy")
-    assert_equal %w[swimming padel tennis], provider.sport_keys
-    assert_equal %w[tennis], provider.owner.sport_keys
+    assert_equal %w[swimming padel], provider.sport_keys
+    assert_equal %w[padel], provider.owner.sport_keys
+  end
+
+  test "a new academy whose owner teaches a sport outside its list is refused" do
+    sign_in
+    post admin_providers_path, params: { provider: {
+      kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", phone: "1001234567", country: "EG",
+      commission: "15", sports: %w[swimming], owner_sports: %w[padel], branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }
+    } }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose the owner&#39;s sports from the academy&#39;s sports."
+    assert_nil Provider.find_by(name: "Nile Academy")
   end
 
   test "the new academy form has the owner name field; the private coach form doesn't" do

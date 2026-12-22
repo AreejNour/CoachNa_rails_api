@@ -5,7 +5,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   Service = ProviderApp::AcademyCoaches
 
   setup do
-    @academy = Provider.create!(name: "Acad", kind: "academy", status: "approved")
+    @academy = give_sports(Provider.create!(name: "Acad", kind: "academy", status: "approved"), :swimming, :tennis, :football, :yoga)
     @main = Branch.create!(provider: @academy, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201088770001",
                              password_hash: HASH, is_owner: true, status: "active")
@@ -112,6 +112,18 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
 
     Service.update!(@academy, @owner, coaches: true, sports: %w[football])
     assert_equal [ true, %w[football] ], [ @owner.reload.coaches, @owner.sport_keys ]
+  end
+
+  test "the owner can't start coaching again with a kept sport the academy dropped" do
+    @owner.update!(coaches: false)
+    give_sports(@owner, "football")
+    @academy.sport_ids = Sport.where(key: %w[swimming tennis yoga]).ids
+
+    assert_api_error(400, "sport not in academy") { Service.update!(@academy, @owner, coaches: true) }
+    assert_equal false, @owner.reload.coaches
+
+    Service.update!(@academy, @owner, coaches: true, sports: %w[tennis])
+    assert_equal [ true, %w[tennis] ], [ @owner.reload.coaches, @owner.sport_keys ]
   end
 
   test "the owner can't stop coaching while clients hold a sport only they teach" do
@@ -237,7 +249,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   end
 
   test "an invited coach of another provider still gives 409" do
-    other = Provider.create!(name: "Other", kind: "academy", status: "approved")
+    other = give_sports(Provider.create!(name: "Other", kind: "academy", status: "approved"), :swimming)
     Branch.create!(provider: other, name: "B", status: "active")
     Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming], details: { gender: "female" })
     texts = capture_sms { assert_api_error(409) { add } }

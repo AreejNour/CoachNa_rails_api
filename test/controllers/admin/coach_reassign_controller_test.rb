@@ -6,7 +6,7 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
   setup do
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     @academy = Admin::ProviderCreation.call(admin: @admin, params: {
-      kind: "academy", name: "Stars Academy", owner_name: "Owner", phone: "1000000001", country: "EG", sports: [],
+      kind: "academy", name: "Stars Academy", owner_name: "Owner", phone: "1000000001", country: "EG", sports: %w[yoga],
       branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_sports: [ "yoga" ]
     })
     @branch = @academy.branches.sole

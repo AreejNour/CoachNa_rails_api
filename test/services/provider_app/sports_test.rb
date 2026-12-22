@@ -5,13 +5,13 @@ class ProviderApp::SportsTest < ActiveSupport::TestCase
 
   test "an academy sends its own list: known keys, no duplicates, as ids" do
     assert_equal [ sport_id("padel"), sport_id("swimming") ], ProviderApp::Sports.parse(%w[padel swimming], kind: "academy")
-    assert_equal [], ProviderApp::Sports.parse([], kind: "academy")
+    assert_raises(ApiError) { ProviderApp::Sports.parse([], kind: "academy") }
     assert_raises(ApiError) { ProviderApp::Sports.parse(%w[chess], kind: "academy") }
     assert_raises(ApiError) { ProviderApp::Sports.parse(%w[padel padel], kind: "academy") }
   end
 
-  test "an academy is complete when every coaching member has a sport" do
-    academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete")
+  test "an academy is complete when it has its own list and every coaching member has a sport" do
+    academy = give_sports(Provider.create!(name: "Acad", kind: "academy", status: "incomplete"), "tennis")
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201077700001", password_hash: HASH,
                             is_owner: true, status: "active", coaches: false)
     assert_not ProviderApp::Sports.complete?(academy), "nobody coaches"
@@ -23,5 +23,15 @@ class ProviderApp::SportsTest < ActiveSupport::TestCase
     give_sports(owner)
     assert_not ProviderApp::Sports.complete?(academy.reload), "the coaching owner has no sport"
     assert_equal "invited", coach.status
+  end
+
+  test "an academy with an empty own list is not complete, and review asks for its sports" do
+    academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete")
+    GymUser.create!(provider: academy, name: "Owner", phone: "+201077700003", password_hash: HASH,
+                    is_owner: true, status: "active", coaches: false)
+    give_sports(GymUser.create!(provider: academy, name: "Sara", phone: "+201077700004", status: "invited"), "tennis")
+
+    assert_not ProviderApp::Sports.complete?(academy)
+    assert_includes ProviderApp::ReviewStatus.missing(academy), "sports"
   end
 end

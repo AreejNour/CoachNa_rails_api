@@ -16,7 +16,7 @@ module ProviderApp
         status: provider.status,
         # The owner asked to delete the account; it goes once clients have used what they paid for (GET /provider/me/deletion).
         deletionRequestedAt: provider.deletion_requested_at&.iso8601,
-        sports: sports(provider),
+        sports: provider.sport_keys,
         audience: provider.audience, audiences: provider.audiences,
         peopleOfDetermination: provider.people_of_determination,
         childAges: provider.child_ages,
@@ -42,16 +42,9 @@ module ProviderApp
     def self.for_member(provider, user)
       return call(provider) if user.is_owner || provider.kind != "academy"
 
-      { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: sports(provider),
+      { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sport_keys,
         audience: provider.audience, audiences: provider.audiences, peopleOfDetermination: provider.people_of_determination,
         childAges: provider.child_ages }
-    end
-
-    # TEMPORARY (remove in sports step 3, docs/temporary-code-to-remove.md row 22): the shipped coach app offers the
-    # place's sports whenever this list is non-empty, so an academy keeps the old meaning, [] (its coaches pick from
-    # every sport), even with its own list. Private coaches get their one sport; gyms what they have.
-    def self.sports(provider)
-      provider.kind == "academy" ? [] : provider.sport_keys
     end
 
     # What one session costs without a package, in piastres; nil = not offered.

@@ -48,8 +48,16 @@ class ProviderApp::SportsControllerTest < ActionDispatch::IntegrationTest
     put_sports(%w[padel swimming])
 
     assert_response :ok
-    # Saved, but the coach app is still sent [] for an academy until sports step 3 (ProviderJson.sports).
-    assert_equal [], response.parsed_body["data"]["provider"]["sports"]
+    assert_equal %w[swimming padel], response.parsed_body["data"]["provider"]["sports"]
+    assert_equal %w[swimming padel], @provider.reload.sport_keys
+  end
+
+  test "an academy keeps at least one sport: an empty list is refused" do
+    academy_with_ahmed
+    @ahmed.sport_ids = []
+    put_sports([])
+
+    assert_invalid
     assert_equal %w[swimming padel], @provider.reload.sport_keys
   end
 

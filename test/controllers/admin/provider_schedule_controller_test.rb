@@ -5,7 +5,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     @provider = create_provider("Hana Coach")
     @main = @provider.branches.sole
-    @academy = create_provider("Stars Academy", kind: "academy", sports: [])
+    @academy = create_provider("Stars Academy", kind: "academy", sports: %w[yoga])
     @a_main = @academy.branches.sole
     @owner = @academy.gym_users.owner.sole
   end

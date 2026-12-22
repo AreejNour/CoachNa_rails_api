@@ -7,7 +7,7 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
   setup do
     AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
-    @provider = Provider.create!(name: "Sports Academy", kind: "academy", status: "approved")
+    @provider = give_sports(Provider.create!(name: "Sports Academy", kind: "academy", status: "approved"), :swimming, :yoga)
     @branch = Branch.create!(provider: @provider, name: "Zayed", status: "active")
     @seq = 0
     @owner = member("Owner", [], is_owner: true, coaches: false)

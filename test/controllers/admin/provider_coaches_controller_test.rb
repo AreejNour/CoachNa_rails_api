@@ -3,7 +3,7 @@ require "test_helper"
 class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
-    @academy = create_provider("Stars Academy", kind: "academy", sports: [])
+    @academy = create_provider("Stars Academy", kind: "academy", sports: %w[yoga tennis])
     @main = @academy.branches.sole
     @owner = @academy.gym_users.owner.sole
   end
@@ -137,6 +137,17 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Sarah", %w[tennis], [ maadi.id ] ], [ coach.name, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
+  test "a sport outside the academy's list is refused with a clear message" do
+    coach = add_coach
+    sign_in
+    patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports: [ "padel" ] } }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Choose the coach&#39;s sports from the academy&#39;s sports."
+    assert_equal %w[yoga], coach.reload.sport_keys
+    assert_equal %w[tennis yoga], @academy.reload.sport_keys.sort
+  end
+
   test "un-ticking a branch with slots is refused" do
     maadi = add_branch
     coach = add_coach(branch_ids: [ @main.id, maadi.id ])
@@ -216,7 +227,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "non-coaching owner who is ticked as also coaching gets the only branch" do
     academy = Admin::ProviderCreation.call(admin: @admin, params: {
-      kind: "academy", name: "Solo Academy", owner_name: "Solo Owner", phone: "1055556666", country: "EG", sports: [],
+      kind: "academy", name: "Solo Academy", owner_name: "Solo Owner", phone: "1055556666", country: "EG", sports: %w[yoga],
       branches: { "0" => { name: "", governorate: "giza", area: "sheikh_zayed" } }, commission: "15", owner_coaches: "0"
     })
     owner = academy.gym_users.owner.sole
@@ -290,7 +301,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "another academy's coach is not found" do
-    other = create_provider("Other Academy", kind: "academy", sports: [])
+    other = create_provider("Other Academy", kind: "academy", sports: %w[yoga])
     sign_in
     get edit_admin_provider_coach_path(@academy, other.gym_users.owner.sole)
     assert_redirected_to admin_provider_path(@academy)

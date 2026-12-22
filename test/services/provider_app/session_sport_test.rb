@@ -35,6 +35,16 @@ class ProviderApp::SessionSportServiceTest < ActiveSupport::TestCase
     assert_equal [ sport("tennis") ], ProviderApp::SessionSport.package_choices(trainer)
   end
 
+  test "within_list! refuses a coach sport the academy's list lacks; the list is unchanged" do
+    error = assert_raises(ApiError) do
+      ProviderApp::SessionSport.changing!(@academy) { ProviderApp::SessionSport.within_list!(@academy, [ sport("swimming"), sport("football") ]) }
+    end
+
+    assert_equal [ 400, "sport not in academy" ], [ error.status, error.message ]
+    assert_equal %w[swimming padel], @academy.reload.sport_keys
+    assert_nothing_raised { ProviderApp::SessionSport.within_list!(@academy, [ sport("padel") ]) }
+  end
+
   # The test helper approves the documents of a member's first sports only: a sport added later waits for its documents.
   test "test helper: a sport added later to an approved coach gets no approved files" do
     padel_card = SportDocument.create!(sport_id: sport("padel"), name_en: "Padel card", name_ar: "بطاقة البادل", from_academy_coach: true)

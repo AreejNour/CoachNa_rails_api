@@ -15,6 +15,8 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     Branch.create!(provider: provider, name: "Main", status: "active")
     GymUser.create!(provider: provider, name: "Owner #{@seq}", phone: "+20108877#{@seq.to_s.rjust(4, '0')}",
                     password_hash: HASH, is_owner: true, status: "active")
+    # An academy coach's sports come from the academy's list.
+    give_sports(provider, :swimming, :tennis, :yoga) if kind == "academy"
     provider
   end
 
@@ -81,17 +83,27 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Sara M", %w[swimming tennis] ], data["coach"].values_at("name", "sports")
   end
 
-  # TEMPORARY until sports step 3: a sport the academy's list lacks is added to it, not refused.
-  test "giving a coach a sport the academy lacks adds it to the academy's list" do
+  test "giving a coach a sport the academy lacks is refused and nothing changes" do
     @academy.sport_ids = Sport.where(key: %w[swimming padel]).ids
     add_coach
     id = data["coach"]["id"]
 
     patch "/provider/coaches/#{id}", params: { sports: %w[football] }, headers: headers, as: :json
 
-    assert_response :ok
-    assert_equal %w[football], data["coach"]["sports"]
-    assert_equal %w[swimming football padel], @academy.reload.sport_keys
+    assert_response :bad_request
+    assert_equal "sport not in academy", response.parsed_body["error"]
+    assert_equal %w[swimming], GymUser.find(id).sport_keys
+    assert_equal %w[swimming padel], @academy.reload.sport_keys
+  end
+
+  test "adding a coach with a sport the academy lacks is refused" do
+    @academy.sport_ids = Sport.where(key: %w[swimming]).ids
+    add_coach(sports: %w[swimming football])
+
+    assert_response :bad_request
+    assert_equal "sport not in academy", response.parsed_body["error"]
+    assert_nil GymUser.find_by(phone: "+201011112222")
+    assert_equal %w[swimming], @academy.reload.sport_keys
   end
 
   test "the owner unticks I also coach" do

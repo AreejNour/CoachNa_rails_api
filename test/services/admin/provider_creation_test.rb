@@ -42,7 +42,7 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
   end
 
   def academy_params(overrides = {})
-    params(kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", sports: [], owner_coaches: "1",
+    params(kind: "academy", name: "Nile Academy", owner_name: "Hany Fahmy", sports: %w[football swimming padel], owner_coaches: "1",
            owner_sports: %w[football swimming],
            branches: branches_param(branch)).merge(overrides)
   end
@@ -140,19 +140,26 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal "Captain Omar", provider.branches.sole.name
   end
 
-  test "creates an academy with a coaching owner with sports; the owner's sports join the academy's list" do
+  test "creates an academy with its list and a coaching owner with sports from it" do
     provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params)
 
-    # TEMPORARY until sports step 3: the owner's own sports join the academy's list.
-    assert_equal [ "academy", %w[swimming football] ], [ provider.kind, provider.sport_keys ]
+    assert_equal [ "academy", %w[swimming football padel] ], [ provider.kind, provider.sport_keys ]
     assert_equal [ true, %w[swimming football] ], [ provider.owner.coaches, provider.owner.sport_keys ]
     assert_equal "Nile Academy", provider.branches.sole.name
   end
 
-  test "creating an academy keeps its own list, with the owner's sports added" do
-    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(sports: [ "tennis" ], owner_sports: [ "yoga" ]))
+  test "the owner's sports must be in the new academy's list" do
+    error = refused(academy_params(sports: [ "swimming" ], owner_sports: [ "padel" ]))
 
-    assert_equal [ %w[tennis yoga], [ "yoga" ] ], [ provider.sport_keys, provider.owner.sport_keys ]
+    assert_includes error.errors, "Choose the owner's sports from the academy's sports."
+    assert_nil Provider.find_by(name: "Nile Academy")
+  end
+
+  test "a new academy needs at least one sport of its own" do
+    error = refused(academy_params(sports: [], owner_coaches: "0", owner_sports: []))
+
+    assert_includes error.errors, "Check the academy's sports."
+    assert_nil Provider.find_by(name: "Nile Academy")
   end
 
   test "an old academy-sport form still needs the coaching owner's sport" do

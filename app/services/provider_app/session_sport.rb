@@ -112,14 +112,13 @@ module ProviderApp
       end
     end
 
-    # TEMPORARY until sports step 3 (docs/temporary-code-to-remove.md): a coach given a sport the academy's list lacks
-    # adds it to the list, instead of being refused. Call inside `changing!`. One query to read, one to add.
-    def add_to_list!(provider, ids)
+    # An academy coach teaches only sports from the academy's list: anything else is a 400 "sport not in academy".
+    # Call inside `changing!`, so the list can't change before the coach's sports are saved. One query.
+    def within_list!(provider, ids)
       return unless provider.kind == "academy"
+      return if (ids - provider.sport_ids).empty?
 
-      missing = ids - provider.sport_ids
-      now = Time.current
-      ProviderSport.insert_all(missing.map { |sport_id| { provider_id: provider.id, sport_id: sport_id, created_at: now } }) if missing.any?
+      raise ApiError.new(400, "sport not in academy")
     end
 
     # [booked upcoming sessions, packages clients still use] whose sport is no longer taught here.

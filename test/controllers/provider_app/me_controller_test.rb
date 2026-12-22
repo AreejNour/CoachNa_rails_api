@@ -106,9 +106,7 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     get_me(token: ProviderApp::AccessToken.sign(coach.id))
     assert_equal true, data["provider"]["peopleOfDetermination"]
   end
-  # Sports step 1: the shipped coach app offers the place's sports whenever that list is non-empty, so an academy
-  # still gets [] (its coaches pick from every sport) until step 3. Temporary, see docs/temporary-code-to-remove.md.
-  test "an academy owner gets no sports even with the academy's own list" do
+  test "an academy owner gets the academy's own list, in position order" do
     academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete")
     Branch.create!(provider: academy, name: "Acad Branch", status: "active")
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201099887702", is_owner: true, status: "active",
@@ -117,10 +115,10 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     get_me(token: ProviderApp::AccessToken.sign(owner.id))
 
     assert_response :ok
-    assert_equal [], data["provider"]["sports"]
+    assert_equal %w[swimming padel], data["provider"]["sports"]
   end
 
-  test "an academy coach gets no sports for the academy even with its own list" do
+  test "an academy coach gets the academy's own list too" do
     academy = Provider.create!(name: "Acad", kind: "academy", status: "incomplete")
     Branch.create!(provider: academy, name: "Acad Branch", status: "active")
     coach = GymUser.create!(provider: academy, name: "Coach", phone: "+201099887703", status: "active",
@@ -129,7 +127,7 @@ class ProviderApp::MeControllerTest < ActionDispatch::IntegrationTest
     get_me(token: ProviderApp::AccessToken.sign(coach.id))
 
     assert_response :ok
-    assert_equal [], data["provider"]["sports"]
+    assert_equal %w[swimming padel], data["provider"]["sports"]
   end
 
   test "a private coach still gets their sport" do

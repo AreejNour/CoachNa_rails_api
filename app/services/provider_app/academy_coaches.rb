@@ -65,7 +65,12 @@ module ProviderApp
 
         save = proc do
           coach.update!(attrs) if attrs.any?
-          save_sports!(provider, coach, sports) unless sports == KEEP
+          if sports != KEEP
+            save_sports!(provider, coach, sports)
+          elsif attrs[:coaches] == true
+            # Coaching again with the sports kept from before: one the academy has since dropped is refused.
+            SessionSport.within_list!(provider, coach.sport_ids)
+          end
           CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
         end
         sports != KEEP || attrs.key?(:coaches) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
@@ -152,11 +157,11 @@ module ProviderApp
       # A coach's own sports: 1-5 known keys, as ids (an empty list is refused by the callers).
       def coach_sports(_provider, value) = Sports.parse_coach(value)
 
-      # Inside SessionSport.changing! (its lock, approved 2026-12-21, D5). A sport the academy's list lacks is added to
-      # it (temporary until sports step 3, SessionSport.add_to_list!).
+      # Inside SessionSport.changing! (its lock, approved 2026-12-21, D5). A sport the academy's list lacks is refused
+      # (400 "sport not in academy") before anything is saved.
       def save_sports!(provider, coach, sport_ids)
+        SessionSport.within_list!(provider, sport_ids)
         coach.sport_ids = sport_ids
-        SessionSport.add_to_list!(provider, sport_ids)
       end
 
       # Only the owner's "I also coach" can be switched; a coach is always a coach.

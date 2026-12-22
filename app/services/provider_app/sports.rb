@@ -18,14 +18,14 @@ module ProviderApp
       keys.map { |key| found[key] || CoachApp::Input.invalid! }
     end
 
-    # A private coach picks exactly one sport. An academy sends its list: any number, no duplicates.
+    # A private coach picks exactly one sport. An academy sends its list: at least one, no duplicates.
     # Gyms don't have sports. Anything else is a 400. Returns ids.
     def self.parse(value, kind:)
       CoachApp::Input.invalid! unless value.is_a?(Array) && value.uniq.size == value.size
 
       case kind
       when "trainer" then CoachApp::Input.invalid! unless value.size == 1
-      when "academy" then nil
+      when "academy" then CoachApp::Input.invalid! if value.empty?
       else CoachApp::Input.invalid!
       end
       ids_of!(value)
@@ -37,13 +37,14 @@ module ProviderApp
       ids_of!(value)
     end
 
-    # Whether a provider's sports are enough to submit for review. An academy needs at least one
-    # coaching member, and every coaching member needs a sport.
-    # TEMPORARY until step 3: the academy's own list (provider_sports) is not asked for yet.
+    # Whether a provider's sports are enough to submit for review. An academy needs a sport of its own
+    # (provider_sports), at least one coaching member, and every coaching member needs a sport.
     def self.complete?(provider)
       case provider.kind
       when "trainer" then provider.sport_ids.size == 1
       when "academy"
+        return false if provider.sport_ids.empty?
+
         coaching = provider.gym_users.coaching.includes(:coach_sports).to_a
         coaching.any? && coaching.all? { |member| member.coach_sports.any? }
       else true

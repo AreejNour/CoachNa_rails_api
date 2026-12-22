@@ -12,6 +12,7 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
 
   setup do
     @provider = Provider.create!(name: "Sports Academy", kind: "academy", status: "approved")
+    give_sports(@provider, :swimming, :football, :yoga, :tennis, :padel)
     @branch = Branch.create!(provider: @provider, name: "Zayed", status: "active")
     @seq = 0
     @owner = member("Owner", [], is_owner: true, coaches: false)

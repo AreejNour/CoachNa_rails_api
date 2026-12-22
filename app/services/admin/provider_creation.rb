@@ -65,8 +65,7 @@ module Admin
             password_hash: nil, phone_verified_at: nil, is_owner: true, status: "invited",
             coaches: attrs[:owner_coaches]
           )
-          # TEMPORARY until sports step 3: the owner's own sports join the academy's list (SessionSport.add_to_list!).
-          provider.sport_ids = attrs[:sports] | attrs[:owner_sports]
+          provider.sport_ids = attrs[:sports]
           owner.sport_ids = attrs[:owner_sports] if attrs[:owner_sports].any?
           # An academy rule/slot with no coach means the owner, which needs the owner at that branch.
           # A trainer's schedule is not checked against branches; a non-coaching owner gets none.
@@ -191,7 +190,7 @@ module Admin
     private_class_method :owner_name
 
     # Sport ids. A trainer's one sport lives on the provider; its owner always coaches with no own sports. An academy
-    # may be given its list (any number, none included); a coaching owner needs 1-5 of their own.
+    # needs its list (at least one sport); a coaching owner needs 1-5 of their own, all from that list.
     def self.sports(errors, attrs, params)
       attrs[:sports] = []
       check(errors, attrs[:kind] == "academy" ? "Check the academy's sports." : "Choose the sport.") do
@@ -206,6 +205,8 @@ module Admin
         CoachApp::Input.invalid! if owner_sports.empty?
         attrs[:owner_sports] = owner_sports
       end
+      outside = attrs[:owner_sports] - attrs[:sports]
+      errors << "Choose the owner's sports from the academy's sports." if outside.any? && errors.exclude?("Check the academy's sports.")
     end
     private_class_method :sports
 

@@ -7,6 +7,7 @@ module Admin
 
     ERRORS = {
       "phone already registered" => "Phone already registered.",
+      "sport not in academy" => "Choose the coach's sports from the academy's sports.",
       "coach has slots at this branch" => "This coach still has weekly slots at a branch you un-ticked. " \
                                           "Remove those slots first."
     }.freeze
