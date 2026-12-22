@@ -9,6 +9,14 @@ module ProviderApp
 
     def initialize(week) = @week = week
 
+    # Changing who the place is for (ChangePlaceAudienceOrchestrator): every loaded weekly time, all of a type no longer offered,
+    # takes the first one offered, in id order; then the place's other sessions follow (SessionService#place_types_changed).
+    def retype(audiences)
+      changed = @week.times.sort_by(&:id).map { _1.with(audience: audiences.first) }
+      steps = changed.map { [ :given_other_type, { time: _1 } ] } << [ :place_types_changed, { audiences: audiences } ]
+      Plan.new(added: [], changed: changed, deleted: [], all: changed, branch_minutes: nil, steps: steps)
+    end
+
     # Deleting an account (DeleteAccountDto): the weekly times that stop. An owner or private coach stops every one of the
     # place, so the worker makes no more sessions for it; an academy coach stops their own.
     def stop

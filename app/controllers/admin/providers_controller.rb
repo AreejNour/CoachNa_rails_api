@@ -116,8 +116,10 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     rescue ActiveRecord::RecordInvalid
       redirect_to admin_provider_path(provider), alert: "Children's ages: fill in both, from 1 to 17, youngest first."
-    rescue ApiError
-      redirect_to admin_provider_path(provider), alert: "Choose who this is for"
+    rescue ApiError => e
+      # A 409 is the type change giving up after its tries (ChangePlaceAudienceOrchestrator); anything else is the list itself.
+      alert = e.status == 409 ? "Sessions of this place changed while saving. Nothing was saved: try again." : "Choose who this is for"
+      redirect_to admin_provider_path(provider), alert: alert
     end
 
     # Sets (or clears, when blank) the price of one session without a package, for group and private sessions.

@@ -320,12 +320,24 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   end
 
   # Saving weekly times locks only the sessions it changes (WeeklyTimesWriter); the hourly job beside it is tested in
-  # weekly_times_races_test.rb and weekly_time_races_test.rb. Changing the place's types still goes through SlotGenerator.
-  test "changing the place's types locks the weekly time before deleting its sessions" do
-    rule
-    seen = order_of { ProviderApp::ProviderAudience.set!(@academy, %w[kids]) }
-    assert_equal :rule_locked, seen.first
-    assert_not_includes seen, :branch_locked, "FOR UPDATE on the branch would block the job's inserts"
+  # weekly_times_races_test.rb and weekly_time_races_test.rb. Changing the place's types saves the same way since 2026-12-22: a
+  # session the job adds meanwhile is seen at the save, which reads again (approved E3, docs/superpowers/plans/2026-12-22-step-14-part-3.md).
+  test "changing the place's types reads again when the hourly job adds a session meanwhile, and leaves none of the old type" do
+    time = rule
+    load = ProviderApp::PlaceAudienceContext.method(:load)
+    reads = 0
+    job = lambda do |**asked|
+      load.call(**asked).tap do
+        next unless (reads += 1) == 1
+
+        later = nth(time, 0).starts_at + 10.weeks # a date the job could add, past what we make
+        SessionSlot.create!(provider: @academy, branch: @branch, coach_id: time.coach_id, rule_id: time.id, kind: time.kind, starts_at: later,
+                            ends_at: later + 1.hour, capacity: time.capacity, booked_count: 0, status: "open", audience: time.audience)
+      end
+    end
+    swap_method(ProviderApp::PlaceAudienceContext, :load, job) { ProviderApp::ProviderAudience.set!(@academy, %w[kids]) }
+    assert_equal 2, reads
+    assert_empty time.session_slots.upcoming.open.where(booked_count: 0).where.not(audience: "kids")
   end
 
   test "removing a coach cancels, not deletes, the date of another coach's weekly time they were given" do

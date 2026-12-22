@@ -139,7 +139,8 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
 
   def assert_locks_in_id_order_first(statements)
     assert statements.any?, "expected slot changes"
-    assert_match(/ORDER BY "session_slots"\."id" ASC FOR UPDATE/, statements.first)
+    # SlotGenerator's own lock, or WeeklyTimesWriter's (changing the place's types, since 2026-12-22): ids in order either way.
+    assert_match(/ORDER BY ("session_slots"\.)?"?id"?( ASC)? FOR UPDATE/, statements.first)
   end
 
   test "every change of several slots locks them in id order first" do
