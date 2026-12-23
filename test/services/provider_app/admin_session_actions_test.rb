@@ -58,17 +58,14 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     request = asked("session.cancelled.staff_by_admin").first
     assert_equal [ %w[in_app push], { "type" => "provider", "id" => @owner.id }, { "slotId" => @slot.id }, { "startsAt" => "2030-12-15T15:00:00.000Z", "coachId" => @sara.id } ],
                  request.values_at("channels", "to", "refs", "facts")
-    assert_equal [ %w[in_app push email whatsapp], { "startsAt" => "2030-12-15T15:00:00.000Z", "coachId" => @sara.id, "reason" => "x", "chooseInstead" => false } ],
+    assert_equal [ %w[in_app push email], { "startsAt" => "2030-12-15T15:00:00.000Z", "coachId" => @sara.id, "reason" => "x", "chooseInstead" => false } ],
                  asked("session.cancelled.client").sole.values_at("channels", "facts")
   end
 
-  test "an admin can't cancel with clients booked, unless the coach is leaving or the provider is deactivated" do
-    error = assert_raises(ApiError) { cancel(@admin) }
-    assert_equal [ 422, "new time required" ], [ error.status, error.message ]
-    assert_equal "open", @slot.reload.status
-    @academy.update!(status: "deactivated")
+  test "an admin can cancel with clients booked" do
     assert_equal 1, cancel(@admin).notified
-    assert_not @slot.reload.cancelled_coach_leaving
+    assert_equal "cancelled", @slot.reload.status
+    assert_not @slot.cancelled_coach_leaving
   end
 
   test "owner as the coach gets a single admin push (NULL coach and private coach)" do

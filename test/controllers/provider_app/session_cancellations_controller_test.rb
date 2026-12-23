@@ -40,17 +40,11 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
     post "/provider/sessions/#{slot.id}/cancel", params: body, headers: headers, as: :json
   end
 
-  test "with clients in it a new time is required, from any app version" do
+  test "with clients in it the owner can still cancel, and the client is told" do
     book(@slot, name: "Nour Ali")
-    [ {}, { proposal: { startsAt: 3.days.from_now.iso8601 } } ].each do |body|
-      assert_no_difference([ -> { Notification.where(recipient_type: "client").count }, -> { OutboxMessage.count } ]) { cancel(**body) }
-      assert_response :unprocessable_entity
-      assert_equal "new time required", response.parsed_body["error"]
-    end
-    @slot.bookings.update_all(status: "pending_payment")
     cancel
-    assert_response :unprocessable_entity, "someone paying counts too"
-    assert_equal "open", @slot.reload.status
+    assert_response :success
+    assert_equal [ "cancelled", 1 ], [ @slot.reload.status, response.parsed_body.dig("data", "notified") ]
   end
 
   test "a leaving coach's session is cancelled with no new time, by the academy owner only and never their own" do
@@ -86,7 +80,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
 
     assert_equal [ no_mail.id, with_mail.id ].sort, requests.map { _1.dig("to", "id") }.sort
     request = requests.find { _1.dig("to", "id") == with_mail.id }
-    assert_equal [ "session.cancelled.client", %w[in_app push email whatsapp] ], request.values_at("type", "channels")
+    assert_equal [ "session.cancelled.client", %w[in_app push email] ], request.values_at("type", "channels")
     assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "reason" => "Pool maintenance", "chooseInstead" => false }, request["facts"].except("coachId"))
     assert_equal %w[notify notify], OutboxMessage.pluck(:kind)
   end

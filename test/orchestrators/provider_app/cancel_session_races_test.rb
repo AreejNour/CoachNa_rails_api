@@ -94,7 +94,7 @@ class ProviderApp::CancelSessionRacesTest < ActiveSupport::TestCase
     assert_operator again, :>, 0, "they never really met"
   end
 
-  test "a client books an empty session at the same moment: one of the two gets it" do
+  test "a client books an empty session at the same moment: it is cancelled either way" do
     done = []
     again = saves_again do
       ROUNDS.times do |i|
@@ -114,7 +114,7 @@ class ProviderApp::CancelSessionRacesTest < ActiveSupport::TestCase
         done << together(cancelling(leaving: false), book)
       end
     end
-    assert_equal [ [ :cancelled, :too_late ], [ "new time required", :booked ] ].to_set, done.to_set
+    assert_equal [ [ :cancelled, :too_late ], [ :cancelled, :booked ] ].to_set, done.to_set
     assert_operator again, :>, 0, "they never really met"
   end
 

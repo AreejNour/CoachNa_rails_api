@@ -55,7 +55,7 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     assert_equal %w[notify notify notify], OutboxMessage.order(:created_at).pluck(:kind)
     assert_empty Notification.all
     client, *staff = requests
-    assert_equal [ "session.cancelled.client", %w[in_app push email whatsapp], { "type" => "client", "id" => place.client_id }, { "bookingId" => place.id } ],
+    assert_equal [ "session.cancelled.client", %w[in_app push email], { "type" => "client", "id" => place.client_id }, { "bookingId" => place.id } ],
                  client.values_at("type", "channels", "to", "refs")
     assert_equal({ "startsAt" => @slot.starts_at.utc.iso8601(3), "coachId" => @sara.id, "outcome" => { "type" => "package", "left" => 7, "total" => 8 }, "chooseInstead" => false },
                  client["facts"])
@@ -89,9 +89,9 @@ class ProviderApp::CancelSessionOrchestratorTest < ActiveSupport::TestCase
     assert_equal [ 1, 2, 1 ], [ result.notified, Subscription.find(paying.subscription_id).sessions_used, told(paying.client_id).size ]
   end
 
-  test "a client books an empty session meanwhile: a new time is required, and they keep it" do
-    interrupted(-> { seat }) { assert_refused(422, "new time required") { cancel(leaving: false) } }
-    assert_equal [ "open", 0 ], [ @slot.reload.status, OutboxMessage.count ]
+  test "a client books an empty session meanwhile: it is still cancelled" do
+    interrupted(-> { seat }) { cancel(leaving: false) }
+    assert_equal "cancelled", @slot.reload.status
   end
 
   test "a package is used meanwhile: read again" do

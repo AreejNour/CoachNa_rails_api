@@ -28,7 +28,7 @@ class ProviderApp::CancelSessionValidatorsTest < ActiveSupport::TestCase
     assert_refused(409, "session not open") { check(leaving: true) }
     @slot.update!(status: "open")
     assert_refused(422, "not a leaving coach") { check(leaving: true) }
-    assert_refused(422, "new time required") { check }
+    assert_nil check
   end
 
   test "a leaving coach's: an academy's, with a coach who isn't the owner" do
@@ -41,15 +41,10 @@ class ProviderApp::CancelSessionValidatorsTest < ActiveSupport::TestCase
     assert_refused(422, "not a leaving coach") { check(leaving: true) }
   end
 
-  test "with clients in it: only a gym, or an admin for a deactivated provider; empty: everyone" do
+  test "with clients in it or empty: the owner and an admin may cancel" do
     admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
     assert_nil check
     seat
-    [ @owner, admin ].each { |by| assert_refused(422, "new time required") { check(by: by) } }
-    @academy.update!(status: "deactivated")
-    assert_nil check(by: admin)
-    assert_refused(422, "new time required") { check }
-    @academy.update!(status: "approved", kind: "gym")
-    assert_nil check
+    [ @owner, admin ].each { |by| assert_nil check(by: by) }
   end
 end

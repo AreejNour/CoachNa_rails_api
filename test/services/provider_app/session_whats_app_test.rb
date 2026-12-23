@@ -41,12 +41,12 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   def requests(type) = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload).select { _1["type"] == type }
   def cancelled_requests = requests("session.cancelled.client")
 
-  test "a cancelled session: one message per client, with or without an email address" do
+  test "a cancelled session: one message per client, with or without an email address, and no WhatsApp" do
     cancel_session(@academy, @slot, by: @admin, reason: "Pool closed", leaving: true)
     assert_empty messages
     requests = cancelled_requests
     assert_equal [ @nour.id, @mona.id ].sort, requests.map { _1.dig("to", "id") }.sort
-    assert(requests.all? { _1["channels"].include?("whatsapp") && _1.dig("to", "type") == "client" })
+    assert(requests.all? { !_1["channels"].include?("whatsapp") && _1.dig("to", "type") == "client" })
     assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "coachId" => @sara.id, "reason" => "Pool closed", "chooseInstead" => false },
                  requests.first["facts"])
   end

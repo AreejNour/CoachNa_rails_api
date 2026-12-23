@@ -81,8 +81,8 @@ module ProviderApp
       opens = (people.find { _1.outcome&.fetch(:type) == "refund" } if choose) || people.first
       facts = { startsAt: starts_at, coachId: session.coach_id, reason: reason, outcome: (SessionCancellation.email_outcome(outcome) if outcome),
                 chooseInstead: choose }.compact
-      # A gym's clients get no WhatsApp, and one without an email address no email: the catalog entry and the rules decide.
-      { type: "session.cancelled.client", channels: %w[in_app push email whatsapp], to: { type: "client", id: people.first.booking.client_id },
+      # No WhatsApp for a cancelled session (owner, 2026-12-23). One without an email address gets no email: Node's rules decide.
+      { type: "session.cancelled.client", channels: %w[in_app push email], to: { type: "client", id: people.first.booking.client_id },
         refs: { bookingId: opens.booking.id }, facts: facts }
     end
 
