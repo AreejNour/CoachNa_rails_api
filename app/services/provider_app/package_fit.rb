@@ -45,17 +45,20 @@ module ProviderApp
     end
     private_class_method :best_for_a_client
 
-    # `sport`: the package's sport id; only weekly times of that sport count.
-    def self.call(provider:, session_count:, booking_type:, duration_days:, sport: nil, context: nil)
+    # `sport`: the package's sport id; only weekly times of that sport count. `branch_id`: a branch's own package (packages
+    # per branch) is checked at that branch only.
+    def self.call(provider:, session_count:, booking_type:, duration_days:, sport: nil, context: nil, branch_id: nil)
       context ||= context(provider)
       weekdays = Hash.new { |h, k| h[k] = [] }
-      context.rules.each do |branch_id, kinds, weekday, audiences, rule_sport|
-        weekdays[branch_id] << [ weekday, audiences ] if kinds.include?(booking_type) && SessionSport.same?(rule_sport, sport)
+      context.rules.each do |rule_branch, kinds, weekday, audiences, rule_sport|
+        weekdays[rule_branch] << [ weekday, audiences ] if kinds.include?(booking_type) && SessionSport.same?(rule_sport, sport)
       end
 
       branches = []
       no_times = []
       context.branches.each do |id, name|
+        next if branch_id && id != branch_id
+
         days = weekdays.fetch(id, nil)
         if days.nil?
           no_times << { branchId: id, branchName: name }
@@ -75,10 +78,11 @@ module ProviderApp
     def self.check!(provider:, attrs:, package: nil)
       return nil if provider.kind == "gym"
       return nil if package && !sport_chosen?(provider, package, attrs) &&
-                    %i[session_count duration_days booking_type].all? { package[_1] == attrs[_1] }
+                    %i[session_count duration_days booking_type branch_id].all? { package[_1] == attrs[_1] }
 
       result = call(provider: provider, session_count: attrs[:session_count],
-                    booking_type: attrs[:booking_type], duration_days: attrs[:duration_days], sport: attrs[:sport_id])
+                    booking_type: attrs[:booking_type], duration_days: attrs[:duration_days], sport: attrs[:sport_id],
+                    branch_id: attrs[:branch_id])
       raise ApiError.new(422, "package does not fit", fit: result.branches) if result.status == :none
 
       result
@@ -103,7 +107,8 @@ module ProviderApp
       context = context(provider)
       packages.select do |pk|
         call(provider: provider, session_count: pk.session_count, booking_type: pk.booking_type,
-             duration_days: pk.duration_days, sport: pk.sport_id, context: context).status == :none
+             duration_days: pk.duration_days, sport: pk.sport_id, context: context,
+             branch_id: pk.branch_id).status == :none
       end
     end
 

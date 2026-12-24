@@ -29,6 +29,7 @@ module ProviderApp
         showCoaches: !provider.coaches_hidden?,
         # A4: who the timetable belongs to: "coach", "branch" or "academy".
         scheduleBy: provider.schedule_by,
+        packagesBy: provider.packages_by,
         # The academy's own words; `description` below is its first branch's.
         about: provider.about,
         # For the owner and CoachNa only.

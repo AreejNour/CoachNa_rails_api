@@ -23,6 +23,26 @@ module ProviderApp
       end
     end
 
+    # Packages per branch: the package's branch. `packages_by`: the provider's setting read under its row lock
+    # (PackagesController#locked). Branch mode: one of the provider's active branches (another provider's: 404); academy
+    # mode: none. Anything else is 400 "invalid branch". `current`: an edited package's own branch, kept even when hidden since
+    # (review fix 3: its owner can still change it in place or remove it); moving to a hidden branch is refused.
+    def self.branch_id(params, provider:, packages_by:, current: nil)
+      raw = params[:branchId]
+      if packages_by != "branch"
+        raise ApiError.new(400, "invalid branch") unless raw.nil?
+
+        return nil
+      end
+      raise ApiError.new(400, "invalid branch") unless raw.is_a?(String) && raw.match?(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/)
+
+      branch = Branch.find_by(id: raw)
+      raise ApiError.new(404, "not found") unless branch && branch.provider_id == provider.id
+      raise ApiError.new(400, "invalid branch") unless branch.status == "active" || branch.id == current
+
+      branch.id
+    end
+
     def self.duration(value)
       CoachApp::Input.invalid!(:duration) unless value.is_a?(Integer) && value.between?(1, DURATION_MAX)
       value

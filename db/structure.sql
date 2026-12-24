@@ -2006,6 +2006,7 @@ CREATE TABLE public.providers (
     show_coaches boolean DEFAULT true NOT NULL,
     children_other_gender_max_age integer CONSTRAINT providers_children_other_gender_max_age_check CHECK (((children_other_gender_max_age >= 1) AND (children_other_gender_max_age <= 12))),
     schedule_by text DEFAULT 'coach'::text NOT NULL CONSTRAINT providers_schedule_by_valid CHECK ((schedule_by = ANY (ARRAY['coach'::text, 'branch'::text, 'academy'::text]))),
+    packages_by text DEFAULT 'academy'::text NOT NULL CONSTRAINT providers_packages_by_valid CHECK ((packages_by = ANY (ARRAY['academy'::text, 'branch'::text]))),
     link_slug text CONSTRAINT providers_link_slug_valid CHECK ((link_slug ~ '^[a-z0-9-]{3,60}$'::text)),
     CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
@@ -2033,6 +2034,8 @@ CREATE TABLE public.branches (
     gender_policy character varying,
     description text,
     status character varying DEFAULT 'active'::character varying NOT NULL,
+    single_group_price_piastres integer CONSTRAINT branches_single_group_price_valid CHECK ((single_group_price_piastres > 0)),
+    single_private_price_piastres integer CONSTRAINT branches_single_private_price_valid CHECK ((single_private_price_piastres > 0)),
     session_minutes integer DEFAULT 60 NOT NULL,
     governorate character varying,
     area character varying,
@@ -2340,7 +2343,8 @@ CREATE TABLE public.provider_packages (
     session_count integer,
     booking_type character varying,
     party_size integer,
-    sport_id uuid NOT NULL
+    sport_id uuid NOT NULL,
+    branch_id uuid
 );
 
 CREATE TABLE public.provider_age_rules (
@@ -2611,6 +2615,7 @@ CREATE INDEX coach_sports_sport_idx ON public.coach_sports (sport_id);
 ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
 ALTER TABLE ONLY public.provider_packages ADD CONSTRAINT provider_packages_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+ALTER TABLE ONLY public.provider_packages ADD CONSTRAINT provider_packages_branch_id_fk FOREIGN KEY (branch_id) REFERENCES public.branches(id);
 ALTER TABLE ONLY public.subscriptions ADD CONSTRAINT subscriptions_sport_id_fkey FOREIGN KEY (sport_id) REFERENCES public.sports(id);
 CREATE INDEX availability_rules_sport_idx ON public.availability_rules (sport_id);
 CREATE INDEX session_slots_sport_idx ON public.session_slots (sport_id);

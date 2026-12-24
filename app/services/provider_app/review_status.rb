@@ -12,7 +12,7 @@ module ProviderApp
       gaps << "gender_policy" if provider.kind == "gym" && branch&.gender_policy.blank?
       gaps << "sports" unless Sports.complete?(provider)
       gaps << "working_hours" if provider.kind == "gym" && branch&.working_hours.blank?
-      gaps << "package" unless provider.provider_packages.active.exists?
+      gaps << "package" unless provider.provider_packages.active.at_open_branch.exists?
       gaps << "documents" if (required_documents(provider) - provider.documents.pluck(:kind)).any?
       gaps << "sport_documents" if missing_sport_documents(provider).any?
       gaps << "area" if provider.kind != "gym" && !provider.branches.active.where.not(area: nil).exists?

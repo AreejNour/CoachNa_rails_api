@@ -20,7 +20,9 @@ module ProviderApp
         poolNote:     branch.pool_note,
         workingHours: branch.working_hours,
         sessionMinutes: branch.session_minutes,
-        status:       branch.status
+        status:       branch.status,
+        # Packages per branch: this branch's own single-session prices (used when packages_by is "branch").
+        singlePrices: { groupPiastres: branch.single_group_price_piastres, privatePiastres: branch.single_private_price_piastres }
       }
     end
 
