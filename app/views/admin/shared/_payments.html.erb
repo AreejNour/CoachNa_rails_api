@@ -74,7 +74,10 @@
             </div>
           <% end %>
         <% end %>
-        <% if p.refundable? %>
+        <% if p.purpose == "group" %>
+          <%# A group booking's payment is refunded one person's share at a time, on the Money page, so no share is refunded twice. %>
+          <p class="muted mt">Group booking: refund each person's share from <%= link_to "Money → Group shares to refund", admin_money_path(anchor: "group-refunds") %>.</p>
+        <% elsif p.refundable? %>
           <% remaining = p.refundable_piastres %>
           <% ends = p.subscription && Admin::SubscriptionCancellation.endable?(p.subscription) %>
           <% going = ends ? Admin::SubscriptionCancellation.upcoming_count(p.subscription) : 0 %>
