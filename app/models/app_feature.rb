@@ -3,7 +3,7 @@ class AppFeature < ApplicationRecord
   self.primary_key = "key"
 
   # In the order of the admin page.
-  KEYS = %w[academies private_coaches gyms nutrition meal_calcs].freeze
+  KEYS = %w[academies private_coaches gyms nutrition meal_calcs healthy_food].freeze
   KIND_KEYS = { "academy" => "academies", "trainer" => "private_coaches", "gym" => "gyms" }.freeze
 
   belongs_to :updated_by_admin, class_name: "AdminUser", optional: true

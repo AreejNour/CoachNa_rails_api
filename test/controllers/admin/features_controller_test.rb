@@ -3,7 +3,7 @@ require "test_helper"
 class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @admin = AdminUser.create!(email: "team@coachna.app", name: "Team Lead", password: "Secret123")
-    switch_features(off: %w[gyms nutrition meal_calcs])
+    switch_features(off: %w[gyms nutrition meal_calcs healthy_food])
   end
 
   def sign_in = post("/admin/login", params: { email: "team@coachna.app", password: "Secret123" })
@@ -18,17 +18,19 @@ class Admin::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_not AppFeature.enabled?("gyms")
   end
 
-  test "the page shows the five features, what is on, and who changed it" do
+  test "the page shows the six features, what is on, and who changed it" do
     sign_in
     switch("gyms", "1")
     get "/admin/features"
 
     assert_response :ok
-    assert_select "#features tbody tr", 5
-    assert_equal [ "Academies", "Private coaches", "Gyms", "Nutrition", "Meal calculations" ], css_select("#features tbody .name").map(&:text)
-    assert_equal %w[On On On Off Off], css_select("#features tbody .pill").map(&:text)
+    assert_select "#features tbody tr", 6
+    assert_equal [ "Academies", "Private coaches", "Gyms", "Nutrition", "Meal calculations", "Healthy food" ], css_select("#features tbody .name").map(&:text)
+    assert_equal %w[On On On Off Off Off], css_select("#features tbody .pill").map(&:text)
     assert_select "#features tbody tr:nth-child(3)", /Team Lead/
     assert_select "nav.side a.active", /Features/
+    assert_equal %w[true true true false false false], css_select("#features tbody button[role=switch]").map { _1["aria-checked"] }
+    assert_select "#features button.switch.on[aria-label='Turn off Academies']"
   end
 
   test "a switch sets what was asked for, also when clicked twice" do

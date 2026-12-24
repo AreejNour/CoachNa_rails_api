@@ -48,7 +48,8 @@ module AdminHelper
     "private_coaches" => { name: "Private coaches", line: "Browsing, booking and coach sign-up", icon: "user" },
     "gyms" => { name: "Gyms", line: "Gym list and memberships", icon: "dumbbell" },
     "nutrition" => { name: "Nutrition", line: "Nutrition coaches, plans and sign-up", icon: "leaf" },
-    "meal_calcs" => { name: "Meal calculations", line: "Meal logging, calories, my day and weight", icon: "sliders" }
+    "meal_calcs" => { name: "Meal calculations", line: "Meal logging, calories, my day and weight", icon: "sliders" },
+    "healthy_food" => { name: "Healthy food", line: "The Healthy food row on the client app's Home", icon: "box" }
   }.freeze
 
   def feature_name(key) = FEATURES.fetch(key)[:name]

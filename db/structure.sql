@@ -2909,7 +2909,7 @@ CREATE TABLE public.app_features (
     updated_by_admin_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT app_features_key_valid CHECK ((key = ANY (ARRAY['academies'::text, 'private_coaches'::text, 'gyms'::text, 'nutrition'::text, 'meal_calcs'::text])))
+    CONSTRAINT app_features_key_valid CHECK ((key = ANY (ARRAY['academies'::text, 'private_coaches'::text, 'gyms'::text, 'nutrition'::text, 'meal_calcs'::text, 'healthy_food'::text])))
 );
 
 ALTER TABLE ONLY public.app_features ADD CONSTRAINT app_features_pkey PRIMARY KEY (key);
