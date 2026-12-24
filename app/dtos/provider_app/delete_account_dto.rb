@@ -13,7 +13,8 @@ module ProviderApp
     WeeklyTime = Data.define(:id, :coach_id, :published, :sport_id, :version)
     # `payment_id`: the paid payment that can still be flagged for a refund (nil when there is none). `sessions_left`: the client can
     # still book with it; false for one loaded only because a session of it is ahead (all booked, or a single session).
-    Package = Data.define(:id, :client_id, :sport_id, :ends_at, :sessions_left, :payment_id, :version, :payment_version)
+    # `share_id`: paid by a group payment (Node migration 0135), the person's share of it to flag instead.
+    Package = Data.define(:id, :client_id, :sport_id, :ends_at, :sessions_left, :payment_id, :version, :payment_version, :share_id, :share_version)
     CatalogPackage = Data.define(:id, :sport_id, :version)
     # `sport_ids`: the coach's own (coach_sports).
     Coach = Data.define(:id, :sport_ids, :is_owner)
@@ -70,8 +71,10 @@ module ProviderApp
 
     def package(row)
       payment = row["payment_id"]
+      share = row["share_id"]
       Package.new(id: row["id"], client_id: row["client_id"], sport_id: row["sport_id"], ends_at: row["ends_at"] && Time.zone.parse(row["ends_at"]),
-                  sessions_left: row["sessions_left"] == true, payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment))
+                  sessions_left: row["sessions_left"] == true, payment_id: payment, version: version(row["id"]), payment_version: payment && version(payment),
+                  share_id: share, share_version: share && version(share))
     end
   end
 end

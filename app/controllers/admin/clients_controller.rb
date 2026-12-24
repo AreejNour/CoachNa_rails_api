@@ -3,17 +3,22 @@ module Admin
   # and the suspend / reactivate / deactivate account actions (via Admin::ClientDecision).
   class ClientsController < BaseController
     STATUSES = %w[active suspended deactivated].freeze
+    # Where the account came from (Node migration 0135). Admin only: no client or coach API returns it.
+    SOURCES = { "app" => "App", "booking_link" => "Booking link", "group_booking" => "Group booking" }.freeze
 
     def index
       @status = params[:status].presence_in(STATUSES)
       @query  = params[:q].to_s.strip
+      @source = params[:source].presence_in(SOURCES.keys)
 
       @counts  = Client.group(:status).count
-      @clients = Client.for_status(@status).search(@query).order(created_at: :desc)
+      @clients = Client.for_status(@status).search(@query)
+      @clients = @clients.where(source: @source) if @source
+      @clients = @clients.includes(:invited_by).order(created_at: :desc)
     end
 
     def show
-      @client = Client.includes(:client_health_profile).find(params[:id])
+      @client = Client.includes(:client_health_profile, :invited_by).find(params[:id])
       @subscriptions = @client.subscriptions.coaches_only.listed.includes(:coach, :coach_package, :conversation).order(created_at: :desc).to_a
       @payments = Payment.where(client_id: @client.id).includes({ refunds: :admin_user }, subscription: [ :promo_code, :coach, :coach_package ]).order(created_at: :desc).to_a
       @profile = @client.client_health_profile

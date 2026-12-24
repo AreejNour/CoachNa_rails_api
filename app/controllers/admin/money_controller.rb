@@ -22,6 +22,7 @@ module Admin
       @left = Booking.where(subscription_id: @refund_needed.filter_map(&:subscription_id)).order(:created_at, :id)
                      .index_by(&:subscription_id).transform_values(&:left_session).compact
       @refund_reasons = @refund_needed.to_h { [ _1.id, refund_reason(_1) ] }
+      @group_refunds = GroupShareRefunds.call
       load_possible_doubles
     end
 

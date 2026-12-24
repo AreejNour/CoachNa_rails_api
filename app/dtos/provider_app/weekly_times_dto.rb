@@ -9,9 +9,11 @@ module ProviderApp
       def open? = kinds.size > 1 || audiences.size > 1
     end
 
+    # Sets: `set_id`, `set_place`, the set this time is a session of (SessionSets); nil for a time with one session.
     WeeklyTime = Data.define(:id, :branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport_id, :published, :note, :version,
-                             :whole_place, :covered, :timetable_id, :choices) do
-      def initialize(capacity: nil, member_seats: 0, sport_id: nil, note: nil, version: nil, whole_place: false, covered: false, timetable_id: nil, choices: nil, **) = super
+                             :whole_place, :covered, :timetable_id, :choices, :set_id, :set_place) do
+      def initialize(capacity: nil, member_seats: 0, sport_id: nil, note: nil, version: nil, whole_place: false, covered: false, timetable_id: nil, choices: nil,
+                     set_id: nil, set_place: nil, **) = super
 
       # C: what the time allows; a fixed time one kind and one audience. `open?`: the first booking of each session decides it.
       def kinds = choices ? choices.kinds : [ kind ]
@@ -60,6 +62,7 @@ module ProviderApp
       @assigned_ids, @roles = loaded.assigned_ids, loaded.roles
       @coach_sports, @place_sport_ids, @sport_keys = loaded.coach_sports, loaded.place_sports, loaded.sport_keys
       @times = loaded.times.map { weekly_time(_1, loaded.versions) }
+      @same_start = loaded.same_start.map { |row, version| weekly_time(row, { row.id => version }) }
       @sessions = loaded.sessions.map { session(_1, loaded) }
     end
 
@@ -135,6 +138,18 @@ module ProviderApp
     # The sport key of an id, from what the context read.
     def sport_key_of(id) = @sport_keys[id]
 
+    # ---- Sets (SessionSets)
+
+    # The branch's weekly times at the starts being saved, and every row of the sets the save names, whoever's they are; per
+    # academy none (every copy is in `times`).
+    attr_reader :same_start
+
+    # Whether every row of this set at this branch was loaded, so that the save can tell which of them it no longer names.
+    def whole_set?(branch_id, set_id) = @loaded.set_keys == :all || @loaded.set_keys.include?([ branch_id, set_id ])
+
+    # A coach put on a time (SETS_SQL): nil for one who isn't the place's, else { "takes" => bool, "here" => bool }.
+    def coach_check(coach_id, sport_key) = @loaded.coaches["#{coach_id}:#{sport_key}"]
+
     def coach_works_here?
       member = coach || (owner unless owner&.status == "removed")
       !member.nil? && @assigned_ids.include?(member.id)
@@ -150,7 +165,8 @@ module ProviderApp
 
     def weekly_time(row, versions)
       WeeklyTime.new(**row.slice(:id, :branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note, :timetable_id).symbolize_keys,
-                     **PlaceFacts.of(row), from: minutes(row.start_time), to: minutes(row.end_time), version: versions.fetch(row.id), choices: self.class.choices_of(row))
+                     **PlaceFacts.of(row), from: minutes(row.start_time), to: minutes(row.end_time), version: versions.fetch(row.id), choices: self.class.choices_of(row),
+                     **%i[set_id set_place].zip(SessionSets.of(row)).to_h)
     end
 
     # C: a rule row's Choices (nil for a fixed time with one session at once, and before migration 0134).

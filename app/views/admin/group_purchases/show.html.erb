@@ -1,0 +1,51 @@
+<div class="page-head">
+  <div>
+    <h1>Group purchase</h1>
+    <div class="sub"><%= @group["package_name"] || "Single group session" %> · <%= @group["place"] %> · <%= cairo_time(@group["created_at"]) %></div>
+  </div>
+</div>
+
+<div class="detail single">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>Purchase</h2></div>
+      <div class="card-body">
+        <div class="field"><span class="k">Buyer</span><span class="v"><%= link_to @group["buyer_name"], admin_client_path(@group["buyer_id"]) %> · <%= @group["buyer_phone"] %></span></div>
+        <div class="field"><span class="k">Place</span><span class="v"><%= @group["place"] %></span></div>
+        <div class="field"><span class="k">How it was paid</span><span class="v"><%= @group["pay_mode"] == "split" ? "Split: each friend pays their own seat" : "Pay all: the buyer paid every seat" %></span></div>
+        <div class="field"><span class="k">Total</span><span class="v"><%= egp(@group["total_piastres"]) %></span></div>
+        <div class="field"><span class="k">Status</span><span class="v"><%= Admin::GroupPurchasesController::STATUS_LABELS[@group["status"]] %></span></div>
+        <% if (pay = @group["payment"]) %>
+          <div class="field"><span class="k">Buyer's payment</span><span class="v"><%= egp(pay["amount_piastres"]) %> · <%= status_pill(pay["status"]) %>
+            <% if pay["failure_reason"].present? %><small><%= pay["failure_reason"] %></small><% end %></span></div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="card table-card">
+      <div class="card-head"><h2>People</h2></div>
+      <div class="scroll-x">
+      <table>
+        <thead><tr><th>#</th><th>Name</th><th>Who</th><th>Pays</th><th>Share</th><th>Sessions</th><th>Payment</th><th></th></tr></thead>
+        <tbody>
+          <% @people.each do |p| %>
+            <tr>
+              <td><%= p["position"] + 1 %></td>
+              <td><%= link_to p["name"], admin_client_path(p["client_id"]) %>
+                <% if p["kind"] == "friend" %><br><small><%= p["phone"] %><%= " · #{p["email"]}" if p["email"].present? %></small><% end %>
+                <% if p["quiet"] %><br><small>Not signed in yet</small><% end %></td>
+              <td><%= { "me" => "Buyer", "friend" => "Friend", "child" => "Buyer's child" }[p["kind"]] %></td>
+              <td><%= p["payer"] == "self" ? "Themselves" : "Buyer" %></td>
+              <td><%= egp(p["share_piastres"]) %></td>
+              <td><%= p["booked"] %> booked<% if p["held"].to_i.positive? %>, <%= p["held"] %> held<% end %></td>
+              <td><%= p["payment_status"] ? status_pill(p["payment_status"]) : "—" %>
+                <% if p["link_expires_at"] && p["payment_status"] == "pending" %><br><small>link until <%= cairo_time(p["link_expires_at"]) %></small><% end %></td>
+              <td><% if p["refund_needed_at"] %><span class="pill warn">refund this share</span><% end %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</div>

@@ -20,7 +20,9 @@ module ProviderApp
     Place = Data.define(:booking, :version, :subscription, :payment, :busy_then)
     # `other_current`, when it is cancelled: for an ended gym membership, whether the client has another that isn't over.
     Bought = Data.define(:id, :version, :client_id, :provider_package_id, :partner_type, :status, :ends_at, :sessions_total, :sessions_used, :other_current)
-    Paid = Data.define(:id, :version, :amount_piastres, :refunded)
+    # `share`: a group booking's share of the group payment (group_purchase_people), for a seat the buyer paid: it is flagged
+    # on that row, as the payment also paid for other people.
+    Paid = Data.define(:id, :version, :amount_piastres, :refunded, :share)
     Other = Data.define(:id, :version, :kind, :starts_at, :booked_count, :branch_name)
 
     SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport_id booked_count rule_starts_at].freeze
@@ -67,7 +69,8 @@ module ProviderApp
         SELECT b.id, b.status, b.client_id, b.xmin::text AS version, c.full_name, c.email, k.id AS child_id, k.first_name AS child_first_name,
                u.id AS bought_id, u.version AS bought_version, u.client_id AS bought_client_id, u.provider_package_id, u.partner_type, u.status AS bought_status,
                u.ends_at, u.sessions_total, u.sessions_used, p.id AS paid_id, p.version AS paid_version, p.amount_piastres,
-               EXISTS (SELECT 1 FROM payment_refunds WHERE payment_id = p.id OFFSET 0) AS refunded, #{answer}
+               EXISTS (SELECT 1 FROM payment_refunds WHERE payment_id = p.id OFFSET 0) AS refunded,
+               g.id AS share_id, g.version AS share_version, g.share_piastres, #{answer}
         FROM bookings b
         CROSS JOIN LATERAL (SELECT * FROM clients WHERE id = b.client_id OFFSET 0) c
         LEFT JOIN LATERAL (SELECT * FROM client_children WHERE id = b.child_id OFFSET 0) k ON true
@@ -76,6 +79,13 @@ module ProviderApp
           SELECT *, xmin::text AS version FROM payments
           WHERE subscription_id = u.id AND purpose = 'subscription' AND status = 'paid' AND refund_needed_at IS NULL ORDER BY created_at LIMIT 1
         ) p ON true
+        -- Paid by a group payment (Node migration 0135): no payment of its own, the person's share of the group's.
+        LEFT JOIN LATERAL (
+          SELECT gp.id, gp.xmin::text AS version, gp.share_piastres FROM group_purchase_people gp
+          WHERE gp.subscription_id = u.id AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL AND p.id IS NULL
+            AND EXISTS (SELECT 1 FROM payments gpay WHERE gpay.group_purchase_id = gp.group_purchase_id AND gpay.purpose = 'group' AND gpay.status = 'paid' OFFSET 0)
+          OFFSET 0
+        ) g ON true
         WHERE b.slot_id = :session_id AND b.status IN ('booked', 'pending_payment')
         ORDER BY b.created_at, b.id
       SQL
@@ -147,7 +157,11 @@ module ProviderApp
       end
 
       def paid(row)
-        Paid.new(id: row["paid_id"], version: row["paid_version"], amount_piastres: row["amount_piastres"], refunded: row["refunded"]) if row["paid_id"]
+        if row["paid_id"]
+          Paid.new(id: row["paid_id"], version: row["paid_version"], amount_piastres: row["amount_piastres"], refunded: row["refunded"], share: false)
+        elsif row["share_id"]
+          Paid.new(id: row["share_id"], version: row["share_version"], amount_piastres: row["share_piastres"], refunded: false, share: true)
+        end
       end
 
       def bought(row)

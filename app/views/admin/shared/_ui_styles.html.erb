@@ -28,6 +28,14 @@
   .schedule-slot{margin:10px 0 4px}
   .schedule-actions{display:flex;gap:8px;margin:0 0 14px}
   .schedule-actions form{display:inline}
+  /* Sets: a time with several sessions at once (S-Q5, mockup "Admin · Weekly schedule"). */
+  .schedule-set{border:1px solid #CFE3DC;border-radius:12px;overflow:hidden;margin:10px 0 14px}
+  .schedule-set-head{background:#E7F2EE;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .schedule-set-head .pill{background:#fff;border:1px solid #CFE3DC;color:#0B5F4D}
+  .schedule-set-row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid #E6E9E8;flex-wrap:wrap}
+  .schedule-set-row .schedule-slot{flex:1 1 420px;margin:0}
+  .schedule-set-row .schedule-actions{margin:0}
+  .schedule-set-n{width:26px;height:26px;border-radius:8px;background:#E7F2EE;color:#0F7A63;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
   /* label/value rows on detail pages (<dl class="kv">) */
   .kv{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);margin:0;padding:4px 0}
   .kv dt{color:var(--muted);padding:9px 0;border-bottom:1px solid var(--line)}

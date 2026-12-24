@@ -20,6 +20,7 @@ module Admin
 
     def self.call
       nutrition, training = shares(payments).partition { _1[:coach_id] }
+      training += group_shares
       coaches = rows(nutrition, :coach_id) do |share, sums|
         CoachRow.new(coach_id: share[:coach_id], coach_name: share[:coach_name], **sums)
       end
@@ -58,6 +59,31 @@ module Admin
         gross, kept = Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
         { coach_id: coach_id, coach_name: coach_name, provider_id: provider_id, provider_name: provider_name,
           provider_kind: provider_kind, gross: gross, commission: kept }
+      end
+    end
+
+    # Group booking (Node migration 0135): each person a paid group payment paid for, as one share of that payment with its
+    # subscription's commission; a share flagged for a refund is not income. A group payment's refunds scale every share.
+    # `range`: only payments paid then. By payments_group_purchase_idx and group_purchase_people's group index.
+    GROUP_SQL = <<~SQL.freeze
+      SELECT pr.id AS provider_id, pr.name AS provider_name, pr.kind AS provider_kind, gp.share_piastres AS gross,
+             COALESCE(s.commission_piastres, 0) AS commission, pay.amount_piastres AS amount,
+             COALESCE((SELECT SUM(r.amount_piastres) FROM payment_refunds r WHERE r.payment_id = pay.id), 0) AS refunded
+      FROM payments pay
+      JOIN group_purchases g ON g.id = pay.group_purchase_id
+      JOIN group_purchase_people gp ON gp.group_purchase_id = g.id AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL
+      JOIN providers pr ON pr.id = g.provider_id
+      LEFT JOIN subscriptions s ON s.id = gp.subscription_id
+      WHERE pay.purpose = 'group' AND pay.status = 'paid' AND pay.refund_needed_at IS NULL
+        AND (CAST(:from AS timestamptz) IS NULL OR pay.paid_at >= :from) AND (CAST(:to AS timestamptz) IS NULL OR pay.paid_at < :to)
+    SQL
+
+    def self.group_shares(range = nil)
+      sql = ActiveRecord::Base.sanitize_sql_array([ GROUP_SQL, { from: range&.begin, to: range&.end } ])
+      ActiveRecord::Base.connection.select_all(sql, "MoneyOverview").map do |r|
+        gross, kept = Payment.net_of_refunds(gross: r["gross"].to_i, commission: r["commission"].to_i, amount: r["amount"].to_i, refunded: r["refunded"].to_i)
+        { coach_id: nil, coach_name: nil, provider_id: r["provider_id"], provider_name: r["provider_name"], provider_kind: r["provider_kind"],
+          gross: gross, commission: kept }
       end
     end
 

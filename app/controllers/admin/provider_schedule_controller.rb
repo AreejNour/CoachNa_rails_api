@@ -36,21 +36,35 @@ module Admin
     before_action :load_rule, only: %i[edit update destroy publish unpublish]
     before_action :not_academy_wide, except: %i[index]
 
-    helper_method :weekday_label, :audience_label, :kind_label, :rule_audience_label, :swimming_place?
+    # Sets (S-Q5, owner 2026-12-24).
+    COACH_TWICE = "This coach is already in another session of this time. Pick another coach, or Decide later.".freeze
+    SET_TIME = "A session of a time with several sessions keeps the time's branch, day, start, end and sport.".freeze
+    SET_FULL = "A time has 20 sessions at once at most.".freeze
+    SET_CHANGED = "This time's sessions changed meanwhile. Open the weekly schedule again.".freeze
+    SET_ERRORS = { "coach twice" => COACH_TWICE, "set time" => SET_TIME, "set full" => SET_FULL, "not in this set" => SET_CHANGED, "set not found" => SET_CHANGED }.freeze
+
+    helper_method :weekday_label, :audience_label, :kind_label, :rule_audience_label, :swimming_place?, :schedule_items, :rule_text
 
     def index
       @branches = @provider.branches.active.order(:created_at).to_a
       @filter_branch = @branches.find { |b| b.id == params[:branch] } if @provider.kind == "academy"
-      rules = @provider.availability_rules.includes(:branch, :sport).order(:weekday, :start_time).to_a
+      rules = @provider.availability_rules.includes(:branch, :sport, :coach).order(:weekday, :start_time).to_a
       rules = rules.select { |r| r.branch_id == @filter_branch.id } if @filter_branch
-      # A4: per branch or per academy the times have no coach: shown by branch.
-      @sections = @provider.kind == "academy" && @provider.schedule_by == "coach" ? academy_sections(rules) : branch_sections(rules)
+      # A4: per branch or per academy the times have no coach: shown by branch. Sets: per coach, a time with several sessions at
+      # once (each its own coach) is shown whole, by branch, after the coaches.
+      @sections = if @provider.kind == "academy" && @provider.schedule_by == "coach"
+        in_sets, alone = rules.partition { set_of(_1, rules) }
+        academy_sections(alone) + branch_sections(in_sets, titled: "%s · sessions at once", only_used: true)
+      else
+        branch_sections(rules)
+      end
     end
 
     def new
       @rule = @provider.availability_rules.new
       @form = { coach_id: params[:coach_id].to_s, branch_id: params[:branch_id].to_s, weekday: "1", start_time: "18:00",
                 end_time: "19:00", kind: "group", audience: ProviderApp::ProviderAudience.default_for(@provider), published: "1" }
+      add_to_set(params[:set_id]) if params[:set_id].present?
     end
 
     def create
@@ -68,7 +82,12 @@ module Admin
                 start_time: r.start_time.strftime("%H:%M"), end_time: r.end_time.strftime("%H:%M"), kind: r.kind,
                 capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: (ProviderApp::PlaceFacts.of(r)[:whole_place] ? WeeklyTimeInputValidator::WOMEN_POOL : r.audience), sport: r.sport_key, note: r.note, published: r.published ? "1" : "0",
                 covered: ProviderApp::PlaceFacts.of(r)[:covered] ? "1" : "0",
-                **(ProviderApp::OpenTimes.ready? ? { at_once: r.at_once.to_s, client_chooses: (r.kinds.size > 1 ? "1" : "0"), open_audiences: (r.audiences.size > 1 ? r.audiences : []) } : {}) }
+                at_once: "1", client_chooses: (r.kinds.size > 1 ? "1" : "0"), open_audiences: (r.audiences.size > 1 ? r.audiences : []) }
+      set_id, = ProviderApp::SessionSets.of(r)
+      return unless set_id
+
+      @form.merge!(set_id: set_id, set_with: siblings(r).map(&:id))
+      @form[:coach_id] = WeeklyTimeInputValidator::DECIDE_LATER if r.coach_id.nil? && @provider.kind == "academy"
     end
 
     def update
@@ -105,6 +124,52 @@ module Admin
 
     private
 
+    # Sets: "Add a session to this time": the form starts as the time is (branch, day, start, end, sport), with no coach yet.
+    def add_to_set(set_id)
+      rows = @provider.availability_rules.includes(:sport).where(set_id: set_id).order(:set_place).to_a
+      return redirect_to(admin_provider_schedule_path(@provider), alert: SET_CHANGED) if rows.empty?
+
+      first = rows.first
+      @form.merge!(branch_id: first.branch_id, weekday: first.weekday.to_s, start_time: first.start_time.strftime("%H:%M"), end_time: first.end_time.strftime("%H:%M"),
+                   sport: first.sport_key, set_id: set_id, set_with: rows.map(&:id), at_once: "1",
+                   coach_id: (@provider.kind == "academy" ? WeeklyTimeInputValidator::DECIDE_LATER : ""))
+    end
+
+    # The other sessions of a rule's set (at its branch), from the database.
+    def siblings(rule) = @provider.availability_rules.where(branch_id: rule.branch_id, set_id: rule.set_id).where.not(id: rule.id).to_a
+
+    # The rows of a rule's set among `rules` (same branch, set and day), when it has two sessions or more; nil otherwise (a time
+    # with one session, or a set with one session left, which is a normal weekly slot).
+    def set_of(rule, rules)
+      set_id, = ProviderApp::SessionSets.of(rule)
+      return unless set_id
+
+      rows = rules.select { ProviderApp::SessionSets.of(_1).first == set_id && _1.branch_id == rule.branch_id && _1.weekday == rule.weekday }
+      rows.sort_by { [ _1.set_place, _1.id ] } if rows.map(&:set_place).uniq.size > 1
+    end
+
+    # A section's list: each rule alone, or a set's sessions together ({ set: rows }) where its first one is listed.
+    def schedule_items(rules)
+      rules.filter_map do |rule|
+        rows = set_of(rule, rules)
+        next { rule: rule } unless rows
+        next unless rows.first.id == rule.id
+
+        { set: rows }
+      end
+    end
+
+    # One line of the list, as before; `in_set`: a session of a set, whose day, time and sport the box says once.
+    def rule_text(rule, in_set: false)
+      kind = rule.has_attribute?(:kinds) && rule.kinds.size > 1 ? "Private or group" : kind_label(rule.kind)
+      seats = " (#{rule.capacity}#{" + #{rule.member_seats} for own members" if rule.member_seats.positive?})" if rule.kind == "group" && rule.capacity && !(rule.has_attribute?(:kinds) && rule.kinds.size > 1)
+      coach = rule.coach ? " · Coach #{rule.coach.name}" : (" · Decide later" if @provider.kind == "academy")
+      where = "#{rule.branch.name}#{' (hidden)' if @provider.kind == 'academy' && rule.branch.status != 'active'}"
+      head = in_set ? "" : "#{weekday_label(rule.weekday)} #{rule.start_time.strftime('%H:%M')}–#{rule.end_time.strftime('%H:%M')} · "
+      tail = in_set ? "" : "#{" · #{rule.sport.name_en}" if rule.sport} · #{where}"
+      "#{head}#{kind}#{seats} · #{rule_audience_label(rule)}#{coach if in_set}#{tail} · #{rule.published ? 'Published' : 'Draft'}"
+    end
+
     def weekday_label(day) = WEEKDAYS[day]
     def audience_label(value) = AUDIENCE_LABELS.fetch(value, value.to_s.humanize)
     def kind_label(value) = KIND_LABELS.fetch(value, value.to_s.humanize)
@@ -117,8 +182,7 @@ module Admin
       facts[:covered] ? "#{label} · Covered pool" : label
     end
 
-    # C: what an open time leaves to its first bookings (kinds, audiences), its group size, and how many run at once; nil for a
-    # fixed time with one at once.
+    # C: what an open time leaves to its first bookings (kinds, audiences) and its group size; nil for a fixed time.
     def open_label(rule)
       return unless rule.has_attribute?(:kinds) && (rule.open? || rule.at_once > 1)
 
@@ -168,7 +232,7 @@ module Admin
       raw = params[:rule]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
         .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :sport, :note, :published, :covered,
-                :at_once, :client_chooses, open_audiences: []) # C: the open part, sent once migration 0134 is in
+                :at_once, :client_chooses, :set_id, open_audiences: [], set_with: []) # C: the open part; sets: the set
     end
 
     # A4: only an academy timetabled per coach chooses a coach on a weekly time.
@@ -184,7 +248,9 @@ module Admin
 
     def render_invalid(template, error)
       @form = form_params.to_h.symbolize_keys
-      @error = if error.message == "branch is hidden" then BRANCH_HIDDEN
+      @error = if SET_ERRORS.key?(error.message) then SET_ERRORS[error.message]
+      elsif error.message == "start taken" then "There is already a time at #{weekday_label(error.extra[:weekday])} #{error.extra[:start]}. Add a session to it instead."
+      elsif error.message == "branch is hidden" then BRANCH_HIDDEN
       elsif error.message == "schedule changed, try again" then SOMEONE_ELSE_SAVED
       elsif error.status == 409 then NOT_AT_BRANCH
       elsif error.status == 404 then NOT_OWNED
@@ -196,13 +262,14 @@ module Admin
     end
 
     # Private coach: one section per branch (hidden ones too, so no rule is lost from view).
-    def branch_sections(rules)
+    # `titled`: the section's title, around the branch's name. `only_used`: no section for a branch with none of `rules`.
+    def branch_sections(rules, titled: "%s", only_used: false)
       by_branch = rules.group_by(&:branch_id)
       @provider.branches.order(:created_at).filter_map do |branch|
-        next if branch.status != "active" && by_branch[branch.id].blank?
+        next if (branch.status != "active" || only_used) && by_branch[branch.id].blank?
 
-        { title: branch.status == "active" ? branch.name : "#{branch.name} (hidden)", rules: by_branch[branch.id] || [],
-          add_params: { branch_id: branch.id } }
+        name = branch.status == "active" ? branch.name : "#{branch.name} (hidden)"
+        { title: format(titled, name), rules: by_branch[branch.id] || [], add_params: ({ branch_id: branch.id } unless only_used) }
       end
     end
 

@@ -8,6 +8,11 @@ class Client < ApplicationRecord
 
   has_one :client_health_profile
   has_many :subscriptions
+  # The buyer whose group booking made this account (source 'group_booking', Node migration 0135).
+  belongs_to :invited_by, class_name: "Client", foreign_key: :invited_by_client_id, optional: true
+
+  # No password yet: made for a friend in a group booking, claimed when they sign up with this phone.
+  def quiet? = password_hash.nil?
   has_many :client_refresh_tokens
   has_many :client_addresses
 

@@ -23,6 +23,7 @@ module ProviderApp
         end_requests unless @rows.kind == :given
         lock_calendar unless @rows.kind == :cancelled
         flag_payments
+        flag_shares
         change_sessions
         change_bookings if @rows.kind == :moved
         change_subscriptions
@@ -49,6 +50,11 @@ module ProviderApp
 
     def flag_payments
       update(@rows.payments, "UPDATE payments t SET refund_needed_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text)")
+    end
+
+    # A group booking's shares (Node migration 0135): the group payment paid for others too, so the person's share is flagged.
+    def flag_shares
+      update(@rows.shares, "UPDATE group_purchase_people t SET refund_needed_at = :now, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text)")
     end
 
     # A weekly time has one session per start. When the one that gives up its place comes after ours by id, ours leaves the weekly

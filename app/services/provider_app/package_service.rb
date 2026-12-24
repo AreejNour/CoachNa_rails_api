@@ -3,7 +3,10 @@ module ProviderApp
   class PackageService
     # `packages`: clients' packages that end now. `payments`: their paid payments, for the admin to refund. `catalog`:
     # catalog packages of a sport nobody here teaches any more, to hide (their sport stays).
-    Plan = Data.define(:packages, :payments, :catalog)
+    # `shares`: packages paid by a group payment (group booking), whose share goes on the admin's list instead.
+    Plan = Data.define(:packages, :payments, :catalog, :shares) do
+      def initialize(packages:, payments:, catalog:, shares: []) = super
+    end
     Retag = Data.define(:id, :sport_id, :version)
 
     def initialize(account) = @account = account
@@ -14,7 +17,7 @@ module ProviderApp
 
     # The place closes: every package clients still use, and every single session ahead, ends, and what they paid goes on the admin's "Refund needed" list.
     def close
-      Plan.new(packages: @account.packages, payments: @account.packages.select(&:payment_id), catalog: [])
+      Plan.new(packages: @account.packages, payments: @account.packages.select(&:payment_id), catalog: [], shares: @account.packages.select(&:share_id))
     end
 
     # A coach leaves: catalog packages of a sport nobody here teaches any more are hidden, as when the owner removes a

@@ -4,7 +4,7 @@ module ProviderApp
       from = (ProviderApp::ScheduleTime::ZONE.parse(params[:from].to_s) rescue nil)
       to   = (ProviderApp::ScheduleTime::ZONE.parse(params[:to].to_s) rescue nil)
 
-      slots = own_rows(current_provider.session_slots).open.upcoming.standing.includes(:sport, *(:rule if OpenTimes.ready?)).order(:starts_at) # C: openTime
+      slots = own_rows(current_provider.session_slots).open.upcoming.standing.includes(:sport, :rule).order(:starts_at) # C: openTime
       slots = slots.where("starts_at >= ?", from) if from
       slots = slots.where("starts_at <= ?", to)   if to
 

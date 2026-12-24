@@ -35,10 +35,22 @@ module ProviderApp
     def self.flag_refund(sub, now)
       payment = Payment.lock.where(subscription_id: sub.id, purpose: "subscription", status: "paid", refund_needed_at: nil)
                        .order(:created_at).first
-      return nil if payment.nil? || payment.refunds.exists?
+      return flag_group_share(sub, now) if payment.nil?
+      return nil if payment.refunds.exists?
 
       payment.update!(refund_needed_at: now)
       { type: "refund", amount_piastres: payment.amount_piastres }
+    end
+
+    # Paid by a group payment (group booking, Node migration 0135): the person's share of it is flagged, once.
+    def self.flag_group_share(sub, now)
+      share = ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array([ <<~SQL, now, sub.id ]))
+        UPDATE group_purchase_people gp SET refund_needed_at = ?, updated_at = now()
+        WHERE gp.subscription_id = ? AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL
+          AND EXISTS (SELECT 1 FROM payments p WHERE p.group_purchase_id = gp.group_purchase_id AND p.purpose = 'group' AND p.status = 'paid')
+        RETURNING gp.share_piastres
+      SQL
+      share && { type: "refund", amount_piastres: share.to_i }
     end
   end
 end

@@ -40,9 +40,13 @@ class ProviderApp::NoCoachMeaningTest < ActiveSupport::TestCase
 
   def json(value) = JSON.parse(JSON.generate(value))
 
+  C_KEYS = %w[decided openTime place decidedAt decidedBy].freeze
+
   def without_new_keys(value)
     case value
-    when Hash then value.except("coachToBeChosen").transform_values { without_new_keys(_1) }
+    # coachToBeChosen is A4's; decided/openTime/place/decidedAt/decidedBy are C's (0134), not in the captured "before".
+    # setId/setPlace are the sets plan's (0136, 2026-12-24).
+    when Hash then value.except("coachToBeChosen", *C_KEYS, "setId", "setPlace").transform_values { without_new_keys(_1) }
     when Array then value.map { without_new_keys(_1) }
     else value
     end

@@ -18,7 +18,8 @@ module ProviderApp
         page = all.where("(#{WHEN}, payments.id) < (?, ?)", at, id)
       end
       rows = page.order(Arel.sql("#{WHEN} DESC, payments.id DESC")).limit(PAGE_SIZE + 1)
-                 .includes(:refunds, subscription: %i[client child provider_package promo_code sport]).to_a
+                 .includes(:refunds, subscription: %i[client child provider_package promo_code sport],
+                           group_purchase: [ :buyer, :provider_package, { people: :subscription } ]).to_a
       shown = rows.first(PAGE_SIZE)
       { summary: at ? nil : summary(all), payments: shown.map { json(_1) },
         nextBefore: rows.size > PAGE_SIZE ? "#{time_of(shown.last).utc.iso8601(6)}_#{shown.last.id}" : nil }
@@ -29,18 +30,31 @@ module ProviderApp
       json(payment).merge(method: payment[:method], session: session(payment))
     end
 
+    # The place's subscription payments, and its group bookings' group payments (Node migration 0135): two lookups joined by
+    # UNION ALL, each by its own index (subscriptions_training_provider_idx then payments_subscription_unique;
+    # group_purchases_provider_idx then the partial payments_group_purchase_idx). An OR across them would read payments whole.
     def scope(provider)
-      Payment.where(purpose: "subscription", status: %w[paid refunded]).joins(:subscription)
-             .where(subscriptions: { provider_id: provider.id, partner_type: "training" })
+      ids = ActiveRecord::Base.sanitize_sql_array([ <<~SQL, provider.id, provider.id ])
+        SELECT p.id FROM subscriptions s JOIN payments p ON p.subscription_id = s.id AND p.purpose = 'subscription'
+        WHERE s.provider_id = ? AND s.partner_type = 'training'
+        UNION ALL
+        SELECT p.id FROM group_purchases g JOIN payments p ON p.group_purchase_id = g.id AND p.group_purchase_id IS NOT NULL AND p.purpose = 'group'
+        WHERE g.provider_id = ?
+      SQL
+      Payment.where(status: %w[paid refunded]).where("payments.id IN (#{ids})")
     end
+
+    # What a payment bought: its subscription's package, or its group's.
+    PACKAGE_OF = "COALESCE((SELECT provider_package_id FROM subscriptions WHERE id = payments.subscription_id), " \
+                 "(SELECT provider_package_id FROM group_purchases WHERE id = payments.group_purchase_id))".freeze
 
     def filtered(provider, f)
       list = scope(provider)
       list = list.where("#{WHEN} >= ?", time(f[:from])) if f[:from].present?
       list = list.where("#{WHEN} < ?", time(f[:to])) if f[:to].present?
       case one_of(f[:kind], KINDS)
-      when "package" then list = list.where.not(subscriptions: { provider_package_id: nil })
-      when "single" then list = list.where(subscriptions: { provider_package_id: nil })
+      when "package" then list = list.where("#{PACKAGE_OF} IS NOT NULL")
+      when "single" then list = list.where("#{PACKAGE_OF} IS NULL")
       end
       refunded = "payments.status = 'refunded' OR payments.refund_needed_at IS NOT NULL OR EXISTS (SELECT 1 FROM payment_refunds r WHERE r.payment_id = payments.id)"
       case one_of(f[:status], STATUSES)
@@ -52,8 +66,9 @@ module ProviderApp
 
     def summary(payments)
       # Only what the sum needs: a payment also carries the bank's whole answer.
-      counted = payments.where(status: "paid", refund_needed_at: nil).select(:id, :amount_piastres, :subscription_id).includes(:refunds, subscription: :promo_code).to_a
-      shares = counted.map { CoachApp::PaymentShare.of(_1) }
+      counted = payments.where(status: "paid", refund_needed_at: nil).select(:id, :amount_piastres, :subscription_id, :purpose, :group_purchase_id)
+                        .includes(:refunds, subscription: :promo_code, group_purchase: { people: :subscription }).to_a
+      shares = counted.map { share_of(_1) }
       { paidPiastres: shares.sum(&:gross), commissionPiastres: shares.sum(&:commission), sharePiastres: shares.sum(&:net),
         counted: counted.size, notCounted: payments.count - counted.size }
     end
@@ -67,8 +82,38 @@ module ProviderApp
       payment.refunded_piastres.positive? ? "partly_refunded" : "paid"
     end
 
+    # What a payment is worth to the place. A group payment: what the buyer paid, with the commission of every person it paid
+    # for; a share flagged for a refund is left out, and the group payment's refunds scale the rest.
+    def share_of(payment, refunded: payment.refunded_piastres)
+      return CoachApp::PaymentShare.of(payment, refunded: refunded) unless payment.purpose == "group"
+
+      paid_for = payment.group_purchase.people.select { _1.payer == "buyer" && _1.refund_needed_at.nil? }
+      gross = paid_for.sum(&:share_piastres)
+      commission = paid_for.sum { _1.subscription&.commission_piastres.to_i }
+      gross, commission = Payment.net_of_refunds(gross: gross, commission: commission, amount: payment.amount_piastres, refunded: refunded)
+      CoachApp::PaymentShare::Share.new(gross: gross, commission: commission)
+    end
+
+    # A group payment as a row: the buyer, what the group bought, and how many people it paid for.
+    def group_json(payment)
+      group = payment.group_purchase
+      first = group.people.find { _1.payer == "buyer" }&.subscription
+      share = counted?(payment) ? share_of(payment) : share_of(payment, refunded: 0)
+      {
+        id: payment.id, paidAt: time_of(payment).iso8601, status: status(payment),
+        clientFirstName: group.buyer.full_name.to_s.split.first || "", childFirstName: nil,
+        kind: group.provider_package_id ? "package" : "single", packageName: group.provider_package&.name,
+        sessions: first&.sessions_total, days: group.provider_package&.duration_days, sport: first&.sport_key,
+        paidPiastres: share.gross, commissionPiastres: share.commission, sharePiastres: share.net,
+        refundedPiastres: payment.refunded_piastres, commissionPercent: first&.commission_percent.to_f,
+        groupPeople: group.people.count { _1.payer == "buyer" }
+      }
+    end
+
     # One not counted shows what it was before the refund.
     def json(payment)
+      return group_json(payment) if payment.purpose == "group"
+
       sub = payment.subscription
       share = counted?(payment) ? CoachApp::PaymentShare.of(payment) : CoachApp::PaymentShare.of(payment, refunded: 0)
       {
@@ -83,7 +128,7 @@ module ProviderApp
 
     # The session a single purchase is for.
     def session(payment)
-      return nil if payment.subscription.provider_package_id
+      return nil if payment.subscription.nil? || payment.subscription.provider_package_id
 
       slot = SessionSlot.includes(:branch, :coach).joins(:bookings).where(bookings: { subscription_id: payment.subscription_id })
                         .order(Arel.sql("(bookings.status = 'booked') DESC, bookings.created_at DESC")).first
@@ -111,6 +156,7 @@ module ProviderApp
       [ time(stamp), id ]
     end
 
-    private_class_method :scope, :filtered, :summary, :counted?, :status, :json, :session, :time_of, :one_of, :time, :cursor_of
+    private_class_method :scope, :filtered, :summary, :counted?, :status, :json, :session, :time_of, :one_of, :time, :cursor_of,
+                         :share_of, :group_json
   end
 end

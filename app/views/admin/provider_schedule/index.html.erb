@@ -12,6 +12,10 @@
   <%= render "admin/shared/filters", filters: filters %>
 <% end %>
 
+<% if @sections.any? { |section| schedule_items(section[:rules]).any? { _1[:set] } } %>
+  <div class="flash"><%= admin_icon("clock") %> A new time with several sessions at once is created in the coach app. Here, you can edit each session, add one, or remove one.</div>
+<% end %>
+
 <% @sections.each do |section| %>
   <div class="card">
     <div class="card-head hstack between">
@@ -24,20 +28,35 @@
       <% if section[:rules].empty? %>
         <p class="empty">No weekly slots yet.</p>
       <% end %>
-      <% section[:rules].each do |rule| %>
-        <% text = "#{weekday_label(rule.weekday)} #{rule.start_time.strftime('%H:%M')}–#{rule.end_time.strftime('%H:%M')} · " \
-                  "#{rule.has_attribute?(:kinds) && rule.kinds.size > 1 ? "Private or group" : kind_label(rule.kind)}#{" (#{rule.capacity}#{" + #{rule.member_seats} for own members" if rule.member_seats.positive?})" if rule.kind == 'group' && rule.capacity && !(rule.has_attribute?(:kinds) && rule.kinds.size > 1)} · " \
-                  "#{rule_audience_label(rule)}#{" · #{rule.sport.name_en}" if rule.sport} · #{rule.branch.name}#{' (hidden)' if @provider.kind == 'academy' && rule.branch.status != 'active'} · #{rule.published ? 'Published' : 'Draft'}" %>
-        <p class="schedule-slot"><strong><%= text %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
-        <div class="schedule-actions">
-          <%= link_to "Edit", edit_admin_provider_rule_path(@provider, rule), class: "btn" %>
-          <% if rule.published %>
-            <%= button_to "Unpublish", unpublish_admin_provider_rule_path(@provider, rule), method: :post, class: "btn" %>
-          <% else %>
-            <%= button_to "Publish", publish_admin_provider_rule_path(@provider, rule), method: :post, class: "btn" %>
-          <% end %>
-          <%= button_to "Remove", admin_provider_rule_path(@provider, rule), method: :delete, class: "btn", form: { onsubmit: "return confirm(#{"Remove this weekly slot? Its upcoming open sessions are removed; booked ones stay.".to_json})" } %>
-        </div>
+      <%# Sets (S-Q5): a time with several sessions at once is one box, each session with its own actions. %>
+      <% schedule_items(section[:rules]).each do |item| %>
+        <% if item[:set] %>
+          <% rows = item[:set]; first = rows.first %>
+          <div class="schedule-set">
+            <div class="schedule-set-head">
+              <%= admin_icon("users") %>
+              <strong><%= weekday_label(first.weekday) %> <%= first.start_time.strftime('%H:%M') %>–<%= first.end_time.strftime('%H:%M') %><%= " · #{first.sport.name_en}" if first.sport %> · <%= first.branch.name %></strong>
+              <span class="pill"><%= rows.size %> sessions at once</span>
+            </div>
+            <% rows.each_with_index do |rule, i| %>
+              <div class="schedule-set-row">
+                <span class="schedule-set-n"><%= i + 1 %></span>
+                <p class="schedule-slot"><strong>Session <%= i + 1 %></strong> · <%= rule_text(rule, in_set: true) %><%= " · #{rule.note}" if rule.note.present? %></p>
+                <%= render "slot_actions", rule: rule %>
+              </div>
+            <% end %>
+            <div class="schedule-set-row">
+              <% if rows.size < ProviderApp::WeeklyTimesInputValidator::SESSIONS.max %>
+                <%= link_to safe_join([ admin_icon("plus"), " Add a session to this time" ]), new_admin_provider_rule_path(@provider, set_id: first.set_id), class: "btn" %>
+              <% end %>
+              <small class="muted">Remove keeps booked sessions, as today. With one session left, it is a normal weekly slot.</small>
+            </div>
+          </div>
+        <% else %>
+          <% rule = item[:rule] %>
+          <p class="schedule-slot"><strong><%= rule_text(rule) %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
+          <%= render "slot_actions", rule: rule %>
+        <% end %>
       <% end %>
     </div>
   </div>

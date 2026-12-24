@@ -137,8 +137,8 @@ class ProviderApp::SaveAcademyTimesOrchestratorTest < ActiveSupport::TestCase
     assert_equal 400, error.status
     error = assert_raises(ApiError) { read_input(groups: [ wide_group(branchId: @main.id) ]) }
     assert_equal 400, error.status
-    error = assert_raises(ApiError) { read_input(groups: [ wide_group(coachId: @sara.id) ]) }
-    assert_equal 400, error.status
+    # Sets plan, S-Q4 (owner 2026-12-24): a time may have its own coach per academy too.
+    assert_equal @sara.id, read_input(groups: [ wide_group(coachId: @sara.id) ]).groups.sole.coach_id
     error = assert_raises(ApiError) { ProviderApp::WeeklyTimesInputValidator.call!(ActionController::Parameters.new(scope: "academy", groups: [ wide_group ]).permit!) }
     assert_equal 400, error.status
   end

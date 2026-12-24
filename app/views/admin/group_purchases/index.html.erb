@@ -1,0 +1,41 @@
+<div class="page-head">
+  <div>
+    <h1>Group purchases</h1>
+    <div class="sub">One buyer booked several people into the same sessions (newest <%= Admin::GroupPurchasesContext::LIMIT %>)</div>
+  </div>
+</div>
+
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_group_purchases_path(p) })
+  filters.group(:status, title: "Status", icon: "check", value: @status,
+                         options: Admin::GroupPurchasesController::STATUS_LABELS)
+%>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@groups.size, "group purchase") %>
+
+<div class="card table-card">
+  <% if @groups.empty? %>
+    <div class="card-body"><p class="empty">No group purchases match this view.</p></div>
+  <% else %>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Buyer</th><th>Place</th><th>People</th><th>Pay</th><th>Total</th><th>Status</th><th>Made</th></tr>
+      </thead>
+      <tbody>
+        <% @groups.each do |g| %>
+          <tr class="clickable" data-href="<%= admin_group_purchase_path(g["id"]) %>">
+            <td><span class="name"><%= link_to g["buyer_name"], admin_group_purchase_path(g["id"]) %></span></td>
+            <td><%= g["place"] %></td>
+            <td><%= g["people"] %></td>
+            <td><%= g["pay_mode"] == "split" ? "Split" : "Pay all" %></td>
+            <td><%= egp(g["total_piastres"]) %></td>
+            <td><%= Admin::GroupPurchasesController::STATUS_LABELS[g["status"]] %>
+              <% if g["refunds"].to_i.positive? %><br><span class="pill warn"><%= pluralize(g["refunds"], "share") %> to refund</span><% end %></td>
+            <td><small><%= cairo_time(g["created_at"]) %></small></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  <% end %>
+</div>

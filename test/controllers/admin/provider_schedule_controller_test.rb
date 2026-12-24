@@ -254,6 +254,29 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Weekly slot added. Heads-up: this coach also has a slot on Sunday 18:30–19:30 at Maadi.", flash[:notice]
   end
 
+  test "a second slot at the same branch, day and start is refused on the form; 18:30 is not" do
+    make_rule(@provider, @main)
+    sign_in
+    assert_no_difference -> { AvailabilityRule.count } do
+      post admin_provider_rules_path(@provider), params: { rule: rule_params }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "There is already a time at Sunday 18:00. Add a session to it instead."
+    assert_difference -> { AvailabilityRule.count }, 1 do
+      post admin_provider_rules_path(@provider), params: { rule: rule_params(start_time: "18:30", end_time: "19:30") }
+    end
+  end
+
+  test "editing a slot to another slot's start is refused on the form" do
+    make_rule(@provider, @main, weekday: 2, start_time: "07:00", end_time: "08:00")
+    rule = make_rule(@provider, @main, weekday: 2, start_time: "09:00", end_time: "10:00")
+    sign_in
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(weekday: "2", start_time: "07:00", end_time: "08:00") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "There is already a time at Tuesday 07:00. Add a session to it instead."
+    assert_equal "09:00", rule.reload.start_time.strftime("%H:%M")
+  end
+
   test "touching slots give no heads-up" do
     make_rule(@provider, @main, start_time: "19:00", end_time: "20:00")
     sign_in

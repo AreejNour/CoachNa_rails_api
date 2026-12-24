@@ -34,7 +34,8 @@ class ProviderApp::WeeklyTimesRulesValidatorTest < ActiveSupport::TestCase
     theirs = Branch.create!(provider: other, name: "B", status: "active")
     [ SecureRandom.uuid, "abc", nil, theirs.id ].each { |id| refused(404, "branch not found", groups: [ ask_group.merge(branchId: id) ]) }
     [ SecureRandom.uuid, "abc" ].each { |id| refused(404, "coach not found", groups: [ ask_group.merge(coachId: id) ]) }
-    [ SecureRandom.uuid, "abc", weekly(kind: "private").id ].each { |id| refused(404, "not found", groups: [ ask_group.merge(ruleIds: [ id ]) ]) }
+    # One start per time (sets plan, 2026-12-24): a private time is sent as an entry too, so its id is found.
+    [ SecureRandom.uuid, "abc" ].each { |id| refused(404, "not found", groups: [ ask_group.merge(ruleIds: [ id ]) ]) }
   end
 
   test "somebody who doesn't coach here any more" do

@@ -127,7 +127,9 @@ module ProviderApp
 
     # D1: whole_place and covered too, when the rows carry them.
     # C: what an open time allows and a session's place and decision, when the rows carry them (migration 0134 in).
-    OPEN_COLUMNS = { kinds: "text[]", audiences: "text[]", at_once: "int", group_size: "int", place: "smallint", decided_at: "timestamptz" }.freeze
+    # Sets: a time's set and place there, when the rows carry them (migration 0136 in).
+    OPEN_COLUMNS = { kinds: "text[]", audiences: "text[]", at_once: "int", group_size: "int", place: "smallint", decided_at: "timestamptz", set_id: "uuid",
+                     set_place: "smallint" }.freeze
     def with_place_facts(columns, rows) = columns.merge(PlaceFacts.columns.merge(OPEN_COLUMNS).select { |name, _| rows.first&.key?(name) })
 
     def expect(rows, touched) = (raise Changed if touched != rows.size)

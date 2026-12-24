@@ -26,6 +26,9 @@
         <div class="field"><span class="k">Date of birth</span><span class="v"><% dob = @profile&.date_of_birth %><%= dob ? "#{dob.strftime('%-d %b %Y')} (#{age_from(dob)})" : "—" %></span></div>
         <div class="field"><span class="k">Gender</span><span class="v"><%= @profile&.gender.presence&.capitalize || "—" %></span></div>
         <div class="field"><span class="k">Joined</span><span class="v"><%= cairo_time(@client.created_at) %></span></div>
+        <div class="field"><span class="k">How they joined</span><span class="v"><%= Admin::ClientsController::SOURCES[@client.source] || "App" %>
+          <% if @client.invited_by %> · invited by <%= link_to @client.invited_by.full_name, admin_client_path(@client.invited_by) %><% end %>
+          <% if @client.quiet? %><span class="pill">not signed in yet</span><% end %></span></div>
         <div class="field"><span class="k">Last sign-in</span><span class="v"><%= @last_sign_in ? cairo_time(@last_sign_in) : "Never" %></span></div>
         <div class="field"><span class="k">Notifications</span><span class="v">
           <% if @devices.empty? %>No devices<% else %><%= pluralize(@devices.size, "device") %> (<%= @devices.map { |d| d.platform == "ios" ? "iOS" : "Android" }.uniq.join(", ") %>)<% end %>

@@ -21,32 +21,27 @@ module ProviderApp
         ends_at   = starts_at + session_seconds(rule)
         next if starts_at < Time.current
 
-        places(rule).each do |place|
-          # A moved slot keeps its rule; its original occurrence (rule_starts_at) must not be recreated.
-          taken = rule.session_slots.where("starts_at = :t OR rule_starts_at = :t", t: starts_at)
-          next if (place ? taken.where(place: place) : taken).exists?
+        # Sets (plan 2026-12-24, Task 3): one session per weekly time and date, place 1; a set's sessions at once are its weekly
+        # times, each with its own. A moved slot keeps its rule; its original occurrence (rule_starts_at) must not be recreated.
+        next if rule.session_slots.where("starts_at = :t OR rule_starts_at = :t", t: starts_at).exists?
 
-          SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at, **(place ? { place: place } : {})) do |slot|
-            slot.provider_id  = rule.provider_id
-            slot.branch_id    = rule.branch_id
-            slot.coach_id     = rule.coach_id
-            slot.kind         = rule.kind
-            slot.ends_at      = ends_at
-            slot.capacity     = capacity
-            slot.booked_count = 0
-            slot.status       = "open"
-            slot.audience     = rule.audience
-            slot.sport_id     = rule.sport_id
-            slot.assign_attributes(rule.attributes.slice("whole_place", "covered")) # D1; none while the database lacks the columns
-            # C: a session of an open time starts undecided (no kind, audience or seats until its first booking).
-            slot.assign_attributes(kind: nil, audience: nil, capacity: 0, decided_at: nil) if rule.open?
-          end
+        SessionSlot.find_or_create_by!(rule_id: rule.id, starts_at: starts_at, place: 1) do |slot|
+          slot.provider_id  = rule.provider_id
+          slot.branch_id    = rule.branch_id
+          slot.coach_id     = rule.coach_id
+          slot.kind         = rule.kind
+          slot.ends_at      = ends_at
+          slot.capacity     = capacity
+          slot.booked_count = 0
+          slot.status       = "open"
+          slot.audience     = rule.audience
+          slot.sport_id     = rule.sport_id
+          slot.assign_attributes(rule.attributes.slice("whole_place", "covered")) # D1; none while the database lacks the columns
+          # C: a session of an open time starts undecided (no kind, audience or seats until its first booking).
+          slot.assign_attributes(kind: nil, audience: nil, capacity: 0, decided_at: nil) if rule.open?
         end
       end
     end
-
-    # C: the places of each date (1..at_once) once migration 0134 is in; [nil] (the one session, as before) without it.
-    def self.places(rule) = OpenTimes.ready? ? (1..rule.at_once).to_a : [ nil ]
 
     # Materialise slots for every published rule owned by the provider.
     def self.materialize_provider(provider, weeks_ahead: WEEKS_AHEAD_DEFAULT)
@@ -121,7 +116,7 @@ module ProviderApp
     def self.same_session?(rule, slot)
       return false unless slot.ends_at - slot.starts_at == session_seconds(rule) && %i[branch_id coach_id].all? { slot[_1] == rule[_1] }
       # C: one of the time's places; in an open time undecided, or decided as the time still allows.
-      return false if slot.has_attribute?(:place) && rule.has_attribute?(:at_once) && slot.place > rule.at_once
+      return false if slot.has_attribute?(:place) && slot.place > 1 # sets: one session per weekly time and date
       return slot.kind.nil? || (rule.kinds.include?(slot.kind) && rule.audiences.include?(slot.audience)) if rule.open?
 
       %i[kind audience].all? { slot[_1] == rule[_1] }

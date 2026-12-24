@@ -7,7 +7,6 @@ class ProviderApp::SessionListOpenTimesTest < ActiveSupport::TestCase
   include WeeklyTimes
 
   setup do
-    skip "migration 0134 not applied" unless ProviderApp::OpenTimes.ready?
     travel_to ZONE.local(2026, 12, 1, 12, 0)
     make_place
     @open = weekly(kind: "group", kinds: %w[private group], audiences: %w[mixed women], at_once: 2, group_size: 6, capacity: 6)

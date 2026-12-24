@@ -52,7 +52,7 @@ module Admin
 
     # [gross, commission] of this month's paid subscription payments, each net of its refunds.
     def self.revenue(range)
-      shares = MoneyOverview.shares(MoneyOverview.payments.where(paid_at: range))
+      shares = MoneyOverview.shares(MoneyOverview.payments.where(paid_at: range)) + MoneyOverview.group_shares(range)
       [ shares.sum { _1[:gross] }, shares.sum { _1[:commission] } ]
     end
 

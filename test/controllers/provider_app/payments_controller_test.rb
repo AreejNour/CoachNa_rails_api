@@ -135,4 +135,30 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     get "/provider/payments", headers: auth(member(gym, "Gym", "+201012364051", is_owner: true))
     assert_response :forbidden
   end
+
+  test "a group booking's group payment is one row with how many people it paid for, and counts in the sum" do
+    buyer = Client.create!(phone: "+201099900001", password_hash: HASH, full_name: "Omar Adel")
+    group = GroupPurchase.create!(buyer_client_id: buyer.id, provider_id: @academy.id, provider_package_id: @package.id, pay_mode: "all",
+                                  status: "done", total_piastres: 240_000, language: "en")
+    2.times do |i|
+      sub = Subscription.create!(client_id: buyer.id, partner_type: "training", provider_id: @academy.id, provider_package_id: @package.id,
+                                 status: "active", price_piastres: 120_000, commission_percent: 15, commission_piastres: 18_000,
+                                 starts_at: 1.day.ago, ends_at: 29.days.from_now, sessions_total: 8)
+      GroupPurchasePerson.create!(group_purchase_id: group.id, position: i, kind: i.zero? ? "me" : "friend", client_id: buyer.id,
+                                  subscription_id: sub.id, full_name: "", share_piastres: 120_000, payer: "buyer")
+    end
+    paid = Payment.create!(client_id: buyer.id, purpose: "group", group_purchase_id: group.id, amount_piastres: 240_000,
+                           provider: "paymob", status: "paid", paid_at: 1.hour.ago)
+
+    assert_equal [ paid.id ], list
+    row = data["payments"].first
+    assert_equal [ "Omar", "Group swim", "package", 240_000, 36_000, 204_000, 2 ],
+                 row.values_at("clientFirstName", "packageName", "kind", "paidPiastres", "commissionPiastres", "sharePiastres", "groupPeople")
+    assert_equal [ 240_000, 36_000 ], summary.values_at("paidPiastres", "commissionPiastres")
+    assert_equal [ paid.id ], list({ kind: "package" })
+    assert_equal [], list({ kind: "single" })
+    get "/provider/payments/#{paid.id}", headers: auth(@owner)
+    assert_response :ok
+  end
 end
+

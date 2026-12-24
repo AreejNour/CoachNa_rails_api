@@ -48,10 +48,18 @@ module ProviderApp
       -- With sessions left, or (the place closing) with a session ahead that is cancelled: a package all booked, a single session.
       packages AS MATERIALIZED (
         SELECT s.id, s.client_id, s.sport_id, s.ends_at, s.xmin::text AS row_version, pay.id AS payment_id, pay.xmin::text AS payment_version,
+               gs.id AS share_id, gs.version AS share_version,
                (s.status = 'active' AND s.provider_package_id IS NOT NULL AND s.ends_at > :now AND s.sessions_used < s.sessions_total) AS sessions_left
         FROM me, subscriptions s
         LEFT JOIN payments pay ON pay.subscription_id = s.id AND pay.purpose = 'subscription' AND pay.status = 'paid' AND pay.refund_needed_at IS NULL
                                AND NOT EXISTS (SELECT 1 FROM payment_refunds r WHERE r.payment_id = pay.id)
+        -- Paid by a group payment (Node migration 0135): the person's share of it, by group_purchase_people_subscription_idx.
+        LEFT JOIN LATERAL (
+          SELECT gp.id, gp.xmin::text AS version FROM group_purchase_people gp
+          WHERE gp.subscription_id = s.id AND pay.id IS NULL AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL
+            AND EXISTS (SELECT 1 FROM payments gpay WHERE gpay.group_purchase_id = gp.group_purchase_id AND gpay.purpose = 'group' AND gpay.status = 'paid' OFFSET 0)
+          OFFSET 0
+        ) gs ON true
         WHERE s.provider_id = me.provider_id AND s.partner_type = 'training'
           AND ((s.status = 'active' AND s.provider_package_id IS NOT NULL AND s.ends_at > :now AND s.sessions_used < s.sessions_total)
                OR (s.status IN ('active', 'ended') AND s.id IN (SELECT subscription_id FROM seats)))
@@ -91,7 +99,7 @@ module ProviderApp
           members: models(GymUser, members.map { _1.except("row_version") }),
           coaching: found["coaching"], place_sports: found["place_sports"], sessions: sessions.map { _1.except("row_version") }, seats: found["seats"],
           rules: rules.map { _1.except("row_version") },
-          packages: packages.map { _1.except("row_version", "payment_version") },
+          packages: packages.map { _1.except("row_version", "payment_version", "share_version") },
           catalog: catalog.map { _1.except("row_version") },
           sport_files: found["sport_files"], documents: found["documents"],
           versions: versions(packages, [ user, provider, *members, *rules, *catalog, *packages, *sessions ])
@@ -102,7 +110,8 @@ module ProviderApp
 
       def versions(packages, rows)
         payments = packages.filter_map { [ _1["payment_id"], _1["payment_version"] ] if _1["payment_id"] }
-        rows.to_h { [ _1["id"], _1["row_version"] ] }.merge(payments.to_h)
+        shares = packages.filter_map { [ _1["share_id"], _1["share_version"] ] if _1["share_id"] }
+        rows.to_h { [ _1["id"], _1["row_version"] ] }.merge(payments.to_h).merge(shares.to_h)
       end
     end
   end

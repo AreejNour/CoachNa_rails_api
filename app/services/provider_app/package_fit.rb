@@ -22,13 +22,12 @@ module ProviderApp
     # What a fit check reads from the database, loaded once per provider (two queries) and shared by
     # every package checked: active branches as [id, name] by name, and published rules at them as
     # [branch_id, kinds, weekday, audiences, sport_id]. C: an open time allows several kinds and audiences (coaches_api
-    # package-fit.ts); before migration 0134 each is the time's one kind and audience.
+    # package-fit.ts).
     Context = Struct.new(:branches, :rules)
 
     def self.context(provider)
       active = provider.branches.active
-      columns = OpenTimes.ready? ? %i[branch_id kinds weekday audiences sport_id] : %i[branch_id kind weekday audience sport_id]
-      rules = provider.availability_rules.where(published: true, branch_id: active.select(:id)).pluck(*columns)
+      rules = provider.availability_rules.where(published: true, branch_id: active.select(:id)).pluck(:branch_id, :kinds, :weekday, :audiences, :sport_id)
       Context.new(active.order(:name, :id).pluck(:id, :name), rules.map { |id, kinds, day, audiences, sport| [ id, Array(kinds), day, Array(audiences), sport ] })
     end
 

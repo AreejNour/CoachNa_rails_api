@@ -4,6 +4,9 @@
 # and the place's, so that ProviderApp::AcademyService needs no query; and every sport's key by id, `sports` read whole, so that
 # the form's key becomes an id with no query; still four queries): approved 2026-12-22
 # (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
+# Query shape: one start per time (S-Q3, plan 2026-12-24-sessions-at-once-sets.md): one more query, SAME_START_SQL, only when a
+# time is added or moved to another branch, weekday or start; the branch's weekly times through
+# availability_rules_provider_branch_idx (provider_id, branch_id). Approved 2026-12-24.
 module Admin
   # What changing one weekly time needs, as ProviderApp::WeeklyTimesDto reads it: its own sessions, its coach's weekly times at
   # every branch, and, when a group is offered, the sessions its coach is booked for (only those can be in a group's way).
@@ -58,25 +61,42 @@ module Admin
       WHERE r.provider_id = :provider_id AND ((:coach_times AND #{of_coach("r")}) OR r.id = ANY (CAST(:time_ids AS uuid[])))
     SQL
 
+    # The weekly times at the branch, weekday and start the time is saved at (S-Q3: the same start only).
+    SAME_START_SQL = <<~SQL.freeze
+      SELECT r.*, r.xmin::text AS row_version FROM availability_rules r
+      WHERE r.provider_id = :provider_id AND r.branch_id = CAST(:branch_id AS uuid) AND r.weekday = :weekday AND r.start_time = CAST(:start_time AS time)
+    SQL
+
     BRANCHES_SQL = "SELECT * FROM branches WHERE provider_id = :provider_id AND id = ANY (CAST(:branch_ids AS uuid[]))".freeze
 
     class << self
       # `time_id`: the one being changed, nil for a new one. `offers_group`: whether it is a group clients can book afterwards.
       # `coach_times`: the coach's other weekly times, for a group and for the warning; stopping or removing one doesn't need them.
       # `academy`, `no_coach`: as ProviderApp::WeeklyTimesContext.load (A4). With no coach nothing else is the time's coach's.
-      def load(provider_id:, coach_id:, branch_id:, time_id:, offers_group:, now:, coach_times: true, academy: false, no_coach: false)
+      # Sets: `set_with`, the other sessions of the set the time is added to or belongs to (looked up by id, as the time itself).
+      # `start`: [weekday, minutes of the day] the time is added or moved to, for the branch's weekly times there; nil reads none.
+      def load(provider_id:, coach_id:, branch_id:, time_id:, offers_group:, now:, coach_times: true, academy: false, no_coach: false, set_with: [], start: nil)
         people = rows(PEOPLE_SQL, provider_id: provider_id, coach_id: uuid(coach_id), branch_id: uuid(branch_id))
         owner_id = people.find { _1["is_owner"] }&.fetch("id")
         asked = { provider_id: provider_id, coach_id: uuid(coach_id), owner_id: owner_id, is_owner: !no_coach && (coach_id.nil? || coach_id == owner_id), time_id: uuid(time_id),
                   now: now, null_is_owner: !academy }
 
         sessions = sessions(asked, offers_group)
-        times = rows(TIMES_SQL, **asked, coach_times: coach_times, time_ids: uuid_list([ time_id, *sessions.pluck("rule_id") ]))
+        times = rows(TIMES_SQL, **asked, coach_times: coach_times, time_ids: uuid_list([ time_id, *set_with, *sessions.pluck("rule_id") ]))
         branches = rows(BRANCHES_SQL, provider_id: provider_id, branch_ids: uuid_list([ branch_id, *times.pluck("branch_id") ]))
         loaded(people, sessions, times, branches, now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach)
+          .with(same_start: same_start(provider_id, branch_id, start))
       end
 
       private
+
+      def same_start(provider_id, branch_id, start)
+        return [] unless start && uuid(branch_id)
+
+        weekday, from = start
+        found = rows(SAME_START_SQL, provider_id: provider_id, branch_id: uuid(branch_id), weekday: weekday, start_time: format("%02d:%02d", from / 60, from % 60))
+        models(AvailabilityRule, found.map { _1.except("row_version") }).zip(found.pluck("row_version"))
+      end
 
       def sessions(asked, offers_group)
         parts = [ (OWN_SESSIONS_SQL if asked[:time_id]), (BOOKED_SESSIONS_SQL if offers_group) ].compact

@@ -5,7 +5,7 @@ module ProviderApp
     # `sport_file_keys`, `document_paths`: files deleted after the save. `notifications`: none (the writer still takes them). `outbox`:
     # `notify` rows (Notify.row): the owner told a coach left, each client told the place closed, and an email for each booked
     # session that is cancelled (no WhatsApp: owner decision 2026-12-23).
-    Rows = Data.define(:now, :by, :people, :place, :leaving, :place_change, :stop_times, :cancel_sessions, :delete_sessions, :end_packages, :flag_payments,
+    Rows = Data.define(:now, :by, :people, :place, :leaving, :place_change, :stop_times, :cancel_sessions, :delete_sessions, :end_packages, :flag_payments, :flag_shares,
                        :retag_catalog, :forget_people, :forget_phones, :forget_sport_files, :forget_documents, :sport_file_keys, :document_paths,
                        :notifications, :outbox)
 
@@ -29,6 +29,7 @@ module ProviderApp
         cancel_sessions: @clear.cancel.map { read(_1) }, delete_sessions: @clear.delete.map { read(_1) },
         end_packages: @packages.packages.map { read(_1) },
         flag_payments: @packages.payments.map { { id: _1.payment_id, version: _1.payment_version } },
+        flag_shares: @packages.shares.map { { id: _1.share_id, version: _1.share_version } },
         retag_catalog: @packages.catalog.map { { id: _1.id, version: _1.version, sport_id: _1.sport_id } },
         forget_people: @erase.people.map(&:id), forget_phones: @erase.people.map(&:phone).compact.uniq,
         forget_sport_files: @erase.sport_file_keys.keys, forget_documents: @erase.document_paths.keys,

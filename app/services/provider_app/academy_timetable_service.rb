@@ -13,7 +13,11 @@ module ProviderApp
     # or by its timetable id) becomes its representative. An id that is none of them stays, and is not found.
     def template_input(input)
       at = @week.template_branch_id
-      groups = input.groups.map { _1.with(branch_id: at, time_ids: _1.time_ids.map { |id| representative_id(id) }) }
+      groups = input.groups.map do |group|
+        # Sets: each session's rows too. The copies of a set at every branch share its set id, so the set id needs no change.
+        sessions = group.sessions&.map { |part| part.with(time_ids: part.time_ids.map { representative_id(_1) }) }
+        group.with(branch_id: at, time_ids: group.time_ids.map { representative_id(_1) }, sessions: sessions)
+      end
       input.with(week: input.week&.with(branch_id: at), groups: groups)
     end
 

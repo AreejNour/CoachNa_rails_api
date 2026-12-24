@@ -7,14 +7,11 @@ module ProviderApp
   #
   # Used inside the Rails seat decrements: Admin::SubscriptionCancellation.free, ReplacementWriter#change_orig (a move accepted
   # elsewhere) and SessionChangeWriter#change_session (people who don't come along when a session moves).
-  # Temporary (docs/temporary-code-to-remove.md, C row): empty until migration 0134 is in (OpenTimes.ready?).
   module Reopen
     # The SET items to add after `booked_count = <left>` in an UPDATE of session_slots named `table` ("session_slots" or an
-    # alias): `left` is the new booked_count, the same SQL expression. Starts with a comma; "" without migration 0134. Every
+    # alias): `left` is the new booked_count, the same SQL expression. Starts with a comma. Every
     # item reads the row as it was before the UPDATE, as PostgreSQL does for all SET items.
     def self.set_sql(table, left)
-      return "" unless OpenTimes.ready?
-
       <<~SQL.squish.prepend(", ")
         (kind, audience, decided_at, capacity) = (
           SELECT CASE WHEN o.reopen THEN NULL ELSE #{table}.kind END, CASE WHEN o.reopen THEN NULL ELSE #{table}.audience END,

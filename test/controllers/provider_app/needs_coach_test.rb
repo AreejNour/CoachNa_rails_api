@@ -17,13 +17,15 @@ class ProviderApp::NeedsCoachTest < ActionDispatch::IntegrationTest
 
   teardown { travel_back }
 
-  def slot_at(at, coach: nil, booked: 1, status: "open")
+  # `held`: seats held while paying (pending_payment), counted in booked_count like the writers do.
+  def slot_at(at, coach: nil, booked: 1, held: 0, status: "open")
     slot = SessionSlot.create!(provider: @academy, branch: @branch, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 6,
-                               coach_id: coach&.id, booked_count: booked, status: status, sport_id: sport_id("swimming"))
-    booked.times do
+                               coach_id: coach&.id, booked_count: booked + held, status: status, sport_id: sport_id("swimming"))
+    ([ "booked" ] * booked + [ "pending_payment" ] * held).each do |state|
       @seq += 1
       client = Client.create!(phone: format("+2010888%05d", @seq), password_hash: HASH, full_name: "Nour Ali")
-      Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+      Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, party_size: 1, status: state,
+                      hold_expires_at: (Time.current + 15.minutes if state == "pending_payment"))
     end
     slot
   end
@@ -57,6 +59,15 @@ class ProviderApp::NeedsCoachTest < ActionDispatch::IntegrationTest
     post "/provider/sessions/#{sooner.id}/coach", params: { coachId: @sara.id }, headers: @headers, as: :json
     assert_response :ok
     assert_equal [ later.id ], listed.pluck("slotId")
+  end
+
+  test "a session with only a seat held while paying is not booked yet: not listed until the payment books it" do
+    held = slot_at(Time.utc(2030, 12, 5, 8, 0), booked: 0, held: 1)
+    both = slot_at(Time.utc(2030, 12, 6, 8, 0), booked: 1, held: 1)
+
+    assert_equal [ both.id ], listed.pluck("slotId")
+    Booking.where(slot_id: held.id).update_all(status: "booked", hold_expires_at: nil)
+    assert_equal [ held.id, both.id ], listed.pluck("slotId")
   end
 
   test "one query, for one session or many" do

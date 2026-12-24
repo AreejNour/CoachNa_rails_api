@@ -8,7 +8,8 @@ module Admin
       begin
         refund = PaymentRefund.call!(payment: payment, admin: current_admin, amount_piastres: piastres(params[:amount_egp]),
                                      reason: params[:reason], end_subscription: params[:end_subscription] == "1",
-                                     expected_remaining: Integer(params[:remaining_piastres].to_s, 10, exception: false))
+                                     expected_remaining: Integer(params[:remaining_piastres].to_s, 10, exception: false),
+                                     share_id: params[:share_id].presence)
         ended = params[:end_subscription] == "1" && payment.subscription&.reload&.status == "cancelled"
         flash[:notice] = "Refunded #{helpers.egp(refund.amount_piastres)}" \
                          "#{ended ? '; the subscription ended' : ''}."

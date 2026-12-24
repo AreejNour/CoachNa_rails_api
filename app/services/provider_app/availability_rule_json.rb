@@ -26,13 +26,18 @@ module ProviderApp
       }
     end
 
-    # C, once migration 0134 is in: what the time allows. `kind`, `audience` and `capacity` above stay for older readers (group
+    # C: what the time allows. `kind`, `audience` and `capacity` above stay for older readers (group
     # when group is allowed, mixed when allowed else the first audience, the group's seats for clients).
     def self.open_json(rule)
-      return {} unless OpenTimes.ready?
-
-      { kinds: rule.kinds, audiences: rule.audiences, atOnce: rule.at_once, groupSize: rule.group_size }
+      { kinds: rule.kinds, audiences: rule.audiences, atOnce: rule.at_once, groupSize: rule.group_size, **set_json(rule) }
     end
+
+    # Sets: the set this time is a session of and its place there; both nil for a time with one session (and before 0136).
+    def self.set_json(rule)
+      set_id, set_place = rule.is_a?(ActiveRecord::Base) ? SessionSets.of(rule) : [ rule.set_id, rule.set_place ]
+      { setId: set_id, setPlace: set_place }
+    end
+    private_class_method :set_json
     private_class_method :open_json
   end
 end

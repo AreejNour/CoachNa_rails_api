@@ -183,6 +183,7 @@
     ],
     "facts": {
       "coachId": {
+        "nullable": true,
         "type": "uuid"
       },
       "startsAt": {
@@ -282,6 +283,145 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "group.booked.friend": {
+    "channels": [
+      "email"
+    ],
+    "facts": {
+      "amountPiastres": {
+        "type": "integer"
+      },
+      "branch": {
+        "nullable": true,
+        "type": "string"
+      },
+      "buyerName": {
+        "type": "string"
+      },
+      "cancelFreeUntil": {
+        "nullable": true,
+        "type": "string"
+      },
+      "coach": {
+        "nullable": true,
+        "type": "string"
+      },
+      "newAccount": {
+        "type": "boolean"
+      },
+      "others": {
+        "type": "integer"
+      },
+      "packageSessions": {
+        "nullable": true,
+        "type": "integer"
+      },
+      "paidBy": {
+        "type": "enum",
+        "values": [
+          "buyer",
+          "self"
+        ]
+      },
+      "phone": {
+        "type": "string"
+      },
+      "place": {
+        "type": "string"
+      },
+      "sport": {
+        "fields": {
+          "ar": {
+            "type": "string"
+          },
+          "en": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "startsAt": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "groupId": {
+        "type": "uuid"
+      },
+      "subscriptionId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "group.failed.buyer": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "friendsWaiting": {
+        "optional": true,
+        "type": "integer"
+      },
+      "payMode": {
+        "type": "enum",
+        "values": [
+          "all",
+          "split"
+        ]
+      },
+      "people": {
+        "type": "integer"
+      },
+      "place": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "groupId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "group.paid.buyer": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "friendsWaiting": {
+        "optional": true,
+        "type": "integer"
+      },
+      "payMode": {
+        "type": "enum",
+        "values": [
+          "all",
+          "split"
+        ]
+      },
+      "people": {
+        "type": "integer"
+      },
+      "place": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "groupId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   },
   "invite.coach": {
@@ -1393,6 +1533,7 @@
     ],
     "facts": {
       "coachId": {
+        "nullable": true,
         "type": "uuid"
       },
       "startsAt": {
@@ -1412,6 +1553,28 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "seat.taken_by_payer.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "place": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   },
   "seat_wait.open.client": {

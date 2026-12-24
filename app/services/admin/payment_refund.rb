@@ -26,7 +26,8 @@ module Admin
 
     REASON_MAX = 500
 
-    def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:, expected_remaining:)
+    # `share_id`: a group booking's share (group_purchase_people) this refund gives back, on its group payment: its flag is settled.
+    def self.call!(payment:, admin:, amount_piastres:, reason:, end_subscription:, expected_remaining:, share_id: nil)
       reason = CoachApp::Input.clean_text(reason.to_s).strip
       raise Invalid, "Enter a reason for the refund." if reason.empty?
       raise Invalid, "The reason must be #{REASON_MAX} characters or fewer." if reason.length > REASON_MAX
@@ -37,9 +38,13 @@ module Admin
 
       ::Payment.transaction do
         payment.lock!
-        unless payment.purpose == "subscription"
+        unless %w[subscription group].include?(payment.purpose)
           raise Invalid, "Only subscription payments can be refunded here."
         end
+        share = share_id && payment.purpose == "group" &&
+                GroupPurchasePerson.lock.find_by(id: share_id, group_purchase_id: payment.group_purchase_id)
+        raise Invalid, "This share is not part of this group payment." if share_id && !share
+        raise Invalid, "You can refund at most #{egp(share.share_piastres)} for this share." if share && amount_piastres > share.share_piastres
         unless payment.status == "paid" && payment.provider_ref.present?
           raise Invalid, "This payment can't be refunded (it is #{payment.status.to_s.humanize.downcase})."
         end
@@ -61,11 +66,13 @@ module Admin
           payment.update!(status: "refunded") if amount_piastres == remaining
           # The money went back: a "refund needed" flag is settled.
           payment.update!(refund_needed_at: nil) if payment.refund_needed?
+          share&.update!(refund_needed_at: nil, updated_at: Time.current)
           # Giving money back on either payment settles a "possible double payment".
           ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
-          ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
+          ended = end_subscription && payment.subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
           # Training: one Notify request, worded by Node (refund.training.client, R20); a coach subscription keeps its email.
-          training = payment.subscription && training_provider(payment.subscription)
+          # A group booking's share (purpose 'group'): the buyer is told, by the same notice (Node names the group's place).
+          training = payment.purpose == "group" || (payment.subscription && training_provider(payment.subscription))
           training ? notify_training_refund(payment, amount_piastres, ended) : enqueue_email(payment, amount_piastres, ended)
           refund
         rescue StandardError => e

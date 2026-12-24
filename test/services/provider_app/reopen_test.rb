@@ -8,7 +8,6 @@ class ProviderApp::ReopenTest < ActiveSupport::TestCase
   include WeeklyTimes
 
   setup do
-    skip "migration 0134 not applied" unless ProviderApp::OpenTimes.ready?
     travel_to ZONE.local(2026, 12, 1, 12, 0)
     make_place
   end

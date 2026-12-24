@@ -887,6 +887,11 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     branch = provider.branches.sole
     waiting = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour,
                                   capacity: 4, booked_count: 2, sport_id: sport_id("swimming"))
+    # Booked = paid bookings in it (a seat only held while paying is not).
+    2.times do |i|
+      client = Client.create!(phone: format("+20108877%04d", i), password_hash: "h", full_name: "Nour Ali")
+      Booking.create!(client: client, slot: waiting, provider: provider, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
+    end
     empty = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour,
                                 capacity: 4, sport_id: sport_id("swimming"))
     get admin_provider_path(provider)

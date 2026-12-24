@@ -51,6 +51,11 @@ module GiveSession
       INSERT INTO payments (client_id, purpose, subscription_id, amount_piastres, provider, status) SELECT client_id, 'subscription', id, 100, 'x', 'paid' FROM subscriptions ON CONFLICT DO NOTHING;
       INSERT INTO payment_refunds (payment_id, amount_piastres, reason, admin_user_id) SELECT id, 1, 'x', '#{admin.id}' FROM payments;
       INSERT INTO outbox_messages (kind, payload, published_at) SELECT 'push', '{}', now() FROM clients;
+      -- Group bookings (Node migration 0135): every other purchase is one person of somebody's group, the buyer paying.
+      INSERT INTO group_purchases (id, buyer_client_id, provider_id, pay_mode, status, total_piastres, language)
+        SELECT s.id, s.client_id, (SELECT id FROM providers LIMIT 1), 'all', 'done', 1, 'en' FROM subscriptions s;
+      INSERT INTO group_purchase_people (group_purchase_id, position, kind, client_id, subscription_id, full_name, share_piastres, payer)
+        SELECT s.id, 0, 'me', s.client_id, s.id, '', 1, 'buyer' FROM subscriptions s;
     SQL
   end
 

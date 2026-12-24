@@ -8,8 +8,8 @@ module ProviderApp
     # When it moves or is cancelled, `answered_by`: who ends the open requests to move it. When it moves, `left`: the bookings that
     # don't come along, and `was`, what they keep showing. When it is cancelled, `booked`: the ids of every booking that was settled.
     Rows = Data.define(:now, :provider_id, :coach, :session, :rule_id, :starts_at, :ends_at, :others, :notifications, :messages,
-                       :kind, :answered_by, :left, :was, :booked, :subscriptions, :payments) do
-      def initialize(kind: :given, answered_by: nil, left: [], was: nil, booked: [], subscriptions: [], payments: [], **) = super
+                       :kind, :answered_by, :left, :was, :booked, :subscriptions, :payments, :shares) do
+      def initialize(kind: :given, answered_by: nil, left: [], was: nil, booked: [], subscriptions: [], payments: [], shares: [], **) = super
     end
 
     class << self
@@ -30,7 +30,9 @@ module ProviderApp
       private
 
       def settled_rows(settled, by)
-        { answered_by: (by.id if by.is_a?(GymUser)), payments: settled.payments.map { { id: _1.id, version: _1.version } },
+        own, shares = settled.payments.partition { !_1.share }
+        { answered_by: (by.id if by.is_a?(GymUser)), payments: own.map { { id: _1.id, version: _1.version } },
+          shares: shares.map { { id: _1.id, version: _1.version } },
           subscriptions: settled.subscriptions.map { { **_1.to_h.slice(:id, :version, :sessions_used, :status), ends_at: _1.ends_at.utc.iso8601(6) } } }
       end
 

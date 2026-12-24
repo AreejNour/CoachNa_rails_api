@@ -3,6 +3,8 @@
 # `status = 'refunded'` once a payment is fully refunded.
 class Payment < ApplicationRecord
   belongs_to :subscription, optional: true
+  # A group booking's group payment (purpose 'group', Node migration 0135): Pay all, or the buyer's share of a split.
+  belongs_to :group_purchase, optional: true
   # A late bank answer may mean the client paid twice: the other payment (set by the Node API).
   belongs_to :double_of, class_name: "Payment", foreign_key: :possible_double_of, optional: true, inverse_of: false
   has_many :refunds, -> { order(:created_at) }, class_name: "PaymentRefund", inverse_of: :payment
@@ -17,10 +19,10 @@ class Payment < ApplicationRecord
     amount_piastres - refunded_piastres
   end
 
-  # The admin can refund it: a paid subscription payment of a gateway we refund through, with the
-  # gateway's transaction id, and money left to give back.
+  # The admin can refund it: a paid subscription payment (or a group booking's group payment, one share at a time) of a gateway
+  # we refund through, with the gateway's transaction id, and money left to give back.
   def refundable?
-    purpose == "subscription" && status == "paid" && provider_ref.present? && PaymentGateways.for(provider).present? &&
+    %w[subscription group].include?(purpose) && status == "paid" && provider_ref.present? && PaymentGateways.for(provider).present? &&
       refundable_piastres.positive?
   end
 

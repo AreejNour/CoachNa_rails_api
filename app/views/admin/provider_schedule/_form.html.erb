@@ -22,6 +22,16 @@
 <%= form_with url: url, method: method, scope: :rule do %>
   <div class="card">
     <div class="card-body pad">
+      <%# Sets (S-Q5): a session of a time with several at once keeps the time's branch, day, start, end and sport. %>
+      <% if f[:set_id].present? %>
+        <input type="hidden" name="rule[set_id]" value="<%= f[:set_id] %>">
+        <% Array(f[:set_with]).each do |id| %>
+          <input type="hidden" name="rule[set_with][]" value="<%= id %>">
+        <% end %>
+        <% if Array(f[:set_with]).any? %>
+          <p class="muted"><%= render "admin/provider_sessions/icon", name: "people" %> A session of a time with <%= Array(f[:set_with]).size + (@rule&.persisted? ? 1 : 0) %> sessions at once. Its branch, day, start, end and sport are the time's.</p>
+        <% end %>
+      <% end %>
       <div class="form-row">
         <label for="rule_branch_id">Branch</label>
         <select id="rule_branch_id" name="rule[branch_id]" required>
@@ -37,6 +47,9 @@
         <div class="form-row">
           <label for="rule_coach_id">Coach</label>
           <select id="rule_coach_id" name="rule[coach_id]">
+            <% if f[:set_id].present? %>
+              <option value="<%= Admin::WeeklyTimeInputValidator::DECIDE_LATER %>" <%= "selected" if f[:coach_id].to_s == Admin::WeeklyTimeInputValidator::DECIDE_LATER %>>Decide later</option>
+            <% end %>
             <% if extra_coach %>
               <option value="<%= extra_coach[:value] %>" selected><%= extra_coach[:label] %></option>
             <% end %>
@@ -105,25 +118,21 @@
           <small class="muted">Swimming times only. Clients see "Covered pool" or "Open pool".</small>
         </div>
       <% end %>
-      <% if ProviderApp::OpenTimes.ready? %>
-        <%# C: open times. The first booking of each session decides what is left open. %>
-        <div class="form-row">
-          <input type="hidden" name="rule[client_chooses]" value="0">
-          <label class="check"><input type="checkbox" name="rule[client_chooses]" value="1" <%= "checked" if f[:client_chooses].to_s == "1" %>> <%= render "admin/provider_sessions/icon", name: "check" %> Client chooses private or group</label>
-          <small class="muted">Each session is private or a group as its first booking says. No seats kept for own members.</small>
-        </div>
-        <div class="form-row">
-          <input type="hidden" name="rule[open_audiences][]" value="">
-          <label>First booking decides who it is for <small class="muted">Tick two or more; none keeps the choice above</small></label>
-          <% Admin::ProviderScheduleController::AUDIENCE_LABELS.select { |value, _| @provider.audiences.include?(value) }.each do |value, label| %>
-            <label class="check"><input type="checkbox" name="rule[open_audiences][]" value="<%= value %>" <%= "checked" if Array(f[:open_audiences]).include?(value) %>> <%= label %></label>
-          <% end %>
-        </div>
-        <div class="form-row">
-          <label for="rule_at_once">Sessions at once</label>
-          <input type="number" id="rule_at_once" name="rule[at_once]" min="1" max="20" value="<%= f[:at_once].presence || 1 %>">
-        </div>
-      <% end %>
+      <%# C: open times. The first booking of each session decides what is left open. %>
+      <div class="form-row">
+        <input type="hidden" name="rule[client_chooses]" value="0">
+        <label class="check"><input type="checkbox" name="rule[client_chooses]" value="1" <%= "checked" if f[:client_chooses].to_s == "1" %>> <%= render "admin/provider_sessions/icon", name: "check" %> Client chooses private or group</label>
+        <small class="muted">Each session is private or a group as its first booking says. No seats kept for own members.</small>
+      </div>
+      <div class="form-row">
+        <input type="hidden" name="rule[open_audiences][]" value="">
+        <label>First booking decides who it is for <small class="muted">Tick two or more; none keeps the choice above</small></label>
+        <% Admin::ProviderScheduleController::AUDIENCE_LABELS.select { |value, _| @provider.audiences.include?(value) }.each do |value, label| %>
+          <label class="check"><input type="checkbox" name="rule[open_audiences][]" value="<%= value %>" <%= "checked" if Array(f[:open_audiences]).include?(value) %>> <%= label %></label>
+        <% end %>
+      </div>
+      <%# Sets: several sessions at once are a set now, made in the coach app ("Add a session to this time" adds one here). %>
+      <input type="hidden" name="rule[at_once]" value="1">
       <%= render "admin/shared/sport_select", provider: @provider, scope: "rule", value: f[:sport] %>
       <div class="form-row">
         <label for="rule_note">Note</label>

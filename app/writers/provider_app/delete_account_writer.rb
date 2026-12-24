@@ -55,6 +55,10 @@ module ProviderApp
         UPDATE payments t SET refund_needed_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text)
         WHERE t.id = w.id AND t.xmin::text = w.version AND t.refund_needed_at IS NULL
       SQL
+      expect(@rows.flag_shares, run(<<~SQL, rows: json(@rows.flag_shares)))
+        UPDATE group_purchase_people t SET refund_needed_at = :now, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text)
+        WHERE t.id = w.id AND t.xmin::text = w.version AND t.refund_needed_at IS NULL
+      SQL
       expect(@rows.retag_catalog, run(<<~SQL, rows: json(@rows.retag_catalog)))
         UPDATE provider_packages t SET archived_at = :now, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport_id uuid)
         CROSS JOIN LATERAL (SELECT x.ctid AS row FROM provider_packages x WHERE x.id = w.id OFFSET 0) l

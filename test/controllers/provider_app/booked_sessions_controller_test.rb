@@ -46,7 +46,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt past kind status closed audience wholePlace covered sport capacity memberSeats bookedCount branch coach coachToBeChosen cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin finished finishedAt finishedBy clientCancels leftClients switchedClients bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status closed audience wholePlace covered sport capacity memberSeats bookedCount branch coach coachToBeChosen cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin finished finishedAt finishedBy decided openTime place decidedAt decidedBy setId setPlace clientCancels leftClients switchedClients bookings], sessions.first.keys
   end
 
   test "booking items carry the client's coming answer or null" do

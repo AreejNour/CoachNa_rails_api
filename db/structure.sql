@@ -185,7 +185,7 @@ CREATE TABLE public.client_refresh_tokens (
 CREATE TABLE public.clients (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     phone text NOT NULL,
-    password_hash text NOT NULL,
+    password_hash text,
     full_name text NOT NULL,
     status public.client_status DEFAULT 'active'::public.client_status NOT NULL,
     phone_verified_at timestamp with time zone,
@@ -196,6 +196,9 @@ CREATE TABLE public.clients (
     deleted_at timestamp with time zone,
     language text,
     calendar_token text,
+    source text DEFAULT 'app'::text NOT NULL,
+    invited_by_client_id uuid,
+    CONSTRAINT clients_source_valid CHECK ((source = ANY (ARRAY['app'::text, 'booking_link'::text, 'group_booking'::text]))),
     CONSTRAINT clients_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text])))
 );
 
@@ -516,8 +519,10 @@ CREATE TABLE public.payments (
     refund_needed_at timestamp with time zone,
     possible_double_of uuid,
     revived_at timestamp with time zone,
+    group_purchase_id uuid,
     CONSTRAINT payments_amount_positive CHECK ((amount_piastres > 0)),
-    CONSTRAINT payments_purpose_valid CHECK ((purpose = ANY (ARRAY['subscription'::text, 'order'::text]))),
+    CONSTRAINT payments_group_has_id CHECK (((purpose <> 'group'::text) OR (group_purchase_id IS NOT NULL))),
+    CONSTRAINT payments_purpose_valid CHECK ((purpose = ANY (ARRAY['subscription'::text, 'order'::text, 'group'::text]))),
     CONSTRAINT payments_status_valid CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
     CONSTRAINT payments_subscription_has_id CHECK (((purpose <> 'subscription'::text) OR (subscription_id IS NOT NULL)))
 );
@@ -777,7 +782,8 @@ CREATE TABLE public.subscriptions (
     sessions_used integer DEFAULT 0 NOT NULL,
     schedule_hold boolean DEFAULT false NOT NULL,
     child_id uuid,
-    sport_id uuid
+    sport_id uuid,
+    group_purchase_id uuid
 );
 
 
@@ -2062,6 +2068,8 @@ CREATE TABLE public.availability_rules (
     audiences text[] NOT NULL,
     at_once integer DEFAULT 1 NOT NULL,
     group_size integer,
+    set_id uuid,
+    set_place smallint,
     CONSTRAINT availability_rules_at_once_valid CHECK (((at_once >= 1) AND (at_once <= 20))),
     CONSTRAINT availability_rules_audiences_valid CHECK ((((cardinality(audiences) >= 1) AND (cardinality(audiences) <= 4)) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
     CONSTRAINT availability_rules_group_size_valid CHECK (
@@ -2071,6 +2079,8 @@ CASE
 END),
     CONSTRAINT availability_rules_kinds_valid CHECK ((((cardinality(kinds) >= 1) AND (cardinality(kinds) <= 2)) AND (kinds <@ ARRAY['private'::text, 'group'::text]))),
     CONSTRAINT availability_rules_member_seats_group_only CHECK (((member_seats = 0) OR (kinds = ARRAY['group'::text]))),
+    CONSTRAINT availability_rules_set_place_valid CHECK (((set_place >= 1) AND (set_place <= 20))),
+    CONSTRAINT availability_rules_set_together CHECK (((set_id IS NULL) = (set_place IS NULL))),
     CONSTRAINT availability_rules_whole_place_women CHECK (((NOT whole_place) OR (audiences = ARRAY['women'::text])))
 );
 
@@ -3009,3 +3019,92 @@ ALTER TABLE ONLY public.provider_age_rules
 
 ALTER TABLE ONLY public.provider_age_rules
     ADD CONSTRAINT provider_age_rules_sport_id_sports_id_fk FOREIGN KEY (sport_id) REFERENCES public.sports(id);
+
+-- Node migration 0135 (coaches_api drizzle/0135_group_booking.sql): group booking with split pay.
+CREATE TABLE public.group_purchases (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    buyer_client_id uuid NOT NULL,
+    provider_id uuid NOT NULL,
+    provider_package_id uuid,
+    pay_mode text NOT NULL,
+    status text NOT NULL,
+    total_piastres integer NOT NULL,
+    language text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT group_purchases_pay_mode_valid CHECK ((pay_mode = ANY (ARRAY['all'::text, 'split'::text]))),
+    CONSTRAINT group_purchases_status_valid CHECK ((status = ANY (ARRAY['holding'::text, 'buyer_paid'::text, 'done'::text, 'released'::text]))),
+    CONSTRAINT group_purchases_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text]))),
+    CONSTRAINT group_purchases_total_positive CHECK ((total_piastres > 0))
+);
+
+ALTER TABLE ONLY public.group_purchases
+    ADD CONSTRAINT group_purchases_pkey PRIMARY KEY (id);
+
+CREATE INDEX group_purchases_buyer_idx ON public.group_purchases USING btree (buyer_client_id, created_at DESC);
+CREATE INDEX group_purchases_created_idx ON public.group_purchases USING btree (created_at DESC);
+CREATE INDEX group_purchases_provider_idx ON public.group_purchases USING btree (provider_id);
+CREATE INDEX group_purchases_holding_idx ON public.group_purchases USING btree (created_at) WHERE (status = 'holding'::text);
+
+ALTER TABLE ONLY public.group_purchases
+    ADD CONSTRAINT group_purchases_buyer_client_id_fkey FOREIGN KEY (buyer_client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.group_purchases
+    ADD CONSTRAINT group_purchases_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.group_purchases
+    ADD CONSTRAINT group_purchases_provider_package_id_fkey FOREIGN KEY (provider_package_id) REFERENCES public.provider_packages(id) ON DELETE SET NULL;
+
+CREATE TABLE public.group_purchase_people (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    group_purchase_id uuid NOT NULL,
+    "position" smallint NOT NULL,
+    kind text NOT NULL,
+    client_id uuid NOT NULL,
+    child_id uuid,
+    subscription_id uuid,
+    full_name text NOT NULL,
+    phone text,
+    email text,
+    gender text,
+    share_piastres integer NOT NULL,
+    payer text NOT NULL,
+    payment_id uuid,
+    link_expires_at timestamp with time zone,
+    refund_needed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT group_purchase_people_kind_valid CHECK ((kind = ANY (ARRAY['me'::text, 'friend'::text, 'child'::text]))),
+    CONSTRAINT group_purchase_people_payer_valid CHECK ((payer = ANY (ARRAY['buyer'::text, 'self'::text]))),
+    CONSTRAINT group_purchase_people_gender_valid CHECK (((gender IS NULL) OR (gender = ANY (ARRAY['male'::text, 'female'::text])))),
+    CONSTRAINT group_purchase_people_share_positive CHECK ((share_piastres > 0))
+);
+
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX group_purchase_people_position_unique ON public.group_purchase_people USING btree (group_purchase_id, "position");
+CREATE INDEX group_purchase_people_subscription_idx ON public.group_purchase_people USING btree (subscription_id);
+CREATE INDEX group_purchase_people_client_idx ON public.group_purchase_people USING btree (client_id);
+CREATE INDEX group_purchase_people_payment_idx ON public.group_purchase_people USING btree (payment_id);
+CREATE INDEX group_purchase_people_link_expiry_idx ON public.group_purchase_people USING btree (link_expires_at) WHERE (payment_id IS NOT NULL);
+CREATE INDEX group_purchase_people_refund_idx ON public.group_purchase_people USING btree (refund_needed_at DESC) WHERE (refund_needed_at IS NOT NULL);
+
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_child_id_fkey FOREIGN KEY (child_id) REFERENCES public.client_children(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_subscription_id_fkey FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.group_purchase_people
+    ADD CONSTRAINT group_purchase_people_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE SET NULL;
+
+CREATE INDEX clients_source_idx ON public.clients USING btree (source, created_at DESC) WHERE (source <> 'app'::text);
+ALTER TABLE ONLY public.clients
+    ADD CONSTRAINT clients_invited_by_client_id_fkey FOREIGN KEY (invited_by_client_id) REFERENCES public.clients(id) ON DELETE SET NULL;
+CREATE INDEX subscriptions_group_purchase_idx ON public.subscriptions USING btree (group_purchase_id) WHERE (group_purchase_id IS NOT NULL);
+ALTER TABLE ONLY public.subscriptions
+    ADD CONSTRAINT subscriptions_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id) ON DELETE SET NULL;
+CREATE INDEX payments_group_purchase_idx ON public.payments USING btree (group_purchase_id) WHERE (group_purchase_id IS NOT NULL);
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id);

@@ -107,11 +107,11 @@ module ProviderApp
 
       private
 
-      # The statement as it is before migration 0134, or with C's columns once it is in.
+      # The statement with C's columns (migration 0134), and the set of the session's weekly time (sets, migration 0136: the
+      # owner's week shows a set's sessions together, "Session 1", "Session 2"; read from the row already joined by its id).
       def ready(statement)
-        return statement.sub(OPEN_TIMES, "") unless OpenTimes.ready?
-
-        statement.sub(OPEN_TIMES, ", #{columns("l", OPEN_SESSION)}, r.kinds AS rule_kinds, r.audiences AS rule_audiences")
+        sets = ", r.set_id AS rule_set_id, r.set_place AS rule_set_place"
+        statement.sub(OPEN_TIMES, ", #{columns("l", OPEN_SESSION)}, r.kinds AS rule_kinds, r.audiences AS rule_audiences#{sets}")
       end
 
       def loaded(found)
@@ -123,7 +123,7 @@ module ProviderApp
 
       def session(row, bookings)
         rule = AvailabilityRule.instantiate({ "id" => row["rule_id"], "member_seats" => row["rule_member_seats"],
-                                              **row.slice("rule_kinds", "rule_audiences").transform_keys { _1.delete_prefix("rule_") } }) if row["rule_id"]
+                                              **row.slice("rule_kinds", "rule_audiences", "rule_set_id", "rule_set_place").transform_keys { _1.delete_prefix("rule_") } }) if row["rule_id"]
         sport = Sport.instantiate("id" => row["sport_id"], "key" => row["sport_key"]) if row["sport_id"]
         with(SessionSlot.instantiate(row.slice(*SESSION, *OPEN_SESSION)), rule: rule, bookings: bookings, sport: sport,
              branch: joined(Branch, row, "branch", PLACE), coach: joined(GymUser, row, "coach", PERSON))

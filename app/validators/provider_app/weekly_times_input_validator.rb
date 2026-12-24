@@ -5,6 +5,8 @@ module ProviderApp
   # an id from what the context read, and an unknown key is a 400 on `sport` there.
   class WeeklyTimesInputValidator
     MAX_GROUPS = 20
+    # Sessions at once (docs/superpowers/plans/2026-12-24-sessions-at-once-sets.md): a set has 2 to 20 sessions.
+    SESSIONS = (2..20)
     MAX_RANGES_PER_DAY = 4
     GRID_MINUTES = 15
     SEATS = (1..1000)
@@ -14,9 +16,27 @@ module ProviderApp
     # `whole_place`, `covered`: see PlaceFacts; false when not sent.
     # C: `open`, a WeeklyTimesDto::Choices when the request sent `open` (an open time, or several sessions at once); nil = today's
     # fixed time.
-    Group = Data.define(:time_ids, :branch_id, :coach_id, :weekdays, :from, :to, :audience, :sport, :seats, :member_seats, :whole_place, :covered, :open) do
-      def initialize(open: nil, **) = super
+    # Sets: one session of a time, with what it says on its own. `time_ids`: its rows, one per weekday ([] = new). `coach_id`:
+    # in a set as sent (nil = Decide later). `kind`: "private" for a private-only session, else "group" (the mirror). `place`:
+    # its set_place (nil for a time with one session).
+    Part = Data.define(:time_ids, :coach_id, :kind, :audience, :seats, :member_seats, :whole_place, :covered, :open, :place)
+    # `sessions`: Parts, when the time has several at once (a set); nil for a time with one session, whose part is the entry
+    # itself (`parts`). `set_id`: the saved set this time is, when the app says so.
+    Group = Data.define(:time_ids, :branch_id, :coach_id, :weekdays, :from, :to, :audience, :sport, :seats, :member_seats, :whole_place, :covered, :open,
+                        :sessions, :set_id) do
+      def initialize(open: nil, sessions: nil, set_id: nil, **) = super
       def deleted? = weekdays.empty?
+      def set? = !sessions.nil?
+      # One start per time: a private time comes as an entry too, `open.kinds` ["private"].
+      def private? = open&.kinds == [ "private" ]
+
+      def parts
+        sessions || [ Part.new(time_ids: time_ids, coach_id: coach_id, kind: private? ? "private" : "group", audience: audience, seats: seats,
+                               member_seats: member_seats, whole_place: whole_place, covered: covered, open: open, place: nil) ]
+      end
+
+      # Every row this entry names: the entry's own and its sessions'.
+      def all_time_ids = set? ? (time_ids | sessions.flat_map(&:time_ids)) : time_ids
     end
     # `days`: { weekday => [[from, to]] }. `busy`: [[weekday, from]]. `range_audiences`, `range_sports`, `range_whole_place`,
     # `range_covered`: [[weekday, from, to, value]], for the ranges that say one (a sport key; true for the last two).
@@ -29,13 +49,32 @@ module ProviderApp
     Input = Data.define(:week, :groups, :scope, :schedule_by) do
       def parts = [ week, *groups ].compact
       def branch_id = parts.first.branch_id
-      # Per coach, the owner can be nil in one part and an id in another (nil is the owner there).
-      def coach_id = parts.filter_map(&:coach_id).first
+      # Whose week this is. Per coach, the owner can be nil in one part and an id in another (nil is the owner there); a set says
+      # it by its first session (the app puts that week's coach there). Per branch or per academy nobody's (A4): a coach on a
+      # time there is that time's own (S-Q4).
+      def coach_id
+        return nil if no_coach?
+
+        own_coach_parts.filter_map(&:coach_id).first || groups.select(&:set?).filter_map { _1.sessions.first.coach_id }.first
+      end
+
+      # The parts whose coach is whose week it is: the private week and the times with one session, per coach only.
+      def own_coach_parts = no_coach? ? [] : [ week, *groups.reject(&:set?) ].compact
       def academy? = scope == "academy"
       # A4: per branch or per academy the times have no coach: the academy chooses one for each booked session.
       def no_coach? = schedule_by != "coach"
-      def time_ids = groups.flat_map(&:time_ids)
-      def deleted_time_ids = groups.select(&:deleted?).flat_map(&:time_ids)
+      def time_ids = groups.flat_map(&:all_time_ids)
+      def deleted_time_ids = groups.select(&:deleted?).flat_map(&:all_time_ids)
+
+      # Sets: each coach put on a time as sent (a set's sessions; per branch or per academy any time's), with the time's
+      # sport key: [[coach id, sport key or nil]].
+      def named_coaches
+        groups.reject(&:deleted?).flat_map do |group|
+          next [] unless group.set? || no_coach?
+
+          group.parts.filter_map { [ _1.coach_id, group.sport ] if _1.coach_id }
+        end.uniq
+      end
     end
 
     SCHEDULE_BY = %w[coach branch academy].freeze
@@ -52,9 +91,10 @@ module ProviderApp
       invalid! if @params[:week].nil? && raw.empty?
 
       input = Input.new(week: @params[:week] && week(@params[:week]), groups: raw.map { group(_1) }, scope: scope, schedule_by: @schedule_by)
-      invalid!(:branch_id) if input.parts.map(&:branch_id).uniq.size > 1 || input.parts.filter_map(&:coach_id).uniq.size > 1
-      # A4: per branch or per academy nobody is put on a weekly time; per academy the times have no branch either.
-      invalid!(:coach_id) if input.no_coach? && input.parts.any?(&:coach_id)
+      invalid!(:branch_id) if input.parts.map(&:branch_id).uniq.size > 1 || input.own_coach_parts.filter_map(&:coach_id).uniq.size > 1
+      # A4: per branch or per academy nobody is put on the private week; per academy the times have no branch either. A time may
+      # have its own coach in every mode (S-Q4, owner 2026-12-24; nil = Decide later).
+      invalid!(:coach_id) if input.no_coach? && input.week&.coach_id
       invalid!(:branch_id) if input.academy? && input.parts.any?(&:branch_id)
       invalid!(:rule_ids) if input.time_ids.uniq.size != input.time_ids.size
       input
@@ -83,7 +123,7 @@ module ProviderApp
                days: days, busy: busy(raw[:busy]),
                range_audiences: range_values(raw[:days], :audience) { audience(_1) }, range_sports: range_values(raw[:days], :sport) { sport_key(_1) },
                range_whole_place: range_values(raw[:days], :wholePlace) { _1 }.select(&:last), range_covered: range_values(raw[:days], :covered) { _1 }.select(&:last),
-               **(OpenTimes.ready? ? { range_open: range_values(raw[:days], :open) { open_choices(_1, group: false) } } : {}))
+               range_open: range_values(raw[:days], :open) { open_choices(_1, group: false) })
     end
 
     def group(raw)
@@ -91,14 +131,18 @@ module ProviderApp
       invalid!(:rule_ids) unless ids.is_a?(Array) && ids.all?(String)
       weekdays = raw[:weekdays]
       invalid!(:weekday) unless weekdays.is_a?(Array) && weekdays.uniq.size == weekdays.size && weekdays.all? { weekday?(_1) }
-      invalid!(:weekday) if weekdays.empty? && ids.empty?
-      seats, members = raw[:seats], raw[:memberSeats] || 0
-      invalid!(:capacity) unless seats.is_a?(Integer) && SEATS.cover?(seats)
-      invalid!(:member_seats) unless members.is_a?(Integer) && members.between?(0, seats)
+      invalid!(:weekday) if weekdays.empty? && ids.empty? && raw[:sessions].nil?
       from, to = minutes(raw[:startTime]), minutes(raw[:endTime])
       invalid!(:start_time) unless from
       invalid!(:end_time) unless to && from < to
       sport = sport_key(raw[:sport]) unless raw[:sport].nil? || raw[:sport] == ""
+      set_id = raw[:setId].nil? ? nil : uuid!(raw[:setId], :set_id)
+      common = { time_ids: ids.map(&:downcase).uniq, branch_id: id(raw[:branchId]), weekdays: weekdays, from: from, to: to, sport: sport, set_id: set_id }
+      return set(raw[:sessions], common) unless raw[:sessions].nil?
+
+      seats, members = raw[:seats], raw[:memberSeats] || 0
+      invalid!(:capacity) unless seats.is_a?(Integer) && SEATS.cover?(seats)
+      invalid!(:member_seats) unless members.is_a?(Integer) && members.between?(0, seats)
       choices = open_choices(raw[:open], group: true, seats: seats)
       # C: member seats only on a group-only time (design).
       invalid!(:member_seats) if choices && members.positive? && choices.kinds != [ "group" ]
@@ -106,21 +150,53 @@ module ProviderApp
       audience = choices ? mirror(choices) : audience(raw[:audience])
       whole_place, covered = place_facts(raw, audience, sport, choices)
 
-      Group.new(time_ids: ids.map(&:downcase).uniq, branch_id: id(raw[:branchId]), coach_id: id(raw[:coachId]), weekdays: weekdays, from: from, to: to,
-                audience: audience, sport: sport, seats: seats, member_seats: members, whole_place: whole_place, covered: covered, open: choices)
+      invalid!(:member_seats) if members.positive? && choices&.kinds == [ "private" ]
+      Group.new(**common, coach_id: id(raw[:coachId]), audience: audience, seats: seats, member_seats: members, whole_place: whole_place, covered: covered, open: choices)
     end
 
-    # C: `open: {kinds, audiences, atOnce, groupSize}`, only once migration 0134 is in (before it, as today: not read). A group
-    # entry allows group (and maybe private: "Client chooses"); a private range only private (ruling: a range is private time).
-    # `groupSize` defaults to the group's seats. Nil when not sent: today's fixed time, one session at once.
+    # Sets: a time with several sessions at once. The entry's own coach, audience, seats, member seats, place facts and `open` are
+    # not read: each session says its own. The order of `sessions` is their set_place.
+    def set(raw, common)
+      invalid!(:sessions) unless raw.is_a?(Array) && SESSIONS.cover?(raw.size) && raw.all? { object?(_1) }
+      parts = raw.each_with_index.map { |session, index| part(session, index + 1, common[:sport]) }
+      Group.new(**common, coach_id: nil, audience: parts.first.audience, seats: nil, member_seats: 0, whole_place: false, covered: false, sessions: parts)
+    end
+
+    # One session of a set: `{ruleIds, coachId, kinds, audiences, groupSize, memberSeats, wholePlace?, covered?}` (plan Interfaces).
+    def part(raw, place, sport)
+      ids = raw[:ruleIds] || []
+      invalid!(:rule_ids) unless ids.is_a?(Array) && ids.all?(String)
+      coach = raw[:coachId].nil? ? nil : uuid!(raw[:coachId], :coach_id)
+      kinds, audiences, size, members = raw[:kinds], raw[:audiences], raw[:groupSize], raw[:memberSeats] || 0
+      invalid!(:kinds) unless list?(kinds, OpenTimes::KINDS, 2)
+      invalid!(:audiences) unless list?(audiences, AvailabilityRule::AUDIENCES, 4)
+      group = kinds.include?("group")
+      invalid!(:group_size) unless group ? size.is_a?(Integer) && SEATS.cover?(size) : size.nil?
+      invalid!(:member_seats) unless members.is_a?(Integer) && members.between?(0, size || 0) && (members.zero? || kinds == [ "group" ])
+      ordered = ->(list, all) { all.select { list.include?(_1) } }
+      choices = WeeklyTimesDto::Choices.new(kinds: ordered.(kinds, OpenTimes::KINDS), audiences: ordered.(audiences, AvailabilityRule::AUDIENCES), at_once: 1, group_size: size)
+      audience = mirror(choices)
+      whole_place, covered = place_facts(raw, audience, sport, choices)
+      Part.new(time_ids: ids.map(&:downcase).uniq, coach_id: coach, kind: group ? "group" : "private", audience: audience, seats: size, member_seats: members,
+               whole_place: whole_place, covered: covered, open: choices, place: place)
+    end
+
+    UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+    def uuid!(raw, field) = raw.is_a?(String) && raw.match?(UUID) ? raw.downcase : invalid!(field)
+
+    # C: `open: {kinds, audiences, atOnce, groupSize}`. An entry
+    # allows group (and maybe private: "Client chooses"), or private only (one start per time, owner 2026-12-24: a private time is
+    # an entry too); a private range only private (ruling: a range is private time).
+    # `groupSize` defaults to the group's seats. Nil when not sent: today's fixed time.
+    # Sets: `atOnce` is always 1 (several sessions at once are a set now, `sessions`).
     def open_choices(raw, group:, seats: nil)
-      return if raw.nil? || !OpenTimes.ready?
+      return if raw.nil?
 
       invalid!(:open) unless object?(raw)
       kinds, audiences, at_once = raw[:kinds], raw[:audiences], raw[:atOnce].nil? ? 1 : raw[:atOnce]
-      invalid!(:kinds) unless list?(kinds, OpenTimes::KINDS, 2) && (group ? kinds.include?("group") : kinds == [ "private" ])
+      invalid!(:kinds) unless list?(kinds, OpenTimes::KINDS, 2) && (group || kinds == [ "private" ])
       invalid!(:audiences) unless list?(audiences, AvailabilityRule::AUDIENCES, 4)
-      invalid!(:at_once) unless at_once.is_a?(Integer) && OpenTimes::AT_ONCE.cover?(at_once)
+      invalid!(:at_once) unless at_once == 1
       size = raw[:groupSize].nil? ? seats : raw[:groupSize] if kinds.include?("group")
       invalid!(:group_size) unless size.nil? || (size.is_a?(Integer) && SEATS.cover?(size))
       ordered = ->(list, all) { all.select { list.include?(_1) } }

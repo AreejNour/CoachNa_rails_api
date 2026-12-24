@@ -131,9 +131,10 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
   end
 
   test "a save takes the same few trips to the database, whatever its size" do
-    assert_equal 7, trips { save(groups: [ group(weekdays: [ 0 ], startTime: "07:00", endTime: "08:00") ]) }.size
+    # 8 with the sets read (the "same start" check, S-Q2, approved 2026-12-24).
+    assert_equal 8, trips { save(groups: [ group(weekdays: [ 0 ], startTime: "07:00", endTime: "08:00") ]) }.size
     many = Array.new(10) { |i| group(weekdays: (0..6).to_a, startTime: format("%02d:00", 9 + i), endTime: format("%02d:00", 10 + i)) }
-    assert_equal 7, trips { save(groups: many) }.size
+    assert_equal 8, trips { save(groups: many) }.size
     assert_equal 71, rules("group").count
   end
 end

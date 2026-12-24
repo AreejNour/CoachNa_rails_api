@@ -118,6 +118,8 @@ module ProviderApp
     end
 
     def given_other_type(time:) = remake(time)
+    # Sets: a time joined or left a set, or took another place in it. Its sessions are its own as before: nothing changes.
+    def regrouped(time:) = nil
     def given_other_sport(time:)
       follow_sport(time)
       follow_place(time)
@@ -210,24 +212,13 @@ module ProviderApp
     end
 
     # A session on each date of the next weeks that has none. A cancelled one, or one moved away, keeps its date taken.
-    # C: `at_once` sessions per date, places 1..at_once: a place stays taken the same way, and a date never gets more open sessions
-    # than `at_once` (a booked one above it counts, so lowering it keeps the booked ones and adds no other).
+    # Sets (plan 2026-12-24, Task 3): one session per weekly time and date, place 1; the sessions at once of a time are the
+    # weekly times of its set, each with its own.
     def fill(time)
       return unless time.published
 
-      mine = of(time)
-      taken = mine.flat_map { |session| [ session.starts_at, session.rule_starts_at ].compact.map { [ _1, session.place ] } }.to_set
-      running = mine.select { _1.open? && !_1.moved? }.group_by(&:starts_at).transform_values(&:size)
-      coming_starts(time).each do |starts_at|
-        room = time.at_once - running.fetch(starts_at, 0)
-        (1..time.at_once).each do |place|
-          break if room <= 0
-          next if taken.include?([ starts_at, place ])
-
-          add(time, starts_at, place)
-          room -= 1
-        end
-      end
+      taken = of(time).flat_map { |session| [ session.starts_at, session.rule_starts_at ].compact }.to_set
+      coming_starts(time).each { add(time, _1) unless taken.include?(_1) }
     end
 
     # The same for every copy of a time (A4 review fix 10): worked out once per weekday and start.
@@ -241,11 +232,11 @@ module ProviderApp
 
     # One deleted a moment ago at this very start (and place) is taken back instead: one row changed, not two.
     # C: a session of an open time starts undecided: no kind, no audience, no seats until its first booking decides it.
-    def add(time, starts_at, place = 1)
+    def add(time, starts_at)
       facts = { branch_id: time.branch_id, coach_id: time.coach_id, rule_id: time.id, kind: time.kind, starts_at: starts_at, ends_at: starts_at + time.seconds,
                 capacity: time.group? ? time.capacity : 1, audience: time.audience, sport_id: time.sport_id, closed_at: nil,
-                whole_place: time.whole_place, covered: time.covered, place: place }
-      back = deleted_at(time, starts_at, place)
+                whole_place: time.whole_place, covered: time.covered, place: 1 }
+      back = deleted_at(time, starts_at)
       facts.merge!(kind: nil, audience: nil, capacity: 0, decided_at: nil) if time.open?
       facts[:decided_at] = back&.decided_at || @week.now if !time.open? && (back.nil? || back.kind.nil?)
       session = back&.with(**facts) || Session.new(**facts, id: SecureRandom.uuid, rule_starts_at: nil, booked_count: 0, status: "open", cancelled_at: nil,
@@ -253,9 +244,9 @@ module ProviderApp
       put(session)
     end
 
-    def deleted_at(time, starts_at, place)
-      @before_by_start ||= @before.values.reject { _1.moved? || _1.rule_starts_at }.index_by { [ _1.rule_id, _1.starts_at, _1.place ] }
-      @before_by_start[[ time.id, starts_at, place ]]&.then { _1 unless @sessions.key?(_1.id) }
+    def deleted_at(time, starts_at)
+      @before_by_start ||= @before.values.reject { _1.moved? || _1.rule_starts_at }.index_by { [ _1.rule_id, _1.starts_at ] }
+      @before_by_start[[ time.id, starts_at ]]&.then { _1 unless @sessions.key?(_1.id) }
     end
 
     # Empty sessions take the time's sport. A booked one keeps what its client chose. Sessions given to another coach keep
@@ -267,7 +258,7 @@ module ProviderApp
     # Sessions with bookings take the group's new seats too, never fewer than are booked. Not those left at an old hour or
     # closed for another type.
     def follow_seats(time)
-      return unless time.published
+      return unless time.published && (time.group? || time.open?) # one start per time: a private time has one seat
 
       open_of(time).each do |session|
         next unless session.booked_count.positive? && same_audience?(time, session) && (on_time?(time, session) || session.rescheduled_at)
@@ -316,7 +307,7 @@ module ProviderApp
     # one of the kinds and audiences it still allows.
     def same_session?(time, session)
       return false unless session.ends_at - session.starts_at == time.seconds && %i[branch_id coach_id].all? { session.public_send(_1) == time.public_send(_1) }
-      return false if session.place > time.at_once
+      return false if session.place > 1 # sets: one session per weekly time and date
       return session.kind.nil? || (time.kinds.include?(session.kind) && time.audiences.include?(session.audience)) if time.open?
 
       session.kind == time.kind && session.audience == time.audience

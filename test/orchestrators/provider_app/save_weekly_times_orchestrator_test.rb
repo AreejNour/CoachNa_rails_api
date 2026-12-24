@@ -15,8 +15,9 @@ class ProviderApp::SaveWeeklyTimesOrchestratorTest < ActiveSupport::TestCase
     trips { ProviderApp::SaveWeeklyTimesOrchestrator.call(provider: @provider, user: @owner, input: input) }.size
   end
 
-  test "a new group: the read, the weekly times, their sessions, and the transaction's two" do
-    assert_equal 5, saving(groups: [ ask_group([ 0 ]) ])
+  # Sets: the reads are two (the "same start" check is one more read, S-Q2, approved 2026-12-24).
+  test "a new group: the two reads, the weekly times, their sessions, and the transaction's two" do
+    assert_equal 6, saving(groups: [ ask_group([ 0 ]) ])
   end
 
   test "as many trips for one weekly time as for a hundred" do
@@ -58,23 +59,26 @@ class ProviderApp::SaveWeeklyTimesOrchestratorTest < ActiveSupport::TestCase
     assert_refused(400, "sport not taught") { save(groups: [ ask_group([ 0 ], sport: "padel") ]) }
   end
 
-  test "nothing changed: only the read" do
+  test "nothing changed: only the two reads" do
     group = weekly_with_sessions
-    assert_equal 1, saving(groups: [ ask_group(of: [ group ]) ])
+    assert_equal 2, saving(groups: [ ask_group(of: [ group ]) ])
   end
 
-  test "the biggest save there is is 12 trips at most" do
+  # 13 with the sets read (the "same start" check, S-Q2, approved 2026-12-24).
+  test "the biggest save there is is 13 trips at most" do
     save(week: ask_week((0..6).to_h { [ _1, %w[06:00 12:00] ] }))
     groups = Array.new(20) { |i| ask_group((0..6).to_a, at: format("%02d:%02d", 13 + (i / 2), (i % 2) * 30), to: format("%02d:%02d", 13 + (i / 2), ((i % 2) * 30) + 29)) }
     save(groups: groups.first(10))
     old = AvailabilityRule.where(provider: @provider, kind: "group").group_by(&:start_time).values
     book(SessionSlot.where(provider: @provider).order(:starts_at).last)
-    count = saving(week: ask_week((0..6).to_h { [ _1, %w[06:30 12:30] ] }, minutes: 30), groups: old.map { ask_group([ 0, 3 ], of: _1, at: "12:30", to: "13:00") } + groups.last(10))
-    assert_operator count, :<=, 12
+    # One start per time (sets plan, owner 2026-12-24): each old group moves to a start of its own.
+    moved = old.each_with_index.map { |rows, i| ask_group([ 0, 3 ], of: rows, at: format("%02d:%02d", 7 + (i / 2), (i % 2) * 30), to: format("%02d:%02d", 7 + (i / 2), ((i % 2) * 30) + 29)) }
+    count = saving(week: ask_week((0..6).to_h { [ _1, %w[06:30 12:30] ] }, minutes: 30), groups: moved + groups.last(10))
+    assert_operator count, :<=, 13
   end
 
   test "the answer has this coach's times here, and what the coach should know" do
-    weekly(coach: @omar)
+    weekly(coach: @omar, at: "17:30", to: "18:30") # one start per time: Omar's starts half an hour later
     elsewhere = weekly_with_sessions(branch: @zayed, kind: "private")
     book(coming(elsewhere).first)
     result = save(groups: [ ask_group ])
@@ -185,9 +189,14 @@ class ProviderApp::SaveWeeklyTimesOrchestratorTest < ActiveSupport::TestCase
     assert_equal [ [ "mixed", false, true ] ], coming(saved_group).map { facts(_1) }.uniq
   end
 
-  test "two times at 11:00 at one branch, one covered and one open, are two weekly times" do
-    save(groups: [ ask_group([ 0 ], at: "11:00", to: "12:00", covered: true), ask_group([ 0 ], at: "11:00", to: "12:00") ])
-    assert_equal [ false, true ], AvailabilityRule.where(provider: @provider, kind: "group").map(&:covered).sort_by { _1 ? 1 : 0 }
+  # Sets plan (owner 2026-12-24, a place may have two pools): two at one start are one time with two sessions, each its own pool.
+  test "a time at 11:00 with two sessions, one covered and one open, is two weekly times of one set" do
+    pool = ->(covered, coach) { { ruleIds: [], coachId: coach, kinds: %w[group], audiences: %w[mixed], groupSize: 8, memberSeats: 0, covered: covered } }
+    save(groups: [ { ruleIds: [], branchId: @main.id, weekdays: [ 0 ], startTime: "11:00", endTime: "12:00", sessions: [ pool.(true, @sara.id), pool.(false, nil) ] } ])
+    saved = AvailabilityRule.where(provider: @provider, kind: "group").order(:set_place)
+    assert_equal [ true, false ], saved.map(&:covered)
+    assert_equal 1, saved.map(&:set_id).uniq.size
+    assert_refused(409, "start taken") { save(groups: [ ask_group([ 0 ], at: "11:00", to: "12:00") ]) }
   end
 
   test "covered on a sport that isn't swimming is a 400" do

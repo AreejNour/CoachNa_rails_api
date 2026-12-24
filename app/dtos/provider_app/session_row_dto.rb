@@ -87,7 +87,14 @@ module ProviderApp
       return {} unless slot.has_attribute?(:decided_at)
 
       { decided: !slot.kind.nil?, openTime: slot.rule&.open? || false, place: slot.place, decidedAt: slot.decided_at&.iso8601,
-        decidedBy: decided_by(slot) }
+        decidedBy: decided_by(slot), **set_json(slot) }
+    end
+
+    # Sets (plan 2026-12-24, Task 5): the set of the session's weekly time and its place there ("Session 2"), so that the owner's
+    # week shows a set's sessions at one start together; both null for a time with one session, or a session with no weekly time.
+    def self.set_json(slot)
+      set_id, set_place = slot.rule ? SessionSets.of(slot.rule) : [ nil, nil ]
+      { setId: set_id, setPlace: set_place }
     end
 
     # Public: SlotJson gives it too when the slot's bookings are loaded.
@@ -98,6 +105,6 @@ module ProviderApp
       ProviderApp::Attendee.first_name(first) if first && %w[booked pending_payment].include?(first.status)
     end
 
-    private_class_method :client_cancels, :replacement_json, :former, :switched_json, :open_json
+    private_class_method :client_cancels, :replacement_json, :former, :switched_json, :open_json, :set_json
   end
 end

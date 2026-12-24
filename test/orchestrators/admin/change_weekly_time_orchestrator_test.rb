@@ -5,7 +5,7 @@ class Admin::ChangeWeeklyTimeOrchestratorTest < ActiveSupport::TestCase
   include AdminWeeklyTimes
 
   Writer = ProviderApp::WeeklyTimesWriter
-  MOST = 12
+  MOST = 13 # 12, and the "same start" read (S-Q3, approved 2026-12-24) when a time is added or moved
 
   setup do
     travel_to ZONE.local(2026, 12, 1, 12, 0) # a Tuesday
@@ -68,13 +68,14 @@ class Admin::ChangeWeeklyTimeOrchestratorTest < ActiveSupport::TestCase
   end
 
   test "as many queries with a few booked sessions as with 100, and never more than #{MOST}" do
-    few, many = weekly_with_sessions(weekday: 1), weekly_with_sessions(weekday: 1)
-    100.times { |n| book(session(many, at: ZONE.local(2027, 2, 1) + n.hours)) }
+    # One start per time (S-Q3): `many` a day later, so neither takes the other's start.
+    few, many = weekly_with_sessions(weekday: 1), weekly_with_sessions(weekday: 2)
+    100.times { |n| book(session(many, at: ZONE.local(2027, 2, 2) + n.hours)) }
     [ 16, 20 ].each { |hour| book(session(few, at: ZONE.local(2027, 2, 1, hour))) } # one on the edited hour and one off it, as among the 100
     %i[create update unpublish publish destroy].each do |action|
-      counts = [ few, many ].map do |rule|
+      counts = [ few, many ].each_with_index.map do |rule, index|
         rule = action == :create ? nil : AvailabilityRule.find(rule.id)
-        place, input = Provider.find(@provider.id), (read_form(rule, **(rule ? { start_time: "16:00" } : {})) if %i[create update].include?(action))
+        place, input = Provider.find(@provider.id), (read_form(rule, **(rule ? { start_time: "16:00" } : { weekday: (index + 3).to_s })) if %i[create update].include?(action))
         trips { Admin::ChangeWeeklyTimeOrchestrator.call(provider: place, action: action, time: rule, input: input) }.size
       end
       assert_equal counts.first, counts.last, action

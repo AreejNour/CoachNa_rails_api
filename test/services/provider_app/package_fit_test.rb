@@ -124,7 +124,6 @@ class ProviderApp::PackageFitTest < ActiveSupport::TestCase
     assert_equal 8, fit.branches.first[:maxSessionsLongest]
   end
   test "C: an open time counts for both package kinds and for every client group one of its audiences is for" do
-    skip "migration 0134 not applied" unless ProviderApp::OpenTimes.ready?
     open = add_rule(@main, 0, audience: "women")
     open.update!(kinds: %w[private group], audiences: %w[women men], group_size: 5)
     add_rule(@main, 2, audience: "men")

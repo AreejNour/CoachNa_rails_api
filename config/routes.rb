@@ -246,6 +246,8 @@ Rails.application.routes.draw do
     get "support/:id/messages/:message_id/photos/:index", to: "support#photo", as: :support_ticket_photo
     post "payments/:payment_id/refunds", to: "payment_refunds#create", as: :payment_refunds
     get "clients", to: "clients#index", as: :clients
+    get "group-purchases", to: "group_purchases#index", as: :group_purchases
+    get "group-purchases/:id", to: "group_purchases#show", as: :group_purchase
     get "clients/:id", to: "clients#show", as: :client
     post "clients/:id/suspend", to: "clients#suspend", as: :suspend_client
     post "clients/:id/reactivate", to: "clients#reactivate", as: :reactivate_client

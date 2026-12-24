@@ -61,7 +61,8 @@ class ProviderApp::WeeklyTimesDtoTest < ActiveSupport::TestCase
     week = load_week
     result = ProviderApp::SaveWeeklyTimesOrchestrator::Result.new(times: week.times, kept_booked: 1, closed_private: 2, booked_private: 3, sport_keys: week.sport_keys)
     json = assert_no_trips { ProviderApp::WeeklyTimesResponseDto.new(result).as_json }
-    assert_equal [ early, late, monday ].map { ProviderApp::AvailabilityRuleJson.call(_1) }, json[:rules]
+    # Reloaded: C's kinds/audiences/at_once/group_size are filled by the database (availability_rules_mirror, 0134).
+    assert_equal [ early, late, monday ].map { ProviderApp::AvailabilityRuleJson.call(_1.reload) }, json[:rules]
     assert_equal [ 1, 2, 3 ], json.values_at(:keptBooked, :closedPrivate, :bookedPrivate)
   end
 end

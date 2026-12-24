@@ -118,6 +118,8 @@ module Notify
     end
 
     def value!(spec, value, path)
+      return if value.nil? && spec["nullable"] # A4: e.g. no coach chosen yet
+
       ok = case spec["type"]
       when "uuid" then value.is_a?(String) && value.match?(UUID)
       when "string" then value.is_a?(String) && length_ok?(spec, units(value))

@@ -62,17 +62,19 @@ class ProviderApp::WeeklyTimesNoCoachTest < ActiveSupport::TestCase
     assert_equal [ 6 ], sessions.distinct.pluck(:capacity)
   end
 
-  test "per branch: a time sent with a coach is a 400" do
+  # Sets plan, S-Q4 (owner 2026-12-24): a time may have its own coach in every mode; the private week may not.
+  test "per branch: a time sent with a coach keeps that coach; a private week with a coach is a 400" do
     per_branch!
-    error = assert_raises(ApiError) { read_input(groups: [ ask_group(coach: @sara) ]) }
-    assert_equal 400, error.status
+    assert_equal @sara.id, read_input(groups: [ ask_group(coach: @sara) ]).groups.sole.coach_id
     error = assert_raises(ApiError) { read_input(week: ask_week({ 0 => %w[09:00 10:00] }, coach: @sara)) }
     assert_equal 400, error.status
   end
 
-  test "per branch: two times at the same hour and branch are both saved" do
+  # One start per time (owner 2026-12-24): two at one start are a time with two sessions; 5:00 and 5:30 may overlap.
+  test "per branch: two times at the same start and branch are refused, half an hour apart both saved" do
     per_branch!
-    save(groups: [ ask_group([ 0 ], coach: nil), ask_group([ 0 ], coach: nil, seats: 4) ])
+    assert_refused(409, "start taken") { save(groups: [ ask_group([ 0 ], coach: nil), ask_group([ 0 ], coach: nil, seats: 4) ]) }
+    save(groups: [ ask_group([ 0 ], coach: nil), ask_group([ 0 ], coach: nil, seats: 4, at: "17:30", to: "18:30") ])
     assert_equal 2, AvailabilityRule.where(provider: @provider, branch: @main, weekday: 0).count
   end
 

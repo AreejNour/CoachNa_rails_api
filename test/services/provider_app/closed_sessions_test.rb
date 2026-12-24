@@ -296,7 +296,8 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
   test "weekly groups side by side keep working" do
     first = rule(coach_id: nil)
     book(nth(first, 0))
-    result = save_group(coach_id: nil)
+    # One start per time (sets plan, owner 2026-12-24): the second group starts half an hour later, still side by side.
+    result = save_group(coach_id: nil, start_time: "18:30", end_time: "19:30")
     assert_equal 0, result.booked_private
     assert_equal 0, AvailabilityRule.find(result.times.find { _1.id != first.id }.id).session_slots.where(status: "cancelled").count
   end

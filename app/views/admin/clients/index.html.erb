@@ -9,6 +9,8 @@
   filters = Admin::ListFilters.new(path: ->(p) { admin_clients_path(p) }, search: "Search name, phone, email", query: @query)
   filters.group(:status, title: "Status", icon: "check", value: @status, counts: @counts,
                          options: Admin::ClientsController::STATUSES.to_h { |s| [ s, s.humanize ] })
+  filters.group(:source, title: "How they joined", icon: "user-plus", value: @source,
+                         options: Admin::ClientsController::SOURCES)
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@clients.size, "client") %>
 
@@ -19,13 +21,15 @@
     <div class="scroll-x">
     <table>
       <thead>
-        <tr><th>Name</th><th>Status</th><th>Phone</th><th>Email</th><th>Joined</th><th></th></tr>
+        <tr><th>Name</th><th>Status</th><th>Source</th><th>Phone</th><th>Email</th><th>Joined</th><th></th></tr>
       </thead>
       <tbody>
         <% @clients.each do |client| %>
           <tr class="clickable" data-href="<%= admin_client_path(client) %>">
             <td><span class="name"><%= link_to client.full_name, admin_client_path(client) %></span></td>
             <td><%= status_pill(client.shown_status) %></td>
+            <td><%= Admin::ClientsController::SOURCES[client.source] || "App" %>
+              <% if client.quiet? %><br><small>Not signed in yet</small><% end %></td>
             <td><%= client.phone %></td>
             <td><%= client.email.presence || "—" %></td>
             <td><small><%= client.created_at&.strftime("%b %d, %Y") %></small></td>

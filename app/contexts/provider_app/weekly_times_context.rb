@@ -7,6 +7,8 @@
 # A4 (approved 2026-12-23): at an academy a time with no coach is nobody's (the academy chooses), so only a private coach's
 # rows with no coach are the owner's (:null_is_owner); per branch (:no_coach) the times with no coach at the branch are loaded,
 # with only their own sessions. The academy-wide save reads with ACADEMY_SQL below (read shape C).
+# Sets (docs/superpowers/plans/2026-12-24-sessions-at-once-sets.md, S-Q2 decided by the owner 2026-12-24): the save's "same start"
+# check is one more read (SETS_SQL), before the one above; no availability_rules_set_idx.
 module ProviderApp
   # What saving a coach's weekly times needs: the branch, the coach and the owner, the coach's weekly times at every branch,
   # and their coming sessions with what their bookings say. The owner is both their own id and no coach at all.
@@ -17,10 +19,48 @@ module ProviderApp
     # sport id => key.
     # `no_coach`: A4, the times saved have no coach (per branch or per academy). `active_branch_ids`: per academy, the active
     # branches the timetable is copied to, in id order (nil otherwise).
+    # Sets: `same_start`, the branch's weekly times at the starts being saved, and every row of the sets the save names (each
+    # with `in_set` true, and its version); `set_keys`, [branch id, set id] of those whole sets (`:all` per academy, where every
+    # copy is loaded); `coaches`, coach id => { "takes" => coach_takes_clients at the time's sport, "here" => works at the branch }.
     Loaded = Data.define(:now, :branch_id, :coach_id, :no_coach, :active_branch_ids, :branches, :members, :assigned_ids, :roles, :times, :sessions, :bookings, :versions, :coach_sports, :place_sports,
-                         :sport_keys) do
-      def initialize(no_coach: false, active_branch_ids: nil, **) = super
+                         :sport_keys, :same_start, :set_keys, :coaches) do
+      def initialize(no_coach: false, active_branch_ids: nil, same_start: [], set_keys: [], coaches: {}, **) = super
     end
+
+    # Sets, the save's one more read (S-Q2, approved 2026-12-24). Each part is looked up by keys: a named row by its id (pkey), a
+    # set by its branch's weekly times (availability_rules_provider_branch_idx, then set_id), a start by the branch's weekly times
+    # at that weekday and start. And each coach put on a time: whether they may take clients at the time's sport (a sport not
+    # sent: the place's only one), and whether they work at the branch.
+    SETS_SQL = <<~SQL.freeze
+      WITH named AS MATERIALIZED (
+        SELECT n.branch_id, n.set_id FROM availability_rules n
+        WHERE n.id = ANY (CAST(:time_ids AS uuid[])) AND n.provider_id = :provider_id AND n.set_id IS NOT NULL
+        UNION
+        SELECT CAST(:branch_id AS uuid), s FROM unnest(CAST(:set_ids AS uuid[])) s WHERE CAST(:branch_id AS uuid) IS NOT NULL
+      ),
+      found AS MATERIALIZED (
+        SELECT r.*, true AS in_set FROM named n
+        CROSS JOIN LATERAL (
+          SELECT x.*, x.xmin::text AS row_version FROM availability_rules x
+          WHERE x.provider_id = :provider_id AND x.branch_id = n.branch_id AND x.set_id = n.set_id OFFSET 0
+        ) r
+        UNION ALL
+        SELECT r.*, false FROM jsonb_to_recordset(CAST(:starts AS jsonb)) a(weekday int, start_time time)
+        CROSS JOIN LATERAL (
+          SELECT x.*, x.xmin::text AS row_version FROM availability_rules x
+          WHERE x.provider_id = :provider_id AND x.branch_id = CAST(:branch_id AS uuid) AND x.weekday = a.weekday AND x.start_time = a.start_time OFFSET 0
+        ) r
+      )
+      SELECT
+        (SELECT COALESCE(jsonb_agg(to_jsonb(f)), '[]') FROM found f) AS rules,
+        (SELECT COALESCE(jsonb_object_agg(m.id || ':' || COALESCE(c.sport, ''), jsonb_build_object(
+                  'takes', coach_takes_clients(:provider_id, m.id, COALESCE(
+                             (SELECT sp.id FROM sports sp WHERE sp.key = c.sport),
+                             (SELECT CASE WHEN count(*) = 1 THEN min(ps.sport_id::text)::uuid END FROM provider_sports ps WHERE ps.provider_id = :provider_id))),
+                  'here', EXISTS (SELECT 1 FROM coach_branches cb WHERE cb.gym_user_id = m.id AND cb.branch_id = CAST(:branch_id AS uuid)))), '{}')
+          FROM jsonb_to_recordset(CAST(:coaches AS jsonb)) c(id uuid, sport text)
+          JOIN gym_users m ON m.id = c.id AND m.provider_id = :provider_id) AS coaches
+    SQL
 
     # Sessions in ANY status: a cancelled one, or one moved away from a coming date (rule_starts_at), keeps its date taken.
     SQL = <<~SQL.freeze
@@ -111,20 +151,39 @@ module ProviderApp
     class << self
       # A4: what saving the academy-wide timetable needs (ACADEMY_SQL). `time_ids`: the copies (or timetable ids) asked for.
       # `branch_id`: also every copy at that branch is being saved (a branch opened again, FillBranchTimetableOrchestrator).
-      def load_academy(provider_id:, user_id:, time_ids:, whole_week:, now:, branch_id: nil)
+      # Sets: `coaches`, the coaches put on times ([[id, sport key]]): per academy only they are read more (SETS_SQL), as every copy
+      # of every set is loaded already.
+      def load_academy(provider_id:, user_id:, time_ids:, whole_week:, now:, branch_id: nil, coaches: [])
         found = row(ACADEMY_SQL, provider_id: provider_id, user_id: uuid(user_id), time_ids: uuid_list(time_ids), whole_week: whole_week, now: now, branch_id: uuid(branch_id))
         active = found["branches"].select { _1["status"] == "active" }.map { _1["id"] }
+        checked = coaches.any? ? sets(provider_id: provider_id, branch_id: nil, time_ids: [], set_ids: [], starts: [], coaches: coaches)["coaches"] : {}
         loaded(found.merge("assigned_ids" => [], "coach_sports" => {}), now: now, branch_id: active.first, coach_id: nil, no_coach: true, active_branch_ids: active)
+          .with(set_keys: :all, coaches: checked)
       end
 
       # `academy`: the place is an academy (A4: there a time with no coach is nobody's). `no_coach`: the times saved have none.
-      def load(provider_id:, user_id:, coach_id:, branch_id:, time_ids:, now:, academy: false, no_coach: false)
-        found = row(SQL, provider_id: provider_id, user_id: uuid(user_id), coach_id: uuid(coach_id), branch_id: uuid(branch_id), time_ids: uuid_list(time_ids), now: now,
+      # Sets: `sets`, read SETS_SQL first (the save of times: `starts` [[weekday, "HH:MM"]], `set_ids`, `coaches`); the rows of
+      # the sets it finds are then loaded as the save's own, with their sessions.
+      def load(provider_id:, user_id:, coach_id:, branch_id:, time_ids:, now:, academy: false, no_coach: false, sets: nil)
+        extra = sets ? sets(provider_id: provider_id, branch_id: branch_id, time_ids: time_ids, **sets) : nil
+        in_sets = extra ? extra["rules"].select { _1["in_set"] }.map { _1["id"] } : []
+        found = row(SQL, provider_id: provider_id, user_id: uuid(user_id), coach_id: uuid(coach_id), branch_id: uuid(branch_id), time_ids: uuid_list((time_ids + in_sets).uniq), now: now,
                          null_is_owner: !academy, no_coach: no_coach)
-        loaded(found, now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach)
+        result = loaded(found, now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach)
+        return result unless extra
+
+        rules = extra["rules"].uniq { _1["id"] }
+        result.with(same_start: models(AvailabilityRule, rules.map { _1.except("row_version", "in_set") }).zip(rules.map { _1["row_version"] }),
+                    set_keys: extra["rules"].select { _1["in_set"] }.map { [ _1["branch_id"], _1["set_id"] ] }.uniq, coaches: extra["coaches"])
       end
 
       private
+
+      def sets(provider_id:, branch_id:, time_ids:, set_ids:, starts:, coaches:)
+        row(SETS_SQL, provider_id: provider_id, branch_id: uuid(branch_id), time_ids: uuid_list(time_ids), set_ids: uuid_list(set_ids),
+                      starts: starts.map { |weekday, start| { weekday: weekday, start_time: start } }.to_json,
+                      coaches: coaches.map { |id, sport| { id: id, sport: sport } }.to_json)
+      end
 
       def loaded(found, now:, branch_id:, coach_id:, no_coach:, active_branch_ids: nil)
         times, sessions = found.values_at("times", "sessions")

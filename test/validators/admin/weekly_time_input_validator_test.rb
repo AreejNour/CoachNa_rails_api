@@ -16,7 +16,7 @@ class Admin::WeeklyTimeInputValidatorTest < ActiveSupport::TestCase
 
   test "a good form" do
     assert_equal({ branch_id: "b", coach_id: "c", kind: "group", weekday: 1, from: 1020, to: 1110, capacity: 8, member_seats: 2, note: "Bring a towel", published: true,
-                   audience: "women", sport: "swimming", whole_place: false, covered: nil }, read.to_h)
+                   audience: "women", sport: "swimming", whole_place: false, covered: nil, choices: nil, set_id: nil, set_with: [], decide_later: false }, read.to_h) # C: no open part sent; sets: none
   end
 
   test "what isn't sent is nil, so the time keeps what it has" do

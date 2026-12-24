@@ -69,6 +69,55 @@
   </div>
 <% end %>
 
+<% if @group_refunds.any? %>
+  <div class="card" id="group-refunds">
+    <div class="card-head"><h2>Group shares to refund</h2></div>
+    <div class="card-body"><p class="muted">One person of a group booking whose seat the buyer paid: cancelled in time, or paid after the seats were gone. Refund their share on the group payment.</p></div>
+    <div class="scroll-x">
+    <table>
+      <thead>
+        <tr><th>Flagged</th><th>Person</th><th>Place</th><th class="right">Share</th><th>Group</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% @group_refunds.each do |r| %>
+          <tr>
+            <td><%= cairo_time(r.flagged_at) %></td>
+            <td class="name"><%= link_to r.name, admin_client_path(r.client_id) %></td>
+            <td><%= r.place %></td>
+            <td class="right amount"><%= egp(r.share_piastres) %></td>
+            <td><%= link_to "Open group", admin_group_purchase_path(r.group_id) %></td>
+            <td>
+              <% if r.payment&.refundable? %>
+                <details class="refund-form mt">
+                  <summary class="btn danger">Refund</summary>
+                  <% amount = [ r.share_piastres, r.payment.refundable_piastres ].min %>
+                  <%= form_with url: admin_payment_refunds_path(r.payment), method: :post,
+                        html: { onsubmit: "if(!confirm('Refund EGP '+this.amount_egp.value+' to the buyer through Paymob?'))return false;#{refund_submit_lock_js}" } do %>
+                    <div class="form-row">
+                      <%= label_tag "group-refund-amount-#{r.share_id}", "Amount (EGP, up to #{egp(amount)})" %>
+                      <%= number_field_tag :amount_egp, egp_input(amount), id: "group-refund-amount-#{r.share_id}", step: "0.01",
+                            min: "0.01", max: egp_input(amount), required: true %>
+                      <%= label_tag "group-refund-reason-#{r.share_id}", "Reason" %>
+                      <%= text_area_tag :reason, "Group booking share", id: "group-refund-reason-#{r.share_id}", required: true, maxlength: 500, rows: 2 %>
+                    </div>
+                    <%= hidden_field_tag :return_to, admin_money_path, id: nil %>
+                    <%= hidden_field_tag :remaining_piastres, r.payment.refundable_piastres, id: nil %>
+                    <%= hidden_field_tag :share_id, r.share_id, id: nil %>
+                    <div class="dialog-actions"><button type="submit" class="btn danger">Refund</button></div>
+                  <% end %>
+                </details>
+              <% else %>
+                <span class="muted">Nothing left to refund on this payment</span>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+<% end %>
+
 <% if @refund_needed.any? %>
   <div class="card" id="refund-needed">
     <div class="card-head"><h2>Refund needed</h2></div>

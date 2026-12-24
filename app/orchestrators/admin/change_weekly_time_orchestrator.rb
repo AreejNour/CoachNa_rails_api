@@ -36,7 +36,8 @@ module Admin
       asked = @input || @time
       context = WeeklyTimeContext.load(provider_id: @provider.id, coach_id: asked.coach_id, branch_id: asked.branch_id, time_id: @time&.id,
                                        offers_group: offers_group?, coach_times: !%i[unpublish destroy].include?(@action), now: Time.current,
-                                       academy: @provider.kind == "academy", no_coach: @provider.kind == "academy" && @provider.schedule_by != "coach")
+                                       academy: @provider.kind == "academy", no_coach: @provider.kind == "academy" && @provider.schedule_by != "coach",
+                                       set_with: @input&.set_with || [], start: new_start)
       week = ProviderApp::WeeklyTimesDto.new(context, provider: @provider, user: nil)
       time = week.times.find { _1.id == @time.id } if @time
       raise Changed if time && !@input && other_place?(time)
@@ -54,6 +55,14 @@ module Admin
       saved = times.added.sole if @action == :create
       other = saved && ProviderApp::CoachService.new(week).other_time_at(saved, times.all)
       Result.new(time: saved, other_time: other, other_branch: other && week.branch_of(other))
+    end
+
+    # One start per time (S-Q3): the weekday and start a time is added at, or moved to with its branch; nil when it stays.
+    def new_start
+      return unless @input
+
+      start = [ @input.weekday, @input.from ]
+      start if @time.nil? || [ @time.branch_id, @time.weekday, (@time.start_time.hour * 60) + @time.start_time.min ] != [ @input.branch_id, *start ]
     end
 
     def offers_group? = @input ? @input.group? && @input.published : @action == :publish && @time.kind == "group"

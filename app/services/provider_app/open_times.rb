@@ -8,10 +8,6 @@ module ProviderApp
     KINDS = %w[private group].freeze
     AT_ONCE = (1..20)
 
-    # Temporary (docs/temporary-code-to-remove.md, C row): whether migration 0134 (coaches_api drizzle/0134_open_times.sql) is
-    # applied, from the columns Active Record already read (no query after the first). Without it every path is today's.
-    def self.ready? = AvailabilityRule.column_names.include?("kinds") && SessionSlot.column_names.include?("decided_at")
-
     # The one-choice audience an open time keeps for older readers, as the availability_rules_mirror trigger: mixed when allowed.
     def self.mirror_audience(audiences) = audiences.include?("mixed") ? "mixed" : audiences.first
 

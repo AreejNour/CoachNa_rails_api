@@ -293,6 +293,7 @@ module AdminHelper
                   [ :coach_approvals, "Academy coaches to review", :admin_coach_approvals_path, "users" ],
                   [ :clients, "Clients", :admin_clients_path, "user" ] ] ],
     [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
+                    [ :group_purchases, "Group purchases", :admin_group_purchases_path, "users" ],
                     [ :chats, "Chats", :admin_chats_path, "chat" ],
                     [ :reviews, "Reviews", :admin_reviews_path, "star" ],
                     [ :reports, "Reports", :admin_reports_path, "flag" ],
