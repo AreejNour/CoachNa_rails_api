@@ -37,7 +37,7 @@
             <td><%= status_pill(sub.display_status) %></td>
             <td>
               <% if last&.photo? && last.body.blank? %>
-                📷 Photo
+                <%= admin_icon("camera") %> Photo
               <% else %>
                 <%= truncate(last&.body.to_s, length: Admin::ChatsController::PREVIEW_LENGTH) %>
               <% end %>

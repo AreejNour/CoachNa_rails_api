@@ -1,3 +1,2 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Weekly schedule", admin_provider_schedule_path(@provider) %> › Edit slot</div>
-<div class="page-head"><h1>Edit weekly slot</h1></div>
+<%= render "admin/providers/head", provider: @provider, title: "Edit weekly time", active: :schedule %>
 <%= render "form", url: admin_provider_rule_path(@provider, @rule), method: :patch %>

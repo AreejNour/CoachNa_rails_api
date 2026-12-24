@@ -41,7 +41,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @provider.provider_packages.count }, 1 do
       post admin_provider_packages_path(@provider), params: { package: valid }
     end
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Package added. There are no private times yet, so clients can't book it until you add some.", flash[:notice]
     pk = @provider.provider_packages.find_by!(name: "Padel x8")
     assert_equal [ 8, "private", 2, 30, 120_050 ], [ pk.session_count, pk.booking_type, pk.party_size, pk.duration_days, pk.price_piastres ]
@@ -50,7 +50,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
   test "create a group package ignores party size" do
     sign_in
     post admin_provider_packages_path(@provider), params: { package: valid(booking_type: "group", party_size: "2") }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     pk = @provider.provider_packages.find_by!(name: "Padel x8")
     assert_equal "group", pk.booking_type
     assert_nil pk.party_size
@@ -84,7 +84,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, 'value="250"'
 
     patch admin_provider_package_path(@provider, pk), params: { package: valid(name: "Renamed", booking_type: "group", price_egp: "300.5") }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Package saved. There are no group times yet, so clients can't book it until you add some.", flash[:notice]
     assert_equal [ "Renamed", 30_050 ], [ pk.reload.name, pk.price_piastres ]
   end
@@ -93,12 +93,12 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     pk = make_package
     post archive_admin_provider_package_path(@provider, pk)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Package archived.", flash[:notice]
     assert_not_nil pk.reload.archived_at
 
     get edit_admin_provider_package_path(@provider, pk)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Package not found.", flash[:alert]
     post archive_admin_provider_package_path(@provider, pk)
     assert_equal "Package not found.", flash[:alert]
@@ -124,7 +124,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
       "deactivated" => "This private coach is deactivated and can't be edited." }.each do |status, message|
       @provider.update_columns(status: status)
       get new_admin_provider_package_path(@provider)
-      assert_redirected_to admin_provider_path(@provider)
+      assert_redirected_to admin_provider_tab_path(@provider, "packages")
       assert_equal message, flash[:alert]
       assert_no_difference -> { ProviderPackage.count } do
         post admin_provider_packages_path(@provider), params: { package: valid }
@@ -142,14 +142,14 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
 
   test "show page lists packages with the empty state" do
     sign_in
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "No packages yet — clients can't book until there is one."
     assert_includes response.body, "Add package"
 
     pk = make_package(name: "Private pack", booking_type: "private", party_size: 2, session_count: 8)
     old = make_package(name: "Old pack")
     old.update!(archived_at: Time.current)
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "8 sessions · private (party 2)"
     assert_includes response.body, "EGP 250.00"
     assert_includes response.body, "Archived"
@@ -167,15 +167,15 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
   test "archive button confirms, warning when it is the last active package" do
     sign_in
     only = make_package(name: "Only")
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "Archive the last package? Clients won&#39;t be able to book this coach until a new package is added."
     second = make_package(name: "Second")
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "Archive this package? Clients can&#39;t buy it after this."
     assert_not_includes response.body, "Archive the last package?"
     only.update!(archived_at: Time.current)
     second.update!(archived_at: Time.current)
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "No packages yet — clients can't book until there is one."
     assert_includes response.body, "Only"
   end
@@ -184,7 +184,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     make_package(name: "Zeta first", created_at: 3.days.ago)
     make_package(name: "Alpha second", created_at: 2.days.ago)
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert response.body.index("Zeta first") < response.body.index("Alpha second")
   end
 
@@ -270,7 +270,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { ProviderPackage.count }, 1 do
       post admin_provider_packages_path(@provider), params: { package: valid(session_count: "12") }
     end
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Package added. It won't fit at Rehab dojo: at most 9 sessions in 30 days.", flash[:notice]
   end
 
@@ -289,7 +289,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     add_rule(main, 0)
     pk = make_package(session_count: 12, booking_type: "private", party_size: 1)
     patch admin_provider_package_path(@provider, pk), params: { package: valid(session_count: "12", name: "Renamed") }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "packages")
     assert_equal "Renamed", pk.reload.name
   end
 
@@ -310,7 +310,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     [ 0, 2 ].each { add_rule(dojo, _1) }
     make_package(session_count: 12, booking_type: "private", party_size: 1)
     other = Branch.create!(provider: @provider, name: "Nasr City", status: "active")
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_response :success
     assert_includes response.body, "Fits at Maadi"
     assert_includes response.body, "Rehab dojo: only 9 fit"
@@ -346,7 +346,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "&lt;b&gt;x&lt;/b&gt;: at most 9"
     assert_not_includes response.body, "<b>x</b>"
     make_package(session_count: 4, booking_type: "private", party_size: 1)
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "packages")
     assert_includes response.body, "&lt;b&gt;x&lt;/b&gt;"
     assert_not_includes response.body, "<b>x</b>"
   end
@@ -387,5 +387,14 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     make_package(session_count: 12, booking_type: "private", party_size: 1)
     get admin_provider_path(@provider)
     assert_includes response.body, "a package doesn&#39;t fit the weekly times"
+  end
+
+  test "the package form is grouped in sections, with booking type as chips" do
+    sign_in
+    get new_admin_provider_package_path(@provider)
+    assert_select "nav.prov-tabs a.on", "Packages"
+    assert_select ".form-sec", 3
+    assert_select ".form-sec input[type=radio][name='package[booking_type]']", 2
+    assert_select ".form-sec input[type=radio][name='package[booking_type]'][value=group][checked]"
   end
 end

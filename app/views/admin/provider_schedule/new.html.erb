@@ -1,3 +1,2 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Weekly schedule", admin_provider_schedule_path(@provider) %> › Add slot</div>
-<div class="page-head"><h1>Add weekly slot</h1></div>
+<%= render "admin/providers/head", provider: @provider, title: "Add weekly time", active: :schedule, sub: "A time that repeats every week. Its sessions open for booking once it is published." %>
 <%= render "form", url: admin_provider_rules_path(@provider), method: :post %>

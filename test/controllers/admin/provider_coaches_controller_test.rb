@@ -127,7 +127,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "+201011112222"
 
     patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sarah", sports: [ "tennis" ], branch_ids: [ maadi.id ] } }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "Coach saved.", flash[:notice]
     coach.reload
     assert_equal [ "Sarah", %w[tennis], [ maadi.id ] ], [ coach.name, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
@@ -158,7 +158,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   test "owner can stop coaching" do
     sign_in
     patch admin_provider_coach_path(@academy, @owner), params: { coach: { name: @owner.name, also_coaches: "0" } }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal false, @owner.reload.coaches
   end
 
@@ -170,7 +170,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "Coach removed. Their weekly slots were unpublished.", flash[:notice]
     assert_equal "removed", coach.reload.status
     assert_equal false, rule.reload.published
@@ -234,7 +234,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_provider_coach_path(academy, owner)
     assert_includes response.body, "Not assigned to a branch yet"
     patch admin_provider_coach_path(academy, owner), params: { coach: { name: owner.name, also_coaches: "1", sports_given: "1", sports: [ "yoga" ] } }
-    assert_redirected_to admin_provider_path(academy)
+    assert_redirected_to admin_provider_tab_path(academy, "coaches")
     assert_equal true, owner.reload.coaches
     assert ProviderApp::CoachBranches.assigned?(nil, branch.id, provider: academy)
     get edit_admin_provider_coach_path(academy, owner)
@@ -261,12 +261,12 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     @academy.update!(status: "deactivated")
     sign_in
     patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Changed" } }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "This academy is deactivated and can't be edited.", flash[:alert]
     assert_equal "Sara", coach.reload.name
 
     post remove_admin_provider_coach_path(@academy, coach)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "This academy is deactivated and can't be edited.", flash[:alert]
     assert_equal "invited", coach.reload.status
   end
@@ -274,7 +274,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   test "the owner can't be removed" do
     sign_in
     post remove_admin_provider_coach_path(@academy, @owner)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "The owner can't be removed.", flash[:alert]
     assert_not_equal "removed", @owner.reload.status
   end
@@ -283,7 +283,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     trainer = create_provider("Captain")
     sign_in
     get new_admin_provider_coach_path(trainer)
-    assert_redirected_to admin_provider_path(trainer)
+    assert_redirected_to admin_provider_tab_path(trainer, "coaches")
     assert_equal "Only academies have coaches.", flash[:alert]
   end
 
@@ -291,7 +291,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     @academy.update!(status: "deactivated")
     sign_in
     get new_admin_provider_coach_path(@academy)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_predicate flash[:alert], :present?
     assert_not_equal "Only academies have coaches.", flash[:alert]
   end
@@ -300,17 +300,17 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     other = create_provider("Other Academy", kind: "academy", sports: %w[yoga])
     sign_in
     get edit_admin_provider_coach_path(@academy, other.gym_users.owner.sole)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "Coach not found.", flash[:alert]
   end
 
   test "show page lists coaches with actions" do
     add_coach
     sign_in
-    get admin_provider_path(@academy)
+    get admin_provider_tab_path(@academy, "coaches")
     assert_response :ok
     body = response.body
-    assert_includes body, "👥 Coaches"
+    assert_match(%r{<h2><svg class="i"[^>]*><use href="#i-users" /></svg> Coaches}, body)
     assert_includes body, "Owner"
     assert_includes body, "Invited"
     assert_includes body, "Stars Academy"
@@ -325,7 +325,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     coach = add_coach
     details = { gender: "female", experience_years: "8", languages: [ "", "arabic" ] }
     patch admin_provider_coach_path(@academy, coach), params: { coach: { name: "Sara", sports: [ "yoga" ] }.merge(details) }
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     follow_redirect!
     assert_select "dd", text: "Woman · 8 years · Arabic"
 
@@ -356,7 +356,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Coach added without the app: they get no invite and can't sign in. Their notices go to the owner.", flash[:notice]
     assert_empty OutboxMessage.where(kind: "notify").select { _1.payload["type"] == "invite.coach" }
 
-    get admin_provider_path(@academy)
+    get admin_provider_tab_path(@academy, "coaches")
     assert_includes response.body, "No app access"
   end
 
@@ -382,5 +382,12 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_provider_coach_path(@academy, @owner)
     assert_response :ok
     assert_not_includes response.body, "Can use the app"
+  end
+
+  test "the coach form is grouped in sections under the provider tabs" do
+    sign_in
+    get new_admin_provider_coach_path(@academy)
+    assert_select "nav.prov-tabs a.on", "Coaches"
+    assert_select ".form-sec", minimum: 2
   end
 end

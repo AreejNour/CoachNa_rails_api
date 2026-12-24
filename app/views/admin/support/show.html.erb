@@ -11,7 +11,7 @@
   .bubble img{display:block;max-width:200px;max-height:200px;border-radius:10px}
   .bubble .when{font-size:11.5px;color:var(--muted);margin-top:3px}
 </style>
-<div class="crumbs"><%= link_to "Support", admin_support_tickets_path %> › <%= @ticket.subject %></div>
+<div class="page-back"><%= render "admin/shared/back", path: admin_support_tickets_path, label: "Back to Support" %><div class="crumbs"><%= link_to "Support", admin_support_tickets_path %> › <%= @ticket.subject %></div></div>
 
 <div class="page-head">
   <div>
@@ -26,14 +26,14 @@
     </div>
   </div>
   <div class="hstack">
-    <%= form_with url: admin_support_status_path(@ticket), method: :post, class: "hstack" do %>
-      <label for="status" class="muted">Status</label>
-      <select name="status" id="status">
+    <%= form_with url: admin_support_status_path(@ticket), method: :post, class: "status-chips" do %>
+      <fieldset>
+        <legend class="sr-only">Status</legend>
         <% SupportTicket::STATUSES.each do |value| %>
-          <option value="<%= value %>" <%= "selected" if @ticket.status == value %>><%= status_label(value) %></option>
+          <label class="chip-radio"><input type="radio" name="status" value="<%= value %>" <%= "checked" if @ticket.status == value %>><span><%= status_label(value) %></span></label>
         <% end %>
-      </select>
-      <%= submit_tag "Save", class: "btn" %>
+      </fieldset>
+      <%= submit_tag "Save", class: "btn primary" %>
     <% end %>
   </div>
 </div>
@@ -52,7 +52,7 @@
               <div class="photos">
                 <% m.photo_keys.each_index do |i| %>
                   <a href="<%= admin_support_ticket_photo_path(@ticket, m, i) %>" target="_blank" rel="noopener">
-                    <img src="<%= admin_support_ticket_photo_path(@ticket, m, i) %>" alt="📷 Photo" loading="lazy">
+                    <img src="<%= admin_support_ticket_photo_path(@ticket, m, i) %>" alt="Photo" loading="lazy">
                   </a>
                 <% end %>
               </div>

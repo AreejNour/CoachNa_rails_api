@@ -1,9 +1,32 @@
+<style>
+  .promo-stat{flex-direction:row;align-items:center;gap:14px}
+  .promo-stat .ico{width:44px;height:44px;border-radius:14px;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .promo-stat .ico.grey{background:#F1F3F2;color:var(--muted)}
+  .promo-stat .v{font-size:26px;line-height:1.1}
+  .promo-stat .k{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none}
+  .promo-ico{width:40px;height:40px;border-radius:12px;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .promo-code{font-weight:700;letter-spacing:.04em;color:var(--ink);text-decoration:none}
+  .promo-open{width:36px;height:36px;border-radius:10px;display:inline-grid;place-items:center;color:var(--muted)}
+  .promo-open:hover{background:var(--brand-tint);color:var(--brand)}
+  .promo-table th:last-child{position:relative}
+  .promo-table td.wrap{white-space:normal;min-width:150px}
+</style>
+<%
+  now = Time.current
+  active_count = @codes.count { |c| c.active && !c.expired?(now) }
+%>
 <div class="page-head">
   <div>
     <h1>Promo codes</h1>
-    <div class="sub">Tamareeno pays the discount</div>
+    <div class="sub">Tamareeno pays the discount, the coach still gets their full share</div>
   </div>
-  <%= link_to "New promo code", new_admin_promo_code_path, class: "btn primary" %>
+  <%= link_to new_admin_promo_code_path, class: "btn primary" do %><%= admin_icon("plus") %> New promo code<% end %>
+</div>
+
+<div class="record-stats">
+  <div class="record-stat promo-stat"><span class="ico"><%= admin_icon("tag") %></span><div><div class="v"><%= active_count %></div><div class="k">Active codes</div></div></div>
+  <div class="record-stat promo-stat"><span class="ico"><%= admin_icon("users") %></span><div><div class="v"><%= @uses.values.sum(&:to_i) %></div><div class="k">Paid uses, all codes</div></div></div>
+  <div class="record-stat promo-stat"><span class="ico grey"><%= admin_icon("clock") %></span><div><div class="v"><%= @codes.size - active_count %></div><div class="k">Inactive or expired</div></div></div>
 </div>
 
 <%
@@ -17,21 +40,27 @@
     <div class="card-body"><p class="empty">No promo codes in this view.</p></div>
   <% else %>
     <div class="scroll-x">
-    <table>
+    <table class="prov-list promo-table">
       <thead>
-        <tr><th>Code</th><th>Discount</th><th>Works on</th><th>Dates</th><th class="right">Uses (paid) / limit</th><th class="right">Per client</th><th>Status</th><th>Created by</th></tr>
+        <tr><th>Code</th><th>Discount</th><th>Works on</th><th>Dates (Cairo)</th><th class="right">Uses (paid) / limit</th><th class="right">Per client</th><th>Status</th><th>Created by</th><th><span class="sr-only">Open</span></th></tr>
       </thead>
       <tbody>
         <% @codes.each do |code| %>
           <tr class="clickable" data-href="<%= admin_promo_code_path(code) %>">
-            <td><span class="name"><%= link_to code.code, admin_promo_code_path(code) %></span></td>
-            <td><%= promo_discount_label(code) %></td>
-            <td><%= promo_service_label(code) %></td>
-            <td><small><%= promo_dates(code) %></small></td>
+            <td>
+              <div class="who-cell">
+                <span class="promo-ico"><%= admin_icon("tag") %></span>
+                <span class="name"><%= link_to code.code, admin_promo_code_path(code), class: "promo-code" %></span>
+              </div>
+            </td>
+            <td><b><%= promo_discount_label(code) %></b></td>
+            <td class="wrap"><%= promo_service_label(code) %></td>
+            <td class="wrap"><small class="muted"><%= promo_dates(code) %></small></td>
             <td class="right amount"><%= @uses[code.id].to_i %> / <%= code.max_uses || "∞" %></td>
             <td class="right amount"><%= code.max_uses_per_client || "∞" %></td>
             <td><%= promo_status_pill(code) %></td>
-            <td><%= code.created_by_admin&.name || "—" %></td>
+            <td class="muted"><%= code.created_by_admin&.name || "—" %></td>
+            <td><%= link_to admin_icon("chevron-right"), admin_promo_code_path(code), class: "promo-open", "aria-label": "Open #{code.code}" %></td>
           </tr>
         <% end %>
       </tbody>

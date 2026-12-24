@@ -56,7 +56,7 @@ class AdminHelperTest < ActionView::TestCase
     c = coach("pending_review")
     html = render(partial: "admin/shared/action_menu",
                   locals: { actions: coach_actions(c), record_id: c.id, return_to: "/admin?x=1", trigger: :button })
-    assert_includes html, "Actions ▾"
+    assert_includes html, %(Actions <svg class="i" aria-hidden="true"><use href="#i-chevron-down" /></svg>)
     assert_includes html, %(id="action-#{c.id}-approve")
     assert_includes html, %(name="commission")
     assert_includes html, %(value="/admin?x=1")

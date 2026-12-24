@@ -40,6 +40,6 @@ module Admin
 
     def photo = @provider.photos.find(params[:id])
 
-    def back(**flash) = redirect_to(admin_provider_path(@provider), **flash)
+    def back(**flash) = redirect_to(admin_provider_tab_path(@provider, "photos"), **flash)
   end
 end

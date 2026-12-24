@@ -68,6 +68,10 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Omar"
     assert_includes response.body, "0 coming"
     assert_includes response.body, admin_provider_session_cancel_path(@private, up.id)
+    assert_select "nav.prov-tabs a.on[aria-current=page]", text: "Sessions"
+    get admin_provider_session_path(@private, up.id)
+    assert_select "nav.prov-tabs a.on", text: "Sessions"
+    assert_select ".prov-head h1", "Session"
     get admin_provider_sessions_path(@private, range: "recent")
     assert_includes response.body, "Omar"
     assert_not_includes response.body, "Mona"

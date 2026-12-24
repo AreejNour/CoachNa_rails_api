@@ -1,0 +1,58 @@
+<%# Branches tab: one row per branch with its actions. Photo counts come in one query (@branch_photo_counts). %>
+<% max_photos = ProviderApp::ProviderPhotos::MAX %>
+<% swimming_branches = ProviderApp::SwimmingBranches.ids(@provider) %>
+<% branches = @provider.branches.sort_by(&:created_at) %>
+<div class="card table-card">
+  <div class="card-head">
+    <h2><%= admin_icon("pin") %> Branches <small class="muted"><%= branches.count { _1.status != "hidden" } %> of <%= branches.size %> shown to clients</small></h2>
+    <% if editable %><%= link_to new_admin_provider_branch_path(@provider), class: "btn primary" do %><%= admin_icon("plus") %> Add branch<% end %><% end %>
+  </div>
+  <% if branches.empty? %>
+    <div class="card-body"><p class="empty">No branches yet.</p></div>
+  <% else %>
+    <div class="scroll-x">
+      <table class="branch-table">
+        <thead><tr><th>Branch</th><th>Session</th><th>Who</th><th>Opening hours</th><th>Photos</th><th>Status</th><th class="right">Actions</th></tr></thead>
+        <tbody>
+          <% branches.each do |branch| %>
+            <tr>
+              <td>
+                <span class="name"><%= link_to branch.name.presence || "—", admin_provider_branch_path(@provider, branch) %></span>
+                <small class="muted"><%= [branch.governorate, branch.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></small>
+                <% if branch.description.present? %><small class="muted"><%= truncate(branch.description, length: 80) %></small><% end %>
+                <% if swimming_branches.include?(branch.id) %><small class="muted">The pool: <%= pool_line(branch) || "Not described yet" %></small><% end %>
+                <% if branch.latitude || branch.longitude %><small class="muted"><%= link_to "Location #{[branch.latitude, branch.longitude].compact.join(", ")}", "https://www.google.com/maps?q=#{branch.latitude},#{branch.longitude}", target: "_blank", rel: "noopener" %></small><% end %>
+              </td>
+              <td><%= branch.session_minutes %> min</td>
+              <td><%= branch.gender_policy.presence || "Mixed" %></td>
+              <td><small><%= branch.working_hours.present? ? opening_hours_label(branch.working_hours) : "Not set" %></small></td>
+              <td><%= admin_icon("image") %> <%= @branch_photo_counts.fetch(branch.id, 0) %> of <%= max_photos %></td>
+              <td><%= status_pill(branch.status) %></td>
+              <td class="right">
+                <% if editable %>
+                  <div class="hstack" style="justify-content:flex-end">
+                    <%= link_to edit_admin_provider_branch_path(@provider, branch), class: "btn", "aria-label": "Edit #{branch.name}" do %><%= admin_icon("pen") %> Edit<% end %>
+                    <% if branch.status == "hidden" %>
+                      <%= button_to restore_admin_provider_branch_path(@provider, branch), method: :post, class: "btn" do %><%= admin_icon("eye") %> Restore<% end %>
+                    <% else %>
+                      <%= button_to hide_admin_provider_branch_path(@provider, branch), method: :post, class: "btn" do %><%= admin_icon("eye-off") %> Hide<% end %>
+                    <% end %>
+                    <details class="action-menu">
+                      <summary class="btn action-dots" aria-label="More for <%= branch.name %>"><%= admin_icon("dots") %></summary>
+                      <div class="action-panel">
+                        <%= link_to admin_provider_branch_path(@provider, branch), class: "action-item" do %><%= admin_icon("arrow-right") %> Open details<% end %>
+                        <%= link_to admin_provider_tab_path(@provider, "photos"), class: "action-item" do %><%= admin_icon("camera") %> Photos<% end %>
+                        <%= link_to admin_provider_schedule_path(@provider, branch: branch.id), class: "action-item" do %><%= admin_icon("calendar") %> Weekly times here<% end %>
+                        <%= link_to admin_provider_sessions_path(@provider), class: "action-item" do %><%= admin_icon("clock") %> Sessions<% end %>
+                      </div>
+                    </details>
+                  </div>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</div>

@@ -131,7 +131,7 @@ class ProviderApp::AgeRulesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as
     rows = EXAMPLE.map { |r| { sport_id: "", min: r[:min], max: r[:max], private: r[:private] ? "1" : "0", group: r[:group] ? "1" : "0", with_adults: r[:withAdults] ? "1" : "0" } }
     patch "/admin/providers/#{@provider.id}/age-rules", params: { rules: rows.each_with_index.to_h { |r, i| [ i.to_s, r ] } }
-    assert_redirected_to "/admin/providers/#{@provider.id}"
+    assert_redirected_to "/admin/providers/#{@provider.id}/settings"
     saved = ProviderAgeRule.where(provider_id: @provider.id).order(:min_age).pluck(:sport_id, :min_age, :max_age, :private_ok, :group_ok, :with_adults_ok)
     assert_equal EXAMPLE.map { |r| [ nil, r[:min], r[:max], r[:private], r[:group], r[:withAdults] ] }, saved
 
@@ -142,18 +142,18 @@ class ProviderApp::AgeRulesControllerTest < ActionDispatch::IntegrationTest
 
     # D2: one number field, "Children of the other gender, up to age"; empty = none.
     patch "/admin/providers/#{@provider.id}/age-rules", params: { rules: { "0" => rows[0] }, other_gender_max_age: "7" }
-    assert_redirected_to "/admin/providers/#{@provider.id}"
+    assert_redirected_to "/admin/providers/#{@provider.id}/settings"
     assert_equal 7, @provider.reload.children_other_gender_max_age
     # A form without the field (an older page) keeps it.
     patch "/admin/providers/#{@provider.id}/age-rules", params: { rules: { "0" => rows[0] } }
-    assert_redirected_to "/admin/providers/#{@provider.id}"
+    assert_redirected_to "/admin/providers/#{@provider.id}/settings"
     assert_equal 7, @provider.reload.children_other_gender_max_age
     patch "/admin/providers/#{@provider.id}/age-rules", params: { rules: { "0" => rows[0] }, other_gender_max_age: "13" }
     assert flash[:alert].present?
     assert_equal 7, @provider.reload.children_other_gender_max_age
     patch "/admin/providers/#{@provider.id}/age-rules", params: { rules: { "0" => rows[0] }, other_gender_max_age: "" }
     assert_nil @provider.reload.children_other_gender_max_age
-    get "/admin/providers/#{@provider.id}"
+    get "/admin/providers/#{@provider.id}/settings"
     assert_select "input[name=other_gender_max_age][min='1'][max='12']"
   end
 end

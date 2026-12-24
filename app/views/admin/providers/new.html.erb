@@ -5,13 +5,62 @@
 <% chosen_owner_sports = Array(f[:owner_sports]) %>
 <% all_sports = Sport.ordered.to_a %>
 <% doc_accept = ".jpg,.jpeg,.png,.pdf" %>
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= title %></div>
+<style>
+  .new-prov-head{align-items:flex-end}
+  .kind-switch{display:inline-flex;gap:4px;padding:4px;border-radius:18px;background:#fff;border:1px solid var(--line);align-self:flex-start}
+  .kind-switch a{min-height:44px;padding:0 18px;border-radius:14px;color:var(--ink);font-weight:500;display:flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+  .kind-switch a .i{width:18px;height:18px;color:var(--muted)}
+  .kind-switch a:hover{background:var(--bg)}
+  .kind-switch a[aria-current=page]{background:var(--brand);color:#fff;font-weight:600}
+  .kind-switch a[aria-current=page] .i{color:#fff}
+  .new-prov .chip-radio span{gap:6px}
+  .new-prov .chip-radio span .i{display:none;width:14px;height:14px}
+  .new-prov .chip-radio input:checked+span .i{display:inline-block}
+  .new-prov .field-label{display:block;font-weight:600;font-size:13px;margin-bottom:8px}
+  .new-prov .field-label small{font-weight:400}
+  .switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;cursor:pointer;margin:0 0 14px}
+  .switch-row b{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+  .switch-row b .i{width:16px;height:16px;color:var(--brand)}
+  .switch-row small{display:block;color:var(--muted);font-size:12px;margin-top:2px;font-weight:400}
+  .switch-row input{appearance:none;-webkit-appearance:none;width:52px;height:30px;border-radius:15px;background:var(--line-strong);position:relative;flex:none;cursor:pointer;margin:0;border:0;transition:background .16s}
+  .switch-row input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .16s}
+  .switch-row input:checked{background:var(--brand)}
+  .switch-row input:checked::after{transform:translateX(22px)}
+  .switch-row input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){.switch-row input,.switch-row input::after{transition:none}}
+  .in-suffix{position:relative;display:flex;align-items:center}
+  .in-suffix input{padding-right:56px}
+  .in-suffix span{position:absolute;right:14px;color:var(--muted);font-weight:500;font-size:13px;pointer-events:none}
+  .new-prov .narrow{max-width:220px}
+  .new-prov .form-pair > fieldset{flex:1;min-width:200px}
+  .new-prov .phone-pair > div:first-child{flex:1 1 140px;min-width:140px}
+  .new-prov .phone-pair > div:last-child{flex:2 1 200px}
+  .new-prov .branch-box{background:#FAFCFB;padding:16px 18px}
+  .new-prov .branch-title{display:flex;align-items:center;gap:8px}
+  .new-prov .branch-title .i{width:18px;height:18px;color:var(--brand)}
+  .new-prov .branch-remove{min-height:36px;padding:0 12px;border-radius:12px;font-size:13px}
+  .doc-drop{display:flex;align-items:center;flex-wrap:wrap;gap:12px 14px;padding:14px 16px;border:1.5px dashed var(--line-strong);border-radius:16px;background:#FAFCFB;margin-bottom:10px}
+  .doc-drop .ico{width:40px;height:40px;border-radius:12px;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .doc-drop .ico .i{width:20px;height:20px}
+  .doc-drop .txt{flex:1 1 140px;min-width:0}
+  .doc-drop .txt label{display:block;font-weight:600;font-size:14px;margin:0}
+  .doc-drop .txt small{color:var(--muted);font-size:12px}
+  .doc-drop input[type=file]{flex:1 1 200px;max-width:100%;font-size:13px}
+  .doc-drop input[type=file]::file-selector-button{min-height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--brand-tint);color:var(--brand-dark);font:inherit;font-weight:600;margin-right:10px;cursor:pointer}
+  .new-prov .form-sec-body > :last-child{margin-bottom:0}
+  .new-prov-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+</style>
+<div class="page-back"><%= render "admin/shared/back", path: admin_providers_path, label: "Back to Providers" %><div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= title %></div></div>
 
-<div class="page-head">
+<div class="page-head new-prov-head">
   <div>
     <h1><%= title %></h1>
     <div class="sub">Creates an approved account. The owner activates it in the coach app with their phone.</div>
   </div>
+  <nav class="kind-switch" aria-label="What are you creating">
+    <%= link_to admin_new_provider_path(kind: "academy"), "aria-current": (academy ? "page" : nil) do %><%= admin_icon("home") %> Academy<% end %>
+    <%= link_to admin_new_provider_path(kind: "trainer"), "aria-current": (academy ? nil : "page") do %><%= admin_icon("user") %> Private coach<% end %>
+  </nav>
 </div>
 
 <% if @errors.present? %>
@@ -23,179 +72,157 @@
   </div>
 <% end %>
 
-<%= form_with url: admin_providers_path, method: :post, scope: :provider, multipart: true do %>
+<%= form_with url: admin_providers_path, method: :post, scope: :provider, multipart: true, class: "new-prov" do %>
   <input type="hidden" name="provider[kind]" value="<%= @kind %>">
-  <div class="detail">
-    <div class="card">
-      <div class="card-head"><h2>Account</h2></div>
-      <div class="card-body pad">
-        <div class="form-row">
-          <label for="provider_name"><%= academy ? "Academy name" : "Coach's full name" %></label>
-          <input type="text" id="provider_name" name="provider[name]" value="<%= f[:name] %>" maxlength="100" required>
-        </div>
-        <% if academy %>
-          <div class="form-row">
-            <label for="provider_owner_name">Owner's full name</label>
-            <input type="text" id="provider_owner_name" name="provider[owner_name]" value="<%= f[:owner_name] %>" maxlength="100" required>
-            <small class="muted">The person who signs in. Clients see this name when the owner coaches.</small>
-          </div>
-        <% end %>
-        <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="provider_country">Country</label>
-              <select id="provider_country" name="provider[country]">
-                <% selected = f[:country].presence || "EG" %>
-                <% CoachApp::PhoneNumber.countries.each do |c| %>
-                  <option value="<%= c[:country] %>" <%= "selected" if c[:country] == selected %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
-                <% end %>
-              </select>
-            </div>
-            <div>
-              <label for="provider_phone">Phone</label>
-              <input type="text" id="provider_phone" name="provider[phone]" value="<%= f[:phone] %>" inputmode="tel" required>
-            </div>
-          </div>
-        </div>
-        <div class="form-row">
-          <label for="provider_email">Email (optional)</label>
-          <input type="email" id="provider_email" name="provider[email]" value="<%= f[:email] %>" maxlength="254">
-        </div>
-        <div class="form-row">
-          <label for="provider_commission">Commission (%)</label>
-          <input type="text" id="provider_commission" name="provider[commission]" value="<%= f[:commission] %>" inputmode="decimal" required>
-          <small class="muted">0 to 100. The share Tamareeno keeps.</small>
-        </div>
+  <div class="card">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "user", title: "Account", line: "Who signs in, and Tamareeno's share." } do %>
+      <div class="form-row">
+        <label for="provider_name"><%= academy ? "Academy name" : "Coach's full name" %></label>
+        <input type="text" id="provider_name" name="provider[name]" value="<%= f[:name] %>" maxlength="100" required>
       </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>👥 Who is this for</h2></div>
-      <div class="card-body pad">
+      <% if academy %>
         <div class="form-row">
-          <label>Session types</label>
-          <input type="hidden" name="provider[audiences][]" value="">
-          <div class="hstack" role="group" aria-label="Who is this for" style="flex-wrap:wrap">
-            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
-              <label class="check"><input type="checkbox" name="provider[audiences][]" value="<%= value %>" <%= "checked" if (f[:audiences].presence || Provider::AUDIENCES).include?(value) %>> <%= label %></label>
-            <% end %>
-          </div>
-          <small class="muted">Tick one or more. Each session is for one of them; with only one ticked, every session gets it.</small>
+          <label for="provider_owner_name">Owner's full name</label>
+          <input type="text" id="provider_owner_name" name="provider[owner_name]" value="<%= f[:owner_name] %>" maxlength="100" required>
+          <small class="muted hint">The person who signs in. Clients see this name when the owner coaches.</small>
         </div>
-        <div class="form-row">
-          <input type="hidden" name="provider[people_of_determination]" value="0">
-          <label class="check"><input type="checkbox" name="provider[people_of_determination]" value="1" <%= "checked" if f[:people_of_determination].to_s == "1" %>> ♿ Trains people of determination</label>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>🎟️ Single sessions</h2></div>
-      <div class="card-body pad">
-        <div class="form-row">
-          <label for="provider_single_group_egp">Single group session price (EGP)</label>
-          <input type="text" inputmode="decimal" id="provider_single_group_egp" name="provider[single_group_egp]" value="<%= f[:single_group_egp] %>" placeholder="Not offered">
-        </div>
-        <div class="form-row">
-          <label for="provider_single_private_egp">Single private session price (EGP)</label>
-          <input type="text" inputmode="decimal" id="provider_single_private_egp" name="provider[single_private_egp]" value="<%= f[:single_private_egp] %>" placeholder="Not offered">
-        </div>
-        <small class="muted">Both prices are optional: what a client pays for one session without a package. Leave one blank to not offer it.</small>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2><%= academy ? "Sports and owner" : "Sport" %></h2></div>
-      <div class="card-body pad">
-        <% if academy %>
-          <div class="form-row">
-            <label>Academy's sports <small class="muted">What clients find it by. Each coach picks their own from these.</small></label>
-            <% all_sports.each do |sport| %>
-              <label class="check"><input type="checkbox" name="provider[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>> <%= sport.name_en %></label>
-            <% end %>
-          </div>
-          <div class="form-row">
-            <input type="hidden" name="provider[owner_coaches]" value="0">
-            <label class="check"><input type="checkbox" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>> Owner also coaches</label>
-          </div>
-          <div class="form-row" id="owner-sports">
-            <label>Owner's sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></label>
-            <% all_sports.each do |sport| %>
-              <label class="check"><input type="checkbox" name="provider[owner_sports][]" value="<%= sport.key %>" <%= "checked" if chosen_owner_sports.include?(sport.key) %>> <%= sport.name_en %></label>
-            <% end %>
-          </div>
-        <% else %>
-          <div class="form-row">
-            <label for="provider_sports">Sport</label>
-            <select id="provider_sports" name="provider[sports][]" required>
-              <option value="">Choose</option>
-              <% all_sports.each do |sport| %>
-                <option value="<%= sport.key %>" <%= "selected" if chosen_sports.include?(sport.key) %>><%= sport.name_en %></option>
+      <% end %>
+      <div class="form-row">
+        <div class="form-pair phone-pair">
+          <div>
+            <label for="provider_country">Country</label>
+            <select id="provider_country" name="provider[country]">
+              <% selected = f[:country].presence || "EG" %>
+              <% CoachApp::PhoneNumber.countries.each do |c| %>
+                <option value="<%= c[:country] %>" <%= "selected" if c[:country] == selected %>><%= c[:country] %> (+<%= c[:callingCode] %>)</option>
               <% end %>
             </select>
           </div>
-        <% end %>
+          <div>
+            <label for="provider_phone">Phone</label>
+            <input type="text" id="provider_phone" name="provider[phone]" value="<%= f[:phone] %>" inputmode="tel" required>
+          </div>
+        </div>
       </div>
-    </div>
+      <div class="form-row">
+        <label for="provider_email">Email (optional)</label>
+        <input type="email" id="provider_email" name="provider[email]" value="<%= f[:email] %>" maxlength="254" placeholder="owner@example.com">
+      </div>
+      <div class="form-row narrow">
+        <label for="provider_commission">Commission</label>
+        <div class="in-suffix"><input type="text" id="provider_commission" name="provider[commission]" value="<%= f[:commission] %>" inputmode="decimal" required><span>%</span></div>
+        <small class="muted hint">0 to 100. The share Tamareeno keeps.</small>
+      </div>
+    <% end %>
 
-    <div class="card">
-      <div class="card-head"><h2>Branches</h2></div>
-      <div class="card-body pad">
-        <% branch_forms = f[:branches].respond_to?(:sort_by) && f[:branches].present? ? f[:branches].sort_by { |index, _| index.to_s.to_i } : [ [ "0", {} ] ] %>
-        <div id="branch-list">
-          <% branch_forms.each_with_index do |(index, values), position| %>
-            <%= render "branch_box", index: index, number: position + 1, values: values %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "Who it's for", line: "Tick one or more. Each session is for one of them; with only one ticked, every session gets it." } do %>
+      <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+        <legend class="field-label">Session types</legend>
+        <input type="hidden" name="provider[audiences][]" value="">
+        <div class="chip-row" role="group" aria-label="Who is this for">
+          <% Admin::ProviderScheduleController::AUDIENCE_LABELS.each do |value, label| %>
+            <label class="chip-radio"><input type="checkbox" name="provider[audiences][]" value="<%= value %>" <%= "checked" if (f[:audiences].presence || Provider::AUDIENCES).include?(value) %>><span><%= admin_icon("check") %><%= label %></span></label>
           <% end %>
         </div>
-        <template id="branch-template">
-          <%= render "branch_box", index: "__INDEX__", number: 0, values: {} %>
-        </template>
-        <button type="button" class="btn" id="add-branch">+ Add another branch</button>
-        <small class="muted hint">Up to <%= Admin::ProviderCreation::MAX_BRANCHES %> branches.</small>
-      </div>
-    </div>
+      </fieldset>
+      <input type="hidden" name="provider[people_of_determination]" value="0">
+      <label class="switch-row">
+        <span><b><%= admin_icon("accessible") %> Trains people of determination</b><small>Shows a badge on the <%= academy ? "academy's" : "coach's" %> page</small></span>
+        <input type="checkbox" role="switch" name="provider[people_of_determination]" value="1" <%= "checked" if f[:people_of_determination].to_s == "1" %>>
+      </label>
+    <% end %>
 
-    <div class="card">
-      <div class="card-head"><h2>Documents (optional)</h2></div>
-      <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "ticket", title: "Single sessions", line: "Both optional: what a client pays for one session without a package. Leave one blank to not offer it." } do %>
+      <div class="form-pair">
         <div class="form-row">
-          <label for="provider_id_front">ID, front</label>
-          <input type="file" id="provider_id_front" name="provider[id_front]" accept="<%= doc_accept %>">
+          <label for="provider_single_group_egp">Group session</label>
+          <div class="in-suffix"><input type="text" inputmode="decimal" id="provider_single_group_egp" name="provider[single_group_egp]" value="<%= f[:single_group_egp] %>" placeholder="Not offered"><span>EGP</span></div>
         </div>
         <div class="form-row">
-          <label for="provider_id_back">ID, back</label>
-          <input type="file" id="provider_id_back" name="provider[id_back]" accept="<%= doc_accept %>">
+          <label for="provider_single_private_egp">Private session</label>
+          <div class="in-suffix"><input type="text" inputmode="decimal" id="provider_single_private_egp" name="provider[single_private_egp]" value="<%= f[:single_private_egp] %>" placeholder="Not offered"><span>EGP</span></div>
         </div>
-        <% if academy %>
-          <div class="form-row">
-            <label for="provider_commercial_registration">Commercial registration</label>
-            <input type="file" id="provider_commercial_registration" name="provider[commercial_registration]" accept="<%= doc_accept %>">
+      </div>
+    <% end %>
+
+    <% if academy %>
+      <%= render layout: "admin/shared/form_sec", locals: { icon: "award", title: "Sports and owner", line: "What clients find the academy by. Each coach picks their own from these." } do %>
+        <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+          <legend class="field-label">Academy's sports</legend>
+          <div class="chip-row">
+            <% all_sports.each do |sport| %>
+              <label class="chip-radio"><input type="checkbox" name="provider[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>><span><%= admin_icon("check") %><%= sport.name_en %></span></label>
+            <% end %>
           </div>
-        <% else %>
-          <div class="form-row">
-            <label for="provider_certification">Certification</label>
-            <input type="file" id="provider_certification" name="provider[certification]" accept="<%= doc_accept %>">
+        </fieldset>
+        <input type="hidden" name="provider[owner_coaches]" value="0">
+        <label class="switch-row">
+          <span><b>Owner also coaches</b></span>
+          <input type="checkbox" role="switch" name="provider[owner_coaches]" value="1" <%= "checked" unless f[:owner_coaches].to_s == "0" %>>
+        </label>
+        <fieldset class="form-row" id="owner-sports" style="border:0;padding:0;margin-left:0;margin-right:0">
+          <legend class="field-label">Owner's sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></legend>
+          <div class="chip-row">
+            <% all_sports.each do |sport| %>
+              <label class="chip-radio"><input type="checkbox" name="provider[owner_sports][]" value="<%= sport.key %>" <%= "checked" if chosen_owner_sports.include?(sport.key) %>><span><%= admin_icon("check") %><%= sport.name_en %></span></label>
+            <% end %>
           </div>
-          <div class="form-row">
-            <div class="form-pair">
-              <div>
-                <label for="provider_certification_name">Certification name</label>
-                <input type="text" id="provider_certification_name" name="provider[certification_name]" value="<%= f[:certification_name] %>" maxlength="100">
-              </div>
-              <div>
-                <label for="provider_certification_issuer">Issuer</label>
-                <input type="text" id="provider_certification_issuer" name="provider[certification_issuer]" value="<%= f[:certification_issuer] %>" maxlength="100">
-              </div>
-            </div>
+        </fieldset>
+      <% end %>
+    <% else %>
+      <%= render layout: "admin/shared/form_sec", locals: { icon: "award", title: "Sport", line: "The one sport clients find the coach by." } do %>
+        <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+          <legend class="field-label">Sport</legend>
+          <div class="chip-row">
+            <% all_sports.each do |sport| %>
+              <label class="chip-radio"><input type="radio" name="provider[sports][]" value="<%= sport.key %>" required <%= "checked" if chosen_sports.include?(sport.key) %>><span><%= admin_icon("check") %><%= sport.name_en %></span></label>
+            <% end %>
           </div>
+        </fieldset>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "pin", title: "Branches", line: "Up to #{Admin::ProviderCreation::MAX_BRANCHES} branches." } do %>
+      <% branch_forms = f[:branches].respond_to?(:sort_by) && f[:branches].present? ? f[:branches].sort_by { |index, _| index.to_s.to_i } : [ [ "0", {} ] ] %>
+      <div id="branch-list">
+        <% branch_forms.each_with_index do |(index, values), position| %>
+          <%= render "branch_box", index: index, number: position + 1, values: values %>
         <% end %>
       </div>
-    </div>
+      <template id="branch-template">
+        <%= render "branch_box", index: "__INDEX__", number: 0, values: {} %>
+      </template>
+      <button type="button" class="btn soft" id="add-branch"><%= admin_icon("plus") %> Add another branch</button>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "doc", title: "Documents", line: "Optional. Added as approved." } do %>
+      <% docs = [ [ "id_front", "ID, front", "user" ], [ "id_back", "ID, back", "user" ] ] %>
+      <% docs << (academy ? [ "commercial_registration", "Commercial registration", "home" ] : [ "certification", "Certification", "award" ]) %>
+      <% docs.each do |key, label, icon| %>
+        <div class="doc-drop">
+          <span class="ico"><%= admin_icon(icon) %></span>
+          <div class="txt"><label for="provider_<%= key %>"><%= label %></label><small>JPG, PNG or PDF</small></div>
+          <input type="file" id="provider_<%= key %>" name="provider[<%= key %>]" accept="<%= doc_accept %>">
+        </div>
+      <% end %>
+      <% unless academy %>
+        <div class="form-pair mt">
+          <div class="form-row">
+            <label for="provider_certification_name">Certification name</label>
+            <input type="text" id="provider_certification_name" name="provider[certification_name]" value="<%= f[:certification_name] %>" maxlength="100">
+          </div>
+          <div class="form-row">
+            <label for="provider_certification_issuer">Issuer</label>
+            <input type="text" id="provider_certification_issuer" name="provider[certification_issuer]" value="<%= f[:certification_issuer] %>" maxlength="100">
+          </div>
+        </div>
+      <% end %>
+    <% end %>
   </div>
 
-  <div class="hstack mt">
-    <button type="submit" class="btn primary">Create <%= academy ? "academy" : "private coach" %></button>
+  <div class="new-prov-foot mt">
     <%= link_to "Cancel", admin_providers_path, class: "btn" %>
+    <button type="submit" class="btn primary"><%= admin_icon("check") %> Create <%= academy ? "academy" : "private coach" %></button>
   </div>
 <% end %>
 

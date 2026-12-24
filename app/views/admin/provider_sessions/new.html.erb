@@ -1,5 +1,4 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › Add session</div>
-<div class="page-head"><h1>Add a session</h1></div>
+<%= render "admin/providers/head", provider: @provider, title: "Add a session", active: :sessions %>
 
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't add the session:</strong> <%= @error %></div>
@@ -75,7 +74,7 @@
             </div>
           <% end %>
         </div>
-        <div id="hidden_branch_note" class="flash warn" role="status" <%= "hidden" unless @at_hidden %>>⚠️ This branch is hidden. You can still add the session, but clients can't see it until you open the branch, and nobody is told about it. A client you book here is told.</div>
+        <div id="hidden_branch_note" class="flash warn" role="status" <%= "hidden" unless @at_hidden %>><%= admin_icon("alert") %> This branch is hidden. You can still add the session, but clients can't see it until you open the branch, and nobody is told about it. A client you book here is told.</div>
         <div class="form-row">
           <label for="session_client_id"><%= render "admin/provider_sessions/icon", name: "user" %> Private only — book for a client (optional)</label>
           <select id="session_client_id" name="session[client_id]">
@@ -89,7 +88,7 @@
         <div class="hstack">
           <button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "plus" %> Add and tell clients</button>
           <button type="submit" class="btn" formmethod="get" formaction="<%= admin_provider_new_session_path(@provider) %>"><%= render "admin/provider_sessions/icon", name: "bell" %> Update who will be told</button>
-          <%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+          <%= render "admin/shared/back", path: admin_provider_sessions_path(@provider), label: "Back to sessions" %>
         </div>
       </div>
     </div>

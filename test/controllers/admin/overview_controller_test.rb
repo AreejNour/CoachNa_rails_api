@@ -37,8 +37,9 @@ class Admin::OverviewControllerTest < ActionDispatch::IntegrationTest
     get "/admin"
     assert_response :ok
     assert_includes @response.body, "Nothing needs attention"
-    assert_select ".ov-att a", count: 6
-    assert_select ".ov-att a .go", text: "All clear", count: 6
+    assert_select ".ov-att a", count: 0
+    assert_select ".ov-att .ov-clear .go", text: "All clear"
+    assert_select ".ov-att .ov-clear .h", /Providers to review.*nothing waiting/
     assert_includes @response.body, "No open tickets."
     assert_includes @response.body, "Nobody is waiting."
     assert_select "h2", text: "This month"
@@ -87,5 +88,17 @@ class Admin::OverviewControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_includes @response.body, "Approved Amy"
     assert_select "form.lf-search[action=?]", "/admin/coaches"
+  end
+
+  test "the chart has one bar per day, the period chips switch it, and Today counts today's sessions" do
+    sign_in
+    get "/admin"
+    now = Time.current.in_time_zone(PromoCode::TIME_ZONE)
+    assert_select ".ov-bars .ov-bar-wrap", now.day
+    assert_select ".ov-period a.on[aria-current=page]", "This month"
+    assert_select ".ov-today-tiles b", count: 3
+    get "/admin", params: { period: "week" }
+    assert_select ".ov-bars .ov-bar-wrap", 7
+    assert_select ".ov-period a.on", "7 days"
   end
 end

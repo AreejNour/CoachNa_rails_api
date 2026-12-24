@@ -16,6 +16,7 @@ module Admin
       @counts = { "waiting" => queue.to_check.size }
       @tab = params[:tab].presence_in(TABS) || "waiting"
       @coaches = @tab == "all" ? queue.all : queue.to_check
+      @documents = queue.documents # already loaded by the queue: the list shows each coach's documents state
     end
 
     def show

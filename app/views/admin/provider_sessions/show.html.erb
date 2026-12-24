@@ -1,8 +1,7 @@
 <% s = @session %>
 <% starts = Time.iso8601(s[:startsAt]) %>
 <% ends = Time.iso8601(s[:endsAt]) %>
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › <%= link_to "Sessions", admin_provider_sessions_path(@provider) %> › <%= slot_when(starts) %></div>
-<div class="page-head"><h1>Session</h1><%= render "admin/provider_sessions/actions", session: s %></div>
+<%= render "admin/providers/head", provider: @provider, title: "Session", active: :sessions, sub: slot_when(starts), actions: render("admin/provider_sessions/actions", session: s) %>
 
 <div class="card">
   <div class="card-body pad">
@@ -72,4 +71,4 @@
     </table>
   <% end %>
 </div>
-<%= link_to admin_provider_sessions_path(@provider), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Back to sessions<% end %>
+<%= render "admin/shared/back", path: admin_provider_sessions_path(@provider), label: "Back to sessions" %>

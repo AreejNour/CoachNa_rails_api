@@ -100,7 +100,7 @@
         <%# D1: a place for women only still says, per time, women-only group or women-only pool. %>
         <% if (only = ProviderApp::ProviderAudience.only(@provider)) && only != "women" %>
           <label>Who is it for</label>
-          <p style="margin:4px 0">👥 <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audiences.first) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
+          <p style="margin:4px 0"><%= admin_icon("users") %> <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audiences.first) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
         <% else %>
           <label for="rule_audience">Who is it for</label>
           <select id="rule_audience" name="rule[audience]">

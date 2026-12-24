@@ -74,7 +74,7 @@ class Admin::FormValidationTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_includes response.body, "Another active branch already has this name."
     post admin_provider_branches_path(@provider), params: { branch: attrs.merge(name: "Other") }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
   end
 
   test "commission needs 0 to 100 with at most two decimals" do

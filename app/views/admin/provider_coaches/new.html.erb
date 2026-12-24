@@ -1,3 +1,2 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Add coach</div>
-<div class="page-head"><h1>Add coach</h1></div>
+<%= render "admin/providers/head", provider: @provider, title: "Add coach", active: :coaches %>
 <%= render "form", url: admin_provider_coaches_path(@provider), method: :post, coach: nil %>

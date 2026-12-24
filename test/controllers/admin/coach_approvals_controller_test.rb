@@ -49,12 +49,45 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     Sport.where(key: "tennis").update_all(name_en: "Lawn tennis")
     sign_in
     get "/admin/coach-approvals", params: { tab: "all" }
-    assert_select "td", "Padel, Lawn tennis"
-    assert_select "td", "Swimming"
+    assert_equal [ "Padel", "Lawn tennis" ], css_select("tr[data-href='/admin/coach-approvals/#{@tennis.id}'] td.sports .sport-chip").map(&:text)
+    assert_select "td.sports .sport-chip", "Swimming"
     get "/admin/coach-approvals/#{@tennis.id}"
-    assert_select "dd", "Padel, Lawn tennis"
+    assert_equal [ "Padel", "Lawn tennis" ], css_select(".appr-head .sport-chip").map(&:text)
     get "/admin/coach-approvals/#{@swimmer.id}"
     assert_select "h3", "Swimming"
+  end
+
+  # Look of the list (board AApprovals): initials, the academy, the documents state and how long they wait.
+  test "the list shows each coach with initials, the academy, the documents and the days waiting" do
+    sign_in
+    get "/admin/coach-approvals", params: { tab: "all" }
+    assert_select ".appr-note", /Oldest first/
+    assert_select "tr[data-href='/admin/coach-approvals/#{@swimmer.id}']" do
+      assert_select "td.name .who-cell .ov-ini", "SF"
+      assert_select "td.name small", "Academy coach"
+      assert_select "td.academy", /Blue Wave/
+      assert_select "td.docs .pill", /Documents missing/
+      assert_select "td.waiting small", /Today|days?/
+      assert_select "a.btn.soft[href=?]", "/admin/coach-approvals/#{@swimmer.id}", /Open/
+    end
+    assert_select "tr[data-href='/admin/coach-approvals/#{@tennis.id}']" do
+      assert_select "td.docs .pill", /Ready to check/
+      assert_select "a.btn.primary", /Review/
+    end
+  end
+
+  # Look of the coach's page (board AApproval): a header, one card per document, the decision at the side.
+  test "the coach's page has a header, a card per document and the decision at the side" do
+    sign_in
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select ".appr-head .record-avatar", "SF"
+    assert_select ".appr-head h1", /Sara Fathy/
+    assert_select ".appr-cols .appr-main .doc-card", 2
+    assert_select ".appr-cols .appr-side" do
+      assert_select ".appr-progress", /0 of 2/
+      assert_select "button", /Approve coach/
+      assert_select "textarea[name=reason]"
+    end
   end
 
   test "an academy coach is asked only for the documents of their own sports, not of the academy's other ones" do
@@ -113,10 +146,11 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
   test "the academy's page has the count, the links and the pool; its branch form asks about the pool" do
     @tennis.update!(approval_status: "approved")
     sign_in
-    get "/admin/providers/#{@provider.id}"
+    get "/admin/providers/#{@provider.id}/coaches"
     assert_response :success
     assert_select "h2", /1 of 2 approved/
-    assert_select "dd", /Heated · 29 degrees/
+    get "/admin/providers/#{@provider.id}/branches"
+    assert_select ".branch-table small", /Heated · 29 degrees/
     get "/admin/providers/#{@provider.id}/branches/#{@branch.id}/edit"
     assert_select "input[name='branch[pool_features][]'][value=heated][checked]"
     patch "/admin/providers/#{@provider.id}/branches/#{@branch.id}", params: { branch: { name: "Pool", governorate: "cairo", area: "maadi", session_minutes: "60", pool_features: [ "", "children" ], pool_note: "" } }

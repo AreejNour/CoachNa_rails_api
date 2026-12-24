@@ -67,7 +67,7 @@ class Admin::HomeBannersControllerTest < ActionDispatch::IntegrationTest
     get admin_home_banners_path
     assert_response :success
     assert_select "h1", "Home banners"
-    assert_select "td", text: /Live one/
+    assert_select ".banner-card", text: /Live one/
     assert_select ".pill.ok", "Live"
     assert_select ".pill.muted", "Off"
     assert_select ".pill.warn", "Scheduled"
@@ -244,18 +244,18 @@ class Admin::HomeBannersControllerTest < ActionDispatch::IntegrationTest
     make_banner(title_en: "For coaches", audience: "coach", target: "coach_none", cta_en: "", cta_ar: "")
     make_banner(title_en: "Coach off", audience: "coach", target: "coach_none", cta_en: "", cta_ar: "", active: false)
     get admin_home_banners_path
-    assert_select "th", "Audience"
-    assert_select "td", text: /For clients/
-    assert_select "td", text: /For coaches/
+    assert_select ".banner-card .banner-aud", minimum: 1
+    assert_select ".banner-card", text: /For clients/
+    assert_select ".banner-card", text: /For coaches/
     assert_match "1 live for clients", response.body
     assert_match "1 live for coaches", response.body
 
     get admin_home_banners_path(audience: "coach")
-    assert_select "td", text: /For coaches/
-    assert_select "td", text: /For clients/, count: 0
+    assert_select ".banner-card", text: /For coaches/
+    assert_select ".banner-card", text: /For clients/, count: 0
     get admin_home_banners_path(audience: "client")
-    assert_select "td", text: /For clients/
-    assert_select "td", text: /For coaches/, count: 0
+    assert_select ".banner-card", text: /For clients/
+    assert_select ".banner-card", text: /For coaches/, count: 0
   end
 
   test "moving a coach banner leaves the client order alone" do
@@ -267,6 +267,32 @@ class Admin::HomeBannersControllerTest < ActionDispatch::IntegrationTest
     post move_up_admin_home_banner_path(k2)
     assert_equal [ 1, 2 ], [ c1, c2 ].map { _1.reload.position }
     assert_equal [ 2, 1 ], [ k1, k2 ].map { _1.reload.position }
+  end
+
+  test "the banner form has the board's sections, audience chips and a save bar" do
+    sign_in
+    get new_admin_home_banner_path
+    titles = css_select(".form-sec-label h2").map { _1.text.strip }
+    assert_equal [ "Shown to", "Photo", "Words", "Where it goes", "When" ], titles
+    assert_select ".chip-radio input[type=radio][name='home_banner[audience]']", 2
+    assert_select ".switch-row input[type=checkbox][role=switch][name='home_banner[active]']"
+    assert_select "[data-count-for=home_banner_title_en]", text: "0/60"
+    assert_select ".save-bar button[type=submit]", text: /Save/
+    assert_select ".save-bar a[href=?]", admin_home_banners_path, text: "Cancel"
+  end
+
+  test "the banner form previews the card, with the current photo when editing" do
+    sign_in
+    get new_admin_home_banner_path
+    assert_select "#banner-preview .bp-photo img:not([src])"
+    assert_select "#banner-preview .bp-title"
+    banner = make_banner(tag_en: "Swim", tag_ar: "سباحة")
+    get edit_admin_home_banner_path(banner)
+    assert_select "#banner-preview .bp-photo img[src=?]", image_admin_home_banner_path(banner)
+    assert_select "#banner-preview .bp-title", "Swim at an academy"
+    assert_select "#banner-preview .bp-tag", "Swim"
+    assert_select "#banner-preview .bp-cta", "Browse"
+    assert_select "[data-count-for=home_banner_title_en]", text: "18/60"
   end
 end
 

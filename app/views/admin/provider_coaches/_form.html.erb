@@ -10,7 +10,7 @@
 
 <%= form_with url: url, method: method, scope: :coach do %>
   <div class="card">
-    <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "user", title: "Who they are", line: "Name, phone and what clients see about them." } do %>
       <div class="form-row">
         <label for="coach_name">Name</label>
         <input type="text" id="coach_name" name="coach[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::AcademyCoaches::NAME_MAX %>" required>
@@ -40,12 +40,16 @@
 
       <%= render "admin/provider_coaches/details_fields", gender_required: true, gender: f[:gender], years: f[:experience_years], languages: Array(f[:languages]) %>
 
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "award", title: "What and where they coach", line: "Their sports and the branches they work at." } do %>
       <div class="form-row">
         <input type="hidden" name="coach[sports_given]" value="1">
         <label>Sports <small class="muted">At least 1, up to <%= ProviderApp::Sports::MAX %></small></label>
-        <% academy_sports.each do |sport| %>
-          <label class="check"><input type="checkbox" name="coach[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>> <%= sport.name_en %></label>
-        <% end %>
+        <div class="chip-row">
+          <% academy_sports.each do |sport| %>
+            <label class="chip-radio"><input type="checkbox" name="coach[sports][]" value="<%= sport.key %>" <%= "checked" if chosen_sports.include?(sport.key) %>><span><%= sport.name_en %></span></label>
+          <% end %>
+        </div>
         <% if academy_sports.empty? %><div class="muted">This academy has no sports yet.</div><% end %>
       </div>
 
@@ -58,16 +62,20 @@
             <div class="muted">Not assigned to a branch yet — saving will assign <%= branches.first.name %>.</div>
           <% end %>
         <% else %>
-          <% branches.each do |branch| %>
-            <label class="check"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>> <%= branch.name %></label>
-          <% end %>
+          <div class="chip-row">
+            <% branches.each do |branch| %>
+              <label class="chip-radio"><input type="checkbox" name="coach[branch_ids][]" value="<%= branch.id %>" <%= "checked" if chosen_branches.include?(branch.id) %>><span><%= branch.name %></span></label>
+            <% end %>
+          </div>
         <% end %>
       </div>
 
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "phone", title: "App", line: "Whether they sign in to the coach app." } do %>
       <% unless coach&.is_owner %>
         <div class="form-row">
           <input type="hidden" name="coach[app_access]" value="0">
-          <label class="check"><input type="checkbox" name="coach[app_access]" value="1" <%= "checked" unless f[:app_access].to_s == "0" %>> 📱 Can use the app</label>
+          <label class="check"><input type="checkbox" name="coach[app_access]" value="1" <%= "checked" unless f[:app_access].to_s == "0" %>> <%= admin_icon("phone") %> Can use the app</label>
           <small class="muted">When off, they get no invite and can't sign in. Their notices go to the owner.</small>
         </div>
       <% end %>
@@ -79,7 +87,7 @@
           <small class="muted">If you untick this, the owner's existing weekly slots stay published — remove them from the schedule if they shouldn't run.</small>
         </div>
       <% end %>
-    </div>
+    <% end %>
   </div>
   <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>

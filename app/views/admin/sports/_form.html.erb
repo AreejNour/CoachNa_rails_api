@@ -1,24 +1,43 @@
 <% f = (@form || {}).with_indifferent_access %>
 <% documents = f[:documents].is_a?(Hash) ? f[:documents].sort_by { |index, _| index.to_s.to_i } : [] %>
+<style>
+  .drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:0;padding:28px;border:1.5px dashed var(--mint);border-radius:18px;background:var(--bg);cursor:pointer;text-align:center;font-weight:400}
+  .drop:hover,.drop:has(input:focus-visible){border-color:var(--brand)}
+  .drop input{position:absolute;opacity:0;width:1px;height:1px}
+  .drop .tile-ico{width:48px;height:48px;border-radius:16px}
+  .drop .tile-ico .i{width:22px;height:22px}
+  .drop strong{font-size:14px}
+  .drop .chosen{font-size:13px;font-weight:600;color:var(--brand-dark)}
+  .doc-box{border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;margin-bottom:12px}
+  .doc-box .form-pair{margin:0}
+  .doc-ticks{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
+  .doc-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .save-space{height:60px}
+  .save-bar{position:sticky;bottom:20px;z-index:5;margin:0 auto;width:min(680px,100%);box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 12px 12px 20px;border-radius:20px;background:var(--ink);color:#fff;box-shadow:0 16px 40px rgba(15,63,51,.18)}
+  .save-bar>.i{width:18px;height:18px;color:var(--mint);flex:none}
+  .save-bar .say{flex:1;min-width:160px;font-size:14px;font-weight:500}
+  .save-bar a{height:40px;padding:0 14px;border-radius:12px;color:#fff;font-weight:600;display:flex;align-items:center;gap:6px;text-decoration:none}
+  .save-bar a:hover{background:rgba(255,255,255,.08)}
+  .save-bar button{height:40px;padding:0 18px;border-radius:12px;border:0;background:var(--mint);color:#0F3F33;font:inherit;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer}
+  .save-bar button .i,.save-bar a .i{width:16px;height:16px}
+</style>
 <% if @error %><div class="flash alert" role="alert"><%= @error %></div><% end %>
 
 <%= form_with url: url, method: method, scope: :sport, multipart: true do %>
   <div class="card">
-    <div class="card-head"><h2><%= admin_icon("award") %> Sport</h2></div>
-    <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "award", title: "Sport", line: "Names clients and coaches see, and the icon used when there is no photo." } do %>
       <%= render "names_and_icon", f: f %>
-      <div class="form-row">
-        <label for="sport_photo"><%= admin_icon("image") %> Photo (optional)</label>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "image", title: "Photo", line: "Shown as a square with the name at the bottom." } do %>
+      <label class="drop" for="sport_photo">
+        <span class="tile-ico"><%= admin_icon("image") %></span>
+        <strong>Choose a photo (optional)</strong>
+        <span class="muted">At least <%= Admin::SportPhotoWriter::MIN_WIDTH %> px wide. Without a photo the app shows the icon.</span>
+        <span class="chosen" aria-live="polite"></span>
         <input type="file" id="sport_photo" name="sport[photo]" accept="image/jpeg,image/png,image/webp">
-        <small class="muted hint">At least <%= Admin::SportPhotoWriter::MIN_WIDTH %> px wide. Without a photo the app shows the icon.</small>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2><%= admin_icon("doc") %> Required documents</h2></div>
-    <div class="card-body pad">
-      <small class="muted hint">What coaches of this sport must send. Clients can't book a coach until the documents are approved.</small>
+      </label>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "doc", title: "Required documents", line: "What coaches of this sport must send. Clients can't book a coach until the documents are approved." } do %>
       <div id="document-rows">
         <% documents.each do |index, values| %>
           <%= render "document_row", index: index, values: values %>
@@ -27,13 +46,16 @@
       <template id="document-template">
         <%= render "document_row", index: "__INDEX__", values: {} %>
       </template>
-      <button type="button" class="btn" id="add-document"><%= admin_icon("plus") %> Add a document</button>
-    </div>
+      <button type="button" class="btn soft" id="add-document"><%= admin_icon("plus") %> Add a document</button>
+    <% end %>
   </div>
 
-  <div class="hstack mt">
-    <button type="submit" class="btn primary"><%= admin_icon("check") %> Add sport</button>
-    <%= link_to admin_sports_path, class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
+  <div class="save-space"></div>
+  <div class="save-bar">
+    <%= admin_icon("alert") %>
+    <span class="say">Nothing is saved until you press Add sport</span>
+    <%= link_to admin_sports_path do %><%= admin_icon("x") %> Cancel<% end %>
+    <button type="submit"><%= admin_icon("check") %> Add sport</button>
   </div>
 <% end %>
 
@@ -51,5 +73,8 @@
       var button = event.target.closest(".document-remove");
       if (button) button.closest(".document-row").remove();
     });
+    var photo = document.getElementById("sport_photo");
+    var chosen = photo.closest(".drop").querySelector(".chosen");
+    photo.addEventListener("change", function () { chosen.textContent = photo.files.length ? photo.files[0].name : ""; });
   })();
 </script>

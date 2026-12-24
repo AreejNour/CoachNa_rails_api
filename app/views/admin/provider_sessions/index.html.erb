@@ -1,10 +1,5 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Sessions</div>
-<div class="page-head">
-  <h1>Sessions</h1>
-  <% if can_add? %>
-    <%= link_to admin_provider_new_session_path(@provider), class: "btn primary" do %><%= render "admin/provider_sessions/icon", name: "plus" %> Add session<% end %>
-  <% end %>
-</div>
+<% add = (link_to(safe_join([ render("admin/provider_sessions/icon", name: "plus"), " Add session" ]), admin_provider_new_session_path(@provider), class: "btn primary") if can_add?) %>
+<%= render "admin/providers/head", provider: @provider, title: "Sessions", active: :sessions, sub: "Real dates clients booked or can book.", actions: add %>
 
 <%
   filters = Admin::ListFilters.new(path: ->(p) { admin_provider_sessions_path(@provider, p) })

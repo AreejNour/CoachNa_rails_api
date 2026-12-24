@@ -1,0 +1,49 @@
+<%# Reviews tab: the place's score from shown reviews, a bar per star, and its newest reviews (shown and hidden). %>
+<% rv = @reviews %>
+<div class="branch-cols">
+  <div class="branch-main">
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("star") %> Reviews</h2></div>
+      <% if rv.rows.empty? %>
+        <div class="card-body"><p class="empty">No reviews yet.</p></div>
+      <% else %>
+        <div class="rv-list">
+          <% rv.rows.each do |r| %>
+            <div class="rv-item<%= ' off' unless r.status == 'visible' %>">
+              <div class="hstack between">
+                <span><%= admin_stars(r.rating) %> <b><%= r.client&.full_name || "Client" %></b><% if r.coach %> <small class="muted">about Coach <%= r.coach.name %></small><% end %></span>
+                <span class="hstack"><small class="muted"><%= r.created_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></small><% unless r.status == "visible" %> <span class="pill muted">Hidden</span><% end %></span>
+              </div>
+              <% if r.body.present? %><p><%= r.body %></p><% end %>
+              <% if r.tags.present? %><small class="muted"><%= Array(r.tags).map { _1.to_s.humanize }.join(" · ") %></small><% end %>
+              <div class="hstack" style="justify-content:flex-end"><%= render "admin/provider_reviews/visibility", review: r, return_to: request.fullpath %></div>
+            </div>
+          <% end %>
+        </div>
+        <% if rv.page > 1 || rv.next_page %>
+          <div class="pager">
+            <span class="muted">Page <%= rv.page %></span>
+            <div class="hstack">
+              <% if rv.page > 1 %><%= link_to admin_provider_tab_path(@provider, "reviews", page: rv.page - 1), class: "btn" do %><%= admin_icon("chevron-left") %> Previous<% end %><% end %>
+              <% if rv.next_page %><%= link_to admin_provider_tab_path(@provider, "reviews", page: rv.page + 1), class: "btn" do %>Next <%= admin_icon("chevron-right") %><% end %><% end %>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+    </section>
+  </div>
+  <div class="branch-side">
+    <section class="card">
+      <div class="card-body pad">
+        <div class="rv-score"><b><%= rv.score ? format("%.1f", rv.score) : "—" %></b><span><%= admin_stars(rv.score.to_f.round) %><br><small class="muted"><%= pluralize(rv.shown, "shown review") %></small></span></div>
+        <div class="rv-stars">
+          <% top = [ rv.stars.values.max.to_i, 1 ].max %>
+          <% 5.downto(1) do |n| %>
+            <div class="rv-star"><span><%= n %> <%= admin_icon("star-fill") %></span><span class="ov-meter"><span style="width:<%= (rv.stars[n] * 100.0 / top).round %>%"></span></span><small><%= rv.stars[n] %></small></div>
+          <% end %>
+        </div>
+        <small class="muted">Only shown reviews count in the score clients see.</small>
+      </div>
+    </section>
+  </div>
+</div>

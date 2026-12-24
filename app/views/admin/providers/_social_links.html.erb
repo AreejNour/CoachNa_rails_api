@@ -6,4 +6,4 @@
     <dd><% if value.blank? %>Not given<% elsif (url = ProviderApp::SocialLinks.url(key, value)) %><%= link_to value, url, target: "_blank", rel: "noopener noreferrer" %><% else %><%= value %><% end %></dd>
   <% end %>
 </dl>
-<small class="muted">🔒 Clients never see these.</small>
+<small class="muted"><%= admin_icon("lock") %> Clients never see these.</small>

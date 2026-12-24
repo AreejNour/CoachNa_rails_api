@@ -1,0 +1,8 @@
+<%# One form section. Locals: icon, title, line (optional); the fields come as the block. %>
+<div class="form-sec">
+  <div class="form-sec-label">
+    <h2><span class="ico"><%= admin_icon(icon) %></span><%= title %></h2>
+    <% if local_assigns[:line].present? %><p><%= line %></p><% end %>
+  </div>
+  <div class="form-sec-body"><%= yield %></div>
+</div>

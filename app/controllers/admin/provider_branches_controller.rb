@@ -27,7 +27,7 @@ module Admin
     # Optional texts: a blank one is saved as empty.
     TEXT_FIELDS = (ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring pool_note]).freeze
 
-    before_action :load_provider
+    before_action :load_provider, except: :show
     before_action :load_branch, only: %i[edit update hide restore]
 
     def new
@@ -44,10 +44,26 @@ module Admin
         ProviderApp::CoachBranches.assign_only!(@provider)
         ProviderApp::FillBranchTimetableOrchestrator.call(provider: @provider, branch: added)
       end
-      redirect_to admin_provider_path(@provider), notice: "Branch added."
+      redirect_to admin_provider_tab_path(@provider, "branches"), notice: "Branch added."
     rescue ApiError => e
       @branch = @provider.branches.new
       render_invalid(:new, e)
+    end
+
+    # One branch: its photos, weekly times and next sessions (owner decision 2026-12-24, milestone 4). Readable for any
+    # place, also one that can no longer be edited.
+    # Query shape (approved 2026-12-24): the branch by id under its place; weekly times by availability_rules_provider_branch_idx;
+    # the next 5 open sessions by session_slots_branch_kind_start_idx; photos by provider_photos_branch_idx. No locks.
+    def show
+      @provider = Provider.find(params[:provider_id])
+      @branch = @provider.branches.find_by(id: params[:id])
+      return head(:not_found) unless @branch
+
+      @editable = Admin::ProviderEditing.editable?(@provider)
+      @photos = ProviderApp::ProviderPhotos.of(@provider, @branch).to_a
+      @rules = AvailabilityRule.where(provider_id: @provider.id, branch_id: @branch.id).includes(:coach, :sport).order(:weekday, :start_time).to_a
+      @next_sessions = SessionSlot.where(provider_id: @provider.id, branch_id: @branch.id, status: "open").where("starts_at >= ?", Time.current)
+                                  .includes(:coach).order(:starts_at).limit(5).to_a
     end
 
     def edit
@@ -60,24 +76,24 @@ module Admin
       attrs = parse_form(require_name: true, clear_description: true)
       ProviderApp::BranchParams.check_unique_name!(@provider, attrs[:name], except: @branch) if @branch.status == "active"
       @branch.update!(attrs)
-      redirect_to admin_provider_path(@provider), notice: "Branch saved."
+      redirect_to admin_provider_tab_path(@provider, "branches"), notice: "Branch saved."
     rescue ApiError => e
       render_invalid(:edit, e)
     end
 
     def hide
       unpublished = ProviderApp::BranchHiding.hide!(@provider, @branch) unless @branch.status == "hidden"
-      redirect_to admin_provider_path(@provider),
+      redirect_to admin_provider_tab_path(@provider, "branches"),
                   notice: unpublished ? "Branch hidden. Its weekly slots were unpublished." : "Branch hidden."
     rescue ApiError
-      redirect_to admin_provider_path(@provider), alert: "Can't hide the only active branch."
+      redirect_to admin_provider_tab_path(@provider, "branches"), alert: "Can't hide the only active branch."
     end
 
     def restore
       ProviderApp::BranchHiding.open!(@provider, @branch)
-      redirect_to admin_provider_path(@provider), notice: "Branch restored."
+      redirect_to admin_provider_tab_path(@provider, "branches"), notice: "Branch restored."
     rescue ApiError
-      redirect_to admin_provider_path(@provider), alert: FIELD_ERRORS[:duplicate_name]
+      redirect_to admin_provider_tab_path(@provider, "branches"), alert: FIELD_ERRORS[:duplicate_name]
     end
 
     private
@@ -86,12 +102,12 @@ module Admin
       @provider = Provider.find(params[:provider_id])
       Admin::ProviderEditing.check!(@provider)
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(@provider), alert: e.message
+      redirect_to admin_provider_tab_path(@provider, "branches"), alert: e.message
     end
 
     def load_branch
       @branch = @provider.branches.find_by(id: params[:id])
-      redirect_to admin_provider_path(@provider), alert: "Branch not found." unless @branch
+      redirect_to admin_provider_tab_path(@provider, "branches"), alert: "Branch not found." unless @branch
     end
 
     def form_params

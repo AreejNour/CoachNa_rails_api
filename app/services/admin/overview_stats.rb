@@ -17,8 +17,9 @@ module Admin
     LIST_SIZE = 5
 
     # `attention` lets a caller pass counts it already has (the sidebar badges' memoised hash).
-    def self.call(now: Time.current, attention: nil)
-      Result.new(attention: attention || attention_counts, month: month(now),
+    # `revenue` lets a caller pass [gross, commission] it already worked out (Admin::OverviewDto, same rows, same result).
+    def self.call(now: Time.current, attention: nil, revenue: nil)
+      Result.new(attention: attention || attention_counts, month: month(now, revenue),
                  latest_tickets: latest_tickets, waiting: waiting)
     end
 
@@ -34,10 +35,10 @@ module Admin
       }
     end
 
-    def self.month(now)
+    def self.month(now, known_revenue = nil)
       start = now.in_time_zone(PromoCode::TIME_ZONE).beginning_of_month
       range = start..now
-      revenue, commission = revenue(range)
+      revenue, commission = known_revenue || revenue(range)
       Month.new(
         starts_at: start,
         revenue_piastres: revenue,

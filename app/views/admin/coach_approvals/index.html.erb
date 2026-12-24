@@ -1,6 +1,25 @@
+<style>
+  .appr-note{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:18px;background:var(--brand-tint);color:var(--brand-dark);margin-bottom:16px;line-height:1.5}
+  .appr-note .i{width:20px;height:20px;color:var(--brand);flex:none}
+  .appr-note strong{font-weight:600}
+  .appr-list td.name{min-width:220px}
+  .appr-list td.academy{white-space:normal;min-width:170px}
+  .appr-list .acad{display:flex;align-items:flex-start;gap:8px}
+  .appr-list .acad .i{width:16px;height:16px;color:var(--brand);flex:none;margin-top:2px}
+  .appr-list .acad b{display:block;font-weight:500;margin-bottom:4px}
+  .appr-list td.sports{white-space:normal;min-width:110px}
+  .sport-chip{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-weight:500;margin:2px 4px 2px 0;box-sizing:border-box}
+  .appr-list td.docs .pill{gap:5px}
+  .appr-list td.docs .i{width:12px;height:12px}
+  .appr-list td.waiting span{display:block;font-weight:500}
+  .appr-list td.waiting small{display:block}
+  .appr-list td.go{text-align:right}
+  .appr-list td.go .btn .i{width:14px;height:14px}
+</style>
+
 <div class="page-head">
   <div>
-    <h1>Academy coaches to review</h1>
+    <h1>Coach approvals</h1>
     <div class="sub">Coaches of academies. Check each one; clients can book a coach once the academy's set of the sport is approved, and only your rejection stops them.</div>
   </div>
 </div>
@@ -11,21 +30,39 @@
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@coaches.size, "coach", "coaches") %>
 
-<div class="card">
+<% if @coaches.any? %>
+  <div class="appr-note" role="note"><%= admin_icon("alert") %><span><strong>Oldest first.</strong> Open a coach to check their documents, then approve or reject them.</span></div>
+<% end %>
+
+<div class="card table-card">
   <% if @coaches.empty? %>
     <div class="card-body"><p class="empty">Nobody is waiting. New coaches appear here as soon as they are added.</p></div>
   <% else %>
+    <% today = Time.current.in_time_zone(PromoCode::TIME_ZONE).to_date %>
     <div class="scroll-x">
-    <table>
-      <thead><tr><th>Coach</th><th>Academy</th><th>Sports</th><th>Waiting since</th><th></th></tr></thead>
+    <table class="prov-list appr-list">
+      <thead><tr><th>Coach</th><th>Academy</th><th>Sports</th><th>Documents</th><th>Waiting since</th><th><span class="sr-only">Action</span></th></tr></thead>
       <tbody>
         <% @coaches.each do |coach| %>
-          <tr class="clickable" data-href="<%= admin_coach_approval_path(coach) %>">
-            <td class="name"><%= coach.name %> <%= content_tag(:span, "Owner", class: "pill muted") if coach.is_owner %></td>
-            <td><%= coach.provider.name %> <%= status_pill(coach.provider.status) %></td>
-            <td><%= coach.sport_names.join(", ").presence || "—" %></td>
-            <td><small><%= coach.approval_waiting_since.in_time_zone(PromoCode::TIME_ZONE).strftime("%b %d, %Y") %></small></td>
-            <td><%= link_to("Review", admin_coach_approval_path(coach)) %></td>
+          <% path = admin_coach_approval_path(coach) %>
+          <% complete = @documents.for(coach).complete? %>
+          <% since = coach.approval_waiting_since.in_time_zone(PromoCode::TIME_ZONE) %>
+          <% days = (today - since.to_date).to_i %>
+          <tr class="clickable" data-href="<%= path %>">
+            <td class="name">
+              <div class="who-cell">
+                <span class="ov-ini"><%= coach.name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+                <div>
+                  <span class="name"><%= link_to coach.name, path %> <%= content_tag(:span, "Owner", class: "pill muted") if coach.is_owner %></span>
+                  <small class="muted">Academy coach</small>
+                </div>
+              </div>
+            </td>
+            <td class="academy"><div class="acad"><%= admin_icon("home") %><div><b><%= coach.provider.name %></b><%= status_pill(coach.provider.status) %></div></div></td>
+            <td class="sports"><% if coach.sport_names.any? %><% coach.sport_names.each do |name| %><span class="sport-chip"><%= name %></span><% end %><% else %>—<% end %></td>
+            <td class="docs"><% if complete %><span class="pill ok"><%= admin_icon("check") %>Ready to check</span><% else %><span class="pill warn"><%= admin_icon("alert") %>Documents missing</span><% end %></td>
+            <td class="waiting"><span><%= since.strftime("%b %d, %Y") %></span><small class="muted"><%= days <= 0 ? "Today" : pluralize(days, "day") %></small></td>
+            <td class="go"><%= link_to path, class: "btn #{complete ? 'primary' : 'soft'}" do %><%= complete ? "Review" : "Open" %> <%= admin_icon("arrow-right") %><% end %></td>
           </tr>
         <% end %>
       </tbody>

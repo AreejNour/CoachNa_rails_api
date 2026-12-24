@@ -3148,3 +3148,10 @@ CREATE INDEX payments_group_purchase_idx ON public.payments USING btree (group_p
 CREATE INDEX payments_group_failed_idx ON public.payments USING btree (created_at) WHERE ((purpose = 'group'::text) AND (status = 'failed'::text));
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id);
+-- Node migration 0141: indexes for the redesigned admin panel.
+CREATE INDEX payments_paid_at_idx ON public.payments USING btree (paid_at) WHERE (paid_at IS NOT NULL);
+CREATE INDEX session_slots_starts_at_idx ON public.session_slots USING btree (starts_at);
+CREATE INDEX providers_pending_idx ON public.providers USING btree (COALESCE(profile_submitted_at, created_at)) WHERE ((status)::text = 'pending_review'::text);
+CREATE INDEX subscriptions_training_created_idx ON public.subscriptions USING btree (created_at DESC, id DESC) WHERE ((partner_type)::text = 'training'::text);
+CREATE INDEX training_reviews_created_idx ON public.training_reviews USING btree (created_at DESC, id DESC);
+CREATE INDEX conversations_training_last_idx ON public.conversations USING btree (last_message_at DESC NULLS LAST, id) WHERE (kind = 'training'::text);

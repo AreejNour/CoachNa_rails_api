@@ -1,0 +1,20 @@
+<%# Compact provider header + tab bar for the provider's sub-pages (weekly times, sessions…).
+    Locals: provider, title, sub (optional), active (tab key), actions (optional HTML). %>
+<% cover = ProviderApp::ProviderPhotos.of(provider).first %>
+<div class="page-back"><%= render "admin/shared/back", path: admin_provider_path(provider), label: "Back to #{provider.name}" %><div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to provider.name, admin_provider_path(provider) %> › <%= title %></div></div>
+<div class="page-head prov-head">
+  <div class="prov-id">
+    <% if cover %>
+      <%= image_tag image_admin_provider_photo_path(provider, cover), alt: "", width: 56, height: 56, class: "prov-thumb" %>
+    <% else %>
+      <span class="prov-thumb prov-ini"><%= provider.name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+    <% end %>
+    <div>
+      <div class="muted prov-name"><%= provider.name %></div>
+      <h1><%= title %></h1>
+      <% if local_assigns[:sub].present? %><div class="sub"><%= sub %></div><% end %>
+    </div>
+  </div>
+  <% if local_assigns[:actions].present? %><div class="hstack"><%= actions %></div><% end %>
+</div>
+<%= render "admin/providers/tabs", provider: provider, active: active %>

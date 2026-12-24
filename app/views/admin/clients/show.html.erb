@@ -1,15 +1,24 @@
-<div class="crumbs"><%= link_to "Clients", admin_clients_path %> › <%= @client.full_name %></div>
+<div class="page-back"><%= render "admin/shared/back", path: admin_clients_path, label: "Back to Clients" %><div class="crumbs"><%= link_to "Clients", admin_clients_path %> › <%= @client.full_name %></div></div>
 
-<div class="page-head">
-  <div>
+<% paid_total = @payments.select { |p| %w[paid refunded].include?(p.status) }.sum { |p| p.amount_piastres - p.refunded_piastres } %>
+<div class="page-head record-head">
+  <div class="record-id">
+    <span class="record-avatar"><%= @client.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+    <div>
     <div class="hstack"><h1><%= @client.full_name %></h1> <%= status_pill(@client.shown_status) %></div>
     <div class="sub">
       Joined <%= @client.created_at.strftime("%b %d, %Y") %>
-      <% if @client.deleted_at %>· 🗑️ Deleted by the client from the app on <%= @client.deleted_at.strftime("%b %d, %Y") %>. Their private data is gone and can't be brought back.<% end %>
+      <% if @client.deleted_at %>· <%= admin_icon("bin") %> Deleted by the client from the app on <%= @client.deleted_at.strftime("%b %d, %Y") %>. Their private data is gone and can't be brought back.<% end %>
+    </div>
     </div>
   </div>
   <%= render "admin/shared/action_menu", actions: client_actions(@client), record_id: @client.id,
         return_to: request.fullpath, trigger: :button %>
+</div>
+<div class="record-stats">
+  <div class="record-stat"><span class="k">Total paid</span><span class="v"><%= egp(paid_total) %></span></div>
+  <div class="record-stat"><span class="k">Reviews written</span><span class="v"><%= @reviews_written.size %></span></div>
+  <div class="record-stat"><span class="k">Joined</span><span class="v"><%= @client.created_at.strftime("%-d %b %Y") %></span></div>
 </div>
 
 <div class="detail single">
@@ -43,7 +52,7 @@
         </span></div>
         <div class="field"><span class="k">At a glance</span><span class="v">
           <% if @current_subscription %>Current coach: <%= @current_subscription.coach&.full_name || "—" %><%= " (#{@current_subscription.coach_package.name})" if @current_subscription.coach_package %>, ends <%= @current_subscription.ends_at&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%-d %b %Y") || "—" %><% else %>No current coach<% end %>
-          · Total paid <%= egp(@payments.select { |p| %w[paid refunded].include?(p.status) }.sum { |p| p.amount_piastres - p.refunded_piastres }) %>
+          · Total paid <%= egp(paid_total) %>
           · <%= pluralize(@reviews_written.size, "review") %>
         </span></div>
       </div>

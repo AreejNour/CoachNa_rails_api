@@ -17,8 +17,10 @@
 <div class="form-row">
   <label>Languages</label>
   <input type="hidden" name="coach[languages][]" value="">
+  <div class="chip-row">
   <% ProviderApp::CoachDetails::LANGUAGES.each do |key| %>
-    <label class="check"><input type="checkbox" name="coach[languages][]" value="<%= key %>" <%= "checked" if languages.include?(key) %>> <%= key.humanize %></label>
+    <label class="chip-radio"><input type="checkbox" name="coach[languages][]" value="<%= key %>" <%= "checked" if languages.include?(key) %>><span><%= key.humanize %></span></label>
   <% end %>
+  </div>
   <small class="muted">Clients see these when they choose a coach. <%= required ? "Man or woman is required." : "All of it is optional." %></small>
 </div>

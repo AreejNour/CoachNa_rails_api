@@ -1,12 +1,29 @@
 <style>
-  .report{border-top:1px solid var(--line);padding:16px 18px;display:flex;gap:18px;flex-wrap:wrap}
-  .report:first-child{border-top:0}
-  .report .what{flex:1;min-width:280px}
-  .report .said{margin:8px 0;padding:10px 14px;border-radius:12px;background:#EEF1F0;white-space:pre-wrap;word-break:break-word;max-width:560px}
-  .report img{display:block;max-width:200px;max-height:200px;border-radius:10px;margin:8px 0}
-  .report .do{display:flex;flex-direction:column;gap:8px;min-width:190px}
-  .report .do form,.report .do .btn{width:100%}
-  .report .do .btn{text-align:center;justify-content:center}
+  .reports-card{padding:0;overflow:hidden}
+  .reports-card .card-head .head-ico{width:40px;height:40px;border-radius:12px;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .reports-card .card-head .head-ico.done{background:#F1F3F2;color:var(--muted)}
+  .reports-card .card-head h2{display:flex;align-items:center;gap:12px;margin:0;font-size:18px}
+  .reports-card .card-head .note{color:var(--muted);font-size:13px;font-weight:500}
+  .report{display:flex;flex-wrap:wrap;gap:24px;padding:24px;border-top:1px solid var(--line-soft)}
+  .report .what{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:12px}
+  .report .what-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .report .what-head strong{font-size:16px}
+  .report-ico{width:40px;height:40px;border-radius:12px;background:var(--danger-bg);color:var(--danger);display:grid;place-items:center;flex:none}
+  .report-ico .i{width:20px;height:20px}
+  .report .pill .i{width:12px;height:12px}
+  .report .said{padding:12px 16px;border-radius:16px 16px 16px 6px;background:var(--bg);border:1px solid var(--line);font-size:15px;line-height:1.55;max-width:560px;white-space:pre-wrap;word-break:break-word}
+  .report .shot{display:block;width:200px;max-width:100%}
+  .report .shot img{display:block;max-width:200px;max-height:200px;border-radius:12px}
+  .report-facts{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 12px;margin:0}
+  .report-facts dt{color:var(--muted)}
+  .report-facts dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+  .report-where{margin:0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .report-where .i{width:14px;height:14px}
+  .report-do{flex:0 1 230px;min-width:200px;display:flex;flex-direction:column;gap:10px}
+  .report-do form,.report-do .btn{width:100%}
+  .report-do .btn{justify-content:center}
+  .report-do .decided{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border-radius:16px;border:1px solid var(--line)}
+  @media (max-width:600px){.report{padding:18px}.report-facts{grid-template-columns:1fr;gap:2px}.report-facts dd{margin-bottom:6px}}
 </style>
 <div class="page-head">
   <div>
@@ -21,38 +38,58 @@
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@total, "report") %>
 
-<div class="card">
+<section class="card reports-card">
+  <div class="card-head">
+    <% if @status == "open" %>
+      <h2><span class="head-ico"><%= admin_icon("flag") %></span>To decide</h2>
+      <span class="note">Hiding asks you to confirm. Nobody in the apps sees it any more.</span>
+    <% else %>
+      <h2><span class="head-ico done"><%= admin_icon("check") %></span>Decided</h2>
+      <span class="note">The decision, who made it and when.</span>
+    <% end %>
+  </div>
   <% if @reports.empty? %>
-    <div class="card-body"><p class="empty"><%= @status == "open" ? "Nothing to decide. 🎉" : "No decided reports yet." %></p></div>
+    <div class="card-body"><p class="empty"><%= @status == "open" ? "Nothing to decide." : "No decided reports yet." %></p></div>
   <% end %>
   <% @reports.each do |report| %>
-    <div class="report">
+    <article class="report">
       <div class="what">
-        <div class="hstack">
-          <%= admin_icon(report.message? ? "chat" : "star") %> <strong><%= report.what %></strong>
-          <span class="pill danger"><%= report.reason %></span>
-          <% if report.hidden %><span class="pill muted">Hidden</span><% end %>
+        <div class="what-head">
+          <span class="report-ico"><%= admin_icon(report.message? ? "chat" : "star") %></span>
+          <strong><%= report.what %></strong>
+          <span class="pill danger"><%= admin_icon("flag") %><%= report.reason %></span>
+          <% if report.hidden %><span class="pill muted"><%= admin_icon("eye-off") %>Hidden</span><% end %>
         </div>
-        <% if report.rating %><div class="mt" aria-label="<%= report.rating %> of 5 stars"><%= "★" * report.rating %><%= "☆" * (5 - report.rating) %></div><% end %>
-        <% if report.photo %><%= link_to image_tag(admin_report_photo_path(report.id), alt: "The reported photo"), admin_report_photo_path(report.id), target: "_blank", rel: "noopener" %><% end %>
+        <% if report.rating %><div aria-label="<%= report.rating %> of 5 stars"><%= admin_stars(report.rating) %></div><% end %>
+        <% if report.photo %><%= link_to image_tag(admin_report_photo_path(report.id), alt: "The reported photo"), admin_report_photo_path(report.id), target: "_blank", rel: "noopener", class: "shot" %><% end %>
         <% if report.body.present? %><div class="said" dir="auto"><%= report.body %></div><% end %>
-        <div><strong>Written by:</strong> <%= report.author || "—" %> <span class="muted">(<%= report.author_role %>)</span></div>
-        <div><strong>Reported by:</strong> <%= report.reporter %></div>
-        <% if report.details %><div><strong>What they said:</strong> <span dir="auto"><%= report.details %></span></div><% end %>
-        <small class="muted"><%= report.provider_name %> · <%= cairo_time(report.created_at) %></small>
+        <dl class="report-facts">
+          <dt>Written by</dt><dd dir="auto"><%= report.author || "—" %> <span class="muted">(<%= report.author_role %>)</span></dd>
+          <dt>Reported by</dt><dd dir="auto"><%= report.reporter %></dd>
+          <% if report.details %><dt>What they said</dt><dd dir="auto"><%= report.details %></dd><% end %>
+        </dl>
+        <p class="report-where"><%= admin_icon("home") %><%= report.provider_name %> · <%= cairo_time(report.created_at) %></p>
       </div>
-      <div class="do">
+      <div class="report-do">
         <% if report.open? %>
-          <%= button_to "Hide the #{report.what.downcase}", admin_decide_report_path(report.id), params: { outcome: "hidden" }, method: :post, class: "btn danger",
-                        form: { onsubmit: "return confirm('Hide this #{report.what.downcase}? Nobody in the apps will see it any more.')" } %>
-          <%= button_to "It is fine, close", admin_decide_report_path(report.id), params: { outcome: "fine" }, method: :post, class: "btn" %>
+          <%= button_to admin_decide_report_path(report.id), params: { outcome: "hidden" }, method: :post, class: "btn danger",
+                        form: { data: { confirm: "Hide this #{report.what.downcase}? Nobody in the apps will see it any more." } } do %>
+            <%= admin_icon("eye-off") %> Hide the <%= report.what.downcase %>
+          <% end %>
+          <%= button_to admin_decide_report_path(report.id), params: { outcome: "fine" }, method: :post, class: "btn soft" do %>
+            <%= admin_icon("check") %> It is fine, close
+          <% end %>
         <% else %>
-          <span class="pill <%= report.outcome == "hidden" ? "danger" : "ok" %>"><%= report.result %></span>
-          <small class="muted"><%= report.admin_name %> · <%= cairo_time(report.decided_at) %></small>
+          <div class="decided">
+            <span class="pill <%= report.outcome == "hidden" ? "danger" : "ok" %>"><%= admin_icon(report.outcome == "hidden" ? "eye-off" : "check") %><%= report.result %></span>
+            <small class="muted"><%= report.admin_name %> · <%= cairo_time(report.decided_at) %></small>
+          </div>
         <% end %>
-        <%= link_to report.by_client? ? "Open the client" : "Open the place", report.by_client? ? admin_client_path(report.client_id) : admin_provider_path(report.provider_id), class: "btn" %>
+        <%= link_to report.by_client? ? admin_client_path(report.client_id) : admin_provider_path(report.provider_id), class: "btn" do %>
+          <%= admin_icon("arrow-right") %> <%= report.by_client? ? "Open the client" : "Open the place" %>
+        <% end %>
       </div>
-    </div>
+    </article>
   <% end %>
 
   <% if @total_pages > 1 %>
@@ -62,4 +99,4 @@
       <% if @page < @total_pages %><%= link_to "Next →", filters.url(page: @page + 1), class: "btn" %><% else %><span></span><% end %>
     </div>
   <% end %>
-</div>
+</section>

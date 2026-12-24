@@ -316,8 +316,12 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_includes body, "Wednesday 09:00–10:00 · Private"
     assert_includes body, "Sunday 18:00–19:00 · Group (12) · Women-only group · Padel · Maadi · Draft"
     assert_includes body, "Bring a mat"
-    assert_includes body, "+ Add weekly slot"
+    assert_includes body, "Add weekly time"
     assert_select ".lf", count: 0
+    assert_select "nav.prov-tabs a.on[aria-current=page]", text: "Weekly times"
+    assert_select "nav.prov-tabs a[href=?]", admin_provider_sessions_path(@provider), text: "Sessions"
+    assert_select ".slot-grid .slot-card", count: 2
+    assert_select ".slot-card.draft", count: 1
   end
 
   test "index for an academy groups by coach with a branch filter" do
@@ -331,7 +335,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal [ "All", "Maadi" ], css_select("a.lf-chip").map { _1.text.strip }.values_at(0, -1)
     assert_includes response.body, "Sara"
-    assert_includes response.body, "+ Add for Sara"
+    assert_includes response.body, "Add for Sara"
     assert_includes response.body, "Sunday 18:00–19:00"
     assert_includes response.body, "Tuesday 10:00–11:00"
 

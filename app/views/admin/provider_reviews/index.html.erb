@@ -1,0 +1,46 @@
+<% content_for :title, "Reviews" %>
+<div class="page-head">
+  <div>
+    <h1>Reviews</h1>
+    <div class="sub">What clients wrote about academies and private coaches, newest first</div>
+  </div>
+</div>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_provider_reviews_path(p) })
+  filters.group(:status, title: "Status", icon: "eye", value: @status, options: Admin::ProviderReviewsContext::STATUSES)
+%>
+<%= render "admin/shared/filters", filters: filters %>
+
+<div class="card table-card">
+  <% if @page.rows.empty? %>
+    <div class="card-body"><p class="empty"><%= @status || @page.page > 1 ? "No reviews match this view." : "No reviews yet." %></p><% if @page.page > 1 %><p><%= link_to filters.url(page: 1), class: "btn first-page" do %><%= admin_icon("arrow-left") %> Go to the first page<% end %></p><% end %></div>
+  <% else %>
+    <div class="scroll-x">
+      <table class="prov-list rv-table">
+        <thead><tr><th>Client</th><th>Academy or coach</th><th>Rating</th><th>Review</th><th>Status</th><th>Written</th><th class="right">Action</th></tr></thead>
+        <tbody>
+          <% @page.rows.each do |r| %>
+            <tr>
+              <td><span class="name"><%= r.client ? link_to(r.client.full_name, admin_client_path(r.client)) : "Client" %></span></td>
+              <td><%= r.provider ? link_to(r.provider.name, admin_provider_tab_path(r.provider, "reviews")) : "—" %><% if r.coach %><small class="muted">Coach <%= r.coach.name %></small><% end %></td>
+              <td><%= admin_stars(r.rating) %></td>
+              <td class="rv-body"><%= r.body.presence || tag.small("No text", class: "muted") %><% if r.tags.present? %><small class="muted"><%= Array(r.tags).map { _1.to_s.humanize }.join(" · ") %></small><% end %></td>
+              <td><%= r.status == "visible" ? tag.span("Shown", class: "pill ok") : tag.span("Hidden", class: "pill muted") %></td>
+              <td><small><%= r.created_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></small></td>
+              <td class="right"><%= render "admin/provider_reviews/visibility", review: r, return_to: request.fullpath %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <% if @page.page > 1 || @page.next_page %>
+      <div class="pager">
+        <span class="muted">Page <%= @page.page %></span>
+        <div class="hstack">
+          <% if @page.page > 1 %><%= link_to filters.url(page: @page.page - 1), class: "btn" do %><%= admin_icon("chevron-left") %> Previous<% end %><% end %>
+          <% if @page.next_page %><%= link_to filters.url(page: @page.page + 1), class: "btn" do %>Next <%= admin_icon("chevron-right") %><% end %><% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+</div>

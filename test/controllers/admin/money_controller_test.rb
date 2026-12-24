@@ -291,4 +291,92 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     end
     assert_not_equal "Session cancelled", rows["tx-first"].at_css("textarea[name=reason]").text.strip
   end
+
+  test "Download CSV gives the provider rows the page shows, with a totals line" do
+    sign_in
+    swim = Provider.create!(name: "Swim, Academy", kind: "academy", status: "approved")
+    client = Client.create!(full_name: "Csv Client", phone: "+201577700001", password_hash: "h")
+    sub = Subscription.create!(client: client, partner_type: "training", provider_id: swim.id, status: "active", price_piastres: 60_000,
+                               commission_percent: 10, commission_piastres: 6_000, starts_at: Time.current, ends_at: 30.days.from_now)
+    Payment.create!(client_id: client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 60_000,
+                    provider: "paymob", status: "paid", paid_at: Time.current)
+
+    get "/admin/money.csv"
+    assert_response :ok
+    assert_equal "text/csv", response.media_type
+    assert_match(/attachment; filename="tamareeno-money-\d{4}-\d{2}-\d{2}\.csv"/, response.headers["Content-Disposition"])
+    lines = response.body.lines.map(&:chomp)
+    assert_equal "Provider,Kind,Paid (EGP),Tamareeno (EGP),Provider share (EGP),Payments", lines[0]
+    assert_includes lines, %("Swim, Academy",academy,600.00,60.00,540.00,1)
+    assert_match(/\ATotal,,600\.00,60\.00,540\.00,1\z/, lines.last)
+
+    get "/admin/money"
+    assert_select "a[href='/admin/money.csv']", /Download CSV/
+  end
+
+  test "a place name that starts like a formula is kept as text in the CSV" do
+    sign_in
+    place = Provider.create!(name: "=HYPERLINK(\"http://x\")", kind: "academy", status: "approved")
+    client = Client.create!(full_name: "Csv Client 2", phone: "+201577700002", password_hash: "h")
+    sub = Subscription.create!(client: client, partner_type: "training", provider_id: place.id, status: "active", price_piastres: 10_000,
+                               commission_percent: 10, commission_piastres: 1_000, starts_at: Time.current, ends_at: 30.days.from_now)
+    Payment.create!(client_id: client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 10_000,
+                    provider: "paymob", status: "paid", paid_at: Time.current)
+
+    get "/admin/money.csv"
+    row = CSV.parse(response.body).find { _1[0].to_s.include?("HYPERLINK") }
+    assert_equal "'=HYPERLINK(\"http://x\")", row[0]
+  end
+
+  # Owner decisions 2026-12-24 (buttons A): This month (opens on it), Last month, Pick dates up to 3 months; the CSV follows.
+  def period_payment(name, paid_at)
+    place = Provider.create!(name: name, kind: "academy", status: "approved")
+    client = Client.create!(full_name: "P #{name}", phone: "+2015777#{rand(10_000..99_999)}", password_hash: "h")
+    sub = Subscription.create!(client: client, partner_type: "training", provider_id: place.id, status: "active", price_piastres: 10_000,
+                               commission_percent: 10, commission_piastres: 1_000, starts_at: paid_at, ends_at: paid_at + 30.days)
+    Payment.create!(client_id: client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 10_000,
+                    provider: "paymob", status: "paid", paid_at: paid_at)
+  end
+
+  def csv_names(params = {})
+    get "/admin/money.csv", params: params
+    CSV.parse(response.body).drop(1).map(&:first)
+  end
+
+  test "Money opens on this month; Last month and picked dates show those payments, and the CSV follows" do
+    sign_in
+    month = Time.current.in_time_zone(PromoCode::TIME_ZONE).beginning_of_month
+    period_payment("Now Academy", month + 1.hour)
+    period_payment("Before Academy", month - 10.days)
+    period_payment("Long Ago Academy", month - 5.months)
+
+    get "/admin/money"
+    assert_select "a[href*='period=last_month']", /Last month/
+    assert_select "a[href*='period=dates']", /Pick dates/
+    assert_includes csv_names, "Now Academy"
+    assert_not_includes csv_names, "Before Academy"
+    assert_equal [ "Before Academy" ], csv_names(period: "last_month") & [ "Now Academy", "Before Academy", "Long Ago Academy" ]
+
+    from = (month - 2.months).to_date
+    to = month.to_date
+    names = csv_names(period: "dates", from: from.iso8601, to: to.iso8601)
+    assert_includes names, "Before Academy"
+    assert_not_includes names, "Long Ago Academy"
+    get "/admin/money", params: { period: "dates", from: from.iso8601, to: to.iso8601 }
+    assert_select "form.period-dates input[type=date][name=from][value=?]", from.iso8601
+    get "/admin/money", params: { period: "last_month" }
+    assert_select "a[href=?]", "/admin/money.csv?period=last_month", text: /Download CSV/
+  end
+
+  test "picked dates longer than 3 months are refused and the page stays on this month" do
+    sign_in
+    month = Time.current.in_time_zone(PromoCode::TIME_ZONE).beginning_of_month
+    period_payment("Long Ago Academy", month - 5.months)
+    get "/admin/money", params: { period: "dates", from: (month - 6.months).to_date.iso8601, to: month.to_date.iso8601 }
+    assert_select ".flash.alert", /up to 3 months/
+    today = Time.current.in_time_zone(PromoCode::TIME_ZONE).to_date
+    assert_select "form.period-dates input[name=from][value=?]", month.to_date.iso8601
+    assert_select "form.period-dates input[name=to][value=?]", today.iso8601
+    assert_not_includes csv_names(period: "dates", from: (month - 6.months).to_date.iso8601, to: month.to_date.iso8601), "Long Ago Academy"
+  end
 end

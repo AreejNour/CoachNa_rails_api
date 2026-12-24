@@ -1,4 +1,5 @@
-<div class="crumbs"><%= link_to "Sports", admin_sports_path %> › Add</div>
+<%= render "styles" %>
+<div class="page-back"><%= render "admin/shared/back", path: admin_sports_path, label: "Back to Sports" %><div class="crumbs"><%= link_to "Sports", admin_sports_path %> › Add</div></div>
 <div class="page-head">
   <div>
     <h1><%= admin_icon("plus") %> Add a sport</h1>

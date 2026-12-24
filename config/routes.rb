@@ -239,6 +239,9 @@ Rails.application.routes.draw do
     get "chats", to: "chats#index", as: :chats
     get "chats/:id", to: "chats#show", as: :chat
     get "chats/:id/messages/:message_id/photo", to: "chats#photo", as: :chat_message_photo
+    get "provider-chats", to: "provider_chats#index", as: :provider_chats
+    get "provider-chats/:id", to: "provider_chats#show", as: :provider_chat
+    get "provider-chats/:id/messages/:message_id/photo", to: "provider_chats#photo", as: :provider_chat_message_photo
     get "support", to: "support#index", as: :support_tickets
     get "support/:id", to: "support#show", as: :support_ticket
     post "support/:id/reply", to: "support#reply", as: :reply_support_ticket
@@ -265,6 +268,8 @@ Rails.application.routes.draw do
     post "providers", to: "providers#create"
     get "providers/:id", to: "providers#show", as: :provider
     patch "providers/:id/owner", to: "providers#update_owner", as: :provider_owner
+    get "providers/:id/:tab", to: "providers#show", as: :provider_tab,
+                              constraints: { tab: /branches|coaches|packages|photos|documents|settings|reviews/ }
     post "providers/:id/owner/invite", to: "providers#resend_owner_invite", as: :provider_owner_invite
     post "providers/:id/documents", to: "providers#add_document", as: :provider_documents
     patch "providers/:id/audience", to: "providers#update_audience", as: :provider_audience
@@ -287,7 +292,7 @@ Rails.application.routes.draw do
       resources :packages, controller: "provider_packages", only: %i[new create edit update] do
         post :archive, on: :member
       end
-      resources :branches, controller: "provider_branches", only: %i[new create edit update] do
+      resources :branches, controller: "provider_branches", only: %i[new create show edit update] do
         post :hide, on: :member
         post :restore, on: :member
       end
@@ -321,6 +326,11 @@ Rails.application.routes.draw do
         post :unpublish, on: :member
       end
     end
+    get "bookings", to: "training_bookings#index", as: :bookings
+    get "provider-reviews", to: "provider_reviews#index", as: :provider_reviews
+    post "provider-reviews/:id/hide", to: "provider_reviews#hide", as: :hide_provider_review
+    post "provider-reviews/:id/show", to: "provider_reviews#show_again", as: :show_provider_review
+    get "bookings/:id", to: "training_bookings#show", as: :booking
     get "money", to: "money#index", as: :money
     post "money/:payment_id/not-double", to: "money#not_double", as: :money_not_double
     resources :promo_codes, path: "promo-codes", only: %i[index new create show edit update] do

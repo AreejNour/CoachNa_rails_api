@@ -139,6 +139,8 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_includes body, admin_reply_support_ticket_path(ticket)
     assert_includes body, admin_support_status_path(ticket)
     %w[open in_progress answered resolved closed].each { |v| assert_includes body, %(value="#{v}") }
+    assert_select "form.status-chips input[type=radio][name=status]", 5
+    assert_select "form.status-chips input[type=radio][checked]", 1
   end
 
   test "show links a patient's linked payment to its subscription" do

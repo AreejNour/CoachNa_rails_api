@@ -33,6 +33,9 @@ class Admin::SportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-sport=swimming]", /No photo/
     assert_select "a[href='/admin/sports/new']", /Add a sport/
     assert_select "a[href='/admin/sports/new'] svg use"
+    assert_select "tr[data-sport=swimming] td.order", "1"
+    assert_select "tr[data-sport=swimming] details.action-menu summary[aria-label='More for Swimming']"
+    assert_select "tr[data-sport=swimming] .action-panel a[href=?]", "/admin/sport-documents/new?sport=swimming", text: /Add a required document/
   end
 
   test "counts a sport's active documents" do
@@ -351,5 +354,98 @@ class Admin::SportsControllerTest < ActionDispatch::IntegrationTest
     end
     get "/admin/sports"
     assert_select "tr[data-sport=padel] form input[name=return_to][value='/admin/sports']"
+  end
+
+  test "the list counts the approved places teaching each sport" do
+    swim = Sport.find_by!(key: "swimming")
+    2.times { |n| ProviderSport.create!(provider: Provider.create!(name: "Swim #{n}", kind: "academy", status: "approved"), sport: swim) }
+    ProviderSport.create!(provider: Provider.create!(name: "Waiting swim", kind: "academy", status: "pending_review"), sport: swim)
+    get "/admin/sports"
+    assert_select "tr[data-sport=swimming] td.providers", /\b#{ProviderSport.joins(:provider).where(sport: swim, providers: { status: "approved" }).count}\b/
+    assert_select "tr[data-sport=yoga] td.providers", /None yet|\d/
+  end
+
+  test "the list has the shared search and All / Shown / Hidden with their counts" do
+    Sport.where(key: "padel").update_all(shown: false)
+    get "/admin/sports"
+    all = rows.size
+    hidden = css_select("tbody tr[data-sport] .pill").count { _1.text.include?("Hidden") }
+    assert_select ".lf form.lf-search[action='/admin/sports'] input[type=search][name=q][placeholder=?]", "Search a sport, in English or Arabic"
+    assert_select ".lf-panel a.lf-chip.on[href='/admin/sports?filters=open']", text: /\AAll #{all}\z/
+    assert_select ".lf-panel a.lf-chip[href='/admin/sports?filters=open&shown=shown']", text: /\AShown #{all - hidden}\z/
+    assert_select ".lf-panel a.lf-chip[href='/admin/sports?filters=open&shown=hidden']", text: /\AHidden #{hidden}\z/
+    assert_select ".lf-results", "#{all} sports"
+  end
+
+  test "Shown and Hidden narrow the rows, the search finds a sport by its English or Arabic name, and the order stays the apps' order" do
+    Sport.where(key: "padel").update_all(shown: false)
+    get "/admin/sports?shown=hidden"
+    assert_includes rows.map { _1["data-sport"] }, "padel"
+    assert_not_includes rows.map { _1["data-sport"] }, "swimming"
+    assert_select "a.lf-tag", /Hidden/
+    get "/admin/sports?shown=shown"
+    assert_includes rows.map { _1["data-sport"] }, "swimming"
+    assert_not_includes rows.map { _1["data-sport"] }, "padel"
+    get "/admin/sports?q=SWIM"
+    assert_equal [ "swimming" ], rows.map { _1["data-sport"] }
+    assert_select "tr[data-sport=swimming] td.order", "1"
+    get "/admin/sports", params: { q: Sport.find_by!(key: "swimming").name_ar }
+    assert_equal [ "swimming" ], rows.map { _1["data-sport"] }
+    get "/admin/sports?q=padel"
+    assert_select "tr[data-sport=padel] td.order", (Sport.order(:position).pluck(:key).index("padel") + 1).to_s
+    assert_select "tr[data-sport=padel] form input[name=return_to][value='/admin/sports']"
+    get "/admin/sports?q=zzzz"
+    assert_select "table", 0
+    assert_select "p.empty", "No sports match this view."
+  end
+
+  test "each row names the sport as a link, shows For clients before the documents, and the page explains Hide" do
+    get "/admin/sports"
+    assert_equal [ "Order", "Sport", "For clients", "Required documents", "Providers", "Actions" ], css_select("thead th").map { _1.text.strip }
+    assert_select "tr[data-sport=swimming] a.who[href='/admin/sports/swimming'] .name", "Swimming"
+    assert_select "tr[data-sport=swimming] a.btn[href='/admin/sports/swimming'] svg use[href='#i-chevron-right']"
+    assert_select "p.sports-note svg use[href='#i-alert']"
+    assert_select "p.sports-note", /Hiding a sport hides it from clients only\. Coaches can still choose it\./
+  end
+
+  test "a sport's page: status next to the title, a photo card with the name on the picture, names and icon as a form section, and documents with icons" do
+    sport_document("Padel licence", sport: "padel")
+    sport_document("Padel card", sport: "padel", clients: true)
+    get "/admin/sports/padel"
+    assert_select ".page-head .title-row h1", /Padel/
+    assert_select ".page-head .title-row .pill.ok", /Shown to clients/
+    assert_select ".sport-hero .sport-hero-pic .sport-tile svg use[href='#i-sport-#{padel.icon}']"
+    assert_select ".sport-hero .sport-hero-pic .sport-hero-name", "Padel"
+    assert_select ".sport-hero h2 .ico svg use[href='#i-image']"
+    assert_select ".sport-hero form[action='/admin/sport-photos/padel'] label.btn input[type=file][name='sport_photo[image]']"
+    assert_select ".form-sec .form-sec-label h2", /Names and icon/
+    assert_select ".form-sec .form-sec-label p", /The key stays padel whatever the names/
+    assert_select "label.icon-pick input[type=radio][name='sport[icon]'][value='#{padel.icon}'][checked]"
+    assert_select ".docs-card .card-head h2 .ico svg use[href='#i-doc']"
+    assert_select ".docs-card .hint", /What coaches of this sport must send/
+    assert_select ".docs-card tbody tr .doc-ico svg use[href='#i-doc']", 2
+    assert_select ".docs-card tbody tr .pill", /Clients see it/
+    assert_select ".docs-card tbody tr .pill", /Only our team/
+  end
+
+  test "a sport with a photo shows it large with its name on it, and Replace" do
+    patch "/admin/sport-photos/padel", params: { sport_photo: { image: photo } }
+    get "/admin/sports/padel"
+    assert_select ".sport-hero .sport-hero-pic img[src^='/admin/sport-photos/padel/image']"
+    assert_select ".sport-hero .sport-hero-pic .sport-hero-name", "Padel"
+  end
+
+  test "the add form is one card of three sections, a photo drop area, boxed document rows and a bar that says nothing is saved yet" do
+    get "/admin/sports/new"
+    assert_equal [ "Sport", "Photo", "Required documents" ], css_select("form .card .form-sec .form-sec-label h2").map { _1.text.strip }
+    assert_select ".form-sec-label p", /Names clients and coaches see/
+    assert_select ".form-sec label.drop input[type=file][name='sport[photo]']"
+    assert_select ".form-sec label.drop", /Choose a photo \(optional\)/
+    assert_select "template#document-template .document-row.doc-box label.tick-inline input[value=academy_coach]"
+    assert_select "template#document-template .document-row .in-ico input[name$='[name_en]']"
+    assert_select "button#add-document.btn.soft"
+    assert_select "form .save-bar", /Nothing is saved until you press Add sport/
+    assert_select "form .save-bar a[href='/admin/sports']", /Cancel/
+    assert_select "form .save-bar button[type=submit]", /Add sport/
   end
 end

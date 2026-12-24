@@ -1,0 +1,18 @@
+<%# The provider's sections. Each tab has its own address; Weekly times and Sessions are their own pages. %>
+<% tabs = [
+     [ :overview, "Overview", admin_provider_path(provider) ],
+     [ :branches, "Branches", admin_provider_tab_path(provider, "branches") ],
+     [ :coaches, "Coaches", admin_provider_tab_path(provider, "coaches") ],
+     [ :packages, "Packages", admin_provider_tab_path(provider, "packages") ],
+     [ :schedule, "Weekly times", admin_provider_schedule_path(provider) ],
+     [ :sessions, "Sessions", admin_provider_sessions_path(provider) ],
+     [ :reviews, "Reviews", admin_provider_tab_path(provider, "reviews") ],
+     [ :photos, "Photos", admin_provider_tab_path(provider, "photos") ],
+     [ :documents, "Documents", admin_provider_tab_path(provider, "documents") ],
+     [ :settings, "Settings", admin_provider_tab_path(provider, "settings") ]
+   ].reject { |key, *| key == :coaches && provider.kind != "academy" } %>
+<nav class="prov-tabs" aria-label="Provider sections">
+  <% tabs.each do |key, label, href| %>
+    <%= link_to label, href, class: ("on" if key == active), "aria-current": ("page" if key == active) %>
+  <% end %>
+</nav>

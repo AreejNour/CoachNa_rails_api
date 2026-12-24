@@ -1,3 +1,2 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › New branch</div>
-<div class="page-head"><h1>New branch</h1></div>
+<%= render "admin/providers/head", provider: @provider, title: "New branch", active: :branches %>
 <%= render "form", url: admin_provider_branches_path(@provider), method: :post %>

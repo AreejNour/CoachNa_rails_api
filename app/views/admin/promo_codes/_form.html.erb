@@ -1,3 +1,35 @@
+<style>
+  fieldset.bare{border:0;padding:0;margin-left:0;margin-right:0;min-width:0}
+  fieldset.bare legend{font-size:13px;font-weight:600;margin:0 0 6px;padding:0}
+  form p.hint,form span.hint{display:block;margin:0 0 14px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .icon-in,.unit-in{position:relative}
+  .icon-in > .i{position:absolute;left:14px;top:15px;width:18px;height:18px;color:var(--muted);pointer-events:none}
+  .icon-in input{padding-left:42px}
+  .icon-in input:disabled{background:var(--bg);color:var(--muted)}
+  .unit-in .u{position:absolute;right:14px;top:14px;font-size:13px;font-weight:500;color:var(--muted);pointer-events:none}
+  .unit-in input{padding-right:52px}
+  .switch-row,.opt-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px}
+  .switch-row label{margin:0}
+  .switch-row label small{display:block;font-weight:400;margin-top:2px}
+  .opt-row label small{display:block;font-weight:400;margin:2px 0 0 26px}
+  .switch-input{appearance:none;-webkit-appearance:none;position:relative;width:52px;height:30px;border-radius:15px;background:var(--line-strong);cursor:pointer;flex:none;margin:0;transition:background .16s}
+  .switch-input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .16s}
+  .switch-input:checked{background:var(--brand)}
+  .switch-input:checked::after{transform:translateX(22px)}
+  .switch-input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+  .client-search{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .client-search .icon-in{flex:1 1 240px}
+  .client-search .btn{min-height:48px}
+  .client-pick{list-style:none;margin:12px 0 0;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .client-pick li{padding:10px 14px;border-top:1px solid var(--line-soft)}
+  .client-pick li:first-child{border-top:0}
+  .client-pick-head{background:var(--bg);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .client-pick label{margin:0}
+  form [hidden]{display:none!important}
+  .save-bar{margin-top:28px}
+  .save-bar a.save-bar-undo{text-decoration:none}
+  @media (max-width:520px){ .save-bar-ico{display:none} .save-bar-text{font-size:13px} }
+</style>
 <% f = @form %>
 <% if @code.errors.any? %>
   <div class="flash alert" role="alert">
@@ -11,112 +43,124 @@
 <%= render "loss_warning", loss: @loss %>
 
 <%= form_with url: url, method: method, scope: :promo_code do %>
-  <div class="detail">
-    <div class="card">
-      <div class="card-head"><h2>Code</h2></div>
-      <div class="card-body pad">
-        <div class="form-row">
-          <label for="promo_code_code">Code</label>
-          <% if @code.persisted? %>
-            <input type="text" id="promo_code_code" value="<%= @code.code_in_database %>" disabled>
-            <small class="muted">The code text can't change once created.</small>
-          <% else %>
-            <input type="text" id="promo_code_code" name="promo_code[code]" value="<%= f[:code] %>" maxlength="20"
-                   placeholder="SUMMER50" required style="text-transform:uppercase">
-            <small class="muted">3–20 letters or digits. Never reused or renamed once created.</small>
+  <div class="card">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "tag", title: "Code", line: "What clients type at checkout." } do %>
+      <div class="form-row">
+        <label for="promo_code_code">Code</label>
+        <% if @code.persisted? %>
+          <div class="icon-in"><%= admin_icon("lock") %><input type="text" id="promo_code_code" value="<%= @code.code_in_database %>" disabled></div>
+          <small class="muted">The code text can't change once created.</small>
+        <% else %>
+          <div class="icon-in"><%= admin_icon("tag") %><input type="text" id="promo_code_code" name="promo_code[code]" value="<%= f[:code] %>" maxlength="20"
+                 placeholder="SUMMER50" required style="text-transform:uppercase"></div>
+          <small class="muted">3–20 letters or digits. Never reused or renamed once created.</small>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "coin", title: "Discount", line: "Tamareeno pays it, so check for losses before you save." } do %>
+      <fieldset class="form-row bare">
+        <legend>Kind</legend>
+        <div class="chip-row">
+          <% { "percent" => "Percent off", "fixed" => "Fixed amount off (EGP)" }.each do |value, label| %>
+            <label class="chip-radio"><input type="radio" name="promo_code[kind]" value="<%= value %>" <%= "checked" if (f[:kind].to_s == "fixed" ? "fixed" : "percent") == value %>><span><%= label %></span></label>
           <% end %>
         </div>
-        <div class="form-row">
-          <label for="promo_code_kind">Kind</label>
-          <select id="promo_code_kind" name="promo_code[kind]">
-            <option value="percent" <%= "selected" if f[:kind] == "percent" %>>Percent off</option>
-            <option value="fixed" <%= "selected" if f[:kind] == "fixed" %>>Fixed amount off (EGP)</option>
-          </select>
-        </div>
+      </fieldset>
+      <div class="form-pair">
         <div class="form-row">
           <label for="promo_code_value">Value</label>
-          <input type="text" id="promo_code_value" name="promo_code[value]" value="<%= f[:value] %>" required inputmode="decimal">
+          <div class="unit-in"><input type="text" id="promo_code_value" name="promo_code[value]" value="<%= f[:value] %>" required inputmode="decimal"><span class="u" id="promo_value_unit"><%= f[:kind].to_s == "fixed" ? "EGP" : "%" %></span></div>
           <small class="muted">Percent: a whole number 1–99. Fixed: EGP, at least 1, leaving at least EGP 10 on the dearest active package.</small>
         </div>
         <div class="form-row">
-          <label for="promo_code_max_discount_egp">Discount cap (EGP, percent codes only)</label>
-          <input type="text" id="promo_code_max_discount_egp" name="promo_code[max_discount_egp]" value="<%= f[:max_discount_egp] %>" inputmode="decimal">
+          <label for="promo_code_max_discount_egp">Discount cap</label>
+          <div class="unit-in"><input type="text" id="promo_code_max_discount_egp" name="promo_code[max_discount_egp]" value="<%= f[:max_discount_egp] %>" inputmode="decimal" placeholder="No cap"><span class="u">EGP</span></div>
+          <small class="muted">Percent codes only.</small>
+        </div>
+      </div>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "calendar", title: "When and how often", line: "Dates are in Cairo time." } do %>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="promo_code_starts_at">Starts (Cairo time)</label>
+          <input type="datetime-local" id="promo_code_starts_at" name="promo_code[starts_at]" value="<%= f[:starts_at] %>">
         </div>
         <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="promo_code_starts_at">Starts (Cairo time)</label>
-              <input type="datetime-local" id="promo_code_starts_at" name="promo_code[starts_at]" value="<%= f[:starts_at] %>">
-            </div>
-            <div>
-              <label for="promo_code_ends_at">Ends (Cairo time)</label>
-              <input type="datetime-local" id="promo_code_ends_at" name="promo_code[ends_at]" value="<%= f[:ends_at] %>">
-            </div>
-          </div>
-          <small class="muted">Leave Starts empty to start now, and Ends empty for no end date.</small>
+          <label for="promo_code_ends_at">Ends (Cairo time)</label>
+          <input type="datetime-local" id="promo_code_ends_at" name="promo_code[ends_at]" value="<%= f[:ends_at] %>">
         </div>
+      </div>
+      <p class="hint form-row">Leave Starts empty to start now, and Ends empty for no end date.</p>
+      <div class="form-pair">
         <div class="form-row">
           <label for="promo_code_max_uses">Total paid uses limit</label>
-          <input type="number" id="promo_code_max_uses" name="promo_code[max_uses]" value="<%= f[:max_uses] %>" min="1" max="1000000" step="1">
+          <div class="icon-in"><%= admin_icon("users") %><input type="number" id="promo_code_max_uses" name="promo_code[max_uses]" value="<%= f[:max_uses] %>" min="1" max="1000000" step="1" placeholder="No limit"></div>
         </div>
         <div class="form-row">
           <label for="promo_code_max_uses_per_client">Uses per client</label>
-          <input type="number" id="promo_code_max_uses_per_client" name="promo_code[max_uses_per_client]" value="<%= f[:max_uses_per_client] %>" min="1" max="1000000" step="1">
+          <div class="icon-in"><%= admin_icon("user") %><input type="number" id="promo_code_max_uses_per_client" name="promo_code[max_uses_per_client]" value="<%= f[:max_uses_per_client] %>" min="1" max="1000000" step="1" placeholder="No limit"></div>
           <small class="muted">Empty means no limit. 1 = once per client.</small>
         </div>
-        <div class="form-row">
-          <input type="hidden" name="promo_code[active]" value="0">
-          <label class="check"><input type="checkbox" name="promo_code[active]" value="1" <%= "checked" if f[:active] == "1" || f[:active] == true %>> Active</label>
-        </div>
       </div>
-    </div>
+      <div class="form-row switch-row">
+        <label for="promo_code_active"><b>Active</b><small class="muted">Clients can use the code while it is in its dates</small></label>
+        <input type="hidden" name="promo_code[active]" value="0">
+        <input type="checkbox" role="switch" class="switch-input" id="promo_code_active" name="promo_code[active]" value="1" <%= "checked" if f[:active] == "1" || f[:active] == true %>>
+      </div>
+    <% end %>
 
-    <div class="card">
-      <div class="card-head"><h2>Who and what it applies to</h2></div>
-      <div class="card-body pad">
-        <div class="form-row">
-          <label for="promo_code_applies_to">Works on</label>
-          <select id="promo_code_applies_to" name="promo_code[applies_to]">
-            <% AdminHelper::PROMO_SERVICE_LABELS.each do |service, label| %>
-              <option value="<%= service %>" <%= "selected" if (f[:applies_to].presence || "nutrition") == service %>><%= label %></option>
-            <% end %>
-          </select>
-          <small class="muted">Choosing one coach or package is for nutrition codes only.</small>
-        </div>
-        <div class="form-row" data-nutrition-only>
-          <label for="promo_code_restrict_coach_id">Coach</label>
-          <select id="promo_code_restrict_coach_id" name="promo_code[restrict_coach_id]">
-            <option value="">Any coach</option>
-            <% @coaches.each do |coach| %>
-              <option value="<%= coach.id %>" <%= "selected" if f[:restrict_coach_id].to_s == coach.id %>><%= coach.full_name %><%= " (#{coach.status.humanize.downcase})" unless coach.status == "approved" %></option>
-            <% end %>
-          </select>
-        </div>
-        <div class="form-row" data-nutrition-only>
-          <label for="promo_code_restrict_package_id">Package</label>
-          <select id="promo_code_restrict_package_id" name="promo_code[restrict_package_id]">
-            <option value="">Any package</option>
-            <% @packages.each do |pkg| %>
-              <option value="<%= pkg.id %>" data-coach-id="<%= pkg.coach_id %>" <%= "selected" if f[:restrict_package_id].to_s == pkg.id %>>
-                <%= pkg.coach.full_name %> — <%= pkg.name %> (<%= egp(pkg.price_piastres) %>, <%= pkg.duration_days %> days)<%= " (inactive)" unless pkg.is_active %>
-              </option>
-            <% end %>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="promo_code_min_price_egp">Minimum package price (EGP)</label>
-          <input type="text" id="promo_code_min_price_egp" name="promo_code[min_price_egp]" value="<%= f[:min_price_egp] %>" inputmode="decimal">
-        </div>
-        <div class="form-row">
-          <input type="hidden" name="promo_code[new_patients_only]" value="0">
-          <label class="check"><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New clients only (no paid subscription yet)</label>
-        </div>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "Who and what it applies to", line: "Limit the code to bigger packages, first-time clients or named accounts." } do %>
+      <div class="form-row">
+        <label for="promo_code_applies_to">Works on</label>
+        <select id="promo_code_applies_to" name="promo_code[applies_to]">
+          <% AdminHelper::PROMO_SERVICE_LABELS.each do |service, label| %>
+            <option value="<%= service %>" <%= "selected" if (f[:applies_to].presence || "nutrition") == service %>><%= label %></option>
+          <% end %>
+        </select>
+        <small class="muted">Choosing one coach or package is for nutrition codes only.</small>
+      </div>
+      <div class="form-row" data-nutrition-only>
+        <label for="promo_code_restrict_coach_id">Coach</label>
+        <select id="promo_code_restrict_coach_id" name="promo_code[restrict_coach_id]">
+          <option value="">Any coach</option>
+          <% @coaches.each do |coach| %>
+            <option value="<%= coach.id %>" <%= "selected" if f[:restrict_coach_id].to_s == coach.id %>><%= coach.full_name %><%= " (#{coach.status.humanize.downcase})" unless coach.status == "approved" %></option>
+          <% end %>
+        </select>
+      </div>
+      <div class="form-row" data-nutrition-only>
+        <label for="promo_code_restrict_package_id">Package</label>
+        <select id="promo_code_restrict_package_id" name="promo_code[restrict_package_id]">
+          <option value="">Any package</option>
+          <% @packages.each do |pkg| %>
+            <option value="<%= pkg.id %>" data-coach-id="<%= pkg.coach_id %>" <%= "selected" if f[:restrict_package_id].to_s == pkg.id %>>
+              <%= pkg.coach.full_name %> — <%= pkg.name %> (<%= egp(pkg.price_piastres) %>, <%= pkg.duration_days %> days)<%= " (inactive)" unless pkg.is_active %>
+            </option>
+          <% end %>
+        </select>
+      </div>
+      <div class="form-row" style="max-width:260px">
+        <label for="promo_code_min_price_egp">Minimum package price</label>
+        <div class="unit-in"><input type="text" id="promo_code_min_price_egp" name="promo_code[min_price_egp]" value="<%= f[:min_price_egp] %>" inputmode="decimal" placeholder="No minimum"><span class="u">EGP</span></div>
+      </div>
+      <div class="form-row opt-row">
+        <input type="hidden" name="promo_code[new_patients_only]" value="0">
+        <label class="check"><input type="checkbox" name="promo_code[new_patients_only]" value="1" <%= "checked" if f[:new_patients_only] == "1" %>> New clients only <small class="muted">No paid subscription yet</small></label>
+      </div>
 
-        <div class="form-row">
-          <label>Specific clients</label>
-          <small class="muted">Empty means anyone. Otherwise only the ticked accounts can use the code.</small>
-          <input type="hidden" name="promo_code[client_ids][]" value="">
-          <ul class="doc-list">
+      <div class="form-row">
+        <label for="promo_code_client_q">Specific clients</label>
+        <small class="muted">Empty means anyone. Otherwise only the ticked accounts can use the code.</small>
+        <input type="hidden" name="promo_code[client_ids][]" value="">
+        <div class="client-search">
+          <div class="icon-in"><%= admin_icon("search") %><input type="text" id="promo_code_client_q" name="promo_code[client_q]" value="<%= @client_q %>" placeholder="Search name or phone"></div>
+          <button type="submit" name="search_clients" value="1" class="btn soft"><%= admin_icon("search") %> Search clients</button>
+        </div>
+        <% if @selected_clients.any? || @client_results.any? %>
+          <ul class="client-pick">
+            <li class="client-pick-head"><%= @selected_clients.size %> ticked<% if @client_results.any? %> · <%= @client_results.size %> found<% end %></li>
             <% @selected_clients.each do |client| %>
               <li><label class="check"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>" checked> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
             <% end %>
@@ -124,22 +168,24 @@
               <li><label class="check"><input type="checkbox" name="promo_code[client_ids][]" value="<%= client.id %>"> <%= client.full_name %> <small class="muted"><%= client.phone %></small></label></li>
             <% end %>
           </ul>
-          <% if params[:search_clients].present? && @client_q.present? && @client_results.empty? %>
-            <p class="muted">No other clients match “<%= @client_q %>”.</p>
-          <% end %>
-          <div class="hstack mt">
-            <input type="text" name="promo_code[client_q]" value="<%= @client_q %>" placeholder="Search name or phone">
-            <button type="submit" name="search_clients" value="1" class="btn">Search clients</button>
-          </div>
-        </div>
+        <% end %>
+        <% if params[:search_clients].present? && @client_q.present? && @client_results.empty? %>
+          <p class="muted">No other clients match “<%= @client_q %>”.</p>
+        <% end %>
       </div>
-    </div>
+    <% end %>
   </div>
 
   <div class="hstack mt">
-    <button type="submit" name="preview" value="1" class="btn">Check for losses</button>
-    <button type="submit" class="btn primary">Save</button>
-    <%= link_to "Cancel", @code.persisted? ? admin_promo_code_path(@code) : admin_promo_codes_path, class: "btn" %>
+    <button type="submit" name="preview" value="1" class="btn soft"><%= admin_icon("eye") %> Check for losses</button>
+    <span class="hint" style="margin:0">Shows the warning above without saving.</span>
+  </div>
+
+  <div class="save-bar" role="region" aria-label="Save">
+    <span class="save-bar-ico"><%= admin_icon("alert") %></span>
+    <span class="save-bar-text">Nothing is saved until you press Save</span>
+    <%= link_to "Cancel", @code.persisted? ? admin_promo_code_path(@code) : admin_promo_codes_path, class: "btn save-bar-undo" %>
+    <button type="submit" class="btn save-bar-go"><%= admin_icon("check") %> Save</button>
   </div>
 <% end %>
 
@@ -166,6 +212,12 @@
       if (!nutrition) { coach.value = ""; pkg.value = ""; }
     }
     service.addEventListener("change", showRestrictions);
+
+    // The value's unit follows the kind.
+    var unit = document.getElementById("promo_value_unit");
+    document.querySelectorAll("input[name='promo_code[kind]']").forEach(function (radio) {
+      radio.addEventListener("change", function () { unit.textContent = radio.value === "fixed" ? "EGP" : "%"; });
+    });
     showRestrictions();
     filterPackages();
   })();

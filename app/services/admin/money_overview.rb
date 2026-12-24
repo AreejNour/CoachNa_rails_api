@@ -18,9 +18,10 @@ module Admin
                          :coach_count, :provider_count, :subscription_count)
     Overview = Data.define(:totals, :coaches, :providers)
 
-    def self.call
-      nutrition, training = shares(payments).partition { _1[:coach_id] }
-      training += group_shares
+    # `range` (half open, e.g. a Cairo month): only payments paid then, read one by one (period_shares). nil: every payment.
+    def self.call(range: nil)
+      nutrition, training = (range ? period_shares(range) : shares(payments)).partition { _1[:coach_id] }
+      training += group_shares(range)
       coaches = rows(nutrition, :coach_id) do |share, sums|
         CoachRow.new(coach_id: share[:coach_id], coach_name: share[:coach_name], **sums)
       end
@@ -59,6 +60,33 @@ module Admin
         gross, kept = Payment.net_of_refunds(gross: amount, commission: commission, amount: amount, refunded: refunded_sum.to_i)
         { coach_id: coach_id, coach_name: coach_name, provider_id: provider_id, provider_name: provider_name,
           provider_kind: provider_kind, gross: gross, commission: kept }
+      end
+    end
+
+    # Query shape for a period, owner decision A 2026-12-24 (https://claude.ai/artifact/HLbwWm3UeCNhx8xAhpcAti): the period's
+    # paid payments by payments_paid_at_idx, each one's subscription, coach, place and refunds looked up by id (LATERAL …
+    # OFFSET 0, as Admin::OverviewContext), so no table is read whole; 0.15 s for a month of 19,600 payments on large data.
+    # The same numbers as `shares(payments.where(paid_at: range))` (test/services/admin/money_overview_period_test.rb).
+    PERIOD_SQL = <<~SQL.freeze
+      SELECT c.id AS coach_id, c.full_name AS coach_name, pr.id AS provider_id, pr.name AS provider_name, pr.kind AS provider_kind,
+             p.amount_piastres, COALESCE(s.commission_piastres, 0) AS commission, COALESCE(r.refunded, 0) AS refunded
+      FROM payments p
+      LEFT JOIN LATERAL (SELECT x.coach_id, x.provider_id, x.commission_piastres FROM subscriptions x
+                         WHERE x.id = p.subscription_id OFFSET 0) s ON true
+      LEFT JOIN LATERAL (SELECT x.id, x.full_name FROM coaches x WHERE x.id = s.coach_id OFFSET 0) c ON true
+      LEFT JOIN LATERAL (SELECT x.id, x.name, x.kind FROM providers x WHERE x.id = s.provider_id OFFSET 0) pr ON true
+      LEFT JOIN LATERAL (SELECT SUM(x.amount_piastres) AS refunded FROM payment_refunds x WHERE x.payment_id = p.id) r ON true
+      WHERE p.purpose = 'subscription' AND p.status = 'paid' AND p.refund_needed_at IS NULL
+        AND p.paid_at >= :from AND p.paid_at < :to
+    SQL
+
+    def self.period_shares(range)
+      sql = ActiveRecord::Base.sanitize_sql_array([ PERIOD_SQL, { from: range.begin, to: range.end } ])
+      ActiveRecord::Base.connection.select_all(sql, "MoneyOverview").map do |r|
+        amount = r["amount_piastres"].to_i
+        gross, kept = Payment.net_of_refunds(gross: amount, commission: r["commission"].to_i, amount: amount, refunded: r["refunded"].to_i)
+        { coach_id: r["coach_id"], coach_name: r["coach_name"], provider_id: r["provider_id"], provider_name: r["provider_name"],
+          provider_kind: r["provider_kind"], gross: gross, commission: kept }
       end
     end
 

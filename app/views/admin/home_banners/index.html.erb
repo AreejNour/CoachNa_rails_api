@@ -4,7 +4,7 @@
     <h1>Home banners</h1>
     <div class="sub"><%= pluralize(@banners.size, "banner") %> · <%= @live_counts["client"] %> live for clients · <%= @live_counts["coach"] %> live for coaches · the photo carousel at the top of the client and coach apps' Home</div>
   </div>
-  <%= link_to "New banner", new_admin_home_banner_path, class: "btn primary" %>
+  <%= link_to new_admin_home_banner_path, class: "btn primary" do %><%= admin_icon("plus") %> New banner<% end %>
 </div>
 
 <% if @live_counts["client"] > HomeBanner::MAX_LIVE %>
@@ -18,55 +18,49 @@
   </div>
 <% end %>
 
-<div class="hstack" style="margin-bottom:12px">
-  <%= link_to "All", admin_home_banners_path, class: "btn#{' primary' if @audience.nil?}" %>
-  <% HomeBanner::AUDIENCE_LABELS.each do |value, label| %>
-    <%= link_to label, admin_home_banners_path(audience: value), class: "btn#{' primary' if @audience == value}" %>
-  <% end %>
-</div>
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_home_banners_path(p) })
+  filters.group(:audience, title: "Audience", icon: "users", value: @audience, options: HomeBanner::AUDIENCE_LABELS)
+%>
+<%= render "admin/shared/filters", filters: filters %>
 
-<div class="card">
+<div class="card banner-wrap">
   <% if @banners.empty? %>
     <div class="card-body"><p class="empty">No banners yet. Home shows no carousel until you add one.</p></div>
   <% else %>
-    <div class="scroll-x">
-    <table>
-      <thead>
-        <tr><th>Order</th><th>Audience</th><th>Photo</th><th>Headline</th><th>Opens</th><th>Dates (Cairo)</th><th>Status</th><th class="right">Actions</th></tr>
-      </thead>
-      <tbody>
-        <% @banners.each do |banner| %>
-          <% status = banner.status(now) %>
-          <% same = @banners.select { |other| other.audience == banner.audience } %>
-          <% i = same.index(banner) %>
-          <tr>
-            <td>
-              <div class="hstack">
-                <%= button_to "↑", move_up_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i.zero?, "aria-label": "Move #{banner.title_en} up" %>
-                <%= button_to "↓", move_down_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i == same.size - 1, "aria-label": "Move #{banner.title_en} down" %>
-              </div>
-            </td>
-            <td><small><%= HomeBanner::AUDIENCE_LABELS[banner.audience] %></small></td>
-            <td><%= image_tag image_admin_home_banner_path(banner), alt: "", width: 120, height: 68, style: "object-fit:cover;border-radius:8px;display:block" %></td>
-            <td>
-              <span class="name"><%= banner.title_en %></span><br>
-              <small class="muted" dir="rtl"><%= banner.title_ar %></small>
-            </td>
-            <td><small><%= banner.target_label %></small></td>
-            <td><small><%= home_banner_dates(banner) %></small></td>
-            <td><%= home_banner_status_pill(status) %></td>
-            <td class="right">
-              <div class="hstack" style="justify-content:flex-end">
-                <%= link_to "Edit", edit_admin_home_banner_path(banner), class: "btn" %>
-                <%= button_to banner.active ? "Switch off" : "Switch on", toggle_admin_home_banner_path(banner), method: :post, class: "btn" %>
-                <%= button_to "Delete", admin_home_banner_path(banner), method: :delete, class: "btn danger",
-                              form: { onsubmit: "return confirm('Delete this banner and its photo?')" } %>
-              </div>
-            </td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
+    <div class="banner-grid">
+      <% @banners.each do |banner| %>
+        <% status = banner.status(now) %>
+        <% same = @banners.select { |other| other.audience == banner.audience } %>
+        <% i = same.index(banner) %>
+        <article class="banner-card<%= ' off' unless status == 'live' %>">
+          <div class="banner-photo">
+            <%= image_tag image_admin_home_banner_path(banner), alt: "" %>
+            <span class="banner-pos"><%= i + 1 %></span>
+          </div>
+          <div class="banner-body">
+            <div class="hstack between">
+              <span class="banner-aud"><%= admin_icon(banner.audience == "coach" ? "users" : "user") %> <%= HomeBanner::AUDIENCE_LABELS[banner.audience] %></span>
+              <%= home_banner_status_pill(status) %>
+            </div>
+            <p class="name"><%= banner.title_en %></p>
+            <p class="muted banner-ar" dir="rtl"><%= banner.title_ar %></p>
+            <p class="banner-meta"><%= admin_icon("arrow-right") %> <%= banner.target_label %> · <%= admin_icon("calendar") %> <%= home_banner_dates(banner) %></p>
+          </div>
+          <div class="banner-actions">
+            <div class="hstack">
+              <%= button_to move_up_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i.zero?, "aria-label": "Move #{banner.title_en} up" do %><%= admin_icon("chevron-up") %><% end %>
+              <%= button_to move_down_admin_home_banner_path(banner), method: :post, class: "btn", disabled: i == same.size - 1, "aria-label": "Move #{banner.title_en} down" do %><%= admin_icon("chevron-down") %><% end %>
+            </div>
+            <div class="hstack">
+              <%= link_to "Edit", edit_admin_home_banner_path(banner), class: "btn" %>
+              <%= button_to banner.active ? "Switch off" : "Switch on", toggle_admin_home_banner_path(banner), method: :post, class: "btn" %>
+              <%= button_to admin_home_banner_path(banner), method: :delete, class: "btn danger", "aria-label": "Delete #{banner.title_en}",
+                            form: { data: { confirm: "Delete this banner and its photo?" } } do %><%= admin_icon("bin") %><% end %>
+            </div>
+          </div>
+        </article>
+      <% end %>
     </div>
   <% end %>
 </div>

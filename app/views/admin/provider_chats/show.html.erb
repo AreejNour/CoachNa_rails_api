@@ -1,0 +1,56 @@
+<% conv = @conversation %>
+<% content_for :title, "Chat" %>
+<style>
+  .thread{display:flex;flex-direction:column;gap:10px;padding:16px 18px}
+  .chat-msg{max-width:70%;padding:9px 13px;border-radius:14px;background:#EEF1F0}
+  .chat-msg.staff{align-self:flex-end;background:var(--mint-soft,#E3F2EB)}
+  .chat-msg.client{align-self:flex-start}
+  .chat-msg .who{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:2px}
+  .chat-msg .chat-text{white-space:pre-wrap;word-break:break-word}
+  .chat-msg img{display:block;max-width:240px;max-height:240px;border-radius:10px;margin:4px 0}
+  .chat-msg .when{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .chat-msg.hidden-msg{opacity:.55}
+</style>
+<div class="page-back"><%= render "admin/shared/back", path: admin_provider_chats_path, label: "Back to Chats" %><div class="crumbs"><%= link_to "Chats", admin_provider_chats_path %> › <%= conv.client&.full_name || "Client" %></div></div>
+
+<div class="page-head">
+  <div>
+    <h1><%= conv.client&.full_name || "Client" %></h1>
+    <div class="sub">
+      <%= admin_icon("chat") %> With
+      <%= conv.provider ? link_to(conv.provider.name, admin_provider_path(conv.provider)) : "—" %>
+      <% if conv.client %> · <%= link_to "Client page", admin_client_path(conv.client) %><% end %>
+      · Read only
+    </div>
+  </div>
+</div>
+
+<div class="detail">
+  <div class="card">
+    <div class="card-head"><h2>Messages (<%= @messages.size %>)</h2></div>
+    <% if @messages.empty? %><div class="card-body"><p class="empty">No messages yet.</p></div><% end %>
+    <div class="thread">
+      <% @messages.each do |m| %>
+        <div class="chat-msg <%= m.sender_type == "client" ? "client" : "staff" %><%= " hidden-msg" if m.hidden_at %>">
+          <div class="who"><%= m.sender_type == "client" ? (conv.client&.full_name || "Client") : (conv.provider&.name || "Place") %></div>
+          <% if m.photo? %>
+            <a href="<%= admin_provider_chat_message_photo_path(conv, m) %>" target="_blank" rel="noopener">
+              <img src="<%= admin_provider_chat_message_photo_path(conv, m) %>" alt="Photo" loading="lazy">
+            </a>
+          <% end %>
+          <% if m.body.present? %><div class="chat-text"><%= m.body %></div><% end %>
+          <div class="when"><%= cairo_time(m.sent_at) %><% if m.hidden_at %> · Hidden<% end %></div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="card chat-views">
+    <div class="card-head"><h2>Opened by</h2></div>
+    <div class="card-body">
+      <% @views.each do |v| %>
+        <div class="field"><span class="k"><%= v.admin_user.name %></span><span class="v"><%= cairo_time(v.viewed_at) %></span></div>
+      <% end %>
+    </div>
+  </div>
+</div>

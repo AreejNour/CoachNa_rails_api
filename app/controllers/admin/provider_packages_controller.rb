@@ -35,7 +35,7 @@ module Admin
       attrs = parse_form
       fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs)
       @provider.provider_packages.create!(attrs)
-      redirect_to admin_provider_path(@provider), notice: "Package added.#{fit_note(fit, attrs)}"
+      redirect_to admin_provider_tab_path(@provider, "packages"), notice: "Package added.#{fit_note(fit, attrs)}"
     rescue ApiError => e
       @package = @provider.provider_packages.new
       e.status == 422 ? render_not_fitting(:new, e) : render_invalid(:new, e)
@@ -60,7 +60,7 @@ module Admin
       end
       fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs, package: @package)
       @package.update!(attrs)
-      redirect_to admin_provider_path(@provider), notice: "Package saved.#{fit_note(fit, attrs)}"
+      redirect_to admin_provider_tab_path(@provider, "packages"), notice: "Package saved.#{fit_note(fit, attrs)}"
     rescue ApiError => e
       e.status == 422 ? render_not_fitting(:edit, e) : render_invalid(:edit, e)
     rescue ActiveModel::RangeError
@@ -69,7 +69,7 @@ module Admin
 
     def archive
       @package.update!(archived_at: Time.current)
-      redirect_to admin_provider_path(@provider), notice: "Package archived."
+      redirect_to admin_provider_tab_path(@provider, "packages"), notice: "Package archived."
     end
 
     private
@@ -82,12 +82,12 @@ module Admin
       @provider = Provider.find(params[:provider_id])
       Admin::ProviderEditing.check!(@provider)
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(@provider), alert: e.message
+      redirect_to admin_provider_tab_path(@provider, "packages"), alert: e.message
     end
 
     def load_package
       @package = @provider.provider_packages.active.find_by(id: params[:id])
-      redirect_to admin_provider_path(@provider), alert: "Package not found." unless @package
+      redirect_to admin_provider_tab_path(@provider, "packages"), alert: "Package not found." unless @package
     end
 
     def form_params

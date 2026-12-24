@@ -1,36 +1,37 @@
 <% d = @document %>
+<%= render "admin/sports/styles" %>
+<style>
+  .doc-form .name-field{display:block;margin:0}
+  .doc-form .form-pair>.name-field{flex:1;min-width:200px}
+  .doc-form .name-field>.in-ico{margin-top:6px;font-weight:400}
+  .doc-form .form-sec-body .hint{margin-top:10px}
+</style>
 <% if @error %><div class="flash alert" role="alert"><%= @error %></div><% end %>
 
-<%= form_with url: url, method: method, scope: :sport_document do %>
+<%= form_with url: url, method: method, scope: :sport_document, class: "doc-form" do %>
   <div class="card">
-    <div class="card-body pad">
-      <% unless d.persisted? %><input type="hidden" name="sport_document[sport]" value="<%= d.sport_key %>"><% end %>
-      <div class="form-row">
-        <div class="form-pair">
-          <div>
-            <label for="name_en"><%= admin_icon("doc") %> Name in English</label>
-            <input type="text" id="name_en" name="sport_document[name_en]" value="<%= d.name_en %>" maxlength="<%= SportDocument::NAME_MAX %>" required>
-          </div>
-          <div>
-            <label for="name_ar"><%= admin_icon("doc") %> Name in Arabic</label>
-            <input type="text" id="name_ar" name="sport_document[name_ar]" value="<%= d.name_ar %>" maxlength="<%= SportDocument::NAME_MAX %>" required dir="rtl" lang="ar">
-          </div>
-        </div>
+    <% unless d.persisted? %><input type="hidden" name="sport_document[sport]" value="<%= d.sport_key %>"><% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "doc", title: "Name", line: "As coaches see it in the app, in both languages." } do %>
+      <div class="form-pair">
+        <label class="name-field" for="name_en">Name in English
+          <span class="in-ico"><%= admin_icon("doc") %><input type="text" id="name_en" name="sport_document[name_en]" value="<%= d.name_en %>" maxlength="<%= SportDocument::NAME_MAX %>" required></span>
+        </label>
+        <label class="name-field" for="name_ar">Name in Arabic
+          <span class="in-ico"><%= admin_icon("doc") %><input type="text" id="name_ar" name="sport_document[name_ar]" value="<%= d.name_ar %>" maxlength="<%= SportDocument::NAME_MAX %>" required dir="rtl" lang="ar"></span>
+        </label>
       </div>
-      <div class="form-row">
-        <label><%= admin_icon("users") %> Who sends it?</label>
-        <label class="check"><input type="checkbox" name="sport_document[from][]" value="academy_coach" <%= "checked" if d.from_academy_coach %>> <%= admin_icon("users") %> Academy coach</label>
-        <small class="muted">Per coach: the academy needs one full set, from the owner or one coach. Until one set is approved, clients can't book this sport at the academy.</small>
-      </div>
-      <div class="form-row">
-        <label><%= admin_icon("eye") %> Who sees it?</label>
-        <label class="check"><input type="checkbox" name="sport_document[show_to_clients]" value="1" <%= "checked" if d.show_to_clients %> <%= "disabled" if d.persisted? %>> <%= admin_icon("eye") %> Show to clients</label>
-        <small class="muted"><%= d.persisted? ? "This can't be changed. Remove the document and add a new one." : "Photos only. This can't be changed later." %></small>
-      </div>
-      <div class="hstack">
-        <button type="submit" class="btn primary"><%= admin_icon("check") %> <%= d.persisted? ? "Save" : "Add document" %></button>
-        <%= link_to admin_sport_path(d.sport_key), class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
-      </div>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "Who sends it?", line: "Who uploads this document." } do %>
+      <label class="tick-row"><input type="checkbox" name="sport_document[from][]" value="academy_coach" <%= "checked" if d.from_academy_coach %>> <%= admin_icon("users") %> Academy coach</label>
+      <small class="muted hint">Per coach: the academy needs one full set, from the owner or one coach. Until one set is approved, clients can't book this sport at the academy.</small>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "eye", title: "Who sees it?", line: "Otherwise only our team sees it." } do %>
+      <label class="tick-row<%= " locked" if d.persisted? %>"><input type="checkbox" name="sport_document[show_to_clients]" value="1" <%= "checked" if d.show_to_clients %> <%= "disabled" if d.persisted? %>> <%= admin_icon(d.persisted? ? "lock" : "eye") %> Show to clients</label>
+      <small class="muted hint"><%= d.persisted? ? "This can't be changed. Remove the document and add a new one." : "Photos only. This can't be changed later." %></small>
+    <% end %>
+    <div class="form-foot">
+      <button type="submit" class="btn primary"><%= admin_icon("check") %> <%= d.persisted? ? "Save" : "Add document" %></button>
+      <%= link_to admin_sport_path(d.sport_key), class: "btn" do %><%= admin_icon("x") %> Cancel<% end %>
     </div>
   </div>
 <% end %>

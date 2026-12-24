@@ -63,19 +63,19 @@ module Admin
                                          coaches: coaches_for_update, branch_ids: branch_ids_for_update,
                                          details: Admin::CoachDetailsForm.given(form_params),
                                          app_access: @coach.is_owner ? Service::KEEP : app_access_given(Service::KEEP))
-      redirect_to admin_provider_path(@provider), notice: "Coach saved."
+      redirect_to admin_provider_tab_path(@provider, "coaches"), notice: "Coach saved."
     rescue ApiError => e
       render_invalid(:edit, e)
     end
 
     def remove
       Service.remove!(@provider, @coach)
-      redirect_to admin_provider_path(@provider), notice: "Coach removed. Their weekly slots were unpublished."
+      redirect_to admin_provider_tab_path(@provider, "coaches"), notice: "Coach removed. Their weekly slots were unpublished."
     rescue ApiError => e
       if e.message == "coach has booked sessions"
         redirect_to admin_provider_coach_reassign_path(@provider, @coach.id), alert: remove_alert(e)
       else
-        redirect_to admin_provider_path(@provider), alert: remove_alert(e)
+        redirect_to admin_provider_tab_path(@provider, "coaches"), alert: remove_alert(e)
       end
     end
 
@@ -96,14 +96,14 @@ module Admin
     def load_provider
       @provider = Provider.find(params[:provider_id])
       Admin::ProviderEditing.check!(@provider)
-      redirect_to admin_provider_path(@provider), alert: "Only academies have coaches." unless @provider.kind == "academy"
+      redirect_to admin_provider_tab_path(@provider, "coaches"), alert: "Only academies have coaches." unless @provider.kind == "academy"
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(@provider), alert: e.message
+      redirect_to admin_provider_tab_path(@provider, "coaches"), alert: e.message
     end
 
     def load_coach
       @coach = @provider.gym_users.current.find_by(id: params[:id])
-      redirect_to admin_provider_path(@provider), alert: "Coach not found." unless @coach
+      redirect_to admin_provider_tab_path(@provider, "coaches"), alert: "Coach not found." unless @coach
     end
 
     def form_params

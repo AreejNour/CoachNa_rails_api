@@ -201,8 +201,7 @@ class Admin::ReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_includes @response.body, admin_approve_review_path(review)
     assert_includes @response.body, admin_reject_review_path(review)
-    assert_includes @response.body, "confirm("
-    assert_includes @response.body, "onsubmit="
+    assert_includes @response.body, 'data-confirm="Reject this review? Its photos will be deleted."'
   end
 
   test "show for a visible review shows no approve/reject controls but shows already line" do

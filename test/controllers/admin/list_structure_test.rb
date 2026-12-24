@@ -30,4 +30,10 @@ class Admin::ListStructureTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "tr.clickable"
     assert_includes response.body, ".lf-chip"
   end
+  test "flash messages carry an icon and a close button" do
+    patch "/admin/features/sports/padel", params: { enabled: "0" }
+    follow_redirect!
+    assert_select ".flash.notice svg.i"
+    assert_select ".flash.notice button.flash-x[aria-label='Close message']"
+  end
 end

@@ -86,13 +86,16 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     get admin_provider_path(provider)
     assert_response :ok
     doc = Nokogiri::HTML(response.body)
-    assert_equal "Providers › Champions Academy", doc.at_css(".crumbs").text.squish
-    assert_equal "Champions Academy", doc.at_css(".page-head h1").text
-    assert doc.at_css(".page-head .pill"), "status pill sits in the header"
-    titles = doc.css(".card-head h2").map { |h| h.text.gsub(/[^[:alnum:] ]/, "").squish.sub(/ \d+ of \d+ approved\z/, "") }
-    expected = ["Profile", "Branches", "Coaches", "Packages", "Weekly schedule", "Documents", "History"]
-    assert_equal expected, titles & expected
-    assert_equal expected, titles.select { |t| expected.include?(t) }
+    assert_equal "/admin/providers", doc.at_css(".page-back a.back-arrow")["href"]
+    assert_equal "Providers › Champions Academy", doc.at_css(".page-back .crumbs").text.squish
+    assert_equal "Champions Academy", doc.at_css(".prov-card h1").text
+    assert doc.at_css(".prov-card .pill"), "status pill sits in the header"
+    titles = ->(d) { d.css(".card-head h2").map { |h| h.text.gsub(/[^[:alnum:] ]/, "").squish.sub(/ \d+ of \d+ (approved|shown to clients)\z/, "") } }
+    assert_equal [ "Profile", "Weekly schedule", "History" ], titles.(doc) & [ "Profile", "Weekly schedule", "History" ]
+    { "branches" => "Branches", "coaches" => "Coaches", "packages" => "Packages", "documents" => "Documents" }.each do |tab, title|
+      get admin_provider_tab_path(provider, tab)
+      assert_includes titles.(Nokogiri::HTML(response.body)), title
+    end
   end
 
   test "show warns about a missing published schedule on a pending private coach" do
@@ -146,7 +149,7 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
                    gender_policy: "ladies_only", working_hours: "9am-9pm",
                    latitude: 30.1, longitude: 31.1)
 
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "branches")
     assert_response :ok
     assert_includes response.body, "Downtown Branch"
     assert_includes response.body, "Uptown Branch"
@@ -202,7 +205,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     doc(kind: "id_front")
     doc(kind: "certification", name: "CPR", issuer: "Red Crescent", status: "rejected", reason: "Too blurry")
 
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "documents")
 
     assert_response :ok
     assert_includes response.body, "ID front"
@@ -213,7 +216,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
   test "show with no documents says so" do
     sign_in
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "documents")
     assert_includes response.body, "No documents uploaded."
   end
 
@@ -269,7 +272,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
     post admin_approve_provider_document_path(@provider, document)
 
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "documents")
     assert_equal "ID front approved.", flash[:notice]
     assert_equal "approved", document.reload.status
   end
@@ -280,7 +283,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
     post admin_reject_provider_document_path(@provider, document), params: { reason: "Too blurry" }
 
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "documents")
     document.reload
     assert_equal "rejected", document.status
     assert_equal "Too blurry", document.rejection_reason
@@ -292,7 +295,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
 
     post admin_reject_provider_document_path(@provider, document), params: { reason: "  " }
 
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "documents")
     assert_equal "Write a reason telling the coach what to fix.", flash[:alert]
     assert_equal "pending", document.reload.status
   end
@@ -372,7 +375,37 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Branch 2: choose a governorate and area."
     assert_includes response.body, 'name="provider[branches][0][name]" value="Main"'
     assert_includes response.body, 'name="provider[branches][1][name]" value="Maadi Studio"'
-    assert_includes response.body, '<option value="cairo" selected>'
+    assert_select "input[type=radio][name='provider[branches][1][governorate]'][value=cairo][checked]"
+  end
+
+  # Look of the create form (board AProviderNew): a kind switch, sections, chips for the few options.
+  test "the new academy form has the kind switch, six sections and chips" do
+    sign_in
+    get admin_new_provider_path(kind: "academy")
+    assert_select ".kind-switch a[aria-current=page]", /Academy/
+    assert_select ".kind-switch a[href=?]", admin_new_provider_path(kind: "trainer"), /Private coach/
+    assert_select "form .card .form-sec", 6
+    assert_select ".form-sec-label h2", /Who it's for/
+    assert_select "label.chip-radio input[type=checkbox][name='provider[audiences][]']", Provider::AUDIENCES.size
+    assert_select "label.chip-radio input[type=checkbox][name='provider[sports][]']", Sport.count
+    assert_select "label.chip-radio input[type=checkbox][name='provider[owner_sports][]']", Sport.count
+    assert_select ".switch-row input[type=checkbox][name='provider[owner_coaches]'][checked]"
+    assert_select ".switch-row input[type=checkbox][name='provider[people_of_determination]']"
+    assert_select "label.chip-radio input[type=radio][name='provider[branches][0][governorate]']", ProviderApp::Areas::LIST.size
+    assert_select ".in-suffix input[name='provider[commission]'] + span", "%"
+    assert_select ".in-suffix input[name='provider[single_group_egp]'] + span", "EGP"
+    assert_select ".doc-drop input[type=file][name='provider[commercial_registration]']"
+    assert_select "button[type=submit]", /Create academy/
+  end
+
+  test "the new private coach form picks its one sport with chips" do
+    sign_in
+    get admin_new_provider_path(kind: "trainer")
+    assert_select ".kind-switch a[aria-current=page]", /Private coach/
+    assert_select "form .card .form-sec", 6
+    assert_select "label.chip-radio input[type=radio][name='provider[sports][]'][required]", Sport.count
+    assert_select "select[name='provider[sports][]']", 0
+    assert_select ".doc-drop input[type=file][name='provider[certification]']"
   end
 
   test "index shows the two create buttons" do
@@ -406,15 +439,16 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Invited — not activated yet"
     assert_includes response.body, %(action="#{admin_provider_owner_path(provider)}")
     assert_includes response.body, "Activate my account"
-    assert_includes response.body, "<dt>Governorate / area</dt><dd>Giza · Sheikh zayed</dd>"
+    get admin_provider_tab_path(provider, "branches")
+    assert_select ".branch-table small", "Giza · Sheikh zayed"
   end
 
   test "show uses a dash for a branch with no governorate or area" do
     sign_in
     provider = created_provider
     provider.branches.sole.update_columns(governorate: nil, area: nil)
-    get admin_provider_path(provider)
-    assert_includes response.body, "<dt>Governorate / area</dt><dd>—</dd>"
+    get admin_provider_tab_path(provider, "branches")
+    assert_select ".branch-table small", "—"
   end
 
   test "show says active and hides the form for an active owner" do
@@ -475,7 +509,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
                                     start_time: "18:00", end_time: "19:00", capacity: 5, published: true)
     patch admin_provider_audience_path(provider), params: { audience: "kids" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal "Who this is for: Kids. Upcoming sessions without bookings were updated.", flash[:notice]
     assert_equal "kids", provider.reload.audience
     assert_equal "kids", rule.reload.audience
@@ -490,7 +524,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     swap_method(ProviderApp::ChangePlaceAudienceOrchestrator, :call, busy) do
       patch admin_provider_audience_path(provider), params: { audience: "kids" }
     end
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal "Sessions of this place changed while saving. Nothing was saved: try again.", flash[:alert]
     assert_not_equal "kids", provider.reload.audience
   end
@@ -511,7 +545,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     provider.update!(status: "rejected")
     patch admin_provider_audience_path(provider), params: { audience: "men" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal "This private coach is rejected and can't be edited.", flash[:alert]
     assert_equal "mixed", provider.reload.audience
   end
@@ -522,7 +556,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider = created_provider
     patch admin_provider_audience_path(provider), params: { audience: "mixed", child_min_age: "5", child_max_age: "14" }
     assert_equal "Who this is for: Mixed, Women only, Men only, Kids.", flash[:notice]
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_select "input[name=child_min_age]", 0
     assert_select "input[name='rules[0][min]']"
   end
@@ -568,23 +602,23 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "update_single_prices saves, clears and rejects bad values" do
     sign_in
     provider = created_provider
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_includes response.body, admin_provider_single_prices_path(provider)
     patch admin_provider_cancel_rules_path(provider), params: { free_hours: "24", late_switch: "0", late_returns: "1" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal({ freeHours: 24, lateSwitch: false, lateReturns: true }, ProviderApp::CancelRules.json(provider.reload))
     patch admin_provider_cancel_rules_path(provider), params: { free_hours: "48", late_switch: "0", late_returns: "1" }
     assert_match(/Choose one of the listed options/, flash[:alert])
     assert_equal 24, provider.reload.cancel_free_hours
 
     patch admin_provider_single_prices_path(provider), params: { single_group_egp: "120", single_private_egp: "300" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal [ 12_000, 30_000 ], provider.reload.then { [ _1.single_group_price_piastres, _1.single_private_price_piastres ] }
     patch admin_provider_single_prices_path(provider), params: { single_group_egp: "", single_private_egp: "300" }
     assert_nil provider.reload.single_group_price_piastres
     assert_equal 30_000, provider.single_private_price_piastres
     patch admin_provider_single_prices_path(provider), params: { single_group_egp: "-3", single_private_egp: "300" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal 30_000, provider.reload.single_private_price_piastres
     assert_nil provider.single_group_price_piastres
     provider.update!(status: "rejected")
@@ -597,18 +631,18 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     sign_in
     provider = created_provider
     provider.update!(kind: "academy")
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_includes response.body, admin_provider_coach_visibility_path(provider)
     assert_includes response.body, "Show coaches to clients"
     patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "0" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_match(/Coaches hidden/, flash[:notice])
     assert_equal false, provider.reload.show_coaches
     patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "1" }
     assert_match(/Coaches shown/, flash[:notice])
     assert_equal true, provider.reload.show_coaches
     patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "maybe" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert flash[:alert].present?
     assert_equal true, provider.reload.show_coaches
   end
@@ -620,7 +654,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     provider.update!(kind: "academy")
     give_sports(provider, :swimming)
     patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "0" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal "Upload your own documents for Swimming first.", flash[:alert]
     assert_equal true, provider.reload.show_coaches
   end
@@ -638,11 +672,11 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "show has the audience card only when editable" do
     sign_in
     provider = created_provider
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_includes response.body, "Who is this for"
     assert_includes response.body, admin_provider_audience_path(provider)
     provider.update!(status: "rejected")
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_not_includes response.body, admin_provider_audience_path(provider)
     assert_includes response.body, "Mixed"
   end
@@ -694,14 +728,14 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "show displays the tag as a checkbox and read-only as Yes/No" do
     sign_in
     provider = created_provider
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_includes response.body, 'name="people_of_determination"'
     provider.update!(status: "rejected", people_of_determination: true)
-    get admin_provider_path(provider)
-    assert_includes response.body, "♿ Trains people of determination: Yes"
+    get admin_provider_tab_path(provider, "settings")
+    assert_includes response.body, "Trains people of determination: Yes"
     provider.update!(people_of_determination: false)
-    get admin_provider_path(provider)
-    assert_includes response.body, "♿ Trains people of determination: No"
+    get admin_provider_tab_path(provider, "settings")
+    assert_includes response.body, "Trains people of determination: No"
   end
 
   # ---- admin review fixes ----
@@ -853,11 +887,11 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     sign_in
     provider = created_provider
     provider.update!(kind: "academy")
-    get admin_provider_path(provider)
+    get admin_provider_tab_path(provider, "settings")
     assert_includes response.body, admin_provider_schedule_by_path(provider)
     assert_includes response.body, "One timetable for the whole academy"
     patch admin_provider_schedule_by_path(provider), params: { schedule_by: "academy" }
-    assert_redirected_to admin_provider_path(provider)
+    assert_redirected_to admin_provider_tab_path(provider, "settings")
     assert_equal "Timetable saved.", flash[:notice]
     assert_equal "academy", provider.reload.schedule_by
     patch admin_provider_schedule_by_path(provider), params: { schedule_by: "x" }

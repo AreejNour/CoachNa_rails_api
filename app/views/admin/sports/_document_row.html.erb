@@ -1,27 +1,25 @@
 <%# One document row of the add form. `index`: its place in the form's names; `values`: what was typed. %>
 <% name = ->(field) { "sport[documents][#{index}][#{field}]" } %>
 <% from = values.key?("from") || values.key?(:from) ? Array(values["from"] || values[:from]) : [ "academy_coach" ] %>
-<div class="document-row card" style="margin-bottom:10px">
-  <div class="card-body pad">
-    <div class="form-row">
-      <div class="form-pair">
-        <div>
-          <label for="document_<%= index %>_name_en"><%= admin_icon("doc") %> Name in English</label>
-          <input type="text" id="document_<%= index %>_name_en" name="<%= name.("name_en") %>" value="<%= values["name_en"] || values[:name_en] %>" maxlength="<%= SportDocument::NAME_MAX %>" required>
-        </div>
-        <div>
-          <label for="document_<%= index %>_name_ar"><%= admin_icon("doc") %> Name in Arabic</label>
-          <input type="text" id="document_<%= index %>_name_ar" name="<%= name.("name_ar") %>" value="<%= values["name_ar"] || values[:name_ar] %>" maxlength="<%= SportDocument::NAME_MAX %>" required dir="rtl" lang="ar">
-        </div>
-      </div>
+<div class="document-row doc-box">
+  <div class="form-pair">
+    <div>
+      <label for="document_<%= index %>_name_en">Name in English</label>
+      <span class="in-ico"><%= admin_icon("doc") %><input type="text" id="document_<%= index %>_name_en" name="<%= name.("name_en") %>" value="<%= values["name_en"] || values[:name_en] %>" maxlength="<%= SportDocument::NAME_MAX %>" required></span>
     </div>
-    <div class="form-row">
-      <%# Always sent, so a form that comes back knows the box was left unticked. %>
-      <input type="hidden" name="<%= name.("from") %>[]" value="">
-      <label class="check"><input type="checkbox" name="<%= name.("from") %>[]" value="academy_coach" <%= "checked" if from.include?("academy_coach") %>> <%= admin_icon("users") %> Academy coach sends it</label>
-      <label class="check"><input type="checkbox" name="<%= name.("show_to_clients") %>" value="1" <%= "checked" if (values["show_to_clients"] || values[:show_to_clients]).to_s == "1" %>> <%= admin_icon("eye") %> Show to clients</label>
-      <small class="muted">Photos only. "Show to clients" can't be changed later.</small>
+    <div>
+      <label for="document_<%= index %>_name_ar">Name in Arabic</label>
+      <span class="in-ico"><%= admin_icon("doc") %><input type="text" id="document_<%= index %>_name_ar" name="<%= name.("name_ar") %>" value="<%= values["name_ar"] || values[:name_ar] %>" maxlength="<%= SportDocument::NAME_MAX %>" required dir="rtl" lang="ar"></span>
     </div>
+  </div>
+  <div class="doc-ticks">
+    <%# Always sent, so a form that comes back knows the box was left unticked. %>
+    <input type="hidden" name="<%= name.("from") %>[]" value="">
+    <label class="tick-inline"><input type="checkbox" name="<%= name.("from") %>[]" value="academy_coach" <%= "checked" if from.include?("academy_coach") %>> <%= admin_icon("users") %> Academy coach sends it</label>
+    <label class="tick-inline"><input type="checkbox" name="<%= name.("show_to_clients") %>" value="1" <%= "checked" if (values["show_to_clients"] || values[:show_to_clients]).to_s == "1" %>> <%= admin_icon("eye") %> Show to clients</label>
+  </div>
+  <div class="doc-foot">
+    <small class="muted">Photos only. "Show to clients" can't be changed later.</small>
     <button type="button" class="btn danger document-remove"><%= admin_icon("bin") %> Remove</button>
   </div>
 </div>

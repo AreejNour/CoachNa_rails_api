@@ -5,6 +5,7 @@ module Admin
     def index
       @sports = SportDocumentsContext.sports
       @document_counts = SportDocumentsContext.documents.group_by(&:sport_id).transform_values(&:size)
+      @provider_counts = Admin::SportProvidersContext.load
     end
 
     def new

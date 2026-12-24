@@ -38,7 +38,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @provider.branches.count }, 1 do
       post admin_provider_branches_path(@provider), params: { branch: branch_params }
     end
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch added.", flash[:notice]
     branch = @provider.branches.find_by!(name: "Maadi Court")
     assert_equal [ "active", "cairo", "maadi", 45 ], [ branch.status, branch.governorate, branch.area, branch.session_minutes ]
@@ -48,7 +48,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     details = { street: "Street 9", building: "14", floor: "", landmark: "Blue gate", directions: "Ring twice", what_to_bring: "Swimsuit\r\nGoggles" }
     patch admin_provider_branch_path(@provider, @branch), params: { branch: branch_params(details) }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     @branch.reload
     assert_equal [ "Street 9", "14", nil, "Blue gate", "Ring twice" ],
                  [ @branch.street, @branch.building, @branch.floor, @branch.landmark, @branch.directions ]
@@ -107,7 +107,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
 
     patch admin_provider_branch_path(@provider, @branch),
           params: { branch: branch_params(name: "Renamed", description: "Nice") }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch saved.", flash[:notice]
     @branch.reload
     assert_equal [ "Renamed", "cairo", "maadi", 45, "Nice" ],
@@ -124,11 +124,11 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     original = other_branch.name
 
     get edit_admin_provider_branch_path(@provider, other_branch)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch not found.", flash[:alert]
 
     patch admin_provider_branch_path(@provider, other_branch), params: { branch: branch_params }
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch not found.", flash[:alert]
     assert_equal original, other_branch.reload.name
   end
@@ -137,7 +137,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     second = @provider.branches.create!(name: "Second", status: "active")
     post hide_admin_provider_branch_path(@provider, second)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch hidden.", flash[:notice]
     assert_equal "hidden", second.reload.status
   end
@@ -153,7 +153,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
   test "hide refuses the only active branch" do
     sign_in
     post hide_admin_provider_branch_path(@provider, @branch)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Can't hide the only active branch.", flash[:alert]
     assert_equal "active", @branch.reload.status
   end
@@ -162,7 +162,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     second = @provider.branches.create!(name: "Second", status: "hidden")
     post restore_admin_provider_branch_path(@provider, second)
-    assert_redirected_to admin_provider_path(@provider)
+    assert_redirected_to admin_provider_tab_path(@provider, "branches")
     assert_equal "Branch restored.", flash[:notice]
     assert_equal "active", second.reload.status
   end
@@ -173,7 +173,7 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
       "deactivated" => "This private coach is deactivated and can't be edited." }.each do |status, message|
       @provider.update_columns(status: status)
       get new_admin_provider_branch_path(@provider)
-      assert_redirected_to admin_provider_path(@provider)
+      assert_redirected_to admin_provider_tab_path(@provider, "branches")
       assert_equal message, flash[:alert]
 
       assert_no_difference -> { Branch.count } do
@@ -196,23 +196,23 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     gym = Provider.create!(name: "Iron Gym", status: "approved", profile_submitted_at: Time.current)
     get new_admin_provider_branch_path(gym)
-    assert_redirected_to admin_provider_path(gym)
+    assert_redirected_to admin_provider_tab_path(gym, "branches")
     assert_equal "Only private coaches and academies can be edited here.", flash[:alert]
   end
 
   test "show page lists branches with actions for an editable provider and none for a deactivated one" do
     sign_in
     @provider.branches.create!(name: "Hidden One", status: "hidden")
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "branches")
     assert_includes response.body, "Branches"
     assert_includes response.body, "Add branch"
     assert_includes response.body, edit_admin_provider_branch_path(@provider, @branch)
     assert_includes response.body, hide_admin_provider_branch_path(@provider, @branch)
     assert_includes response.body, "Restore"
-    assert_includes response.body, "<dt>Governorate / area</dt><dd>Giza · Sheikh zayed</dd>"
+    assert_select ".branch-table small", "Giza · Sheikh zayed"
 
     @provider.update_columns(status: "deactivated")
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "branches")
     assert_includes response.body, @branch.name
     assert_not_includes response.body, "Add branch"
     assert_not_includes response.body, edit_admin_provider_branch_path(@provider, @branch)
@@ -244,5 +244,14 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     post restore_admin_provider_branch_path(@provider, second)
     assert_equal "active", second.reload.status
     assert_equal false, rule.reload.published
+  end
+
+  test "the branch form is grouped in sections, with session length as chips" do
+    sign_in
+    get new_admin_provider_branch_path(@provider)
+    assert_select "nav.prov-tabs a.on", "Branches"
+    assert_select ".form-sec", minimum: 4
+    assert_select ".form-sec input[type=radio][name='branch[session_minutes]']", Branch::SESSION_MINUTES.size
+    assert_select ".form-sec input[type=radio][name='branch[session_minutes]'][value='60'][checked]"
   end
 end

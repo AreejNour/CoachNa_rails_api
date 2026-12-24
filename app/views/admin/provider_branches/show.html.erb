@@ -1,0 +1,126 @@
+<% b = @branch %>
+<% days = Admin::ProviderScheduleController::WEEKDAYS %>
+<% zone = ProviderApp::ScheduleTime::ZONE %>
+<%= render "admin/providers/head", provider: @provider, title: b.name.presence || "Branch", active: :branches %>
+
+<section class="card branch-hero">
+  <% if @photos.first %>
+    <%= image_tag image_admin_provider_photo_path(@provider, @photos.first), alt: "", class: "branch-hero-img" %>
+  <% else %>
+    <div class="branch-hero-img prov-cover-empty" aria-hidden="true"></div>
+  <% end %>
+  <div class="branch-hero-body">
+    <div class="hstack"><h2><%= b.name.presence || "Branch" %></h2> <%= status_pill(b.status) %></div>
+    <% if b.description.present? %><p class="muted"><%= b.description %></p><% end %>
+    <div class="hstack">
+      <span class="pill muted"><%= admin_icon("pin") %> <%= [b.governorate, b.area].compact_blank.map(&:humanize).join(" · ").presence || "No area" %></span>
+      <span class="pill muted"><%= admin_icon("clock") %> <%= b.session_minutes %> min sessions</span>
+      <span class="pill muted"><%= admin_icon("users") %> <%= b.gender_policy.presence || "Mixed" %></span>
+    </div>
+    <div class="branch-counts">
+      <div><b><%= @rules.size %></b><small>weekly times</small></div>
+      <div><b><%= @rules.filter_map(&:coach_id).uniq.size %></b><small>coaches here</small></div>
+      <div><b><%= @photos.size %> of <%= ProviderApp::ProviderPhotos::MAX %></b><small>photos</small></div>
+    </div>
+    <% if @editable %>
+      <div class="hstack">
+        <%= link_to edit_admin_provider_branch_path(@provider, b), class: "btn primary" do %><%= admin_icon("pen") %> Edit branch<% end %>
+        <% if b.status == "hidden" %>
+          <%= button_to restore_admin_provider_branch_path(@provider, b), method: :post, class: "btn" do %><%= admin_icon("eye") %> Restore<% end %>
+        <% else %>
+          <%= button_to hide_admin_provider_branch_path(@provider, b), method: :post, class: "btn" do %><%= admin_icon("eye-off") %> Hide from clients<% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</section>
+
+<div class="branch-cols">
+  <div class="branch-main">
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("image") %> Photos</h2><small class="muted"><%= @photos.size %> of <%= ProviderApp::ProviderPhotos::MAX %> · the first one is the cover</small></div>
+      <div class="card-body pad">
+        <% if @photos.empty? %>
+          <p class="empty">No photos yet. Clients see the branch without any.</p>
+        <% else %>
+          <div class="branch-photos">
+            <% @photos.each_with_index do |photo, i| %>
+              <div class="branch-photo">
+                <%= image_tag image_admin_provider_photo_path(@provider, photo), alt: "Photo #{i + 1}" %>
+                <div class="hstack">
+                  <% if i.zero? %><span class="pill ok">Cover</span>
+                  <% elsif @editable %><%= button_to "Make cover", cover_admin_provider_photo_path(@provider, photo), method: :post, class: "btn" %><% end %>
+                  <% if @editable %><%= button_to admin_provider_photo_path(@provider, photo), method: :delete, class: "btn danger", "aria-label": "Remove photo #{i + 1}", form: { data: { confirm: "Remove this photo?", confirm_ok: "Remove photo" } } do %><%= admin_icon("bin") %><% end %><% end %>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+        <% if @editable && @photos.size < ProviderApp::ProviderPhotos::MAX && b.status != "hidden" %>
+          <%= form_with url: admin_provider_photos_path(@provider), method: :post, scope: :photo, multipart: true, class: "hstack mt" do %>
+            <input type="hidden" name="photo[branch_id]" value="<%= b.id %>">
+            <input type="file" name="photo[image]" accept="image/jpeg,image/png,image/webp" required aria-label="Add a photo of <%= b.name %>">
+            <button type="submit" class="btn"><%= admin_icon("plus") %> Add photo</button>
+          <% end %>
+          <small class="muted">JPG, PNG or WebP, up to 5 MB and at least 600 px wide.</small>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("calendar") %> Weekly times here</h2><%= link_to "All weekly times", admin_provider_schedule_path(@provider) %></div>
+      <% if @rules.empty? %>
+        <div class="card-body"><p class="empty">No weekly times at this branch yet.</p></div>
+      <% else %>
+        <% @rules.each do |r| %>
+          <div class="ov-row">
+            <span class="ov-next-time"><%= days[r.weekday]&.first(3) %> <%= r.start_time.strftime("%H:%M") %></span>
+            <span class="t"><b><%= r.kind.to_s.humanize %><%= " · #{r.sport.name_en}" if r.sport %></b><small><%= r.coach&.name || "No coach yet" %><%= " · draft" unless r.published %></small></span>
+            <span class="ov-seats"><%= r.capacity ? "#{r.capacity} seats" : "private" %></span>
+          </div>
+        <% end %>
+      <% end %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("clock") %> Next sessions here</h2><%= link_to "All sessions", admin_provider_sessions_path(@provider) %></div>
+      <% if @next_sessions.empty? %>
+        <div class="card-body"><p class="empty">No open sessions coming up here.</p></div>
+      <% else %>
+        <% @next_sessions.each do |s| %>
+          <%= link_to admin_provider_session_path(@provider, s.id), class: "ov-row" do %>
+            <span class="ov-next-time"><%= s.starts_at.in_time_zone(zone).strftime("%a %-d %b %H:%M") %></span>
+            <span class="t"><b><%= s.kind.to_s.humanize %></b><small><%= s.coach&.name || "No coach yet" %></small></span>
+            <span class="ov-seats<%= ' full' if s.capacity && s.booked_count >= s.capacity %>"><%= s.booked_count %> of <%= s.capacity || 1 %></span>
+          <% end %>
+        <% end %>
+      <% end %>
+    </section>
+  </div>
+
+  <div class="branch-side">
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("pin") %> Location</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Area</dt><dd><%= [b.governorate, b.area].compact_blank.map(&:humanize).join(" · ").presence || "—" %></dd>
+          <% if b.street.present? %><dt>Street</dt><dd><%= [b.street, b.building].compact_blank.join(", ") %></dd><% end %>
+          <% if b.landmark.present? %><dt>Landmark</dt><dd><%= b.landmark %></dd><% end %>
+          <% if b.latitude || b.longitude %>
+            <dt>Pin</dt><dd><%= link_to "#{b.latitude}, #{b.longitude}", "https://www.google.com/maps?q=#{b.latitude},#{b.longitude}", target: "_blank", rel: "noopener" %></dd>
+          <% end %>
+        </dl>
+      </div>
+    </section>
+    <% if ProviderApp::SwimmingBranches.ids(@provider).include?(b.id) %>
+      <section class="card">
+        <div class="card-head"><h2>The pool</h2></div>
+        <div class="card-body"><p><%= pool_line(b) || "Not described yet" %></p></div>
+      </section>
+    <% end %>
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("clock") %> Opening hours</h2></div>
+      <div class="card-body"><p><%= b.working_hours.present? ? opening_hours_label(b.working_hours) : "Not set" %></p></div>
+    </section>
+  </div>
+</div>

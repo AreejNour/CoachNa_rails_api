@@ -3,9 +3,9 @@
 <% else %>
   <details class="action-menu" id="action-menu-<%= record_id %>">
     <% if trigger == :dots %>
-      <summary class="btn action-dots" aria-label="<%= local_assigns[:label] || "Actions" %>">⋯</summary>
+      <summary class="btn action-dots" aria-label="<%= local_assigns[:label] || "Actions" %>"><%= admin_icon("dots") %></summary>
     <% else %>
-      <summary class="btn"><%= actions.empty? ? "Actions" : "Actions ▾" %></summary>
+      <summary class="btn">Actions<% unless actions.empty? %> <%= admin_icon("chevron-down") %><% end %></summary>
     <% end %>
     <div class="action-panel">
       <% if actions.empty? %>
@@ -17,7 +17,7 @@
                   data-dialog="action-<%= record_id %>-<%= action[:key] %>"><%= action[:label] %></button>
         <% else %>
           <%= form_with url: action[:url], method: :post, class: "action-item-form",
-                html: (action[:confirm] ? { onsubmit: "return confirm(#{action[:confirm].to_json})" } : {}) do |f| %>
+                html: (action[:confirm] ? { data: { confirm: action[:confirm] } } : {}) do |f| %>
             <%= hidden_field_tag :return_to, return_to, id: nil %>
             <button type="submit" class="action-item<%= ' danger' if action[:danger] %>"><%= action[:label] %></button>
           <% end %>

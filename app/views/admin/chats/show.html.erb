@@ -35,7 +35,7 @@
           <div class="who"><%= sender&.full_name || m.sender_type.humanize %></div>
           <% if m.photo? %>
             <a href="<%= admin_chat_message_photo_path(@conversation, m) %>" target="_blank" rel="noopener">
-              <img src="<%= admin_chat_message_photo_path(@conversation, m) %>" alt="📷 Photo" loading="lazy">
+              <img src="<%= admin_chat_message_photo_path(@conversation, m) %>" alt="Photo" loading="lazy">
             </a>
           <% end %>
           <% if m.body.present? %><div class="text"><%= m.body %></div><% end %>

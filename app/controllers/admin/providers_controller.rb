@@ -13,7 +13,11 @@ module Admin
       @counts    = Provider.group(:status).count
       @providers = Provider.includes(:gym_users, :branches).for_status(@status).search(@query.presence)
       @providers = @providers.where(kind: @kind) if @kind
-      @providers = @providers.order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC"))
+      @total     = @providers.count
+      @page      = [ params[:page].to_i, 1 ].max
+      @providers = @providers.order(Arel.sql("profile_submitted_at DESC NULLS LAST, created_at DESC, id"))
+                             .offset((@page - 1) * PER_PAGE).limit(PER_PAGE).to_a
+      @row_stats = Admin::ProviderListContext.load(ids: @providers.map(&:id))
     end
 
     def new
@@ -34,20 +38,21 @@ module Admin
       render :new, status: :unprocessable_entity
     end
 
+    PER_PAGE = 50
+    TABS = %w[overview branches coaches packages photos documents settings reviews].freeze
+
+    # One address per tab (owner decision 2026-12-24): the header for every tab, then only the chosen tab's data.
     def show
+      @tab = TABS.include?(params[:tab]) ? params[:tab].to_sym : :overview
       @provider = Provider.includes(:branches, :roles, gym_users: { user_branch_roles: [ :role, :branch ] }).find(params[:id])
-      @documents = @provider.documents.order(:kind, :created_at)
-      @status_changes = @provider.provider_status_changes.order(created_at: :desc, id: :desc).to_a
-      @change_admins = AdminUser.where(id: @status_changes.filter_map(&:admin_id)).pluck(:id, :name).to_h
-      @review_gaps = @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
-      @go_live_gaps = %w[pending_review approved].include?(@provider.status) && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
-      # The owner's phone had an account CoachNa closed, deleted since (PhoneMark): the team should know before approving.
-      mark = ProviderApp::PhoneMark.of(@provider.owner&.phone)
-      @closed_before = mark ? GymUser.where(blocked_phone_mark: mark).where.not(provider_id: @provider.id).includes(:provider).order(:deleted_at).to_a : []
-      @closed_status = ProviderStatusChange.where(provider_id: @closed_before.map(&:provider_id), to_status: "deleted").pluck(:provider_id, :from_status).to_h
-      @deletion = deletion_wait(@provider)
-      # A4: booked sessions ahead with no coach yet, as the owner's "Needs a coach" list.
-      @needs_coach = @provider.kind == "academy" ? ProviderApp::NeedsCoachContext.load(provider_id: @provider.id) : []
+      @header = Admin::ProviderHeaderContext.load(provider_id: @provider.id)
+      @cover = ProviderApp::ProviderPhotos.of(@provider).first
+      @documents = @tab == :documents ? @provider.documents.order(:kind, :created_at) : []
+      @review_gaps = @tab == :overview && @provider.status == "pending_review" ? ProviderApp::ReviewStatus.missing(@provider) : []
+      @go_live_gaps = @tab == :overview && %w[pending_review approved].include?(@provider.status) && Admin::ProviderEditing::KINDS.include?(@provider.kind) ? Admin::ProviderGoLive.missing(@provider) : []
+      @branch_photo_counts = @tab == :branches ? @provider.photos.where.not(branch_id: nil).group(:branch_id).count : {}
+      load_overview if @tab == :overview
+      @reviews = Admin::ProviderReviewsContext.for_place(provider_id: @provider.id, page: [ params[:page].to_i, 1 ].max) if @tab == :reviews
     end
 
     # Fixes the owner's name/phone while they are still invited.
@@ -85,9 +90,9 @@ module Admin
     def add_document
       provider = Provider.find(params[:id])
       document = Admin::ProviderDocumentUpload.call(provider: provider, params: params[:document] || {})
-      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} added."
+      redirect_to admin_provider_tab_path(provider, "documents"), notice: "#{helpers.provider_document_label(document)} added."
     rescue Admin::ProviderDocumentUpload::Invalid, Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "documents"), alert: e.message
     end
 
     # Sets the session types the provider offers (one or more) while it can still be edited.
@@ -107,13 +112,13 @@ module Admin
       notice = "Who this is for: #{label}."
       notice += " Upcoming sessions without bookings were updated." if removed.any?
       notice += " Trains people of determination." if provider.people_of_determination
-      redirect_to admin_provider_path(provider), notice: notice
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: notice
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ApiError => e
       # A 409 is the type change giving up after its tries (ChangePlaceAudienceOrchestrator); anything else is the list itself.
       alert = e.status == 409 ? "Sessions of this place changed while saving. Nothing was saved: try again." : "Choose who this is for"
-      redirect_to admin_provider_path(provider), alert: alert
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: alert
     end
 
     # Sets (or clears, when blank) the price of one session without a package, for group and private sessions.
@@ -136,12 +141,12 @@ module Admin
       provider = Provider.find(params[:id])
       Admin::ProviderEditing.check!(provider)
       prices, errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
-      return redirect_to(admin_provider_path(provider), alert: errors.first) if errors.any?
+      return redirect_to(admin_provider_tab_path(provider, "settings"), alert: errors.first) if errors.any?
 
       provider.update!(single_group_price_piastres: prices[:group], single_private_price_piastres: prices[:private])
-      redirect_to admin_provider_path(provider), notice: "Single-session prices saved."
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: "Single-session prices saved."
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     end
 
     # The academy's or private coach's cancellation rules: for new bookings only (each booking keeps its own copy).
@@ -151,11 +156,11 @@ module Admin
       yes_no = { "1" => true, "0" => false }
       provider.update!(ProviderApp::CancelRules.parse(freeHours: Integer(params[:free_hours].to_s, 10, exception: false),
                                                       lateSwitch: yes_no[params[:late_switch]], lateReturns: yes_no[params[:late_returns]]))
-      redirect_to admin_provider_path(provider), notice: "Cancellation rules saved. They apply to new bookings."
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: "Cancellation rules saved. They apply to new bookings."
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ApiError
-      redirect_to admin_provider_path(provider), alert: "Choose one of the listed options for each cancellation rule."
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: "Choose one of the listed options for each cancellation rule."
     end
 
     # A1: shows or hides an academy's coaches from clients, with the owner's validator and writer.
@@ -173,13 +178,13 @@ module Admin
       version = Provider.where(id: provider.id).pick(Arel.sql("xmin::text"))
       ProviderApp::CoachVisibilityWriter.save!(provider_id: provider.id, version: version, show: input.show)
       notice = input.show ? "Coaches shown to clients." : "Coaches hidden. Clients see the academy's name instead."
-      redirect_to admin_provider_path(provider), notice: notice
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: notice
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ProviderApp::CoachVisibilityWriter::Changed
-      redirect_to admin_provider_path(provider), alert: "The academy changed meanwhile. Try again."
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: "The academy changed meanwhile. Try again."
     rescue ApiError => e
-      redirect_to admin_provider_path(provider), alert: e.status == 409 ? e.message : "Choose whether clients see the coaches."
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.status == 409 ? e.message : "Choose whether clients see the coaches."
     end
 
     # A4: who an academy's timetable belongs to (per coach, per branch, per academy), with the owner's validators and orchestrator.
@@ -188,12 +193,12 @@ module Admin
       Admin::ProviderEditing.check!(provider)
       input = ProviderApp::ScheduleByInputValidator.call!(scheduleBy: params[:schedule_by])
       ProviderApp::SaveScheduleByOrchestrator.call(provider_id: provider.id, input: input)
-      redirect_to admin_provider_path(provider), notice: "Timetable saved."
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: "Timetable saved."
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ApiError => e
       alert = { 400 => "Choose one of the three timetables.", 409 => e.message == "academies only" ? "Timetables are chosen for academies only." : e.message }[e.status]
-      redirect_to admin_provider_path(provider), alert: alert || e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: alert || e.message
     end
 
     # B: the children's age ranges and what each may book, with the owner's validator and orchestrator. Blank rows (the form's
@@ -215,14 +220,14 @@ module Admin
       end
       input = ProviderApp::AgeRulesInputValidator.call!(given)
       saved = ProviderApp::SaveAgeRulesOrchestrator.call(provider: provider, input: input)[:rules]
-      redirect_to admin_provider_path(provider), notice: saved.empty? ? "Children's ages cleared: children may book Kids sessions only." : "Children's ages saved. They apply to new bookings."
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: saved.empty? ? "Children's ages cleared: children may book Kids sessions only." : "Children's ages saved. They apply to new bookings."
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ApiError => e
-      return redirect_to(admin_provider_path(provider), alert: "Age rules are for academies and private coaches.") if e.status == 403
+      return redirect_to(admin_provider_tab_path(provider, "settings"), alert: "Age rules are for academies and private coaches.") if e.status == 403
 
       alert = e.message.start_with?("Age ") ? "#{e.message}." : "Children's ages: each range from 1 to 17, youngest first, with Private or Group ticked, and a sport the place offers; children of the other gender up to an age from 1 to 12, or empty."
-      redirect_to admin_provider_path(provider), alert: alert
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: alert
     end
 
     def approve
@@ -273,9 +278,9 @@ module Admin
       provider = Provider.find(params[:id])
       check_documents_reviewable!(provider)
       document = Admin::ProviderDocumentReview.approve!(document: provider.documents.find(params[:document_id]))
-      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} approved."
+      redirect_to admin_provider_tab_path(provider, "documents"), notice: "#{helpers.provider_document_label(document)} approved."
     rescue Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "documents"), alert: e.message
     end
 
     # Rejects one document with a reason the coach sees in the app.
@@ -284,12 +289,25 @@ module Admin
       check_documents_reviewable!(provider)
       document = provider.documents.find(params[:document_id])
       Admin::ProviderDocumentReview.reject!(document: document, reason: params[:reason])
-      redirect_to admin_provider_path(provider), notice: "#{helpers.provider_document_label(document)} rejected."
+      redirect_to admin_provider_tab_path(provider, "documents"), notice: "#{helpers.provider_document_label(document)} rejected."
     rescue Admin::ProviderDocumentReview::Error, Admin::ProviderEditing::Error => e
-      redirect_to admin_provider_path(provider), alert: e.message
+      redirect_to admin_provider_tab_path(provider, "documents"), alert: e.message
     end
 
     private
+
+    # What only the Overview tab shows: history, the deletion wait, closed accounts of the same phone, sessions needing a coach.
+    def load_overview
+      @status_changes = @provider.provider_status_changes.order(created_at: :desc, id: :desc).to_a
+      @change_admins = AdminUser.where(id: @status_changes.filter_map(&:admin_id)).pluck(:id, :name).to_h
+      # The owner's phone had an account CoachNa closed, deleted since (PhoneMark): the team should know before approving.
+      mark = ProviderApp::PhoneMark.of(@provider.owner&.phone)
+      @closed_before = mark ? GymUser.where(blocked_phone_mark: mark).where.not(provider_id: @provider.id).includes(:provider).order(:deleted_at).to_a : []
+      @closed_status = ProviderStatusChange.where(provider_id: @closed_before.map(&:provider_id), to_status: "deleted").pluck(:provider_id, :from_status).to_h
+      @deletion = deletion_wait(@provider)
+      # A4: booked sessions ahead with no coach yet, as the owner's "Needs a coach" list.
+      @needs_coach = @provider.kind == "academy" ? ProviderApp::NeedsCoachContext.load(provider_id: @provider.id) : []
+    end
 
     # The owner asked to delete the account and it waits for clients: when it goes, and for whom. Nil when it doesn't wait.
     def deletion_wait(provider)

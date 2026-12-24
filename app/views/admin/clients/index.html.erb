@@ -1,3 +1,6 @@
+<style>
+  .clients-list td.num{font-variant-numeric:tabular-nums}
+</style>
 <div class="page-head">
   <div>
     <h1>Clients</h1>
@@ -14,25 +17,31 @@
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@clients.size, "client") %>
 
-<div class="card table-card">
+<div class="card table-card clients-list">
   <% if @clients.empty? %>
     <div class="card-body"><p class="empty">No clients match this view.</p></div>
   <% else %>
     <div class="scroll-x">
-    <table>
+    <table class="prov-list">
       <thead>
-        <tr><th>Name</th><th>Status</th><th>Source</th><th>Phone</th><th>Email</th><th>Joined</th><th></th></tr>
+        <tr><th>Name</th><th>Status</th><th>Phone</th><th>Email</th><th>Joined</th><th><span class="sr-only">Actions</span></th></tr>
       </thead>
       <tbody>
         <% @clients.each do |client| %>
           <tr class="clickable" data-href="<%= admin_client_path(client) %>">
-            <td><span class="name"><%= link_to client.full_name, admin_client_path(client) %></span></td>
+            <td class="who">
+              <div class="who-cell">
+                <span class="ov-ini"><%= client.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+                <div>
+                  <span class="name" dir="auto"><%= link_to client.full_name, admin_client_path(client) %></span>
+                  <small class="muted"><%= Admin::ClientsController::SOURCES[client.source] || "App" %><%= " · Not signed in yet" if client.quiet? %></small>
+                </div>
+              </div>
+            </td>
             <td><%= status_pill(client.shown_status) %></td>
-            <td><%= Admin::ClientsController::SOURCES[client.source] || "App" %>
-              <% if client.quiet? %><br><small>Not signed in yet</small><% end %></td>
-            <td><%= client.phone %></td>
-            <td><%= client.email.presence || "—" %></td>
-            <td><small><%= client.created_at&.strftime("%b %d, %Y") %></small></td>
+            <td class="num"><%= client.phone %></td>
+            <td><%= client.email.presence || content_tag(:span, "—", class: "muted") %></td>
+            <td><%= client.created_at&.strftime("%b %d, %Y") %></td>
             <td class="row-actions"><%= render "admin/shared/action_menu", actions: client_actions(client), record_id: client.id,
                   return_to: request.fullpath, trigger: :dots,
                   label: "Actions for #{client.full_name}" %></td>

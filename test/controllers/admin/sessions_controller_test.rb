@@ -34,6 +34,16 @@ class Admin::SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/admin/login"
   end
 
+  test "the login page shows the Tamareeno panel and a Log in form" do
+    get "/admin/login"
+    assert_response :ok
+    assert_select "h2", "Log in"
+    assert_select "form[action='/admin/login'] input[type=email][name=email][autocomplete=username]"
+    assert_select "form input[type=password][name=password][autocomplete=current-password]"
+    assert_select "button.show-password[aria-label='Show password']"
+    assert_select ".login-panel img[src='/logo-tile.svg']"
+  end
+
   def with_cache(&block)
     store = ActiveSupport::Cache::MemoryStore.new
     swap_method(Rails, :cache, -> { store }, &block)

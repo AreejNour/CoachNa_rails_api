@@ -1,0 +1,8 @@
+<%# Hide / Show for one review. Locals: review, return_to. %>
+<% if review.status == "visible" %>
+  <%= button_to admin_hide_provider_review_path(review), method: :post, params: { return_to: return_to }, class: "btn",
+        form: { data: { confirm: "Hide this review? Clients stop seeing it and it no longer counts in the place's score.", confirm_ok: "Hide review" } } do %><%= admin_icon("eye-off") %> Hide<% end %>
+<% else %>
+  <%= button_to admin_show_provider_review_path(review), method: :post, params: { return_to: return_to }, class: "btn",
+        form: { data: { confirm: "Show this review again? Clients see it and it counts in the place's score.", confirm_ok: "Show review" } } do %><%= admin_icon("eye") %> Show<% end %>
+<% end %>

@@ -1,0 +1,28 @@
+<%# The provider page's header on every tab: cover photo, name, status, and this month's numbers (D2, 2026-12-24). %>
+<% h = @header %>
+<div class="page-back"><%= render "admin/shared/back", path: admin_providers_path, label: "Back to Providers" %><div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= @provider.name %></div></div>
+<section class="card prov-card">
+  <% if @cover %>
+    <%= image_tag image_admin_provider_photo_path(@provider, @cover), alt: "", class: "prov-cover" %>
+  <% else %>
+    <div class="prov-cover prov-cover-empty" aria-hidden="true"></div>
+  <% end %>
+  <div class="prov-id-row">
+    <span class="prov-logo"><%= @provider.name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+    <div class="prov-title">
+      <div class="hstack"><h1><%= @provider.name %></h1> <%= status_pill(@provider.status) %></div>
+      <div class="sub">
+        <%= provider_kind_label(@provider) %> · <%= pluralize(@provider.branches.size, "branch") %>
+        <% if @provider.profile_submitted_at %> · submitted <%= @provider.profile_submitted_at.in_time_zone(ProviderApp::ScheduleTime::ZONE).strftime("%b %d, %Y") %><% end %>
+        <% if @provider.status == "deleted" %>· <%= admin_icon("bin") %> Deleted by its owner from the coach app on <%= @provider.updated_at.strftime("%b %d, %Y") %>. It can't be brought back.<% end %>
+      </div>
+    </div>
+  </div>
+  <div class="prov-nums">
+    <div class="prov-num"><small>This month</small><b><%= egp(h.month_piastres) %></b><span>paid, after refunds</span></div>
+    <div class="prov-num"><small>Bookings</small><b><%= h.month_payments %></b><span>paid this month</span></div>
+    <div class="prov-num"><small>Rating</small><b><% if h.reviews.positive? %><%= admin_icon("star-fill") %> <%= h.rating %><% else %>—<% end %></b><span><%= pluralize(h.reviews, "review") %></span></div>
+    <div class="prov-num"><small>Commission</small><b><%= @provider.commission_percent ? "#{@provider.commission_percent.to_f}%" : "—" %></b><span>set by Tamareeno</span></div>
+  </div>
+</section>
+<%= render "admin/providers/tabs", provider: @provider, active: @tab %>

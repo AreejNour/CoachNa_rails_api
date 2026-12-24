@@ -25,7 +25,7 @@
         <% payments.each do |p| %>
           <% did = "payment-details-#{p.id}" %>
           <tr class="payment-row" data-dialog="<%= did %>" style="cursor:pointer">
-            <td><button type="button" class="payment-open" data-dialog="<%= did %>" aria-haspopup="dialog" style="background:none;border:0;cursor:pointer;padding:0;font:inherit;color:inherit;text-decoration:underline dotted"><%= cairo_time(p.paid_at_cairo || p.created_at) %></button></td>
+            <td><button type="button" class="payment-open" data-dialog="<%= did %>" aria-haspopup="dialog" style="background:none;border:0;cursor:pointer;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;white-space:nowrap"><%= cairo_time(p.paid_at_cairo || p.created_at) %></button></td>
             <td><%= payment_purpose(p) %></td>
             <td class="amount"><%= egp(p.amount_piastres) %></td>
             <td class="amount"><%= p.refunded_piastres.positive? ? egp(p.refunded_piastres) : "—" %></td>

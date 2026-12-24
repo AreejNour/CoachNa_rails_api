@@ -1,0 +1,9 @@
+<%# Messages after an action: a white card with an icon tile, the text and a close button. %>
+<% { notice: [ "status", "check" ], alert: [ "alert", "alert" ] }.each do |kind, (role, icon)| %>
+  <% next if flash[kind].blank? %>
+  <div class="flash <%= kind %>" role="<%= role %>">
+    <span class="flash-ico"><%= admin_icon(icon) %></span>
+    <span class="flash-text"><%= flash[kind] %></span>
+    <button type="button" class="flash-x" aria-label="Close message" onclick="this.parentNode.remove()"><%= admin_icon("x") %></button>
+  </div>
+<% end %>

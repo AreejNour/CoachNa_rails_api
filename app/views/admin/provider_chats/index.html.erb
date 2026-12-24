@@ -1,0 +1,54 @@
+<% content_for :title, "Chats" %>
+<style>.prov-list td.chat-last{white-space:normal;min-width:260px;max-width:420px;overflow-wrap:anywhere}</style>
+<div class="page-head">
+  <div>
+    <h1>Chats</h1>
+    <div class="sub">Messages between clients and academies or private coaches, latest first. Read only.</div>
+  </div>
+</div>
+
+<div class="card table-card">
+  <% if @page.rows.empty? %>
+    <div class="card-body"><p class="empty"><%= @page.page > 1 ? "No more chats." : "No chats yet." %></p><% if @page.page > 1 %><p><%= link_to admin_provider_chats_path(page: 1), class: "btn first-page" do %><%= admin_icon("arrow-left") %> Go to the first page<% end %></p><% end %></div>
+  <% else %>
+    <div class="scroll-x">
+      <table class="prov-list">
+        <thead><tr><th>Client</th><th>Academy or coach</th><th>Last message</th><th class="right">Messages</th><th>When</th></tr></thead>
+        <tbody>
+          <% @page.rows.each do |conv| %>
+            <% last = @page.last_messages[conv.id] %>
+            <tr class="clickable" data-href="<%= admin_provider_chat_path(conv) %>">
+              <td>
+                <div class="who-cell">
+                  <span class="ov-ini"><%= conv.client&.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+                  <div>
+                    <span class="name"><%= link_to conv.client&.full_name || "Client", admin_provider_chat_path(conv) %></span>
+                    <small class="muted"><%= conv.client&.phone %></small>
+                  </div>
+                </div>
+              </td>
+              <td><%= conv.provider ? link_to(conv.provider.name, admin_provider_path(conv.provider)) : "—" %></td>
+              <td class="chat-last">
+                <% if last %>
+                  <small class="muted"><%= last["sender_type"] == "client" ? "Client" : "Place" %>:</small>
+                  <% if last["photo"] %><%= admin_icon("camera") %> <% end %><%= truncate(last["body"].to_s, length: 80).presence || ("Photo" if last["photo"]) %>
+                <% end %>
+              </td>
+              <td class="right count"><%= @page.counts.fetch(conv.id, 0) %></td>
+              <td><small><%= conv.last_message_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y, %H:%M") %></small></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <% if @page.page > 1 || @page.next_page %>
+      <div class="pager">
+        <span class="muted">Page <%= @page.page %></span>
+        <div class="hstack">
+          <% if @page.page > 1 %><%= link_to admin_provider_chats_path(page: @page.page - 1), class: "btn" do %><%= admin_icon("chevron-left") %> Previous<% end %><% end %>
+          <% if @page.next_page %><%= link_to admin_provider_chats_path(page: @page.page + 1), class: "btn" do %>Next <%= admin_icon("chevron-right") %><% end %><% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+</div>

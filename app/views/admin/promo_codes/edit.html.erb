@@ -1,4 +1,4 @@
-<div class="crumbs"><%= link_to "Promo codes", admin_promo_codes_path %> › <%= link_to @code.code_was || @code.code, admin_promo_code_path(@code) %> › Edit</div>
+<div class="page-back"><%= render "admin/shared/back", path: admin_promo_code_path(@code), label: "Back to #{@code.code_was || @code.code}" %><div class="crumbs"><%= link_to "Promo codes", admin_promo_codes_path %> › <%= link_to @code.code_was || @code.code, admin_promo_code_path(@code) %> › Edit</div></div>
 
 <div class="page-head">
   <div>

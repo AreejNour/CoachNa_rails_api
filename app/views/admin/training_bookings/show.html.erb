@@ -1,0 +1,69 @@
+<% b = @booking %>
+<% zone = PromoCode::TIME_ZONE %>
+<% content_for :title, "Booking" %>
+<div class="page-back"><%= render "admin/shared/back", path: admin_bookings_path, label: "Back to Bookings" %><div class="crumbs"><%= link_to "Bookings", admin_bookings_path %> › <%= b.client&.full_name %></div></div>
+<div class="page-head record-head">
+  <div class="record-id">
+    <span class="record-avatar"><%= b.client&.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+    <div>
+      <div class="hstack"><h1><%= b.client&.full_name || "Client" %></h1> <%= status_pill(b.status) %></div>
+      <div class="sub">
+        <%= b.provider_package&.name || "Single session" %><%= " · #{b.sport.name_en}" if b.sport %>
+        <% if b.child %> · for <%= b.child.first_name %><% end %>
+        · bought <%= b.created_at.in_time_zone(zone).strftime("%-d %b %Y, %H:%M") %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="record-stats">
+  <div class="record-stat"><span class="k">Price</span><span class="v"><%= egp(b.price_piastres.to_i) %></span></div>
+  <div class="record-stat"><span class="k">Tamareeno keeps</span><span class="v"><%= egp(b.commission_piastres.to_i) %></span></div>
+  <div class="record-stat"><span class="k">Sessions</span><span class="v"><%= @sessions.size %></span></div>
+  <div class="record-stat"><span class="k">Runs</span><span class="v" style="font-size:16px"><%= [ b.starts_at, b.ends_at ].map { _1&.in_time_zone(zone)&.strftime("%-d %b") || "—" }.join(" – ") %></span></div>
+</div>
+
+<div class="branch-cols">
+  <div class="branch-main">
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("calendar") %> Sessions</h2></div>
+      <% if @sessions.empty? %>
+        <div class="card-body"><p class="empty">No sessions booked yet.</p></div>
+      <% else %>
+        <% @sessions.each do |bk| %>
+          <% s = bk.slot %>
+          <%= link_to admin_provider_session_path(s.provider_id, s.id), class: "ov-row" do %>
+            <span class="ov-next-time" style="width:130px"><%= s.starts_at.in_time_zone(zone).strftime("%a %-d %b %H:%M") %></span>
+            <span class="t"><b><%= s.kind.to_s.humanize %><%= " · #{s.branch.name}" if s.branch %></b><small><%= s.coach&.name || "No coach yet" %></small></span>
+            <%= status_pill(bk.status) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    </section>
+    <% if @group_payments.any? %>
+      <p class="muted"><%= admin_icon("users") %> Paid as part of a group booking: these are the whole group's payments.</p>
+    <% end %>
+    <%= render "admin/shared/payments", payments: (b.payments.to_a + @group_payments).uniq.sort_by(&:created_at), show_total: true %>
+  </div>
+  <div class="branch-side">
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("user") %> Client</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Name</dt><dd><%= b.client ? link_to(b.client.full_name, admin_client_path(b.client)) : "—" %></dd>
+          <dt>Phone</dt><dd><%= b.client&.phone || "—" %></dd>
+          <% if b.child %><dt>For</dt><dd><%= b.child.first_name %></dd><% end %>
+        </dl>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("dumbbell") %> Academy or coach</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Place</dt><dd><%= @provider ? link_to(@provider.name, admin_provider_path(@provider)) : "—" %></dd>
+          <% if @provider %><dt>Kind</dt><dd><%= provider_kind_label(@provider) %></dd><% end %>
+        </dl>
+      </div>
+    </section>
+  </div>
+</div>

@@ -190,4 +190,25 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     delete "/admin/sport-documents/#{SportDocument.active.find_by!(sport_id: sport_id("swimming"), name_en: "First aid").id}"
     assert swim_mark(place)
   end
+
+  test "the add form is one card of three sections: name, who sends it, who sees it, then the buttons" do
+    get "/admin/sport-documents/new?sport=padel"
+    assert_equal [ "Name", "Who sends it?", "Who sees it?" ], css_select("form .card .form-sec .form-sec-label h2").map { _1.text.strip }
+    assert_select ".form-sec-label p", /As coaches see it in the app/
+    assert_select "label .in-ico input[name='sport_document[name_en]']"
+    assert_select "label.tick-row input[type=checkbox][name='sport_document[from][]'][value=academy_coach]"
+    assert_select "label.tick-row:not(.locked) input[type=checkbox][name='sport_document[show_to_clients]']:not([disabled])"
+    assert_select ".form-sec .hint", /Photos only\. This can't be changed later\./
+    assert_select "form .card .form-foot button[type=submit]", /Add document/
+    assert_select "form .card .form-foot a[href='/admin/sports/padel']", /Cancel/
+  end
+
+  test "on edit, who sees it is locked with a lock icon and the button reads Save" do
+    document = sport_document("Padel card", sport: "padel", clients: true)
+    get "/admin/sport-documents/#{document.id}/edit"
+    assert_select "label.tick-row.locked input[name='sport_document[show_to_clients]'][disabled][checked]"
+    assert_select "label.tick-row.locked svg use[href='#i-lock']"
+    assert_select ".form-sec .hint", /This can't be changed\. Remove the document and add a new one\./
+    assert_select "form .card .form-foot button[type=submit]", /Save/
+  end
 end

@@ -1,75 +1,158 @@
-<div class="crumbs"><%= link_to "Academy coaches to review", admin_coach_approvals_path %> › <%= @coach.name %></div>
+<style>
+  .appr-cols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+  .appr-main{flex:2 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+  .appr-side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px;position:sticky;top:20px}
+  .appr-main .card,.appr-side .card{margin:0}
+  .appr-head{padding:24px;display:flex;flex-wrap:wrap;align-items:center;gap:18px}
+  .appr-head .record-avatar{width:72px;height:72px;border-radius:36px;font-size:24px}
+  .appr-head .who{flex:1 1 260px;min-width:0}
+  .appr-head h1{font-size:22px;margin:0}
+  .appr-head .sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+  .appr-head .sub a{font-weight:600;color:var(--brand)}
+  .appr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .appr-chips span{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:14px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-weight:500;box-sizing:border-box}
+  .appr-chips .sport-chip{background:var(--brand-tint);border-color:var(--brand-tint);color:var(--brand-dark);font-weight:600}
+  .appr-chips .i{width:14px;height:14px}
+  .doc-sport{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 10px}
+  .doc-sport:first-child{margin-top:0}
+  .doc-sport small{color:var(--muted)}
+  .doc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .doc-card{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+  .doc-card.waiting{border:1.5px solid var(--warn-line)}
+  .doc-file+.doc-file{border-top:1px solid var(--line-soft)}
+  .doc-paper{height:170px;background:#F1F5F3;display:flex;align-items:center;justify-content:center}
+  .doc-card.waiting .doc-paper{background:#FFFBF0}
+  .doc-paper > .i{width:34px;height:34px;color:var(--line-strong)}
+  .doc-paper img{width:100%;height:100%;object-fit:contain;display:block}
+  .doc-paper .pdf{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--brand);font-weight:600;font-size:13px;text-decoration:none}
+  .doc-paper .pdf .i{width:34px;height:34px}
+  .doc-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+  .doc-title{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .doc-title h3{font-size:14px;margin:0}
+  .doc-title small{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;margin-top:2px}
+  .doc-title small .i{width:13px;height:13px}
 
-<div class="page-head">
-  <div>
-    <div class="hstack"><h1><%= @coach.name %></h1> <%= coach_review_pill(@coach) %></div>
-    <div class="sub"><%= link_to @provider.name, admin_provider_path(@provider) %> <%= status_pill(@provider.status) %></div>
-  </div>
-</div>
+
+  .doc-body .btn{min-height:40px;border-radius:12px;font-size:13px}
+  .doc-body details summary{cursor:pointer;font-size:13px}
+  .doc-body .form-row{margin:10px 0}
+  .doc-empty{padding:16px 14px;color:var(--muted);font-size:13px}
+  .appr-side .card-body{display:flex;flex-direction:column;gap:14px}
+  .appr-progress .row{display:flex;justify-content:space-between;font-size:13px;font-weight:500;margin-bottom:8px}
+  .appr-progress .bar{height:8px;border-radius:4px;background:var(--line-soft)}
+  .appr-progress .bar span{display:block;height:8px;border-radius:4px;background:var(--brand)}
+  .appr-sets{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line-soft)}
+  .appr-sets h3{font-size:13px;display:flex;align-items:center;gap:6px;margin:0}
+  .appr-sets h3 .i{width:16px;height:16px;color:var(--brand)}
+  .appr-sets ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .appr-sets li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;font-size:13px;font-weight:500;line-height:1.4}
+  .appr-sets li .i{width:16px;height:16px;flex:none}
+  .appr-sets li.ok{background:var(--brand-tint);color:var(--brand-dark)}
+  .appr-sets li.wait{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn)}
+  .appr-sets p,.appr-side .note{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}
+  .appr-side .note{text-align:center}
+  .appr-side form.button_to,.appr-side .big{width:100%}
+  .appr-side .big{min-height:52px;border-radius:16px;font-size:16px;justify-content:center}
+  .appr-side .reject .btn{width:100%;justify-content:center;min-height:48px;border-radius:16px}
+  .appr-side .reject .form-row{margin-bottom:8px}
+</style>
+
+<div class="page-back"><%= render "admin/shared/back", path: admin_coach_approvals_path, label: "Back to Coach approvals" %><div class="crumbs"><%= link_to "Coach approvals", admin_coach_approvals_path %> › <%= @coach.name %></div></div>
 
 <% if @coach.approval_status == "rejected" %>
   <div class="flash alert" role="status"><strong>Reason the owner sees:</strong> <%= @coach.approval_reason %></div>
 <% end %>
 
-<div class="card">
-  <div class="card-head"><h2>About the coach</h2></div>
-  <div class="card-body">
-    <% branches = @provider.branches.active.pluck(:id, :name).to_h %>
-    <dl class="kv">
-      <dt>Phone</dt><dd><%= @coach.phone %></dd>
-      <dt>Man or woman</dt><dd><%= { "female" => "Woman", "male" => "Man" }[@coach.gender] || "Not given" %></dd>
-      <dt>Sports</dt><dd><%= @coach.sport_names.join(", ").presence || "—" %></dd>
-      <dt>Works at</dt><dd><%= (ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || []).filter_map { branches[_1] }.join(", ").presence || "—" %></dd>
-      <dt>Details</dt><dd><%= coach_details_line(@coach) %></dd>
-      <dt>Account</dt><dd><%= if !@coach.app_access? then "No app access" elsif @coach.status == "invited" then "Invited, not activated yet" else @coach.status.humanize end %></dd>
-    </dl>
-    <h3 class="mt">Academy's social links</h3>
-    <%= render "admin/providers/social_links", provider: @provider %>
-  </div>
-</div>
-
-<% if @documents.entries.any? %>
-  <div class="card">
-    <div class="card-head"><h2><%= admin_icon("award") %> Sport documents</h2></div>
-    <div class="card-body">
-      <% if @documents.entries.any? { _1.document.show_to_clients } %><p class="muted">Clients see the approved photo of some of these. Check that no ID number or birth date shows.</p><% end %>
-      <% @documents.entries.group_by { _1.document.sport }.each do |sport, entries| %>
-        <h3 class="mt"><%= sport_name(sport) %></h3>
-        <div class="form-pair">
-          <% entries.each do |entry| %><%= render "document", entry: entry %><% end %>
+<% entries = @documents.entries %>
+<div class="appr-cols">
+  <div class="appr-main">
+    <section class="card appr-head">
+      <span class="record-avatar"><%= @coach.name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+      <div class="who">
+        <div class="hstack"><h1><%= @coach.name %></h1> <%= coach_review_pill(@coach) %></div>
+        <p class="sub">Coach at <%= link_to @provider.name, admin_provider_path(@provider) %> <%= status_pill(@provider.status) %><% if @coach.approval_waiting_since %> · waiting since <%= @coach.approval_waiting_since.in_time_zone(PromoCode::TIME_ZONE).strftime("%b %d, %Y") %><% end %></p>
+        <div class="appr-chips">
+          <% @coach.sport_names.each do |name| %><span class="sport-chip"><%= name %></span><% end %>
+          <% details = coach_details_line(@coach) %>
+          <% if details != "—" %><span><%= details %></span><% end %>
+          <span><%= admin_icon("phone") %><%= @coach.phone %></span>
         </div>
-      <% end %>
-    </div>
-  </div>
-<% end %>
-
-<div class="card">
-  <div class="card-head"><h2>Your decision</h2></div>
-  <div class="card-body">
-    <% if @sets.any? %>
-      <p class="muted">The academy needs one full set of each sport's documents, from the owner or one coach. Then every coach of the sport who isn't rejected takes clients.</p>
-      <ul class="plain"><% @sets.each do |sport, approved| %><li><%= academy_set_line(sport, approved) %></li><% end %></ul>
-    <% end %>
-    <% if @coach.approval_status != "approved" %>
-      <div class="hstack">
-        <%= button_to "✓ Approve coach", admin_approve_coach_approval_path(@coach), method: :post, class: "btn primary" %>
-        <small class="muted">The owner gets one notification and one email. Documents don't have to be there first.</small>
       </div>
-    <% else %>
-      <p>Approved.<%= " Clients see the academy once it is approved too." unless @provider.status == "approved" %></p>
-    <% end %>
-    <% if @coach.approval_status != "rejected" %>
-      <% taking_back = @coach.approval_status == "approved" %>
-      <% warning = "#{taking_back ? 'Take back this approval' : 'Reject this coach'}? Clients can't book this coach any more. #{@booked} booked upcoming #{@booked == 1 ? 'session' : 'sessions'}. Their booked sessions lose the coach and show in Needs a coach: the owner is told to choose someone else." %>
-      <%= form_with url: admin_reject_coach_approval_path(@coach), method: :post, class: "mt", html: { onsubmit: "return confirm(#{warning.to_json})" } do %>
-        <div class="form-row">
-          <label for="reason">Reason, if you reject (the owner reads it)</label>
-          <textarea id="reason" name="reason" rows="3" required maxlength="<%= Admin::ReasonText::MAX %>"><%= Admin::CoachApprovalDecision.suggested_reason(@documents) %></textarea>
+    </section>
+
+    <% if entries.any? %>
+      <section class="card">
+        <div class="card-head"><h2><%= admin_icon("award") %> Documents</h2></div>
+        <div class="card-body">
+          <% if entries.any? { _1.document.show_to_clients } %><p class="muted">Clients see the approved photo of some of these. Check that no ID number or birth date shows.</p><% end %>
+          <% entries.group_by { _1.document.sport }.each do |sport, group| %>
+            <div class="doc-sport"><h3><%= sport_name(sport) %></h3><small><%= sport_name(sport) %> needs <%= group.size == 1 ? "this one" : "these #{group.size}" %></small></div>
+            <div class="doc-grid">
+              <% group.each do |entry| %><%= render "document", entry: entry %><% end %>
+            </div>
+          <% end %>
         </div>
-        <button type="submit" class="btn danger"><%= taking_back ? "Take back approval" : "Reject coach" %></button>
-      <% end %>
-    <% else %>
-      <p class="muted mt">The owner can fix it and send the coach again.</p>
+      </section>
     <% end %>
+
+    <section class="card">
+      <div class="card-head"><h2><%= admin_icon("user") %> About the coach</h2></div>
+      <div class="card-body">
+        <% branches = @provider.branches.active.pluck(:id, :name).to_h %>
+        <dl class="kv">
+          <dt>Works at</dt><dd><%= (ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || []).filter_map { branches[_1] }.join(", ").presence || "—" %></dd>
+          <dt>Account</dt><dd><%= if !@coach.app_access? then "No app access" elsif @coach.status == "invited" then "Invited, not activated yet" else @coach.status.humanize end %></dd>
+        </dl>
+        <h3 class="mt">Academy's social links</h3>
+        <%= render "admin/providers/social_links", provider: @provider %>
+      </div>
+    </section>
+  </div>
+
+  <div class="appr-side">
+    <section class="card">
+      <div class="card-head"><h2>Your decision</h2></div>
+      <div class="card-body">
+        <% if entries.any? %>
+          <% approved_count = entries.count(&:approved) %>
+          <div class="appr-progress">
+            <div class="row"><span>Documents approved</span><span><%= approved_count %> of <%= entries.size %></span></div>
+            <div class="bar"><span style="width:<%= (approved_count * 100 / entries.size) %>%"></span></div>
+          </div>
+        <% end %>
+        <% if @sets.any? %>
+          <div class="appr-sets">
+            <h3><%= admin_icon("doc") %> Academy documents per sport</h3>
+            <ul><% @sets.each do |sport, approved| %><li class="<%= approved ? 'ok' : 'wait' %>"><%= academy_set_line(sport, approved) %></li><% end %></ul>
+            <p>The academy needs one full set of each sport's documents, from the owner or one coach. Then every coach of the sport who isn't rejected takes clients.</p>
+          </div>
+        <% end %>
+        <% if @coach.approval_status != "approved" %>
+          <%= button_to admin_approve_coach_approval_path(@coach), method: :post, class: "btn primary big" do %><%= admin_icon("check") %> Approve coach<% end %>
+          <p class="note">The owner gets one notification and one email. Documents don't have to be there first.</p>
+        <% else %>
+          <p>Approved.<%= " Clients see the academy once it is approved too." unless @provider.status == "approved" %></p>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="card reject">
+      <div class="card-body">
+        <% if @coach.approval_status != "rejected" %>
+          <% taking_back = @coach.approval_status == "approved" %>
+          <% warning = "#{taking_back ? 'Take back this approval' : 'Reject this coach'}? Clients can't book this coach any more. #{@booked} booked upcoming #{@booked == 1 ? 'session' : 'sessions'}. Their booked sessions lose the coach and show in Needs a coach: the owner is told to choose someone else." %>
+          <%= form_with url: admin_reject_coach_approval_path(@coach), method: :post, html: { data: { confirm: warning } } do %>
+            <div class="form-row">
+              <label for="reason">Reason, if you reject</label>
+              <textarea id="reason" name="reason" rows="3" required maxlength="<%= Admin::ReasonText::MAX %>"><%= Admin::CoachApprovalDecision.suggested_reason(@documents) %></textarea>
+              <small class="muted">The owner reads it and can send the coach again.</small>
+            </div>
+            <button type="submit" class="btn danger"><%= taking_back ? "Take back approval" : "Reject coach" %></button>
+          <% end %>
+        <% else %>
+          <p class="muted">The owner can fix it and send the coach again.</p>
+        <% end %>
+      </div>
+    </section>
   </div>
 </div>

@@ -103,7 +103,7 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
   test "remove works at zero sessions" do
     sign_in
     post remove_admin_provider_coach_path(@academy, @sara)
-    assert_redirected_to admin_provider_path(@academy)
+    assert_redirected_to admin_provider_tab_path(@academy, "coaches")
     assert_equal "removed", @sara.reload.status
   end
 

@@ -1,30 +1,70 @@
 <style>
-  .login-wrap{min-height:100vh;display:grid;place-items:center;
-      background:radial-gradient(1200px 500px at 70% -10%,var(--brand-tint),var(--bg))}
-  .login-card{background:#fff;border:1px solid var(--line);border-radius:16px;
-      box-shadow:0 10px 30px rgba(16,24,40,.08);width:360px;padding:30px 28px}
-  .login-card .logo{display:block;border-radius:11px;margin-bottom:16px}
-  .login-card h1{font-size:20px;margin:0 0 4px}
-  .login-card .lead{margin:0 0 10px;color:var(--muted)}
-  .login-card input[type=submit]{width:100%;justify-content:center;margin-top:20px;padding:11px}
+  .login{min-height:100vh;display:flex;flex-wrap:wrap;background:var(--bg)}
+  .login-panel{flex:1 1 420px;position:relative;overflow:hidden;background:var(--mint);color:#0F3F33;
+       display:flex;flex-direction:column;justify-content:space-between;gap:40px;padding:56px}
+  .login-panel .lines{position:absolute;right:-160px;bottom:-160px;opacity:.55;pointer-events:none}
+  .login-brand{position:relative;display:flex;align-items:center;gap:12px;font-size:22px;font-weight:700}
+  .login-brand img{border-radius:14px;box-shadow:0 8px 24px rgba(15,63,51,.12)}
+  .login-pitch{position:relative;max-width:520px}
+  .login-pitch .k{margin:0 0 14px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+  .login-pitch h1{font-size:52px;line-height:1.05;letter-spacing:-.03em}
+  .login-pitch p{margin:18px 0 0;font-size:17px;line-height:1.55}
+  .login-foot{position:relative;margin:0;font-size:13px}
+  .login-side{flex:1 1 420px;display:flex;align-items:center;justify-content:center;padding:48px 24px}
+  .login-card{width:100%;max-width:420px;background:#fff;border:1px solid var(--line);border-radius:24px;padding:40px;
+       box-shadow:0 8px 24px rgba(15,63,51,.08);display:flex;flex-direction:column;gap:18px}
+  .login-card h2{font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .login-card .lead{margin:6px 0 0;color:var(--muted);font-size:15px}
+  .login-card .flash{margin:0}
+  .login-field{display:flex;flex-direction:column;gap:8px}
+  .login-field label{margin:0;font-size:14px}
+  .login-input{display:flex;align-items:center;gap:10px;min-height:52px;border:1px solid var(--line-strong);border-radius:12px;padding:0 6px 0 14px;background:#fff}
+  .login-input:focus-within{border-color:var(--brand);box-shadow:0 0 0 4px var(--brand-tint)}
+  .login-input .i{color:var(--muted)}
+  .login-input input{flex:1;min-width:0;min-height:48px;border:0;padding:0;box-shadow:none}
+  .login-input input:focus{box-shadow:none}
+  .show-password{width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+  .show-password:hover{background:var(--bg)}
+  .login-card .btn.primary{width:100%;min-height:52px;border-radius:16px;font-size:16px;margin-top:6px}
+  @media (max-width:900px){.login-panel{padding:32px}.login-pitch h1{font-size:36px}}
 </style>
 
-<div class="login-wrap">
-  <div class="login-card">
-    <img class="logo" src="/logo-tile.svg" alt="" width="40" height="40">
-    <h1>Tamareeno Admin</h1>
-    <p class="lead">Sign in to manage coaches, reviews &amp; payouts.</p>
+<div class="login">
+  <section class="login-panel">
+    <svg class="lines" width="560" height="560" viewBox="0 0 560 560" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true">
+      <circle cx="280" cy="280" r="270"/><circle cx="280" cy="280" r="200"/><circle cx="280" cy="280" r="130"/><path d="M10 280h540"/>
+    </svg>
+    <div class="login-brand"><img src="/logo-tile.svg" alt="" width="48" height="48"> Tamareeno</div>
+    <div class="login-pitch">
+      <p class="k">Admin</p>
+      <h1>Run every academy and coach from one place.</h1>
+      <p>Approvals, sessions, money and support for Tamareeno.</p>
+    </div>
+    <p class="login-foot">For the Tamareeno team only.</p>
+  </section>
 
-    <%= form_with url: admin_login_path, method: :post do |f| %>
-      <div class="form-row">
+  <section class="login-side">
+    <%= form_with url: admin_login_path, method: :post, class: "login-card" do |f| %>
+      <div>
+        <h2>Log in</h2>
+        <p class="lead">Use your team email and password.</p>
+      </div>
+      <%= render "admin/shared/flash" %>
+      <div class="login-field">
         <%= f.label :email, "Email" %>
-        <%= f.email_field :email, value: params[:email].to_s.scrub("").delete("\0"), autofocus: true, autocomplete: "username" %>
+        <div class="login-input"><%= admin_icon("mail") %>
+          <%= f.email_field :email, value: params[:email].to_s.scrub("").delete("\0"), autofocus: true, autocomplete: "username" %>
+        </div>
       </div>
-      <div class="form-row">
+      <div class="login-field">
         <%= f.label :password, "Password" %>
-        <%= f.password_field :password, autocomplete: "current-password" %>
+        <div class="login-input"><%= admin_icon("lock") %>
+          <%= f.password_field :password, autocomplete: "current-password" %>
+          <button type="button" class="show-password" aria-label="Show password" aria-pressed="false"
+                  onclick="var i=this.previousElementSibling,s=i.type==='password';i.type=s?'text':'password';this.setAttribute('aria-pressed',s);this.setAttribute('aria-label',s?'Hide password':'Show password')"><%= admin_icon("eye") %></button>
+        </div>
       </div>
-      <%= f.submit "Sign in" %>
+      <button type="submit" class="btn primary">Log in <%= admin_icon("arrow-right") %></button>
     <% end %>
-  </div>
+  </section>
 </div>

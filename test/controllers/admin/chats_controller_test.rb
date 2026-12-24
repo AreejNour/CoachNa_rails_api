@@ -92,7 +92,7 @@ class Admin::ChatsControllerTest < ActionDispatch::IntegrationTest
     say(conv, "client", attachment_key: "chat/a.jpg", attachment_mime: "image/jpeg")
 
     get admin_chats_path
-    assert_includes @response.body, "📷 Photo"
+    assert_match(%r{<use href="#i-camera" /></svg> Photo}, @response.body)
   end
 
   test "a conversation with no messages is not listed" do

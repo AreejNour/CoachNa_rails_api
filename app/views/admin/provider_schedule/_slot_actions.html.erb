@@ -5,5 +5,5 @@
   <% else %>
     <%= button_to "Publish", publish_admin_provider_rule_path(@provider, rule), method: :post, class: "btn" %>
   <% end %>
-  <%= button_to "Remove", admin_provider_rule_path(@provider, rule), method: :delete, class: "btn", form: { onsubmit: "return confirm(#{"Remove this weekly slot? Its upcoming open sessions are removed; booked ones stay.".to_json})" } %>
+  <%= button_to "Remove", admin_provider_rule_path(@provider, rule), method: :delete, class: "btn", form: { data: { confirm: "Remove this weekly slot? Its upcoming open sessions are removed; booked ones stay." } } %>
 </div>

@@ -87,4 +87,34 @@ class Admin::ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 1 ], [ one, queries { page = Admin::ReportsContext.page(status: "open", number: 1) } ]
     assert_equal [ 50, 61 ], [ page.rows.size, page.total ]
   end
+
+  test "a new report is a row of the To decide card: type icon, flagged reason, the words, who and where, and the buttons" do
+    sign_in
+    report(@message, details: "She shouted too")
+    get admin_reports_path
+    assert_select ".card-head h2", /To decide/
+    assert_select ".card-head", /Hiding asks you to confirm/
+    assert_select "article.report", 1
+    assert_select "article.report .report-ico svg use[href='#i-chat']"
+    assert_select "article.report .pill.danger svg use[href='#i-flag']"
+    assert_select "article.report .said", /Nasty/
+    assert_equal [ "Written by", "Reported by", "What they said" ], css_select("article.report dl.report-facts dt").map { _1.text.strip }
+    assert_select "article.report .report-where svg use[href='#i-home']", 1
+    assert_select "article.report .report-do form button.btn.danger svg use[href='#i-eye-off']"
+    assert_select "article.report .report-do form button.btn.soft svg use[href='#i-check']"
+    assert_select "article.report .report-do form button.btn.soft", /It is fine, close/
+    assert_select "article.report .report-do a.btn[href=?] svg use[href='#i-arrow-right']", admin_provider_path(@academy)
+  end
+
+  test "a decided report shows the decision, who made it and when, in place of the buttons" do
+    sign_in
+    post admin_decide_report_path(report(@review, type: "review", by: @coach)), params: { outcome: "fine" }
+    get admin_reports_path(status: "closed")
+    assert_select ".card-head h2", /Decided/
+    assert_select "article.report .report-ico svg use[href='#i-star']"
+    assert_select "article.report .report-do form", 0
+    assert_select "article.report .report-do .pill.ok svg use[href='#i-check']"
+    assert_select "article.report .report-do .pill.ok", /Closed as fine/
+    assert_select "article.report .report-do", /Team Admin/
+  end
 end

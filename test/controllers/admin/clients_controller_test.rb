@@ -102,6 +102,18 @@ class Admin::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "No health profile yet"
   end
 
+  test "show opens with an initials avatar and three key numbers" do
+    sign_in
+    client = make_client("Active Ann", "active", "+201000000302")
+
+    get admin_client_path(client)
+    assert_select ".record-head .record-avatar", "AA"
+    assert_select ".record-stats .record-stat", 3
+    assert_select ".record-stats .record-stat", /Total paid/
+    assert_select ".record-stats .record-stat", /Reviews written/
+    assert_select ".record-stats .record-stat", /Joined/
+  end
+
   # ---------------------------------------------------------------------------
   # Status actions
   # ---------------------------------------------------------------------------
@@ -170,7 +182,7 @@ class Admin::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select ".page-head .action-menu button.action-item", text: "Suspend"
     assert_select ".page-head .action-menu button.action-item", text: "Deactivate"
-    assert_select ".page-head .action-menu form[action=?][onsubmit*=confirm]", admin_deactivate_client_path(client)
+    assert_select ".page-head .action-menu form[action=?][data-confirm]", admin_deactivate_client_path(client)
     assert_includes @response.body, "This cannot be undone."
     assert_select "h2", text: "Admin actions", count: 0
     assert_not_includes @response.body, "Reactivate"
@@ -216,6 +228,20 @@ class Admin::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admin_reactivate_client_path(s)
     assert_select "tr", text: /Deactivated Dan/ do
       assert_select ".action-menu", count: 0
+    end
+  end
+
+  # Look of the list (board AClients): each name with its initials, how they joined under it; no Source column.
+  test "index rows show initials, the name and how they joined in one cell" do
+    sign_in
+    Client.create!(full_name: "Ann Active", phone: "+201000000321", password_hash: "h", status: "active", source: "booking_link")
+    get admin_clients_path
+    assert_select "table.prov-list thead th", text: "Source", count: 0
+    assert_select "table.prov-list thead th", %w[Name Status Phone Email Joined].size + 1
+    assert_select "tbody tr td.who .who-cell" do
+      assert_select ".ov-ini", "AA"
+      assert_select ".name a[href=?]", admin_client_path(Client.find_by(full_name: "Ann Active")), "Ann Active"
+      assert_select "small", /Booking link/
     end
   end
 

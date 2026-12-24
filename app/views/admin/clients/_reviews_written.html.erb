@@ -10,7 +10,7 @@
         <% reviews.each do |review| %>
           <tr class="clickable" data-href="<%= admin_review_path(review) %>">
             <td><%= review.coach&.full_name %></td>
-            <td><span class="stars"><%= "★" * review.rating.to_i %></span><span class="muted"><%= "★" * (5 - review.rating.to_i) %></span></td>
+            <td><%= admin_stars(review.rating) %></td>
             <td><%= status_pill(review.status) %></td>
             <td><small><%= truncate(review.body.to_s, length: 80) %></small></td>
             <td><small><%= review.created_at&.strftime("%b %d, %Y") %></small></td>

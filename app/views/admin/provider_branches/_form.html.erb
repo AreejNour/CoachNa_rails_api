@@ -5,7 +5,7 @@
 
 <%= form_with url: url, method: method, scope: :branch do %>
   <div class="card">
-    <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "home", title: "About the branch", line: "Its name and a short description clients read." } do %>
       <div class="form-row">
         <label for="branch_name">Name</label>
         <input type="text" id="branch_name" name="branch[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::BranchParams::NAME_MAX %>" required>
@@ -14,6 +14,8 @@
         <label for="branch_description">Description</label>
         <textarea id="branch_description" name="branch[description]" rows="4" maxlength="<%= ProviderApp::ProfileFieldParams::DESCRIPTION_MAX %>"><%= f[:description] %></textarea>
       </div>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "pin", title: "Address", line: "Where clients go. Governorate and area are required." } do %>
       <div class="form-pair">
         <div class="form-row">
           <label for="branch_governorate">Governorate</label>
@@ -62,6 +64,8 @@
         <label for="branch_directions">Extra directions (optional)</label>
         <input type="text" id="branch_directions" name="branch[directions]" value="<%= f[:directions] %>" maxlength="<%= ProviderApp::BranchParams::DIRECTIONS_MAX %>">
       </div>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "For clients", line: "What to bring and, for swimming, what the pool has." } do %>
       <div class="form-row">
         <label for="branch_what_to_bring">What to bring (optional)</label>
         <textarea id="branch_what_to_bring" name="branch[what_to_bring]" rows="4" maxlength="<%= ProviderApp::BranchParams::BRING_MAX %>"><%= f[:what_to_bring] %></textarea>
@@ -80,15 +84,17 @@
           <input type="text" id="branch_pool_note" name="branch[pool_note]" value="<%= f[:pool_note] %>" maxlength="<%= ProviderApp::BranchParams::POOL_NOTE_MAX %>">
         </div>
       <% end %>
-      <div class="form-row">
-        <label for="branch_session_minutes">Session length</label>
-        <select id="branch_session_minutes" name="branch[session_minutes]">
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "clock", title: "Sessions", line: "How long one session at this branch lasts." } do %>
+      <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+        <legend class="sr-only">Session length</legend>
+        <div class="chip-row">
           <% Branch::SESSION_MINUTES.each do |m| %>
-            <option value="<%= m %>" <%= "selected" if (f[:session_minutes].presence || 60).to_s == m.to_s %>><%= m %> minutes</option>
+            <label class="chip-radio"><input type="radio" name="branch[session_minutes]" value="<%= m %>" <%= "checked" if (f[:session_minutes].presence || 60).to_s == m.to_s %>><span><%= m %> minutes</span></label>
           <% end %>
-        </select>
-      </div>
-    </div>
+        </div>
+      </fieldset>
+    <% end %>
   </div>
   <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>

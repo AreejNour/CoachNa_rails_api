@@ -4,8 +4,8 @@
     <div class="sub">Private coaches, academies and gyms</div>
   </div>
   <div class="hstack">
-    <%= link_to "New private coach", admin_new_provider_path(kind: "trainer"), class: "btn primary" %>
-    <%= link_to "New academy", admin_new_provider_path(kind: "academy"), class: "btn primary" %>
+    <%= link_to admin_new_provider_path(kind: "trainer"), class: "btn soft" do %><%= admin_icon("user") %> New private coach<% end %>
+    <%= link_to admin_new_provider_path(kind: "academy"), class: "btn primary" do %><%= admin_icon("plus") %> New academy<% end %>
   </div>
 </div>
 
@@ -15,30 +15,49 @@
                          options: Admin::ProvidersController::STATUSES.to_h { |s| [ s, s.humanize ] })
   filters.group(:kind, title: "Kind", icon: "users", value: @kind, options: AdminHelper::PROVIDER_KIND_LABELS)
 %>
-<%= render "admin/shared/filters", filters: filters, results: pluralize(@providers.size, "provider") %>
+<%= render "admin/shared/filters", filters: filters, results: pluralize(@total, "provider") %>
 
 <div class="card table-card">
   <% if @providers.empty? %>
-    <div class="card-body"><p class="empty">No providers match this view.</p></div>
+    <div class="card-body"><p class="empty">No providers match this view.</p><% if @page > 1 %><p><%= link_to filters.url(page: 1), class: "btn first-page" do %><%= admin_icon("arrow-left") %> Go to the first page<% end %></p><% end %></div>
   <% else %>
     <div class="scroll-x">
-    <table>
+    <table class="prov-list">
       <thead>
-        <tr><th>Name</th><th>Kind</th><th>Status</th><th>Phone</th><th>Commission</th><th>Submitted</th></tr>
+        <tr><th>Provider</th><th>Kind</th><th>Status</th><th>Rating</th><th class="right">This month</th><th>Commission</th><th>Submitted</th></tr>
       </thead>
       <tbody>
         <% @providers.each do |provider| %>
+          <% stats = @row_stats.fetch(provider.id, Admin::ProviderListContext::EMPTY) %>
           <tr class="clickable" data-href="<%= admin_provider_path(provider) %>">
-            <td><span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span></td>
+            <td>
+              <div class="who-cell">
+                <span class="ov-ini"><%= provider.name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+                <div>
+                  <span class="name"><%= link_to provider.name, admin_provider_path(provider) %></span>
+                  <small class="muted"><%= pluralize(provider.branches.size, "branch") %><% if provider.owner&.phone %> · <%= provider.owner.phone %><% end %></small>
+                </div>
+              </div>
+            </td>
             <td><%= provider_kind_label(provider) %></td>
-            <td><%= status_pill(provider.status) %><% if provider.deletion_requested_at && provider.status != "deleted" %> <span class="pill warn" title="The owner asked to delete this account">🗓️ Leaving</span><% end %></td>
-            <td><%= provider.owner&.phone %></td>
+            <td><%= status_pill(provider.status) %><% if provider.deletion_requested_at && provider.status != "deleted" %> <span class="pill warn" title="The owner asked to delete this account"><%= admin_icon("calendar") %> Leaving</span><% end %></td>
+            <td class="rating"><% if stats.reviews.positive? %><span class="rating-v"><%= admin_icon("star-fill") %> <%= format("%.1f", stats.rating) %></span> <small class="muted">(<%= stats.reviews %>)</small><% else %><small class="muted">No reviews</small><% end %></td>
+            <td class="money right"><% if stats.month_payments.positive? %><span class="amount"><%= egp(stats.month_piastres) %></span><small class="muted"><%= pluralize(stats.month_payments, "payment") %></small><% else %><small class="muted">—</small><% end %></td>
             <td><%= provider.commission_percent ? "#{provider.commission_percent.to_f}%" : "—" %></td>
-            <td><small><%= provider.profile_submitted_at&.in_time_zone(ProviderApp::ScheduleTime::ZONE)&.strftime("%b %d, %Y · %H:%M") || "—" %></small></td>
+            <td><small><%= provider.profile_submitted_at&.in_time_zone(ProviderApp::ScheduleTime::ZONE)&.strftime("%b %d, %Y") || "—" %></small></td>
           </tr>
         <% end %>
       </tbody>
     </table>
+    </div>
+    <% per = Admin::ProvidersController::PER_PAGE %>
+    <% first = (@page - 1) * per + 1 %>
+    <div class="pager">
+      <span class="muted">Showing <%= first %>–<%= first + @providers.size - 1 %> of <%= @total %></span>
+      <div class="hstack">
+        <% if @page > 1 %><%= link_to filters.url(page: @page - 1), class: "btn", "aria-label": "Previous page" do %><%= admin_icon("chevron-left") %> Previous<% end %><% end %>
+        <% if @page * per < @total %><%= link_to filters.url(page: @page + 1), class: "btn", "aria-label": "Next page" do %>Next <%= admin_icon("chevron-right") %><% end %><% end %>
+      </div>
     </div>
   <% end %>
 </div>

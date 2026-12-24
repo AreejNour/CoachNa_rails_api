@@ -1,3 +1,64 @@
+<style>
+  fieldset.bare{border:0;padding:0;margin:0;min-width:0}
+  form p.hint,form span.hint{display:block;margin:0 0 14px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .icon-in,.unit-in{position:relative}
+  .icon-in > .i{position:absolute;left:14px;top:15px;width:18px;height:18px;color:var(--muted);pointer-events:none}
+  .icon-in input{padding-left:42px}
+  .icon-in input:disabled{background:var(--bg);color:var(--muted)}
+  .unit-in .u{position:absolute;right:14px;top:14px;font-size:13px;font-weight:500;color:var(--muted);pointer-events:none}
+  .unit-in input{padding-right:52px}
+  .unit-in input[dir=rtl]{padding-right:14px;padding-left:52px}
+  .unit-in input[dir=rtl] + .u{right:auto;left:14px}
+  .switch-row,.opt-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px}
+  .switch-row label{margin:0}
+  .switch-row label small{display:block;font-weight:400;margin-top:2px}
+  .opt-row label small{display:block;font-weight:400;margin:2px 0 0 26px}
+  .switch-input{appearance:none;-webkit-appearance:none;position:relative;width:52px;height:30px;border-radius:15px;background:var(--line-strong);cursor:pointer;flex:none;margin:0;transition:background .16s}
+  .switch-input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .16s}
+  .switch-input:checked{background:var(--brand)}
+  .switch-input:checked::after{transform:translateX(22px)}
+  .switch-input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+  form [hidden]{display:none!important}
+  .save-bar{margin-top:28px}
+  .save-bar a.save-bar-undo{text-decoration:none}
+  @media (max-width:520px){ .save-bar-ico{display:none} .save-bar-text{font-size:13px} }
+  .bf-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,360px);gap:20px;align-items:start}
+  .bf-photo{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:12px}
+  .bf-thumb{width:280px;max-width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .bf-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .bf-thumb img:not([src]){display:none}
+  .bf-thumb img[src] + .i{display:none}
+  .bf-thumb > .i{width:32px;height:32px}
+  .bf-pick{display:flex;flex-direction:column;gap:10px}
+  .bf-pick .btn{cursor:pointer;margin:0}
+  .bf-pick input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+  .bf-pick .btn:focus-within{outline:3px solid var(--mint);outline-offset:2px}
+  .bf-file{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+  .bf-box{padding:14px 16px;border:1px dashed var(--line-strong);border-radius:16px;margin-bottom:14px}
+  .bf-box .form-row:last-child{margin-bottom:0}
+  .bf-side{position:sticky;top:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
+  .bf-side-title{margin:0;font-size:13px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .bf-side-title .i{width:16px;height:16px;color:var(--brand)}
+  .bf-phone{border-radius:32px;background:var(--bg);border:1px solid var(--line);padding:18px 14px}
+  .bf-hello{margin:0 0 10px;font-weight:700;font-size:15px}
+  .bp-photo{position:relative;width:100%;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:var(--brand-tint);color:var(--brand)}
+  .bp-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .bp-photo img:not([src]){display:none}
+  .bp-photo > .i{position:absolute;left:50%;top:38%;width:32px;height:32px;transform:translate(-50%,-50%)}
+  .bp-photo img[src] ~ .i{display:none}
+  .bp-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(19,32,27,0) 35%,rgba(19,32,27,.78) 100%)}
+  .bp-text{position:absolute;left:14px;right:14px;bottom:12px;color:#fff}
+  .bp-tag{display:inline-block;padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.22);font-size:10px;font-weight:600;letter-spacing:.04em}
+  .bp-title{margin:6px 0 8px;font-weight:700;font-size:16px;line-height:1.2;overflow-wrap:anywhere}
+  .bp-cta{display:inline-flex;height:26px;padding:0 10px;align-items:center;border-radius:13px;background:var(--mint);color:#0F3F33;font-size:11px;font-weight:600}
+  .bp-tag:empty,.bp-cta:empty{display:none}
+  .bf-dots{display:flex;justify-content:center;gap:5px;margin-top:10px}
+  .bf-dots span{width:6px;height:6px;border-radius:3px;background:var(--line-strong)}
+  .bf-dots span:first-child{width:16px;background:var(--brand)}
+  .bf-cols .form-sec-label{flex-basis:180px;max-width:220px}
+  .bf-cols .form-pair > div{min-width:170px}
+  @media (max-width:1000px){ .bf-cols{grid-template-columns:minmax(0,1fr)} .bf-side{position:static;order:-1} }
+</style>
 <% b = @banner %>
 <% local = ->(t) { t && t.in_time_zone(HomeBanner::TIME_ZONE).strftime("%Y-%m-%dT%H:%M") } %>
 <% if b.errors.any? %>
@@ -10,82 +71,81 @@
 <% end %>
 
 <%= form_with url: url, method: method, scope: :home_banner, multipart: true do %>
-  <div class="detail">
-    <div class="card">
-      <div class="card-head"><h2>Photo and words</h2></div>
-      <div class="card-body pad">
-        <div class="form-row">
-          <label>Shown to</label>
-          <div class="hstack">
-            <% HomeBanner::AUDIENCE_LABELS.each do |value, label| %>
-              <label class="check"><input type="radio" name="home_banner[audience]" value="<%= value %>" <%= "checked" if b.audience == value %>> <%= label %></label>
-            <% end %>
-          </div>
-          <small class="muted">Clients see it on the client app's Home, coaches on the coach app's Home.</small>
-        </div>
-        <div class="form-row">
-          <label for="home_banner_image">Photo<%= " (leave empty to keep the current one)" if b.persisted? %></label>
-          <% if b.persisted? && b.image_key %>
-            <%= image_tag image_admin_home_banner_path(b), alt: "Current photo", style: "width:100%;max-width:420px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;display:block;margin-bottom:8px" %>
+  <div class="bf-cols">
+  <div class="card">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "Shown to", line: "Each audience has its own carousel and order." } do %>
+      <fieldset class="form-row bare">
+        <legend class="sr-only">Shown to</legend>
+        <div class="chip-row">
+          <% HomeBanner::AUDIENCE_LABELS.each do |value, label| %>
+            <label class="chip-radio"><input type="radio" name="home_banner[audience]" value="<%= value %>" <%= "checked" if b.audience == value %>><span><%= label %></span></label>
           <% end %>
-          <input type="file" id="home_banner_image" name="home_banner[image]" accept="image/jpeg,image/png,image/webp" <%= "required" unless b.persisted? %>>
-          <small class="muted">JPG, PNG or WebP, up to 5 MB, landscape and at least 1200 px wide (1600 × 900 looks best). Keep the subject in the middle: the bottom third sits under the text.</small>
         </div>
-        <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="home_banner_title_en">Headline (English)</label>
-              <input type="text" id="home_banner_title_en" name="home_banner[title_en]" value="<%= b.title_en %>" maxlength="60" required>
-            </div>
-            <div>
-              <label for="home_banner_title_ar">Headline (Arabic)</label>
-              <input type="text" id="home_banner_title_ar" name="home_banner[title_ar]" value="<%= b.title_ar %>" maxlength="60" required dir="rtl">
-            </div>
-          </div>
-          <small class="muted">Up to 60 characters. Short reads best: 5–7 words.</small>
-        </div>
-        <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="home_banner_tag_en">Small tag (English, optional)</label>
-              <input type="text" id="home_banner_tag_en" name="home_banner[tag_en]" value="<%= b.tag_en %>" maxlength="24" placeholder="Tennis · Padel">
-            </div>
-            <div>
-              <label for="home_banner_tag_ar">Small tag (Arabic, optional)</label>
-              <input type="text" id="home_banner_tag_ar" name="home_banner[tag_ar]" value="<%= b.tag_ar %>" maxlength="24" dir="rtl">
-            </div>
-          </div>
-          <small class="muted">Shown above the headline. Fill both languages or neither.</small>
-        </div>
-        <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="home_banner_cta_en">Button (English)</label>
-              <input type="text" id="home_banner_cta_en" name="home_banner[cta_en]" value="<%= b.cta_en %>" maxlength="20" required placeholder="Find a coach">
-            </div>
-            <div>
-              <label for="home_banner_cta_ar">Button (Arabic)</label>
-              <input type="text" id="home_banner_cta_ar" name="home_banner[cta_ar]" value="<%= b.cta_ar %>" maxlength="20" required dir="rtl">
-            </div>
-          </div>
-          <small class="muted" id="cta_hint" hidden>Not needed when the banner opens nothing.</small>
+      </fieldset>
+      <p class="hint form-row">Clients see it on the client app's Home, coaches on the coach app's Home.</p>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "image", title: "Photo", line: b.persisted? ? "Leave it to keep the current photo." : "New banners need a photo." } do %>
+      <div class="bf-photo">
+        <div class="bf-thumb"><img id="bf_thumb" alt="<%= "Current photo" if b.persisted? && b.image_key %>" <% if b.persisted? && b.image_key %>src="<%= image_admin_home_banner_path(b) %>"<% end %>><%= admin_icon("image") %></div>
+        <div class="bf-pick">
+          <label class="btn soft" for="home_banner_image"><%= admin_icon("download") %> <%= b.persisted? ? "Choose a new photo" : "Choose a photo" %>
+            <input type="file" id="home_banner_image" name="home_banner[image]" accept="image/jpeg,image/png,image/webp" <%= "required" unless b.persisted? %>>
+          </label>
+          <span class="bf-file" id="bf_file"><%= b.persisted? ? "Leave empty to keep the current one." : "No photo chosen yet." %></span>
         </div>
       </div>
-    </div>
+      <p class="hint form-row">JPG, PNG or WebP, up to 5 MB, landscape and at least 1200 px wide (1600 × 900 looks best). Keep the subject in the middle: the bottom third sits under the text.</p>
+    <% end %>
 
-    <div class="card">
-      <div class="card-head"><h2>Where it goes and when</h2></div>
-      <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "pen", title: "Words", line: "Both languages, as the app shows them." } do %>
+      <div class="form-pair">
         <div class="form-row">
-          <label for="home_banner_target">The button opens</label>
-          <select id="home_banner_target" name="home_banner[target]">
-            <% HomeBanner::TARGET_LABELS.each do |value, label| %>
-              <% audience = HomeBanner::COACH_TARGETS.include?(value) ? "coach" : "client" %>
-              <option value="<%= value %>" data-audience="<%= audience %>" <%= "selected" if b.target == value %>><%= label %></option>
-            <% end %>
-          </select>
-          <small class="muted">Gyms aren't open in the app yet: until they are, the Gyms list shows "Coming soon".</small>
+          <label for="home_banner_title_en">Headline (English)</label>
+          <div class="unit-in"><input type="text" id="home_banner_title_en" name="home_banner[title_en]" value="<%= b.title_en %>" maxlength="60" required><span class="u" data-count-for="home_banner_title_en"><%= b.title_en.to_s.length %>/60</span></div>
         </div>
+        <div class="form-row">
+          <label for="home_banner_title_ar">Headline (Arabic)</label>
+          <div class="unit-in"><input type="text" id="home_banner_title_ar" name="home_banner[title_ar]" value="<%= b.title_ar %>" maxlength="60" required dir="rtl"><span class="u" data-count-for="home_banner_title_ar"><%= b.title_ar.to_s.length %>/60</span></div>
+        </div>
+      </div>
+      <p class="hint form-row">Up to 60 characters. Short reads best: 5–7 words.</p>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="home_banner_tag_en">Small tag (English, optional)</label>
+          <div class="unit-in"><input type="text" id="home_banner_tag_en" name="home_banner[tag_en]" value="<%= b.tag_en %>" maxlength="24" placeholder="Tennis · Padel"><span class="u" data-count-for="home_banner_tag_en"><%= b.tag_en.to_s.length %>/24</span></div>
+        </div>
+        <div class="form-row">
+          <label for="home_banner_tag_ar">Small tag (Arabic, optional)</label>
+          <div class="unit-in"><input type="text" id="home_banner_tag_ar" name="home_banner[tag_ar]" value="<%= b.tag_ar %>" maxlength="24" dir="rtl"><span class="u" data-count-for="home_banner_tag_ar"><%= b.tag_ar.to_s.length %>/24</span></div>
+        </div>
+      </div>
+      <p class="hint form-row">Shown above the headline. Fill both languages or neither.</p>
+      <div class="form-pair">
+        <div class="form-row">
+          <label for="home_banner_cta_en">Button (English)</label>
+          <div class="unit-in"><input type="text" id="home_banner_cta_en" name="home_banner[cta_en]" value="<%= b.cta_en %>" maxlength="20" required placeholder="Find a coach"><span class="u" data-count-for="home_banner_cta_en"><%= b.cta_en.to_s.length %>/20</span></div>
+        </div>
+        <div class="form-row">
+          <label for="home_banner_cta_ar">Button (Arabic)</label>
+          <div class="unit-in"><input type="text" id="home_banner_cta_ar" name="home_banner[cta_ar]" value="<%= b.cta_ar %>" maxlength="20" required dir="rtl"><span class="u" data-count-for="home_banner_cta_ar"><%= b.cta_ar.to_s.length %>/20</span></div>
+        </div>
+      </div>
+      <p class="hint form-row" id="cta_hint" hidden>Not needed when the banner opens nothing.</p>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "arrow-right", title: "Where it goes", line: "What the button opens in the app." } do %>
+      <div class="form-row">
+        <label for="home_banner_target">The button opens</label>
+        <select id="home_banner_target" name="home_banner[target]">
+          <% HomeBanner::TARGET_LABELS.each do |value, label| %>
+            <% audience = HomeBanner::COACH_TARGETS.include?(value) ? "coach" : "client" %>
+            <option value="<%= value %>" data-audience="<%= audience %>" <%= "selected" if b.target == value %>><%= label %></option>
+          <% end %>
+        </select>
+        <small class="muted">Gyms aren't open in the app yet: until they are, the Gyms list shows "Coming soon".</small>
+      </div>
+      <div class="bf-box" data-client-only>
         <div class="form-row" data-client-only>
           <label for="home_banner_target_coach_id">Which nutrition coach (for "One nutrition coach")</label>
           <select id="home_banner_target_coach_id" name="home_banner[target_coach_id]">
@@ -105,28 +165,48 @@
           </select>
           <small class="muted">Only approved ones are listed. If one stops being approved, its banner stops showing.</small>
         </div>
+      </div>
+    <% end %>
+
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "calendar", title: "When", line: "Dates are in Cairo time." } do %>
+      <div class="form-row switch-row">
+        <label for="home_banner_active"><b>Live</b><small class="muted">Shown in the app</small></label>
+        <input type="checkbox" role="switch" class="switch-input" id="home_banner_active" name="home_banner[active]" value="1" <%= "checked" if b.active %>>
+      </div>
+      <div class="form-pair">
         <div class="form-row">
-          <label class="check"><input type="checkbox" name="home_banner[active]" value="1" <%= "checked" if b.active %>> Live (shown in the app)</label>
+          <label for="home_banner_starts_at">Starts (Cairo time, optional)</label>
+          <input type="datetime-local" id="home_banner_starts_at" name="home_banner[starts_at]" value="<%= local.(b.starts_at) %>">
         </div>
         <div class="form-row">
-          <div class="form-pair">
-            <div>
-              <label for="home_banner_starts_at">Starts (Cairo time, optional)</label>
-              <input type="datetime-local" id="home_banner_starts_at" name="home_banner[starts_at]" value="<%= local.(b.starts_at) %>">
-            </div>
-            <div>
-              <label for="home_banner_ends_at">Ends (Cairo time, optional)</label>
-              <input type="datetime-local" id="home_banner_ends_at" name="home_banner[ends_at]" value="<%= local.(b.ends_at) %>">
-            </div>
-          </div>
+          <label for="home_banner_ends_at">Ends (Cairo time, optional)</label>
+          <input type="datetime-local" id="home_banner_ends_at" name="home_banner[ends_at]" value="<%= local.(b.ends_at) %>">
         </div>
       </div>
-    </div>
+    <% end %>
   </div>
 
-  <div class="hstack mt">
-    <button type="submit" class="btn primary">Save</button>
-    <%= link_to "Cancel", admin_home_banners_path, class: "btn" %>
+  <div class="card bf-side" id="banner-preview" role="region" aria-label="Preview on Home">
+    <p class="bf-side-title"><%= admin_icon("phone") %> Preview on Home</p>
+    <div class="bf-phone">
+      <p class="bf-hello">Home</p>
+      <div class="bp-photo">
+        <img alt="" <% if b.persisted? && b.image_key %>src="<%= image_admin_home_banner_path(b) %>"<% end %>>
+        <%= admin_icon("image") %>
+        <div class="bp-shade"></div>
+        <div class="bp-text"><span class="bp-tag"><%= b.tag_en %></span><p class="bp-title"><%= b.title_en.presence || "Your headline" %></p><span class="bp-cta"><%= b.cta_en %></span></div>
+      </div>
+      <div class="bf-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <p class="hint"><%= b.persisted? ? "The English words, as the app shows them." : "It goes last in the carousel; move it up from the list." %></p>
+  </div>
+  </div>
+
+  <div class="save-bar" role="region" aria-label="Save">
+    <span class="save-bar-ico"><%= admin_icon("alert") %></span>
+    <span class="save-bar-text">Nothing is saved until you press Save</span>
+    <%= link_to "Cancel", admin_home_banners_path, class: "btn save-bar-undo" %>
+    <button type="submit" class="btn save-bar-go"><%= admin_icon("check") %> Save</button>
   </div>
 <% end %>
 
@@ -156,5 +236,35 @@
       if (e.target === select || e.target.name === "home_banner[audience]") sync();
     });
     sync();
+  })();
+</script>
+
+<script>
+  // Live preview of the banner card: the English words and the chosen photo (read in the browser, not uploaded).
+  (function () {
+    var box = document.getElementById("banner-preview");
+    var title = box.querySelector(".bp-title"), tag = box.querySelector(".bp-tag"), cta = box.querySelector(".bp-cta");
+    var img = box.querySelector(".bp-photo img"), thumb = document.getElementById("bf_thumb");
+    function bind(id, el, fallback) {
+      var input = document.getElementById(id);
+      input.addEventListener("input", function () { el.textContent = input.value.trim() || fallback; });
+    }
+    bind("home_banner_title_en", title, "Your headline");
+    bind("home_banner_tag_en", tag, "");
+    bind("home_banner_cta_en", cta, "");
+    document.querySelectorAll("[data-count-for]").forEach(function (counter) {
+      var input = document.getElementById(counter.dataset.countFor);
+      input.addEventListener("input", function () { counter.textContent = input.value.length + "/" + input.maxLength; });
+    });
+    var file = document.getElementById("home_banner_image"), name = document.getElementById("bf_file");
+    var keepText = name.textContent;
+    file.addEventListener("change", function () {
+      var picked = file.files && file.files[0];
+      if (!picked) { name.textContent = keepText; return; }
+      name.textContent = picked.name;
+      var reader = new FileReader();
+      reader.onload = function () { img.src = reader.result; thumb.src = reader.result; thumb.alt = "Chosen photo"; };
+      reader.readAsDataURL(picked);
+    });
   })();
 </script>

@@ -1,52 +1,75 @@
 <% code = @code %>
-<div class="crumbs"><%= link_to "Promo codes", admin_promo_codes_path %> › <%= code.code %></div>
+<style>
+  .promo-title{letter-spacing:.04em}
+  .promo-num .k{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;letter-spacing:0;text-transform:none}
+  .promo-num .k .i{width:16px;height:16px;color:var(--brand)}
+  .promo-num .v{font-size:26px}
+  .promo-num .v small{font-size:15px;font-weight:400;color:var(--muted)}
+  .promo-rules .kv dt .i{width:16px;height:16px;margin-inline-end:6px;vertical-align:-3px}
+  .promo-rules .kv dd{text-align:right;font-weight:600}
+  .promo-clients .ov-row{padding:12px 24px;text-decoration:none;color:inherit}
+  .promo-clients .ov-row .t b{color:var(--brand)}
+  .promo-clients .ov-row .t small{display:block;color:var(--muted)}
+  .promo-cols{align-items:start}
+  @media (max-width:900px){ .promo-cols{grid-template-columns:minmax(0,1fr)} }
+</style>
+<div class="page-back"><%= render "admin/shared/back", path: admin_promo_codes_path, label: "Back to Promo codes" %><div class="crumbs"><%= link_to "Promo codes", admin_promo_codes_path %> › <%= code.code %></div></div>
 
 <div class="page-head">
   <div>
-    <div class="hstack"><h1><%= code.code %></h1> <%= promo_status_pill(code) %></div>
+    <div class="hstack"><h1 class="promo-title"><%= code.code %></h1> <%= promo_status_pill(code) %></div>
     <div class="sub"><%= promo_discount_label(code) %> · Tamareeno pays the discount</div>
   </div>
   <div class="hstack">
-    <%= link_to "Edit", edit_admin_promo_code_path(code), class: "btn" %>
+    <%= link_to edit_admin_promo_code_path(code), class: "btn soft" do %><%= admin_icon("pen") %> Edit<% end %>
     <% if code.active %>
-      <%= button_to "Switch off", deactivate_admin_promo_code_path(code), method: :post, class: "btn danger",
-                    form: { onsubmit: "return confirm('Switch off #{code.code}? Clients can no longer use it.')" } %>
+      <%= button_to deactivate_admin_promo_code_path(code), method: :post, class: "btn danger",
+                    form: { data: { confirm: "Switch off #{code.code}? Clients can no longer use it." } } do %><%= admin_icon("x") %> Switch off<% end %>
     <% end %>
   </div>
 </div>
 
 <%= render "loss_warning", loss: @loss %>
 
-<div class="detail">
-  <div class="card">
-    <div class="card-head"><h2>Rules</h2></div>
-    <div class="card-body">
-      <div class="field"><span class="k">Discount</span><span class="v"><%= promo_discount_label(code) %></span></div>
-      <div class="field"><span class="k">Works on</span><span class="v"><%= promo_service_label(code) %></span></div>
-      <div class="field"><span class="k">Dates (Cairo time)</span><span class="v"><%= promo_dates(code) %></span></div>
-      <div class="field"><span class="k">Uses (paid) / limit</span><span class="v"><%= @uses %> / <%= code.max_uses || "∞" %></span></div>
-      <div class="field"><span class="k">Uses per client</span><span class="v"><%= code.max_uses_per_client || "∞" %></span></div>
-      <div class="field"><span class="k">Coach</span><span class="v"><%= code.restrict_coach&.full_name || "Any" %></span></div>
-      <div class="field"><span class="k">Package</span><span class="v"><%= code.restrict_package&.name || "Any" %></span></div>
-      <div class="field"><span class="k">Minimum price</span><span class="v"><%= code.min_price_piastres ? egp(code.min_price_piastres) : "—" %></span></div>
-      <div class="field"><span class="k">New clients only</span><span class="v"><%= code.new_patients_only ? "Yes" : "No" %></span></div>
-      <div class="field"><span class="k">Created by</span><span class="v"><%= code.created_by_admin&.name || "—" %></span></div>
-      <div class="field"><span class="k">Created</span><span class="v"><%= code.created_at&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%Y-%m-%d %H:%M") %> (Cairo)</span></div>
-    </div>
-  </div>
+<div class="record-stats">
+  <div class="record-stat promo-num"><span class="k"><%= admin_icon("users") %> Paid uses</span><span class="v"><%= @uses %> <small><%= code.max_uses ? "of #{code.max_uses}" : "of no limit" %></small></span></div>
+  <div class="record-stat promo-num"><span class="k"><%= admin_icon("user") %> Per client</span><span class="v"><% if code.max_uses_per_client %><%= code.max_uses_per_client %> <small><%= code.max_uses_per_client == 1 ? "use each" : "uses each" %></small><% else %>No limit<% end %></span></div>
+  <div class="record-stat promo-num"><span class="k"><%= admin_icon("calendar") %> Runs</span><span class="v" style="font-size:<%= code.starts_at || code.ends_at ? 16 : 26 %>px"><%= promo_dates(code) %></span></div>
+</div>
 
-  <div class="card">
-    <div class="card-head"><h2>Specific clients</h2></div>
+<div class="branch-cols promo-cols">
+  <section class="card promo-rules">
+    <div class="card-head"><h2><%= admin_icon("sliders") %> Rules</h2></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt><%= admin_icon("tag") %>Discount</dt><dd><%= promo_discount_label(code) %></dd>
+        <dt><%= admin_icon("sport-medal") %>Works on</dt><dd><%= promo_service_label(code) %></dd>
+        <dt><%= admin_icon("calendar") %>Dates (Cairo time)</dt><dd><%= promo_dates(code) %></dd>
+        <dt><%= admin_icon("users") %>Uses (paid) / limit</dt><dd><%= @uses %> / <%= code.max_uses || "∞" %></dd>
+        <dt><%= admin_icon("user") %>Uses per client</dt><dd><%= code.max_uses_per_client || "∞" %></dd>
+        <dt><%= admin_icon("user") %>Coach</dt><dd><%= code.restrict_coach&.full_name || "Any" %></dd>
+        <dt><%= admin_icon("box") %>Package</dt><dd><%= code.restrict_package&.name || "Any" %></dd>
+        <dt><%= admin_icon("coin") %>Minimum price</dt><dd><%= code.min_price_piastres ? egp(code.min_price_piastres) : "—" %></dd>
+        <dt><%= admin_icon("star") %>New clients only</dt><dd><%= code.new_patients_only ? "Yes" : "No" %></dd>
+        <dt><%= admin_icon("lock") %>Created by</dt><dd><%= code.created_by_admin&.name || "—" %></dd>
+        <dt><%= admin_icon("clock") %>Created</dt><dd><%= code.created_at&.in_time_zone(PromoCode::TIME_ZONE)&.strftime("%Y-%m-%d %H:%M") %> (Cairo)</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card promo-clients">
+    <div class="card-head"><h2><%= admin_icon("users") %> Specific clients</h2><% if @allowed_clients.any? %><span class="pill muted"><%= @allowed_clients.size %></span><% end %></div>
     <% if @allowed_clients.empty? %>
       <div class="card-body"><p class="empty">Anyone can use this code.</p></div>
     <% else %>
-      <div class="card-body">
-        <ul class="doc-list">
-          <% @allowed_clients.each do |client| %>
-            <li><%= link_to client.full_name, admin_client_path(client) %> <small><%= client.phone %></small></li>
-          <% end %>
-        </ul>
-      </div>
+      <p class="hint" style="margin:12px 24px 4px">Only these accounts can use the code.</p>
+      <% @allowed_clients.each do |client| %>
+        <%= link_to admin_client_path(client), class: "ov-row" do %>
+          <span class="ov-ini"><%= client.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+          <span class="t"><b><%= client.full_name %></b><small><%= client.phone %></small></span>
+          <%= admin_icon("chevron-right") %>
+        <% end %>
+      <% end %>
     <% end %>
-  </div>
+  </section>
 </div>

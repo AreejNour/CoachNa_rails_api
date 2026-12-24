@@ -398,9 +398,9 @@ class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr", text: /SUMMER50.*\b1\b/m
     assert_select "tr", text: /FREEFORALL.*∞/m
     get admin_promo_code_path(none)
-    assert_select ".field", text: /Uses per client\s*∞/
+    assert_select "dl.kv", text: /Uses per client\s*∞/
     get admin_promo_code_path(one)
-    assert_select ".field", text: /Uses per client\s*1/
+    assert_select "dl.kv", text: /Uses per client\s*1/
   end
 
   test "there is no delete" do
@@ -432,5 +432,58 @@ class Admin::PromoCodesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     patch admin_promo_code_path(code), params: form_params(value: "10")
     assert_equal "training", code.reload.applies_to
+  end
+  # ---------------------------------------------------------------------------
+  # Look (design boards APromos, APromo, APromoForm)
+  # ---------------------------------------------------------------------------
+
+  test "the list opens with three counts and shows each code with an icon and an open arrow" do
+    sign_in
+    make_code(code: "LIVECODE")
+    make_code(code: "OFFCODE", active: false)
+    make_code(code: "OLDCODE", starts_at: 10.days.ago, ends_at: 1.day.ago)
+    get admin_promo_codes_path
+    assert_select ".record-stats .record-stat", 3
+    assert_select ".record-stat", text: /1\s*Active codes/
+    assert_select ".record-stat", text: /0\s*Paid uses, all codes/
+    assert_select ".record-stat", text: /2\s*Inactive or expired/
+    assert_select "a[href=?]", new_admin_promo_code_path do
+      assert_select "svg use[href='#i-plus']"
+    end
+    assert_select "table.prov-list tbody tr", 3
+    assert_select "table.prov-list .who-cell .promo-ico svg use[href='#i-tag']", 3
+    assert_select "a[aria-label='Open LIVECODE'][href=?]", admin_promo_code_path(PromoCode.find_by!(code: "LIVECODE"))
+  end
+
+  test "the code's page shows counts, a rules list and the client list" do
+    sign_in
+    code = make_code(max_uses: 100)
+    client = Client.create!(full_name: "Layla Hassan", phone: uniq_phone, password_hash: "h")
+    code.replace_clients!([ client.id ])
+    get admin_promo_code_path(code)
+    assert_select ".record-stats .record-stat", 3
+    assert_select ".record-stat", text: /Paid uses\s*0\s*of 100/
+    assert_select ".record-stat", text: /Per client\s*1\s*use each/
+    assert_select ".record-stat", text: /Runs\s*Any time/
+    assert_select "dl.kv dt", text: /Discount/
+    assert_select "a.btn[href=?]", edit_admin_promo_code_path(code) do
+      assert_select "svg use[href='#i-pen']"
+    end
+    assert_select ".promo-clients a.ov-row[href=?]", admin_client_path(client), text: /Layla Hassan/
+    assert_select ".promo-clients .card-head .pill", "1"
+  end
+
+  test "the form is split into sections with kind chips, an active switch and a save bar" do
+    sign_in
+    get new_admin_promo_code_path
+    titles = css_select(".form-sec-label h2").map { _1.text.strip }
+    assert_equal [ "Code", "Discount", "When and how often", "Who and what it applies to" ], titles
+    assert_select "select[name='promo_code[kind]']", 0
+    assert_select ".chip-radio input[type=radio][name='promo_code[kind]']", 2
+    assert_select ".chip-radio input[type=radio][name='promo_code[kind]'][value=percent][checked]"
+    assert_select ".switch-row input[type=checkbox][role=switch][name='promo_code[active]']"
+    assert_select ".save-bar button[type=submit]", text: /Save/
+    assert_select ".save-bar a[href=?]", admin_promo_codes_path, text: "Cancel"
+    assert_select "button[name=preview][value='1']", text: /Check for losses/
   end
 end

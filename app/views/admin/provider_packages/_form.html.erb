@@ -5,42 +5,46 @@
 
 <%= form_with url: url, method: method, scope: :package do %>
   <div class="card">
-    <div class="card-body pad">
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "box", title: "What it is", line: "The name and sport clients see, and whether it is for a group or private sessions." } do %>
       <div class="form-row">
         <label for="package_name">Name</label>
         <input type="text" id="package_name" name="package[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::PackageParams::NAME_MAX %>" required>
       </div>
+      <%= render "admin/shared/sport_select", provider: @provider, scope: "package", value: f[:sport] %>
+      <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+        <legend style="font-size:13px;font-weight:600;margin:0 0 6px;padding:0">Booking type</legend>
+        <div class="chip-row">
+          <% { "group" => "Group", "private" => "Private" }.each do |value, label| %>
+            <label class="chip-radio"><input type="radio" name="package[booking_type]" value="<%= value %>" <%= "checked" if (f[:booking_type].to_s == "private" ? "private" : "group") == value %>><span><%= label %></span></label>
+          <% end %>
+        </div>
+      </fieldset>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "users", title: "Sessions and people", line: "How many sessions the package holds. Party size is for private packages only." } do %>
       <div class="form-pair">
         <div class="form-row">
           <label for="package_session_count">Sessions</label>
           <input type="number" id="package_session_count" name="package[session_count]" value="<%= f[:session_count] %>" min="1" max="1000" step="1" required>
         </div>
         <div class="form-row">
-          <label for="package_booking_type">Booking type</label>
-          <select id="package_booking_type" name="package[booking_type]">
-            <option value="group" <%= "selected" if f[:booking_type].to_s != "private" %>>Group</option>
-            <option value="private" <%= "selected" if f[:booking_type].to_s == "private" %>>Private</option>
-          </select>
+          <label for="package_party_size">Party size</label>
+          <input type="number" id="package_party_size" name="package[party_size]" value="<%= f[:party_size] %>" min="1" max="3" step="1">
+          <small class="muted">Private only: people per session.</small>
         </div>
       </div>
-      <%= render "admin/shared/sport_select", provider: @provider, scope: "package", value: f[:sport] %>
-      <div class="form-row">
-        <label for="package_party_size">Party size</label>
-        <input type="number" id="package_party_size" name="package[party_size]" value="<%= f[:party_size] %>" min="1" max="3" step="1">
-        <small class="muted">Private only — people per session</small>
-      </div>
+    <% end %>
+    <%= render layout: "admin/shared/form_sec", locals: { icon: "coin", title: "Time and price", line: "Clients can book up to 8 weeks ahead." } do %>
       <div class="form-pair">
         <div class="form-row">
           <label for="package_duration_days">Duration (days)</label>
           <input type="number" id="package_duration_days" name="package[duration_days]" value="<%= f[:duration_days] %>" min="1" max="<%= ProviderApp::PackageParams::DURATION_MAX %>" step="1" required>
-          <small class="muted">Clients can book up to 8 weeks ahead.</small>
         </div>
         <div class="form-row">
           <label for="package_price_egp">Price (EGP)</label>
           <input type="text" inputmode="decimal" id="package_price_egp" name="package[price_egp]" value="<%= f[:price_egp] %>" required>
         </div>
       </div>
-    </div>
+    <% end %>
   </div>
   <div class="hstack mt">
     <button type="submit" class="btn primary">Save</button>

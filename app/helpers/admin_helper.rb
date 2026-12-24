@@ -292,12 +292,12 @@ module AdminHelper
     [ nil, [ [ :overview, "Overview", :admin_root_path, "home" ] ] ],
     [ "People", [ [ :coaches, "Coaches", :admin_coaches_path, "users" ],
                   [ :providers, "Providers", :admin_providers_path, "dumbbell" ],
-                  [ :coach_approvals, "Academy coaches to review", :admin_coach_approvals_path, "users" ],
+                  [ :coach_approvals, "Coach approvals", :admin_coach_approvals_path, "users" ],
                   [ :clients, "Clients", :admin_clients_path, "user" ] ] ],
-    [ "Activity", [ [ :subscriptions, "Subscriptions", :admin_subscriptions_path, "doc" ],
+    [ "Activity", [ [ :bookings, "Bookings", :admin_bookings_path, "doc" ],
                     [ :group_purchases, "Group purchases", :admin_group_purchases_path, "users" ],
-                    [ :chats, "Chats", :admin_chats_path, "chat" ],
-                    [ :reviews, "Reviews", :admin_reviews_path, "star" ],
+                    [ :provider_chats, "Chats", :admin_provider_chats_path, "chat" ],
+                    [ :provider_reviews, "Reviews", :admin_provider_reviews_path, "star" ],
                     [ :reports, "Reports", :admin_reports_path, "flag" ],
                     [ :support, "Support", :admin_support_tickets_path, "lifebuoy" ] ] ],
     [ "Money", [ [ :money, "Money", :admin_money_path, "coin" ],
@@ -312,7 +312,8 @@ module AdminHelper
     "coach_packages" => :coaches, "coach_questions" => :coaches,
     "provider_branches" => :providers, "provider_coaches" => :providers,
     "provider_packages" => :providers, "provider_schedule" => :providers,
-    "payment_refunds" => :money,
+    "payment_refunds" => :money, "training_bookings" => :bookings, "provider_reviews" => :provider_reviews,
+    "provider_chats" => :provider_chats,
     "sport_photos" => :sports, "sport_documents" => :sports
   }.freeze
 
@@ -338,6 +339,13 @@ module AdminHelper
   # An icon from the layout's SVG sprite.
   def admin_icon(name)
     tag.svg(tag.use(href: "#i-#{name}"), class: "i", "aria-hidden": "true")
+  end
+
+  # A 1-5 star rating as filled sprite stars (grey for the rest), read out as "N of 5 stars".
+  def admin_stars(rating)
+    n = rating.to_i.clamp(0, 5)
+    stars = Array.new(5) { |i| tag.svg(tag.use(href: "#i-star-fill"), class: "i#{' off' if i >= n}", "aria-hidden": "true") }
+    tag.span(safe_join(stars), class: "stars", role: "img", "aria-label": "#{n} of 5 stars")
   end
 
   # A sport's own icon from the layout's sprite; an icon not in Admin::SportIcons is drawn as award.

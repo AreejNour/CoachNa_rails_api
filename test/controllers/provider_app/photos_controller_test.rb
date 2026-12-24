@@ -110,7 +110,7 @@ class ProviderApp::PhotosControllerTest < ActionDispatch::IntegrationTest
     post "/admin/login", params: { email: "team@coachna.app", password: "Secret123" }
     post admin_provider_photos_path(@provider), params: { photo: { image: upload(jpeg(800, 600)) } }
     photo = @provider.photos.sole
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "photos")
     assert_select "img[src=?]", image_admin_provider_photo_path(@provider, photo)
     post admin_provider_photos_path(@provider), params: { photo: { image: upload(jpeg(200, 200)) } }
     assert_match(/at least 600 px/, flash[:alert])
@@ -119,7 +119,7 @@ class ProviderApp::PhotosControllerTest < ActionDispatch::IntegrationTest
     zayed = Branch.create!(provider: @provider, name: "Zayed", status: "active")
     post admin_provider_photos_path(@provider), params: { photo: { image: upload(jpeg(800, 600)), branch_id: zayed.id } }
     assert_equal zayed.id, @provider.photos.sole.branch_id
-    get admin_provider_path(@provider)
+    get admin_provider_tab_path(@provider, "photos")
     assert_select "h3", text: /Zayed/
   end
 end

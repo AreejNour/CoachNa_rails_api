@@ -4,7 +4,7 @@
   <div>
     <div class="hstack"><h1>Review #<%= @review.id %></h1> <%= status_pill(@review.status) %></div>
     <div class="sub">
-      <span class="stars"><%= "★" * @review.rating.to_i %></span><span class="muted"><%= "★" * (5 - @review.rating.to_i) %></span>
+      <%= admin_stars(@review.rating) %>
     </div>
   </div>
 </div>
@@ -55,7 +55,7 @@
       </div>
       <div class="action-form">
         <%= form_with url: admin_reject_review_path(@review), method: :post,
-                      html: { onsubmit: "return confirm('Reject this review? Its photos will be deleted.')" } do %>
+                      html: { data: { confirm: "Reject this review? Its photos will be deleted." } } do %>
           <%= submit_tag "Reject" %>
         <% end %>
       </div>

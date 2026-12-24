@@ -1,44 +1,88 @@
+<style>
+  .sports-table a.who{display:flex;align-items:center;gap:12px;color:var(--ink);font-weight:400;text-decoration:none}
+  .sports-table a.who .name{font-weight:600}
+  .sports-table a.who:hover .name{color:var(--brand)}
+  .sports-table .docs{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .sports-table .docs.none{color:var(--muted)}
+  .sports-table .docs .i{width:16px;height:16px}
+  .sports-note{margin:16px 0 0;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  .sports-note .i{width:16px;height:16px;flex:none}
+</style>
+<%
+  # Kept to the search and the All / Shown / Hidden choice in memory: the page already has every sport.
+  shown_filter = %w[shown hidden].include?(params[:shown]) ? params[:shown] : nil
+  query = params[:q].is_a?(String) ? params[:q].strip.first(60).presence : nil
+  needle = query&.downcase
+  numbered = @sports.each_with_index.to_a
+  matches = numbered.select do |sport, _|
+    (shown_filter.nil? || sport.shown == (shown_filter == "shown")) &&
+      (needle.nil? || [ sport_name(sport), sport.name_en, sport.name_ar, sport.key ].compact.any? { _1.to_s.downcase.include?(needle) })
+  end
+  shown_count = @sports.count(&:shown)
+  filters = Admin::ListFilters.new(path: ->(p) { admin_sports_path(p) }, search: "Search a sport, in English or Arabic", query: query)
+  filters.group(:shown, title: "For clients", icon: "eye", value: shown_filter, options: { "shown" => "Shown", "hidden" => "Hidden" },
+                counts: { nil => @sports.size, "shown" => shown_count, "hidden" => @sports.size - shown_count })
+%>
 <div class="page-head">
   <div>
     <h1><%= admin_icon("award") %> Sports</h1>
-    <div class="sub"><%= @sports.count(&:shown) %> of <%= @sports.size %> sports shown to clients · in the order the apps show them</div>
+    <div class="sub"><%= shown_count %> of <%= @sports.size %> sports shown to clients · in the order the apps show them</div>
   </div>
   <%= link_to new_admin_sport_path, class: "btn primary" do %><%= admin_icon("plus") %> Add a sport<% end %>
 </div>
 
-<div class="card">
+<%= render "admin/shared/filters", filters: filters, results: pluralize(matches.size, "sport") %>
+
+<div class="card table-card">
+  <% if matches.empty? %>
+    <div class="card-body"><p class="empty">No sports match this view.</p></div>
+  <% else %>
   <div class="scroll-x">
-  <table>
-    <thead><tr><th>Sport</th><th>Photo</th><th>Documents</th><th>Status</th><th class="right">Actions</th></tr></thead>
+  <table class="sports-table">
+    <thead><tr><th class="order">Order</th><th>Sport</th><th>For clients</th><th>Required documents</th><th>Providers</th><th class="right">Actions</th></tr></thead>
     <tbody>
-      <% @sports.each do |sport| %>
+      <% matches.each do |sport, index| %>
         <% name = sport_name(sport) %>
         <% shown = sport.shown %>
         <% documents = @document_counts.fetch(sport.id, 0) %>
         <tr data-sport="<%= sport.key %>">
+          <td class="order muted"><%= index + 1 %></td>
           <td>
-            <div class="hstack"><%= sport_icon(sport) %> <span class="name"><%= name %></span></div>
-            <small class="muted" lang="ar" dir="rtl"><%= sport.name_ar %></small>
-          </td>
-          <td>
-            <% if sport.photo_key.present? %>
-              <%= image_tag image_admin_sport_photo_path(sport.key, v: sport.updated_at.to_i), alt: "", width: 48, height: 48, style: "object-fit:cover;border-radius:10px;display:block" %>
-            <% else %>
-              <small class="muted"><%= admin_icon("image") %> No photo</small>
+            <%= link_to admin_sport_path(sport.key), class: "who sport-cell" do %>
+              <% if sport.photo_key.present? %>
+                <%= image_tag image_admin_sport_photo_path(sport.key, v: sport.updated_at.to_i), alt: "", width: 48, height: 48, class: "sport-thumb" %>
+              <% else %>
+                <span class="sport-thumb sport-tile"><%= sport_icon(sport) %></span>
+              <% end %>
+              <div>
+                <span class="name"><%= name %></span>
+                <small class="muted" lang="ar" dir="rtl"><%= sport.name_ar %></small>
+                <% unless sport.photo_key.present? %><small class="muted"><%= admin_icon("image") %> No photo</small><% end %>
+              </div>
             <% end %>
           </td>
-          <td><%= admin_icon("doc") %> <%= documents.zero? ? "No documents" : pluralize(documents, "document") %></td>
           <td>
             <span class="pill <%= shown ? "ok" : "muted" %>"><%= admin_icon(shown ? "eye" : "eye-off") %><%= shown ? "Shown" : "Hidden" %></span>
           </td>
+          <td><span class="docs<%= " none" if documents.zero? %>"><%= admin_icon("doc") %> <%= documents.zero? ? "No documents" : pluralize(documents, "document") %></span></td>
+          <% places = @provider_counts.fetch(sport.id, 0) %>
+          <td class="providers"><%= places.zero? ? tag.small("None yet", class: "muted") : places %></td>
           <td class="right">
             <div class="hstack" style="justify-content:flex-end">
               <%= button_to admin_feature_sport_path(sport.key), method: :patch, params: { enabled: shown ? "0" : "1", return_to: admin_sports_path },
                             class: shown ? "btn danger" : "btn primary", "aria-label": "#{shown ? "Hide" : "Show"} #{name}",
-                            form: (shown ? { onsubmit: "return confirm(#{"Hide #{name} from clients? Coaches can still choose it.".to_json})" } : {}) do %>
+                            form: (shown ? { data: { confirm: "Hide #{name} from clients? Coaches can still choose it." } } : {}) do %>
                 <%= admin_icon(shown ? "eye-off" : "eye") %> <%= shown ? "Hide" : "Show" %>
               <% end %>
-              <%= link_to admin_sport_path(sport.key), class: "btn", "aria-label": "Open #{name}" do %><%= admin_icon("pen") %> Open<% end %>
+              <%= link_to admin_sport_path(sport.key), class: "btn", "aria-label": "Open #{name}" do %>Open <%= admin_icon("chevron-right") %><% end %>
+              <details class="action-menu">
+                <summary class="btn action-dots" aria-label="More for <%= name %>"><%= admin_icon("dots") %></summary>
+                <div class="action-panel">
+                  <%= link_to admin_sport_path(sport.key), class: "action-item" do %><%= admin_icon("arrow-right") %> Open details<% end %>
+                  <%= link_to admin_sport_path(sport.key), class: "action-item" do %><%= admin_icon("pen") %> Edit name, icon and photo<% end %>
+                  <%= link_to new_admin_sport_document_path(sport: sport.key), class: "action-item" do %><%= admin_icon("doc") %> Add a required document<% end %>
+                </div>
+              </details>
             </div>
           </td>
         </tr>
@@ -46,4 +90,6 @@
     </tbody>
   </table>
   </div>
+  <% end %>
 </div>
+<p class="sports-note"><%= admin_icon("alert") %>Hiding a sport hides it from clients only. Coaches can still choose it. Hide asks you to confirm first.</p>

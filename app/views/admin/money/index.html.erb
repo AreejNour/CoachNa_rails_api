@@ -9,7 +9,24 @@
       across <%= pluralize(t.coach_count, "coach") %> and <%= pluralize(t.provider_count, "training provider") %>.
     </div>
   </div>
+  <%= link_to admin_money_path(format: :csv, **request.query_parameters.slice("period", "from", "to").to_h.symbolize_keys), class: "btn soft" do %><%= admin_icon("download") %> Download CSV<% end %>
 </div>
+
+<%
+  period_filters = Admin::ListFilters.new(path: ->(p) { admin_money_path(p) })
+  period_filters.group(:period, title: "Period", icon: "calendar", options: Admin::MoneyController::PERIODS, value: @period, all: false)
+%>
+<%= render "admin/shared/filters", filters: period_filters, results: @range ? "#{@range.begin.strftime("%-d %b %Y")} – #{(@range.end - 1.second).strftime("%-d %b %Y")}" : nil %>
+<% if @period == "dates" %>
+  <%= form_with url: admin_money_path, method: :get, class: "period-dates", local: true do %>
+    <input type="hidden" name="period" value="dates">
+    <label>From <input type="date" name="from" value="<%= @from&.iso8601 %>" required></label>
+    <label>To <input type="date" name="to" value="<%= @to&.iso8601 %>" required></label>
+    <button type="submit" class="btn primary"><%= admin_icon("calendar") %> Show</button>
+    <small class="muted">Up to 3 months.</small>
+  <% end %>
+<% end %>
+<style>.period-dates{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 16px}.period-dates label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}</style>
 
 <div class="stats">
   <div class="stat"><div class="label">Gross income</div><div class="num"><%= egp.(t.gross_piastres) %></div>
@@ -194,7 +211,7 @@
               <%= possible_double_pill %>
               <div class="mt">
                 <%= link_to "Open client", admin_client_path(client), class: "btn" if client %>
-                <%= button_to "Not a double", admin_money_not_double_path(p), class: "btn", form: { style: "display:inline", onsubmit: "return confirm('Mark these as two separate purchases? The flag goes away.')" } %>
+                <%= button_to "Not a double", admin_money_not_double_path(p), class: "btn", form: { style: "display:inline", data: { confirm: "Mark these as two separate purchases? The flag goes away." } } %>
               </div>
             </td>
           </tr>

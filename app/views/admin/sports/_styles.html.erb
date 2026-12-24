@@ -1,0 +1,31 @@
+<%# Looks shared by the sport pages and the sport document form: fields with an icon inside, the icon picker, tick rows, tiles. %>
+<style>
+  .in-ico{position:relative;display:block}
+  .in-ico>.i{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--muted);pointer-events:none}
+  .in-ico>input{padding-left:42px}
+  .field-label{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
+  .icon-picks{display:flex;flex-wrap:wrap;gap:8px}
+  .icon-pick{position:relative;width:52px;height:52px;margin:0;border-radius:14px;border:1px solid var(--line-strong);background:#fff;display:inline-grid;place-items:center;cursor:pointer;color:var(--ink)}
+  .icon-pick input{position:absolute;opacity:0;width:1px;height:1px}
+  .icon-pick .i{width:22px;height:22px}
+  .icon-pick:hover{border-color:var(--brand)}
+  .icon-pick:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint);color:var(--brand)}
+  .icon-pick:has(input:focus-visible){outline:3px solid var(--mint);outline-offset:2px}
+  .tick-row{display:flex;align-items:center;gap:10px;margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:16px;font-size:14px;font-weight:500;cursor:pointer}
+  .tick-row input{width:20px;height:20px;margin:0;accent-color:var(--brand);flex:none}
+  .tick-row .i{width:16px;height:16px;color:var(--brand)}
+  .tick-row.locked{background:var(--bg);cursor:default}
+  .tick-row.locked .i{color:var(--muted)}
+  .tick-inline{display:inline-flex;align-items:center;gap:10px;margin:0;font-size:14px;font-weight:500;cursor:pointer}
+  .tick-inline input{width:20px;height:20px;margin:0;accent-color:var(--brand)}
+  .tick-inline .i{width:16px;height:16px;color:var(--brand)}
+  .tile-ico{width:40px;height:40px;border-radius:12px;background:var(--brand-tint);color:var(--brand);display:grid;place-items:center;flex:none}
+  .tile-ico .i{width:18px;height:18px}
+  .card-head h2 .ico{width:32px;height:32px;border-radius:10px;background:var(--brand-tint);color:var(--brand);display:inline-grid;place-items:center;flex:none}
+  .card-head h2 .ico .i{width:18px;height:18px}
+  .card-head h2{display:flex;align-items:center;gap:10px}
+  .form-foot{display:flex;gap:10px;flex-wrap:wrap;padding:20px 28px;border-top:1px solid var(--line-soft)}
+  .title-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .title-row h1{display:flex;align-items:center;gap:12px;margin:0}
+  .title-row .pill{height:30px;font-size:13px}
+</style>

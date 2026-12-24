@@ -12,7 +12,7 @@ module Admin
       active_branches = provider.branches.where(status: "active")
       gaps = []
       gaps << "branch" unless active_branches.exists?
-      gaps << "package" unless provider.provider_packages.active.where.not(session_count: nil).exists?
+      gaps << "package" unless provider.provider_packages.active.where.not(session_count: nil).at_open_branch.exists?
       rules = provider.availability_rules.where(published: true, branch_id: active_branches.select(:id))
       if rules.none? then gaps << "schedule"
       elsif rules.where("coach_takes_clients(provider_id, coach_id, sport_id)").none? || !someone_runs_sessions?(provider) then gaps << "coach"

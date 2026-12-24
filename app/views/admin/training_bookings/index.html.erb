@@ -1,0 +1,54 @@
+<% content_for :title, "Bookings" %>
+<div class="page-head">
+  <div>
+    <h1>Bookings</h1>
+    <div class="sub">Packages and single sessions bought from academies and private coaches, newest first</div>
+  </div>
+</div>
+
+<%
+  filters = Admin::ListFilters.new(path: ->(p) { admin_bookings_path(p) })
+  filters.group(:status, title: "Status", icon: "check", value: @filter, options: Admin::TrainingBookingsContext::LABELS)
+%>
+<%= render "admin/shared/filters", filters: filters %>
+
+<div class="card table-card">
+  <% if @page.rows.empty? %>
+    <div class="card-body"><p class="empty"><%= @filter || @page.page > 1 ? "No bookings match this view." : "No bookings yet." %></p><% if @page.page > 1 %><p><%= link_to filters.url(page: 1), class: "btn first-page" do %><%= admin_icon("arrow-left") %> Go to the first page<% end %></p><% end %></div>
+  <% else %>
+    <div class="scroll-x">
+      <table class="prov-list">
+        <thead><tr><th>Client</th><th>Academy or coach</th><th>Package</th><th>Status</th><th class="right">Price</th><th>Bought</th></tr></thead>
+        <tbody>
+          <% @page.rows.each do |sub, provider| %>
+            <tr class="clickable" data-href="<%= admin_booking_path(sub) %>">
+              <td>
+                <div class="who-cell">
+                  <span class="ov-ini"><%= sub.client&.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
+                  <div>
+                    <span class="name"><%= link_to sub.client&.full_name || "Client", admin_booking_path(sub) %></span>
+                    <small class="muted"><%= sub.child ? "for #{sub.child.first_name}" : sub.client&.phone %></small>
+                  </div>
+                </div>
+              </td>
+              <td><%= provider ? link_to(provider.name, admin_provider_path(provider)) : "—" %></td>
+              <td><%= sub.provider_package&.name || "Single session" %></td>
+              <td><%= status_pill(sub.status) %></td>
+              <td class="right amount"><%= egp(sub.price_piastres.to_i) %></td>
+              <td><small><%= sub.created_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></small></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <% if @page.page > 1 || @page.next_page %>
+      <div class="pager">
+        <span class="muted">Page <%= @page.page %></span>
+        <div class="hstack">
+          <% if @page.page > 1 %><%= link_to filters.url(page: @page.page - 1), class: "btn" do %><%= admin_icon("chevron-left") %> Previous<% end %><% end %>
+          <% if @page.next_page %><%= link_to filters.url(page: @page.page + 1), class: "btn" do %>Next <%= admin_icon("chevron-right") %><% end %><% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+</div>

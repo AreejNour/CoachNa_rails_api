@@ -30,9 +30,9 @@
             <% end %>
           </td>
           <td class="right">
-            <%= button_to on ? "Turn off" : "Turn on", admin_feature_path(key), method: :patch, params: { enabled: on ? "0" : "1" },
-                          class: on ? "btn danger" : "btn primary", "aria-label": "Turn #{on ? "off" : "on"} #{name}",
-                          form: (on ? { onsubmit: "return confirm('Turn off #{name}? Clients will no longer see it. Paid plans keep working.')" } : {}) %>
+            <%= button_to admin_feature_path(key), method: :patch, params: { enabled: on ? "0" : "1" },
+                          class: "switch#{' on' if on}", role: "switch", "aria-checked": on.to_s, "aria-label": "Turn #{on ? "off" : "on"} #{name}",
+                          form: (on ? { data: { confirm: "Turn off #{name}? Clients will no longer see it. Paid plans keep working.", confirm_ok: "Turn off" } } : {}) do %><span class="knob"></span><% end %>
           </td>
         </tr>
       <% end %>

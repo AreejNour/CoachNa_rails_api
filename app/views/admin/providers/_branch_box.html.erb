@@ -3,37 +3,34 @@
 <% first = number == 1 %>
 <div class="branch-box">
   <div class="branch-head">
-    <strong class="branch-title">Branch <%= number %></strong>
-    <button type="button" class="btn branch-remove" <%= "style=display:none" if first %>>Remove</button>
+    <strong class="hstack"><%= admin_icon("pin") %><span class="branch-title">Branch <%= number %></span></strong>
+    <button type="button" class="btn danger branch-remove" <%= "style=display:none" if first %>><%= admin_icon("bin") %> Remove</button>
   </div>
   <div class="form-row">
     <label class="branch-name-label"><%= first ? "Name (optional)" : "Name" %></label>
     <input type="text" class="branch-name" name="provider[branches][<%= index %>][name]" value="<%= values[:name] %>" maxlength="100" placeholder="<%= "Same as name" if first %>">
   </div>
-  <div class="form-row">
-    <div class="form-pair">
-      <div>
-        <label>Governorate</label>
-        <select name="provider[branches][<%= index %>][governorate]" required>
-          <option value="">Choose</option>
-          <% ProviderApp::Areas::LIST.each_key do |gov| %>
-            <option value="<%= gov %>" <%= "selected" if values[:governorate] == gov %>><%= gov.humanize %></option>
-          <% end %>
-        </select>
+  <div class="form-pair">
+    <fieldset class="form-row" style="border:0;padding:0;margin-left:0;margin-right:0">
+      <legend class="field-label">Governorate</legend>
+      <div class="chip-row">
+        <% ProviderApp::Areas::LIST.each_key do |gov| %>
+          <label class="chip-radio"><input type="radio" name="provider[branches][<%= index %>][governorate]" value="<%= gov %>" required <%= "checked" if values[:governorate] == gov %>><span><%= admin_icon("check") %><%= gov.humanize %></span></label>
+        <% end %>
       </div>
-      <div>
-        <label>Area</label>
-        <select name="provider[branches][<%= index %>][area]" required>
-          <option value="">Choose</option>
-          <% ProviderApp::Areas::LIST.each do |gov, areas| %>
-            <optgroup label="<%= gov.humanize %>">
-              <% areas.each do |key| %>
-                <option value="<%= key %>" <%= "selected" if values[:area] == key %>><%= key.humanize %></option>
-              <% end %>
-            </optgroup>
-          <% end %>
-        </select>
-      </div>
+    </fieldset>
+    <div class="form-row">
+      <label>Area</label>
+      <select name="provider[branches][<%= index %>][area]" required>
+        <option value="">Choose</option>
+        <% ProviderApp::Areas::LIST.each do |gov, areas| %>
+          <optgroup label="<%= gov.humanize %>">
+            <% areas.each do |key| %>
+              <option value="<%= key %>" <%= "selected" if values[:area] == key %>><%= key.humanize %></option>
+            <% end %>
+          </optgroup>
+        <% end %>
+      </select>
     </div>
   </div>
 </div>

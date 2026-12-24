@@ -3,21 +3,21 @@
       <div class="form-row">
         <div class="form-pair">
           <div>
-            <label for="sport_name_en"><%= admin_icon("pen") %> Name in English</label>
-            <input type="text" id="sport_name_en" name="sport[name_en]" value="<%= f[:name_en] %>" maxlength="<%= Admin::SportInputValidator::NAME_MAX %>" required>
+            <label for="sport_name_en">Name in English</label>
+            <span class="in-ico"><%= admin_icon("pen") %><input type="text" id="sport_name_en" name="sport[name_en]" value="<%= f[:name_en] %>" maxlength="<%= Admin::SportInputValidator::NAME_MAX %>" required></span>
           </div>
           <div>
-            <label for="sport_name_ar"><%= admin_icon("pen") %> Name in Arabic</label>
-            <input type="text" id="sport_name_ar" name="sport[name_ar]" value="<%= f[:name_ar] %>" maxlength="<%= Admin::SportInputValidator::NAME_MAX %>" required dir="rtl" lang="ar">
+            <label for="sport_name_ar">Name in Arabic</label>
+            <span class="in-ico"><%= admin_icon("pen") %><input type="text" id="sport_name_ar" name="sport[name_ar]" value="<%= f[:name_ar] %>" maxlength="<%= Admin::SportInputValidator::NAME_MAX %>" required dir="rtl" lang="ar"></span>
             <small class="muted hint">Write the Arabic name with ال, for example السباحة.</small>
           </div>
         </div>
       </div>
       <div class="form-row">
-        <label><%= admin_icon("sliders") %> Icon</label>
-        <div class="hstack" style="flex-wrap:wrap;gap:6px" role="radiogroup" aria-label="Icon">
+        <span class="field-label" id="sport_icon_label">Icon</span>
+        <div class="icon-picks" role="radiogroup" aria-labelledby="sport_icon_label">
           <% Admin::SportIcons::NAMES.each do |icon| %>
-            <label class="btn" title="<%= icon %>">
+            <label class="icon-pick" title="<%= icon %>">
               <input type="radio" name="sport[icon]" value="<%= icon %>" <%= "checked" if icon == chosen_icon %> required aria-label="<%= icon %>">
               <%= admin_icon("sport-#{icon}") %>
             </label>

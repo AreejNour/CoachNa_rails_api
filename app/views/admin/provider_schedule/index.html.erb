@@ -1,8 +1,6 @@
-<div class="crumbs"><%= link_to "Providers", admin_providers_path %> › <%= link_to @provider.name, admin_provider_path(@provider) %> › Weekly schedule</div>
-<div class="page-head">
-  <h1>🗓 Weekly schedule</h1>
-  <%= link_to "+ Add weekly slot", new_admin_provider_rule_path(@provider, branch_id: @filter_branch&.id), class: "btn primary" %>
-</div>
+<%= render "admin/providers/head", provider: @provider, title: "Weekly times", active: :schedule,
+      sub: "Repeating times clients can book. Unpublished times stay as drafts.",
+      actions: link_to(safe_join([ admin_icon("plus"), " Add weekly time" ]), new_admin_provider_rule_path(@provider, branch_id: @filter_branch&.id), class: "btn primary") %>
 
 <% if @provider.kind == "academy" && @branches.size > 1 %>
   <%
@@ -13,7 +11,7 @@
 <% end %>
 
 <% if @sections.any? { |section| schedule_items(section[:rules]).any? { _1[:set] } } %>
-  <div class="flash"><%= admin_icon("clock") %> A new time with several sessions at once is created in the coach app. Here, you can edit each session, add one, or remove one.</div>
+  <div class="flash"><span class="flash-ico"><%= admin_icon("clock") %></span><span class="flash-text">A new time with several sessions at once is created in the coach app. Here, you can edit each session, add one, or remove one.</span></div>
 <% end %>
 
 <% @sections.each do |section| %>
@@ -21,15 +19,16 @@
     <div class="card-head hstack between">
       <h2><%= section[:title] %></h2>
       <% if section[:add_params] && @provider.kind == "academy" %>
-        <%= link_to "+ Add for #{section[:name]}", new_admin_provider_rule_path(@provider, section[:add_params]), class: "btn" %>
+        <%= link_to new_admin_provider_rule_path(@provider, section[:add_params]), class: "btn soft" do %><%= admin_icon("plus") %> Add for <%= section[:name] %><% end %>
       <% end %>
     </div>
     <div class="card-body">
       <% if section[:rules].empty? %>
-        <p class="empty">No weekly slots yet.</p>
+        <p class="empty">No weekly times yet.</p>
       <% end %>
       <%# Sets (S-Q5): a time with several sessions at once is one box, each session with its own actions. %>
-      <% schedule_items(section[:rules]).each do |item| %>
+      <% items = schedule_items(section[:rules]) %>
+      <% items.select { _1[:set] }.each do |item| %>
         <% if item[:set] %>
           <% rows = item[:set]; first = rows.first %>
           <div class="schedule-set">
@@ -52,11 +51,19 @@
               <small class="muted">Remove keeps booked sessions, as today. With one session left, it is a normal weekly slot.</small>
             </div>
           </div>
-        <% else %>
-          <% rule = item[:rule] %>
-          <p class="schedule-slot"><strong><%= rule_text(rule) %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
-          <%= render "slot_actions", rule: rule %>
         <% end %>
+      <% end %>
+      <% singles = items.reject { _1[:set] } %>
+      <% if singles.any? %>
+        <div class="slot-grid">
+          <% singles.each do |item| %>
+            <% rule = item[:rule] %>
+            <div class="slot-card<%= ' draft' unless rule.published %>">
+              <p class="schedule-slot"><strong><%= rule_text(rule) %></strong><%= " · #{rule.note}" if rule.note.present? %></p>
+              <%= render "slot_actions", rule: rule %>
+            </div>
+          <% end %>
+        </div>
       <% end %>
     </div>
   </div>

@@ -50,8 +50,8 @@ class Admin::FiltersTest < ActionDispatch::IntegrationTest
     assert_equal [ admin_providers_path(kind: "academy", q: "i"), admin_providers_path(q: "i", status: "approved") ], hrefs("a.lf-tag")
     assert_equal [ admin_providers_path(q: "i") ], hrefs("a.lf-clear").uniq
     assert_select ".lf-results", text: "1 provider"
-    assert_select "td", text: "Nile Swim"
-    assert_select "td", text: "Waiting Club", count: 0
+    assert_select "td .name", text: "Nile Swim"
+    assert_select "td .name", text: "Waiting Club", count: 0
   end
 
   test "searching keeps the filters, and clearing the search keeps them too" do
@@ -92,7 +92,7 @@ class Admin::FiltersTest < ActionDispatch::IntegrationTest
     academy("Nile Swim")
     get admin_providers_path(status: "nonsense", kind: "nonsense")
     assert_select ".lf-badge, a.lf-tag", count: 0
-    assert_select "td", text: "Nile Swim"
+    assert_select "td .name", text: "Nile Swim"
     get admin_subscriptions_path(status: "nonsense")
     assert_select ".lf-badge, a.lf-tag", count: 0
   end

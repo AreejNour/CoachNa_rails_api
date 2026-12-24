@@ -33,7 +33,7 @@ class Admin::DeletedAccountTest < ActionDispatch::IntegrationTest
 
   test "a coach who deleted their account is named under the coaches" do
     delete_account(@sara)
-    get "/admin/providers/#{@provider.id}"
+    get "/admin/providers/#{@provider.id}/coaches"
     assert_response :ok
     assert_includes response.body, "Deleted their own account: Sara"
   end
@@ -42,7 +42,7 @@ class Admin::DeletedAccountTest < ActionDispatch::IntegrationTest
     delete_account(@sara)
     travel 1.minute
     delete_account(@owner)
-    get "/admin/providers/#{@provider.id}"
+    get "/admin/providers/#{@provider.id}/coaches"
     assert_match(/Deleted their own account: (?:Owner[^<]*, )?Sara|Deleted their own account: Sara/, response.body)
     assert_match(/Deleted with the academy: Omar/, response.body)
     assert_no_match(/Deleted their own account:[^<]*Omar/, response.body)
