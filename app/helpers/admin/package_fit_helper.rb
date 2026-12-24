@@ -2,7 +2,8 @@ module Admin
   # What the provider page says about how each session package sits in the weekly timetable.
   module PackageFitHelper
     # { package id => PackageFit::Result } for the active session packages of a non-gym provider,
-    # worked out from one PackageFit.context for all of them.
+    # worked out from one PackageFit.context for all of them. A branch's own package (packages per branch) is checked at
+    # that branch only, as the review card does (PackageFit.not_fitting); an academy-wide package has no branch.
     def package_fit_results(provider, packages)
       return {} if provider.kind == "gym"
 
@@ -13,7 +14,8 @@ module Admin
       sessions.to_h do |pk|
         [ pk.id, ProviderApp::PackageFit.call(provider: provider, session_count: pk.session_count,
                                               booking_type: pk.booking_type, duration_days: pk.duration_days,
-                                              sport: pk.sport_id, context: context) ]
+                                              sport: pk.sport_id, context: context,
+                                              branch_id: pk.branch_id) ]
       end
     end
 

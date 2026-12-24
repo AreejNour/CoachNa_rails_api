@@ -161,4 +161,40 @@ class Admin::PromoLossCheckTest < ActiveSupport::TestCase
 
     assert_equal 0, result[:affected_count]
   end
+
+  # Review fix 4 (2026-12-24): in branch mode the single prices are each open branch's; the provider's own are kept, not sold.
+  test "a branch-mode provider is checked against its open branches' single prices" do
+    academy = Provider.create!(name: "Branches", kind: "academy", status: "approved", commission_percent: 10,
+                               single_group_price_piastres: 25_000, packages_by: "branch")
+    Branch.create!(provider: academy, name: "Maadi", status: "active", single_group_price_piastres: 40_000,
+                   single_private_price_piastres: 60_000)
+    Branch.create!(provider: academy, name: "Zayed", status: "active")
+    Branch.create!(provider: academy, name: "Old", status: "hidden", single_group_price_piastres: 90_000)
+    result = Admin::PromoLossCheck.call(code(applies_to: "training", value: 20))
+
+    # 20% of 40,000 is 8,000 against 4,000; 20% of 60,000 is 12,000 against 6,000. Not the provider's 25,000 nor the hidden 90,000.
+    assert_equal 2, result[:affected_count]
+    assert_equal 6_000, result[:worst_loss_piastres]
+  end
+
+  test "a branch-mode provider with no open branch sells no single session" do
+    academy = Provider.create!(name: "Closed", kind: "academy", status: "approved", commission_percent: 10,
+                               single_group_price_piastres: 25_000, packages_by: "branch")
+    Branch.create!(provider: academy, name: "Old", status: "hidden", single_group_price_piastres: 90_000)
+    assert_equal 0, Admin::PromoLossCheck.call(code(applies_to: "training", value: 20))[:affected_count]
+  end
+
+  test "one query for the single prices however many providers and branches" do
+    3.times do |i|
+      academy = Provider.create!(name: "B#{i}", kind: "academy", status: "approved", single_group_price_piastres: 25_000,
+                                 packages_by: i.even? ? "branch" : "academy")
+      2.times { |j| Branch.create!(provider: academy, name: "Br#{j}", status: "active", single_group_price_piastres: 40_000) }
+    end
+    count = 0
+    sub = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, p| count += 1 if p[:sql].include?("single_group_price_piastres") }
+    Admin::PromoLossCheck.call(code(applies_to: "training", value: 20))
+    assert_equal 1, count
+  ensure
+    ActiveSupport::Notifications.unsubscribe(sub) if sub
+  end
 end

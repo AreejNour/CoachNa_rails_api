@@ -41,11 +41,31 @@ module Admin
       return prices if promo_code.min_duration_days || promo_code.max_duration_days
 
       singles = Provider.where(status: "approved", kind: %w[trainer academy])
-                        .pluck(:single_group_price_piastres, :single_private_price_piastres, :commission_percent)
-                        .flat_map { |group, private_price, pct| [ [ group, pct ], [ private_price, pct ] ] }
+                        .pluck(:single_group_price_piastres, :single_private_price_piastres, :commission_percent,
+                               Arel.sql(BRANCH_PRICES_SQL))
+                        .flat_map do |group, private_price, pct, per_branch|
+                          pairs = per_branch.nil? ? [ [ group, private_price ] ] : branch_prices(per_branch)
+                          pairs.flat_map { |g, p| [ [ g, pct ], [ p, pct ] ] }
+                        end
       prices + singles.select { |price, _| price.to_i >= [ promo_code.min_price_piastres.to_i, 1 ].max }
     end
     private_class_method :training_prices
+
+    # Packages per branch (review fix 4, 2026-12-24): a branch-mode provider sells each open branch's single prices, not its
+    # own (kept, not shown). Same one query: for a branch-mode provider only, a subquery lists its active branches' prices
+    # (index_branches_on_provider_id); academy-mode rows get NULL and keep today's result. Measured on 50,000 providers and
+    # 150,000 branches: providers by providers_approved_kind_idx as before, branches by index only for the branch-mode ones,
+    # no whole read of branches (a join was planned as a whole read of branches, so it is not used).
+    BRANCH_PRICES_SQL = <<~SQL.squish.freeze
+      CASE WHEN providers.packages_by = 'branch' THEN COALESCE((
+        SELECT json_agg(json_build_array(b.single_group_price_piastres, b.single_private_price_piastres))
+        FROM branches b WHERE b.provider_id = providers.id AND b.status = 'active'
+      ), '[]'::json) END
+    SQL
+
+    # [[group, private], ...] of the branches; [] for a branch-mode provider without an active branch.
+    def self.branch_prices(value) = value.is_a?(String) ? JSON.parse(value) : value
+    private_class_method :branch_prices
 
     def self.within_rules(packages, promo_code)
       packages = packages.where(price_piastres: promo_code.min_price_piastres..) if promo_code.min_price_piastres

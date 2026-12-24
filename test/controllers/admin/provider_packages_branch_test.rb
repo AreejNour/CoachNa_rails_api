@@ -191,6 +191,26 @@ class Admin::ProviderPackagesBranchTest < ActionDispatch::IntegrationTest
     end
     assert_response :unprocessable_entity
   end
+
+  # Review fix 2 (2026-12-24): the fit lines and the "fits nowhere" banner check a branch's own package at its branch only, as
+  # the review card does (ReviewStatus -> PackageFit with the branch).
+  test "branch mode: a package of one branch is checked at that branch only" do
+    branch_mode!
+    [ 0, 2, 4 ].each do |day|
+      AvailabilityRule.create!(provider: @academy, branch: @maadi, kind: "group", weekday: day, start_time: "10:00",
+                               end_time: "11:00", capacity: 5, published: true, sport_id: sport_id("padel"))
+    end
+    AvailabilityRule.create!(provider: @academy, branch: @zayed, kind: "group", weekday: 0, start_time: "10:00",
+                             end_time: "11:00", capacity: 5, published: true, sport_id: sport_id("padel"))
+    make_package(name: "Zayed x12", session_count: 12, branch_id: @zayed.id)
+    get admin_provider_tab_path(@academy, "packages")
+    assert_response :success
+    assert_not_includes response.body, "Fits at Maadi"
+    assert_includes response.body, "Zayed: only 5 fit"
+    warning = response.body[/data-package-fit-warning>(.*?)<\/div>/m, 1]
+    assert warning, "the fits-nowhere banner is missing"
+    assert_includes warning, "Zayed x12"
+  end
 end
 
 # Lock L1 for the admin's package save (M4-Q2), on real connections like M1's packages_by_races_test: the admin saving a

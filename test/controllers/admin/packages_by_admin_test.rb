@@ -122,4 +122,40 @@ class Admin::PackagesByAdminTest < ActionDispatch::IntegrationTest
     assert_select "form.settings-part[data-part='Single sessions'][action=?]", admin_provider_single_prices_path(@academy)
     assert_select "p", text: "Prices are set for each branch: see Branches.", count: 0
   end
+
+  # Review fix 3 (2026-12-24): the save bar sends "Packages" before "Single sessions", so one save can switch to branch mode
+  # and then send the provider-level prices; those are refused in branch mode and nothing is written.
+  test "one save switching to branch mode and typing a provider price keeps the provider prices" do
+    second_branch
+    @academy.update_columns(single_group_price_piastres: 10_000, single_private_price_piastres: 30_000)
+    patch admin_provider_packages_by_path(@academy), params: { packages_by: "branch" }
+    assert_equal "Saved.", flash[:notice]
+    patch admin_provider_single_prices_path(@academy), params: { single_group_egp: "150", single_private_egp: "400" }
+    assert_redirected_to admin_provider_tab_path(@academy, "settings")
+    assert_equal "Prices are set for each branch now: see Branches.", flash[:alert]
+    follow_redirect!
+    assert_select ".flash.alert", /Prices are set for each branch now: see Branches\./
+    @academy.reload
+    assert_equal [ 10_000, 30_000 ], [ @academy.single_group_price_piastres, @academy.single_private_price_piastres ]
+  end
+
+  test "academy mode still saves the provider's single prices" do
+    patch admin_provider_single_prices_path(@academy), params: { single_group_egp: "150", single_private_egp: "400" }
+    assert_equal "Single-session prices saved.", flash[:notice]
+    @academy.reload
+    assert_equal [ 15_000, 40_000 ], [ @academy.single_group_price_piastres, @academy.single_private_price_piastres ]
+  end
+
+  # Review fix 6 (2026-12-24): the setting's other refusals in plain words, not the API's.
+  test "not found and not allowed are worded for the admin" do
+    second_branch
+    { "not found" => [ 404, "This academy wasn't found." ],
+      "not allowed" => [ 409, "Only the owner or an admin can change this." ] }.each do |raw, (status, wording)|
+      swap_method(ProviderApp::SavePackagesByOrchestrator, :call, ->(**) { raise ApiError.new(status, raw) }) do
+        patch admin_provider_packages_by_path(@academy), params: { packages_by: "branch" }
+      end
+      assert_redirected_to admin_provider_tab_path(@academy, "settings")
+      assert_equal wording, flash[:alert]
+    end
+  end
 end

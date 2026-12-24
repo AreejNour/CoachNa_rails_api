@@ -2,6 +2,12 @@ module Admin
   class ProvidersController < BaseController
     STATUSES = Provider::STATUSES
     AUDIENCE_LABELS = Admin::ProviderScheduleController::AUDIENCE_LABELS
+    BRANCH_PRICES_ALERT = "Prices are set for each branch now: see Branches.".freeze
+    # The packages setting's refusals, in the admin's words.
+    PACKAGES_BY_ALERTS = { "validation failed" => "Choose one of the two choices.", "Remove your packages first." => "Remove the packages first.",
+                           "changed, try again" => "The academy changed meanwhile. Try again.",
+                           "not found" => "This academy wasn't found.",
+                           "not allowed" => "Only the owner or an admin can change this." }.freeze
 
     # Every gym/provider, optionally filtered by status and a name/phone/email search. Defaults to
     # those waiting for review first, newest submission first.
@@ -143,7 +149,15 @@ module Admin
       prices, errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
       return redirect_to(admin_provider_tab_path(provider, "settings"), alert: errors.first) if errors.any?
 
-      provider.update!(single_group_price_piastres: prices[:group], single_private_price_piastres: prices[:private])
+      # Review fix 3 (2026-12-24): in branch mode the prices are each branch's, so the provider's are never written. The
+      # save bar can send this right after switching the setting; the condition in the same statement also covers a switch
+      # made meanwhile.
+      saved = provider.packages_by == "academy" &&
+              Provider.where(id: provider.id, packages_by: "academy")
+                      .update_all(single_group_price_piastres: prices[:group], single_private_price_piastres: prices[:private],
+                                  updated_at: Time.current) == 1
+      return redirect_to(admin_provider_tab_path(provider, "settings"), alert: BRANCH_PRICES_ALERT) unless saved
+
       redirect_to admin_provider_tab_path(provider, "settings"), notice: "Single-session prices saved."
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
@@ -212,9 +226,7 @@ module Admin
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
     rescue ApiError => e
-      alert = { "validation failed" => "Choose one of the two choices.", "Remove your packages first." => "Remove the packages first.",
-                "changed, try again" => "The academy changed meanwhile. Try again." }.fetch(e.message, e.message)
-      redirect_to admin_provider_tab_path(provider, "settings"), alert: alert
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: PACKAGES_BY_ALERTS.fetch(e.message, e.message)
     end
 
     # B: the children's age ranges and what each may book, with the owner's validator and orchestrator. Blank rows (the form's
