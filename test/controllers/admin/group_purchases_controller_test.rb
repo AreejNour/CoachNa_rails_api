@@ -90,5 +90,54 @@ class Admin::GroupPurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ type: "refund", amount_piastres: 35000 }, ProviderApp::CancelSettlement.flag_refund(sub, Time.current))
     assert_nil ProviderApp::CancelSettlement.flag_refund(sub, Time.current)
   end
-end
 
+  test "a group payment has no whole-payment refund: the client page sends to the Money page, and the service refuses it" do
+    pay = Payment.create!(client_id: @buyer.id, purpose: "group", group_purchase_id: @group_id, amount_piastres: 70000, provider: "paymob",
+                          status: "paid", paid_at: Time.current, provider_ref: "txn-3")
+    get "/admin/clients/#{@buyer.id}"
+    assert_response :ok
+    assert_includes @response.body, "Group shares to refund"
+    assert_not_includes @response.body, admin_payment_refunds_path(pay)
+
+    error = assert_raises(Admin::PaymentRefund::Invalid) do
+      Admin::PaymentRefund.call!(payment: pay, admin: AdminUser.first, amount_piastres: 35000, reason: "x", end_subscription: false,
+                                 expected_remaining: 70000)
+    end
+    assert_match "one share at a time", error.message
+  end
+
+  test "income counts only the people still paid for: a refunded share and one waiting are both left out, nothing scaled" do
+    pay = Payment.create!(client_id: @buyer.id, purpose: "group", group_purchase_id: @group_id, amount_piastres: 70000, provider: "paymob",
+                          status: "paid", paid_at: Time.current, provider_ref: "txn-4")
+    admin = AdminUser.first
+    PaymentRefund.create!(payment: pay, amount_piastres: 35000, reason: "Ali", admin_user: admin)
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([
+      "UPDATE group_purchase_people SET refund_needed_at = NULL, refunded_at = now() WHERE group_purchase_id = ? AND position = 1", @group_id ]))
+    # Ali was refunded: only Omar's share is kept, whole (not scaled by the refund).
+    assert_equal [ 35000 ], Admin::MoneyOverview.group_shares.select { _1[:provider_id] == @place.id }.map { _1[:gross] }
+  end
+
+  test "a share is refunded once, all or part of it, and only while it waits for its refund" do
+    pay = Payment.create!(client_id: @buyer.id, purpose: "group", group_purchase_id: @group_id, amount_piastres: 70000, provider: "paymob",
+                          status: "paid", paid_at: Time.current, provider_ref: "txn-5")
+    people = GroupPurchasePerson.where(group_purchase_id: @group_id).order(:position).to_a
+    refund = lambda do |share, amount|
+      Admin::PaymentRefund.call!(payment: pay.reload, admin: AdminUser.first, amount_piastres: amount, reason: "x", end_subscription: false,
+                                 expected_remaining: pay.reload.refundable_piastres, share_id: share.id)
+    end
+    impl = ->(payment:, amount_piastres:) { { provider_ref: "RF-#{amount_piastres}", details: {} } }
+    swap_method(PaymentGateways::Paymob, :refund!, impl) do
+      # Omar's share is not flagged: nothing to refund.
+      error = assert_raises(Admin::PaymentRefund::Invalid) { refund.call(people[0], 10000) }
+      assert_match "not waiting for a refund", error.message
+      # Ali's flagged share: part of it goes back, and the share is settled.
+      refund.call(people[1], 20000)
+      assert people[1].reload.refunded_at
+      assert_nil people[1].refund_needed_at
+      # A second refund on the same share is refused, even with money left on the payment.
+      error = assert_raises(Admin::PaymentRefund::Invalid) { refund.call(people[1], 5000) }
+      assert_match "already been refunded", error.message
+    end
+    assert_equal 20000, pay.reload.refunded_piastres
+  end
+end

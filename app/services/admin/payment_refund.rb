@@ -41,9 +41,14 @@ module Admin
         unless %w[subscription group].include?(payment.purpose)
           raise Invalid, "Only subscription payments can be refunded here."
         end
+        # A group payment is refunded one share at a time (the Money page): never as a whole, so no share is refunded twice.
+        raise Invalid, "Refund a group booking one share at a time, from the Money page." if payment.purpose == "group" && share_id.nil?
         share = share_id && payment.purpose == "group" &&
                 GroupPurchasePerson.lock.find_by(id: share_id, group_purchase_id: payment.group_purchase_id)
         raise Invalid, "This share is not part of this group payment." if share_id && !share
+        # One refund per share, of all or part of it: only a share still waiting for its refund (its flag is set, read under the lock).
+        raise Invalid, "This share has already been refunded." if share&.refunded_at
+        raise Invalid, "This share is not waiting for a refund." if share && share.refund_needed_at.nil?
         raise Invalid, "You can refund at most #{egp(share.share_piastres)} for this share." if share && amount_piastres > share.share_piastres
         unless payment.status == "paid" && payment.provider_ref.present?
           raise Invalid, "This payment can't be refunded (it is #{payment.status.to_s.humanize.downcase})."
@@ -66,7 +71,7 @@ module Admin
           payment.update!(status: "refunded") if amount_piastres == remaining
           # The money went back: a "refund needed" flag is settled.
           payment.update!(refund_needed_at: nil) if payment.refund_needed?
-          share&.update!(refund_needed_at: nil, updated_at: Time.current)
+          share&.update!(refund_needed_at: nil, refunded_at: Time.current, updated_at: Time.current)
           # Giving money back on either payment settles a "possible double payment".
           ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
           ended = end_subscription && payment.subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false

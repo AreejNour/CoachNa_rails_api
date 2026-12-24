@@ -140,6 +140,7 @@ module AdminHelper
   # "What for" cell of a payment: coach · package (linked to the subscription), Gym, Single session, or Order.
   def payment_purpose(payment)
     return "Order" if payment.purpose == "order"
+    return "Group booking" if payment.purpose == "group"
     return "—" unless payment.purpose == "subscription"
 
     sub = payment.subscription

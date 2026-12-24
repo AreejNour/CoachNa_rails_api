@@ -3107,6 +3107,7 @@ CREATE TABLE public.group_purchase_people (
     payment_id uuid,
     link_expires_at timestamp with time zone,
     refund_needed_at timestamp with time zone,
+    refunded_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT group_purchase_people_kind_valid CHECK ((kind = ANY (ARRAY['me'::text, 'friend'::text, 'child'::text]))),
@@ -3143,5 +3144,6 @@ CREATE INDEX subscriptions_group_purchase_idx ON public.subscriptions USING btre
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id) ON DELETE SET NULL;
 CREATE INDEX payments_group_purchase_idx ON public.payments USING btree (group_purchase_id) WHERE (group_purchase_id IS NOT NULL);
+CREATE INDEX payments_group_failed_idx ON public.payments USING btree (created_at) WHERE ((purpose = 'group'::text) AND (status = 'failed'::text));
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_group_purchase_id_fkey FOREIGN KEY (group_purchase_id) REFERENCES public.group_purchases(id);

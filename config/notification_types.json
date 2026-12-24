@@ -391,6 +391,35 @@
       "client"
     ]
   },
+  "group.moved.friend": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "buyerName": {
+        "type": "string"
+      },
+      "place": {
+        "type": "string"
+      },
+      "startsAt": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "groupId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
   "group.paid.buyer": {
     "channels": [
       "in_app",

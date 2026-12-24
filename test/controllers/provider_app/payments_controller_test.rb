@@ -159,6 +159,12 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], list({ kind: "single" })
     get "/provider/payments/#{paid.id}", headers: auth(@owner)
     assert_response :ok
+
+    # The coach cancelled the friend's session: their share waits for a refund, nothing refunded yet. It is no longer counted.
+    group.people.find_by(position: 1).update!(refund_needed_at: Time.current)
+    list
+    assert_equal [ 120_000, 18_000 ], summary.values_at("paidPiastres", "commissionPiastres")
+    assert_equal 120_000, data["payments"].first["paidPiastres"]
   end
 end
 

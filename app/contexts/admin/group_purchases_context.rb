@@ -37,7 +37,9 @@ module Admin
                   gp.refund_needed_at, COALESCE(NULLIF(gp.full_name, ''), k.first_name, c.full_name) AS name,
                   gp.phone, gp.email, c.password_hash IS NULL AS quiet, s.status AS subscription_status,
                   pay.status AS payment_status,
-                  (SELECT count(*) FROM bookings bk WHERE bk.subscription_id = gp.subscription_id AND bk.status = 'booked') AS booked,
+                  -- Booked in a session still on (one the coach cancelled is not counted).
+                  (SELECT count(*) FROM bookings bk JOIN session_slots ss ON ss.id = bk.slot_id
+                   WHERE bk.subscription_id = gp.subscription_id AND bk.status = 'booked' AND ss.status <> 'cancelled') AS booked,
                   (SELECT count(*) FROM bookings bk WHERE bk.subscription_id = gp.subscription_id AND bk.status = 'pending_payment') AS held
            FROM group_purchase_people gp
            JOIN clients c ON c.id = gp.client_id

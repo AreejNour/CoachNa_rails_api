@@ -82,15 +82,16 @@ module ProviderApp
       payment.refunded_piastres.positive? ? "partly_refunded" : "paid"
     end
 
-    # What a payment is worth to the place. A group payment: what the buyer paid, with the commission of every person it paid
-    # for; a share flagged for a refund is left out, and the group payment's refunds scale the rest.
-    def share_of(payment, refunded: payment.refunded_piastres)
-      return CoachApp::PaymentShare.of(payment, refunded: refunded) unless payment.purpose == "group"
+    # What a payment is worth to the place. A group payment: the shares of the people it paid for that the place keeps (not
+    # waiting for a refund, not refunded), each with its commission. A group payment is refunded one share at a time, so
+    # the people are counted one by one, never scaled. `before_refund: true`: as it was before any refund (every person).
+    def share_of(payment, before_refund: false)
+      return CoachApp::PaymentShare.of(payment, refunded: before_refund ? 0 : payment.refunded_piastres) unless payment.purpose == "group"
 
-      paid_for = payment.group_purchase.people.select { _1.payer == "buyer" && _1.refund_needed_at.nil? }
+      paid_for = payment.group_purchase.people.select { _1.payer == "buyer" }
+      paid_for = paid_for.select { _1.refund_needed_at.nil? && _1.refunded_at.nil? } unless before_refund
       gross = paid_for.sum(&:share_piastres)
       commission = paid_for.sum { _1.subscription&.commission_piastres.to_i }
-      gross, commission = Payment.net_of_refunds(gross: gross, commission: commission, amount: payment.amount_piastres, refunded: refunded)
       CoachApp::PaymentShare::Share.new(gross: gross, commission: commission)
     end
 
@@ -98,7 +99,7 @@ module ProviderApp
     def group_json(payment)
       group = payment.group_purchase
       first = group.people.find { _1.payer == "buyer" }&.subscription
-      share = counted?(payment) ? share_of(payment) : share_of(payment, refunded: 0)
+      share = share_of(payment, before_refund: !counted?(payment))
       {
         id: payment.id, paidAt: time_of(payment).iso8601, status: status(payment),
         clientFirstName: group.buyer.full_name.to_s.split.first || "", childFirstName: nil,
