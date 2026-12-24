@@ -279,6 +279,7 @@ Rails.application.routes.draw do
     patch "providers/:id/cancel-rules", to: "providers#update_cancel_rules", as: :provider_cancel_rules
     patch "providers/:id/coach-visibility", to: "providers#update_coach_visibility", as: :provider_coach_visibility
     patch "providers/:id/schedule-by", to: "providers#update_schedule_by", as: :provider_schedule_by
+    patch "providers/:id/packages-by", to: "providers#update_packages_by", as: :provider_packages_by
     patch "providers/:id/age-rules", to: "providers#update_age_rules", as: :provider_age_rules
     patch "providers/:id/single-prices", to: "providers#update_single_prices", as: :provider_single_prices
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
@@ -298,6 +299,7 @@ Rails.application.routes.draw do
         post :hide, on: :member
         post :restore, on: :member
       end
+      patch "branches/:id/single-prices", to: "provider_branches#update_single_prices", as: :branch_single_prices
       resources :photos, controller: "provider_photos", only: %i[create destroy] do
         member do
           get :image

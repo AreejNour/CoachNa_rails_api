@@ -105,6 +105,8 @@
 <% end %>
 <% if [:overview, :packages].include?(@tab) %>
 <% packages = @provider.provider_packages.includes(:sport).order(Arel.sql("archived_at IS NOT NULL"), :created_at) %>
+<%# Packages per branch (M4-Q1, approved 2026-12-24): each package's branch, by branches_pkey for this provider's packages. %>
+<% packages = packages.includes(:branch) if @tab == :packages && @provider.packages_by == "branch" %>
 <% fits = package_fit_results(@provider, packages) %>
 <% misfits = package_fit_misfits(packages, fits) %>
 <% if misfits.any? %>
@@ -256,10 +258,36 @@
       <% end %>
   </div>
   <% end %>
+  <% by_branch = @provider.packages_by == "branch" %>
+  <% if by_branch || @provider.branches.count { _1.status == "active" } >= 2 %>
+  <div class="mt">
+      <h3><%= admin_icon("box") %> Packages</h3>
+      <% packages_by_choices = [ [ "academy", "Same for the whole academy", "One list of packages and prices, shown at every branch." ],
+                                 [ "branch", "Different for each branch", "Each branch has its own packages and prices. Clients see only that branch's." ] ] %>
+      <% if editable %>
+        <%= form_with url: admin_provider_packages_by_path(@provider), method: :patch, html: { class: "settings-part", data: { part: "Packages" } } do %>
+          <div class="chip-row" role="group" aria-label="Are the packages and prices the same at every branch?">
+            <% packages_by_choices.each do |value, label, _| %>
+              <label class="chip-radio"><input type="radio" name="packages_by" value="<%= value %>" <%= "checked" if @provider.packages_by == value %>><span><%= label %></span></label>
+            <% end %>
+          </div>
+          <% packages_by_choices.each do |_, label, help| %>
+            <small class="muted" style="display:block"><strong><%= label %>:</strong> <%= help %></small>
+          <% end %>
+          <small class="muted" style="display:block">It can change only while no packages are on sale.</small>
+          <div class="mt part-save"><button type="submit" class="btn primary"><%= admin_icon("save") %> Save</button></div>
+        <% end %>
+      <% else %>
+        <p><%= packages_by_choices.find { _1.first == @provider.packages_by }&.second %></p>
+      <% end %>
+  </div>
+  <% end %>
   <div class="mt">
       <h3><%= admin_icon("ticket") %> Single sessions</h3>
       <% single = ->(piastres) { piastres ? egp(piastres) : "Not offered" } %>
-      <% if editable %>
+      <% if by_branch %>
+        <p>Prices are set for each branch: see <%= link_to "Branches", admin_provider_tab_path(@provider, "branches") %>.</p>
+      <% elsif editable %>
         <%= form_with url: admin_provider_single_prices_path(@provider), method: :patch, html: { class: "settings-part", data: { part: "Single sessions" } } do %>
           <div class="form-row">
             <label for="single_group_egp">Single group session price (EGP)</label>
@@ -472,21 +500,37 @@
 <% end %>
 <% end %>
 <% if @tab == :packages %>
+<% by_branch = @provider.packages_by == "branch" %>
+<% if by_branch %>
+  <%# Packages per branch (M4): All + each open branch; the list is narrowed in memory, the add button presets the branch. %>
+  <% open_branches = @provider.branches.select { _1.status == "active" }.sort_by(&:created_at) %>
+  <% chosen_branch = open_branches.find { _1.id == params[:branch] } %>
+  <% branch_filters = Admin::ListFilters.new(path: ->(p) { admin_provider_tab_path(@provider, "packages", p) })
+     branch_filters.group(:branch, title: "Branch", icon: "pin", value: chosen_branch&.id, options: open_branches.to_h { [ _1.id, _1.name ] }) %>
+  <%= render "admin/shared/filters", filters: branch_filters %>
+<% end %>
 <div class="card">
   <div class="card-head">
     <h2><%= admin_icon("box") %> Packages</h2>
-    <% if editable %><%= link_to "+ Add package", new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
+    <% add_for = chosen_branch if by_branch %>
+    <% if editable %><%= link_to add_for ? "+ Add package for #{add_for.name}" : "+ Add package", add_for ? new_admin_provider_package_path(@provider, branch: add_for.id) : new_admin_provider_package_path(@provider), class: "btn primary" %><% end %>
   </div>
   <div class="card-body">
     <% active_count = packages.count { |p| p.archived_at.nil? } %>
+    <% shown_packages = by_branch && chosen_branch ? packages.select { _1.branch_id == chosen_branch.id } : packages %>
     <% if active_count.zero? %>
       <p class="empty">No packages yet — clients can't book until there is one.</p>
+    <% elsif shown_packages.none? { _1.archived_at.nil? } %>
+      <p class="empty">No packages at <%= chosen_branch.name %> yet. Clients there can buy single sessions only.</p>
     <% end %>
     <% many_sports = ProviderApp::SessionSport.package_choices(@provider).many? if packages.any? { _1.sport_id.nil? } %>
-    <% packages.each do |pk| %>
+    <% shown_packages.each do |pk| %>
       <% archived = pk.archived_at.present? %>
       <dl class="kv" <%= raw('style="opacity:.55"') if archived %>>
         <dt>Package</dt><dd><%= pk.name %> <%= content_tag(:span, "Archived", class: "muted") if archived %></dd>
+        <% if by_branch %>
+          <dt>Branch</dt><dd><% if pk.branch %><%= admin_icon("pin") %> <%= pk.branch.name %><%= content_tag(:span, " Hidden", class: "muted") if pk.branch.status != "active" %><% else %><span class="muted">Not set</span><% end %></dd>
+        <% end %>
         <% if pk.session_count %>
           <dt>Sessions</dt><dd><%= pluralize(pk.session_count, "session") %> · <%= pk.booking_type %><%= " (party #{pk.party_size})" if pk.party_size %></dd>
           <% if pk.sport %><dt>Sport</dt><dd><%= pk.sport.name_en %></dd>

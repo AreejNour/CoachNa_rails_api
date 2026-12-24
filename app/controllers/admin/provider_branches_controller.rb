@@ -28,7 +28,7 @@ module Admin
     TEXT_FIELDS = (ProviderApp::BranchParams::ADDRESS_FIELDS + %i[directions what_to_bring pool_note]).freeze
 
     before_action :load_provider, except: :show
-    before_action :load_branch, only: %i[edit update hide restore]
+    before_action :load_branch, only: %i[edit update hide restore update_single_prices]
 
     def new
       @branch = @provider.branches.new
@@ -59,11 +59,20 @@ module Admin
       @branch = @provider.branches.find_by(id: params[:id])
       return head(:not_found) unless @branch
 
-      @editable = Admin::ProviderEditing.editable?(@provider)
-      @photos = ProviderApp::ProviderPhotos.of(@provider, @branch).to_a
-      @rules = AvailabilityRule.where(provider_id: @provider.id, branch_id: @branch.id).includes(:coach, :sport).order(:weekday, :start_time).to_a
-      @next_sessions = SessionSlot.where(provider_id: @provider.id, branch_id: @branch.id, status: "open").where("starts_at >= ?", Time.current)
-                                  .includes(:coach).order(:starts_at).limit(5).to_a
+      load_page
+    end
+
+    # Packages per branch (M4): the branch's own single-session prices, used when the place's packages are per branch, with
+    # the coach app's validator and SaveBranchSinglePricesOrchestrator. A blank field is "not offered". Errors stay on the page.
+    def update_single_prices
+      prices, errors = Admin::SinglePrices.parse_params(params[:single_group_egp], params[:single_private_egp])
+      return render_price_error(errors.first) if errors.any?
+
+      input = ProviderApp::BranchSinglePricesInputValidator.call!({ id: @branch.id, groupPiastres: prices[:group], privatePiastres: prices[:private] })
+      ProviderApp::SaveBranchSinglePricesOrchestrator.call(provider_id: @provider.id, input: input)
+      redirect_to admin_provider_branch_path(@provider, @branch), notice: "Single-session prices saved."
+    rescue ApiError => e
+      render_price_error(PRICE_ERRORS.fetch(e.message, "Couldn't save the prices. Try again."))
     end
 
     def edit
@@ -96,7 +105,26 @@ module Admin
       redirect_to admin_provider_tab_path(@provider, "branches"), alert: FIELD_ERRORS[:duplicate_name]
     end
 
+    PRICE_ERRORS = { "validation failed" => "Prices must be between EGP 0.01 and EGP 1,000,000, or blank.",
+                     "not found" => "Branch not found.", "changed, try again" => "The branch changed meanwhile. Try again." }.freeze
+
     private
+
+    # What the branch page shows.
+    def load_page
+      @editable = Admin::ProviderEditing.editable?(@provider)
+      @photos = ProviderApp::ProviderPhotos.of(@provider, @branch).to_a
+      @rules = AvailabilityRule.where(provider_id: @provider.id, branch_id: @branch.id).includes(:coach, :sport).order(:weekday, :start_time).to_a
+      @next_sessions = SessionSlot.where(provider_id: @provider.id, branch_id: @branch.id, status: "open").where("starts_at >= ?", Time.current)
+                                  .includes(:coach).order(:starts_at).limit(5).to_a
+    end
+
+    def render_price_error(message)
+      @price_error = message
+      @price_form = { group: params[:single_group_egp].to_s, private: params[:single_private_egp].to_s }
+      load_page
+      render :show, status: :unprocessable_entity
+    end
 
     def load_provider
       @provider = Provider.find(params[:provider_id])

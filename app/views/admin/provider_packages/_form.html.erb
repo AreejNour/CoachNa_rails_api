@@ -6,6 +6,27 @@
 <%= form_with url: url, method: method, scope: :package do %>
   <div class="card">
     <%= render layout: "admin/shared/form_sec", locals: { icon: "box", title: "What it is", line: "The name and sport clients see, and whether it is for a group or private sessions." } do %>
+      <% if @provider.packages_by == "branch" %>
+        <%# Packages per branch (M4): the branch first, one of the open branches (an edited package keeps its own, even hidden since);
+            fixed once the package has sales, as in the coach app. %>
+        <% own = @package.persisted? ? @package.branch_id : nil %>
+        <% branch_choices = @provider.branches.where(status: "active").or(@provider.branches.where(id: own)).order(:created_at).to_a %>
+        <% sold = @package.persisted? && ProviderApp::PackageBranchLock.sold?(@package) %>
+        <fieldset class="form-row" data-branch-field style="border:0;padding:0;margin-left:0;margin-right:0">
+          <legend style="font-size:13px;font-weight:600;margin:0 0 6px;padding:0">Branch</legend>
+          <div class="chip-row">
+            <% branch_choices.each do |branch| %>
+              <label class="chip-radio"<%= raw(' style="opacity:.6;cursor:default"') if sold %>><input type="radio" name="package[branch_id]" value="<%= branch.id %>" required <%= "checked" if f[:branch_id].to_s == branch.id %> <%= "disabled" if sold %>><span><%= admin_icon("pin") %> <%= branch.name %><%= " (hidden)" if branch.status != "active" %></span></label>
+            <% end %>
+          </div>
+          <% if sold %>
+            <input type="hidden" name="package[branch_id]" value="<%= own %>">
+            <small class="muted">This package has been sold, so its branch is fixed.</small>
+          <% else %>
+            <small class="muted">Sold only at this branch. Clients use it for its sessions.</small>
+          <% end %>
+        </fieldset>
+      <% end %>
       <div class="form-row">
         <label for="package_name">Name</label>
         <input type="text" id="package_name" name="package[name]" value="<%= f[:name] %>" maxlength="<%= ProviderApp::PackageParams::NAME_MAX %>" required>

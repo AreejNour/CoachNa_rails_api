@@ -2,6 +2,8 @@
 <% max_photos = ProviderApp::ProviderPhotos::MAX %>
 <% swimming_branches = ProviderApp::SwimmingBranches.ids(@provider) %>
 <% branches = @provider.branches.sort_by(&:created_at) %>
+<% branch_prices = @provider.packages_by == "branch" %>
+<% single = ->(piastres) { piastres ? egp(piastres) : "Not offered" } if branch_prices %>
 <div class="card table-card">
   <div class="card-head">
     <h2><%= admin_icon("pin") %> Branches <small class="muted"><%= branches.count { _1.status != "hidden" } %> of <%= branches.size %> shown to clients</small></h2>
@@ -12,7 +14,7 @@
   <% else %>
     <div class="scroll-x">
       <table class="branch-table">
-        <thead><tr><th>Branch</th><th>Session</th><th>Who</th><th>Opening hours</th><th>Photos</th><th>Status</th><th class="right">Actions</th></tr></thead>
+        <thead><tr><th>Branch</th><th>Session</th><th>Who</th><th>Opening hours</th><th>Photos</th><% if branch_prices %><th>Single sessions</th><% end %><th>Status</th><th class="right">Actions</th></tr></thead>
         <tbody>
           <% branches.each do |branch| %>
             <tr>
@@ -26,7 +28,8 @@
               <td><%= branch.session_minutes %> min</td>
               <td><%= branch.gender_policy.presence || "Mixed" %></td>
               <td><small><%= branch.working_hours.present? ? opening_hours_label(branch.working_hours) : "Not set" %></small></td>
-              <td><%= admin_icon("image") %> <%= @branch_photo_counts.fetch(branch.id, 0) %> of <%= max_photos %></td>
+              <td><%= admin_icon("image") %> <%= @branch_photo_counts.fetch(branch.id, 0) %> of <%= max_photos %></td><% if branch_prices %>
+              <td data-single-prices><small>Group: <%= single.(branch.single_group_price_piastres) %><br>Private: <%= single.(branch.single_private_price_piastres) %></small></td><% end %>
               <td><%= status_pill(branch.status) %></td>
               <td class="right">
                 <% if editable %>

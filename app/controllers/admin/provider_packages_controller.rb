@@ -23,18 +23,29 @@ module Admin
 
     SUBSCRIBERS = "This package has active subscribers, so its type can't change. Archive it and add a new one.".freeze
 
+    # Packages per branch (M4): ProviderApp::PackageParams.branch_id and PackageBranchLock's refusals, as form errors.
+    BRANCH_ERRORS = { "invalid branch" => "Choose one of the open branches.", "not found" => "Choose one of the open branches.",
+                      "The branch can't change after a sale." => "This package has sales, so its branch can't change." }.freeze
+
     before_action :load_provider
     before_action :load_package, only: %i[edit update archive]
 
     def new
       @package = @provider.provider_packages.new
       @form = { booking_type: "group" }
+      # "Add package for <branch>" on the Packages tab: that branch chosen, if it is one of the open branches.
+      @form[:branch_id] = params[:branch] if @provider.packages_by == "branch" && @provider.branches.active.exists?(id: params[:branch].to_s[/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/])
     end
 
+    # Lock L1 (approved 2026-12-24, M4-Q2): the branch is settled and the package saved under the provider row FOR SHARE.
     def create
       attrs = parse_form
-      fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs)
-      @provider.provider_packages.create!(attrs)
+      fit = ProviderApp::PackageBranchLock.locked(@provider) do |packages_by|
+        attrs = attrs.merge(branch_id: branch_for(packages_by))
+        fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs)
+        @provider.provider_packages.create!(attrs)
+        fit
+      end
       redirect_to admin_provider_tab_path(@provider, "packages"), notice: "Package added.#{fit_note(fit, attrs)}"
     rescue ApiError => e
       @package = @provider.provider_packages.new
@@ -48,7 +59,7 @@ module Admin
       pk = @package
       @form = { name: pk.name, session_count: pk.session_count, booking_type: pk.booking_type,
                 party_size: pk.party_size, duration_days: pk.duration_days,
-                sport: pk.sport_key, price_egp: piastres_to_egp(pk.price_piastres) }
+                sport: pk.sport_key, price_egp: piastres_to_egp(pk.price_piastres), branch_id: pk.branch_id }
     end
 
     def update
@@ -58,8 +69,13 @@ module Admin
         @form = form_params.to_h.symbolize_keys
         return render(:edit, status: :unprocessable_entity)
       end
-      fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs, package: @package)
-      @package.update!(attrs)
+      fit = ProviderApp::PackageBranchLock.locked(@provider) do |packages_by|
+        attrs = attrs.merge(branch_id: branch_for(packages_by, current: @package.branch_id))
+        ProviderApp::PackageBranchLock.sold_branch_fixed!(@package, attrs[:branch_id])
+        fit = ProviderApp::PackageFit.check!(provider: @provider, attrs: attrs, package: @package)
+        @package.update!(attrs)
+        fit
+      end
       redirect_to admin_provider_tab_path(@provider, "packages"), notice: "Package saved.#{fit_note(fit, attrs)}"
     rescue ApiError => e
       e.status == 422 ? render_not_fitting(:edit, e) : render_invalid(:edit, e)
@@ -93,7 +109,12 @@ module Admin
     def form_params
       raw = params[:package]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:name, :session_count, :booking_type, :party_size, :duration_days, :price_egp, :sport)
+        .permit(:name, :session_count, :booking_type, :party_size, :duration_days, :price_egp, :sport, :branch_id)
+    end
+
+    # The coach app's rule for the package's branch; `packages_by` is read under the lock. Gyms never get here.
+    def branch_for(packages_by, current: nil)
+      ProviderApp::PackageParams.branch_id({ branchId: form_params[:branch_id].presence }, provider: @provider, packages_by: packages_by, current: current)
     end
 
     def limits(branches)
@@ -125,7 +146,7 @@ module Admin
 
     def render_invalid(template, error = nil)
       @form = form_params.to_h.symbolize_keys
-      @error = SPORT_ERRORS[error&.message] || FIELD_ERRORS.fetch(error&.field, INVALID)
+      @error = SPORT_ERRORS[error&.message] || BRANCH_ERRORS[error&.message] || FIELD_ERRORS.fetch(error&.field, INVALID)
       render template, status: :unprocessable_entity
     end
 

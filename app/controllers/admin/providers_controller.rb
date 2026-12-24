@@ -201,6 +201,22 @@ module Admin
       redirect_to admin_provider_tab_path(provider, "settings"), alert: alert || e.message
     end
 
+    # Packages per branch (M4): one list of packages and single prices for every branch, or each branch its own, with the
+    # owner's validators and orchestrator (the coach app's rules: no packages on sale, a second branch for "per branch").
+    def update_packages_by
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      input = ProviderApp::PackagesByInputValidator.call!(packagesBy: params[:packages_by])
+      ProviderApp::SavePackagesByOrchestrator.call(provider_id: provider.id, input: input)
+      redirect_to admin_provider_tab_path(provider, "settings"), notice: "Saved."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: e.message
+    rescue ApiError => e
+      alert = { "validation failed" => "Choose one of the two choices.", "Remove your packages first." => "Remove the packages first.",
+                "changed, try again" => "The academy changed meanwhile. Try again." }.fetch(e.message, e.message)
+      redirect_to admin_provider_tab_path(provider, "settings"), alert: alert
+    end
+
     # B: the children's age ranges and what each may book, with the owner's validator and orchestrator. Blank rows (the form's
     # "add a range" lines) and rows ticked "Remove" are left out; the rest replace the list. D2: `other_gender_max_age`, one
     # number field, empty = none; left out of the form = kept.
