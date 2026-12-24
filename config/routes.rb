@@ -109,6 +109,10 @@ Rails.application.routes.draw do
     patch "audience",               to: "audiences#update"
     patch "single-prices",          to: "single_prices#update"
     patch "cancel-rules",           to: "cancel_rules#update"
+    patch "coach-visibility",       to: "coach_visibility#update"
+    patch "schedule-by",            to: "schedule_by#update"
+    get   "age-rules",              to: "age_rules#show"
+    put   "age-rules",              to: "age_rules#update"
     patch  "coach-details",        to: "coach_details#update"
     get    "coaches",              to: "coaches#index"
     post   "coaches",              to: "coaches#create"
@@ -136,14 +140,17 @@ Rails.application.routes.draw do
     get    "slots/preview",         to: "slots#preview"
     get    "slots/private_clients", to: "slots#private_clients"
     get    "sessions",              to: "booked_sessions#index"
+    get    "sessions/needs-coach",  to: "needs_coach#index"
     post   "sessions/:slot_id/cancel", to: "session_cancellations#create"
     post   "sessions/:slot_id/finish", to: "session_finishes#create"
+    put    "sessions/:slot_id/reopen", to: "session_reopens#update" # C: open times
     post   "sessions/:slot_id/cancel_leaving", to: "session_cancellations#leaving"
     get    "sessions/:slot_id/move_check", to: "session_reschedules#check"
     get    "sessions/:slot_id/busy", to: "session_reschedules#busy"
     post   "sessions/:slot_id/reschedule", to: "session_reschedules#create"
     get    "sessions/:slot_id/coaches", to: "session_coaches#index"
     post   "sessions/:slot_id/coach", to: "session_coaches#create"
+    post   "sessions/:slot_id/new-coach", to: "session_coaches#create_new"
     get    "sessions/history",       to: "booked_sessions#history"
     get    "sessions/:slot_id",      to: "booked_sessions#show"
     get    "replacements", to: "replacements#index"
@@ -261,6 +268,9 @@ Rails.application.routes.draw do
     patch "providers/:id/audience", to: "providers#update_audience", as: :provider_audience
     patch "providers/:id/coach-details", to: "providers#update_coach_details", as: :provider_coach_details
     patch "providers/:id/cancel-rules", to: "providers#update_cancel_rules", as: :provider_cancel_rules
+    patch "providers/:id/coach-visibility", to: "providers#update_coach_visibility", as: :provider_coach_visibility
+    patch "providers/:id/schedule-by", to: "providers#update_schedule_by", as: :provider_schedule_by
+    patch "providers/:id/age-rules", to: "providers#update_age_rules", as: :provider_age_rules
     patch "providers/:id/single-prices", to: "providers#update_single_prices", as: :provider_single_prices
     post "providers/:id/approve", to: "providers#approve", as: :approve_provider
     post "providers/:id/request-changes", to: "providers#request_changes", as: :request_changes_provider
@@ -300,6 +310,7 @@ Rails.application.routes.draw do
       post "sessions/:slot_id/time", to: "provider_sessions#update_time"
       get "sessions/:slot_id/coach", to: "provider_sessions#coach", as: :session_coach
       post "sessions/:slot_id/coach", to: "provider_sessions#update_coach"
+      post "sessions/:slot_id/new-coach", to: "provider_sessions#add_coach", as: :session_new_coach
       get "sessions/:slot_id/cancel", to: "provider_sessions#cancel", as: :session_cancel
       post "sessions/:slot_id/cancel", to: "provider_sessions#confirm_cancel"
       post "sessions/:slot_id/finish", to: "provider_sessions#finish", as: :session_finish

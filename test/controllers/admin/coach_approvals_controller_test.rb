@@ -1,8 +1,13 @@
 require "test_helper"
+require "support/documents_mark"
+require "support/trips"
 require "support/sport_documents"
 
 class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
   include SportDocuments
+
+  include DocumentsMark
+  include Trips
 
   setup do
     @admin = AdminUser.create!(name: "Team", email: "t#{SecureRandom.hex(4)}@example.com", password: "secret-pass-1")
@@ -28,13 +33,12 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/admin/login"
   end
 
-  test "the list has who can be decided on, and apart who misses documents" do
+  # A3: the team reviews each new coach without waiting for documents: every waiting coach is on the list.
+  test "the list has every waiting coach, documents or not" do
     sign_in
     get "/admin/coach-approvals"
     assert_response :success
     assert_select "td.name", /Tarek Hany/
-    assert_select "td.name", text: /Sara Fathy/, count: 0
-    get "/admin/coach-approvals", params: { tab: "missing" }
     assert_select "td.name", /Sara Fathy/
     get "/admin/coach-approvals", params: { tab: "all" }
     assert_select "td.name", 2
@@ -65,7 +69,8 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     sign_in
     get "/admin/coach-approvals/#{@swimmer.id}"
     assert_response :success
-    assert_select "button[disabled]", /Approve coach/
+    assert_select "button[disabled]", count: 0
+    assert_select "button", /Approve coach/
     assert_select "a[href='https://www.instagram.com/bluewave']", "@bluewave"
 
     [ swimming, swimming("Swim instructor card") ].each { |document| post "/admin/coach-approvals/#{@swimmer.id}/documents/#{document.id}/file", params: { file: photo } }
@@ -114,7 +119,106 @@ class Admin::CoachApprovalsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dd", /Heated · 29 degrees/
     get "/admin/providers/#{@provider.id}/branches/#{@branch.id}/edit"
     assert_select "input[name='branch[pool_features][]'][value=heated][checked]"
-    patch "/admin/providers/#{@provider.id}/branches/#{@branch.id}", params: { branch: { name: "Pool", governorate: "cairo", area: "maadi", session_minutes: "60", pool_features: [ "", "covered" ], pool_note: "" } }
-    assert_equal [ %w[covered], nil ], [ @branch.reload.pool_features, @branch.pool_note ]
+    patch "/admin/providers/#{@provider.id}/branches/#{@branch.id}", params: { branch: { name: "Pool", governorate: "cairo", area: "maadi", session_minutes: "60", pool_features: [ "", "children" ], pool_note: "" } }
+    assert_equal [ %w[children], nil ], [ @branch.reload.pool_features, @branch.pool_note ]
+  end
+
+  # A3 Task 3, path 4: rejecting the academy's only holder of a set closes the sport for every coach.
+  test "rejecting only holder closes sport" do
+    holder = member("Omar Adel", sports: %w[swimming])
+    swim_set!(holder)
+    refresh_mark!(@provider.id)
+    assert takes_clients_sql(@provider.id, @swimmer.id, sport_id("swimming"))
+    Admin::CoachApprovalDecision.reject!(coach: GymUser.find(holder.id), admin: @admin, reason: "Not a swimming coach")
+    assert_not swim_mark(@provider)
+    assert_not takes_clients_sql(@provider.id, @swimmer.id, sport_id("swimming"))
+  end
+
+  # A3 Task 6: approval without documents; rejecting a coach with booked sessions; the waiting count (W2).
+  test "the admin approves a coach with no documents" do
+    sign_in
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select "button[disabled]", count: 0
+    assert_select "li", /Swimming: waiting for one approved set/
+    post "/admin/coach-approvals/#{@swimmer.id}/approve"
+    assert_redirected_to "/admin/coach-approvals/#{@swimmer.id}"
+    assert_equal [ "approved", 0 ], [ @swimmer.reload.approval_status, @swimmer.sport_document_files.count ]
+  end
+
+  test "the academy's set per sport is shown on the coach's page" do
+    holder = member("Omar Adel", sports: %w[swimming])
+    swim_set!(holder)
+    refresh_mark!(@provider.id)
+    sign_in
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_select "li", /Swimming: open to clients/
+  end
+
+  # A4 Task 8: their booked sessions lose the coach and show in Needs a coach; the empty one keeps them.
+  test "rejecting a coach with booked sessions tells the owner which, and the sessions lose the coach" do
+    slots = [ 3, 5 ].map do |days|
+      at = days.days.from_now.change(hour: 17)
+      SessionSlot.create!(provider: @provider, branch: @branch, coach_id: @swimmer.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 8, booked_count: 1,
+                          sport_id: sport_id("swimming"))
+    end
+    SessionSlot.create!(provider: @provider, branch: @branch, coach_id: @swimmer.id, kind: "group", starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 8,
+                        sport_id: sport_id("swimming")) # nobody booked: not listed
+    sign_in
+    get "/admin/coach-approvals/#{@swimmer.id}"
+    assert_includes response.body, "Their booked sessions lose the coach and show in Needs a coach: the owner is told to choose someone else."
+    Admin::CoachApprovalDecision.reject!(coach: @swimmer, admin: @admin, reason: "Wrong person")
+    told = OutboxMessage.where(kind: "notify").where("payload->>'type' = 'academy_coach.rejected'").sole.payload
+    reason = told.dig("facts", "reason")
+    assert reason.start_with?("Wrong person")
+    slots.each { assert_includes reason, _1.starts_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%a %-d %b, %H:%M") }
+    assert_equal [ nil ] * 2, slots.map { _1.reload.coach_id }
+  end
+
+  test "the waiting badge counts every waiting academy coach and approved ones with a waiting file of a sport they teach, in one query" do
+    approved = member("Omar Adel", sports: %w[swimming], approval_status: "approved") # gets both cards approved (test_helper)
+    approved.sport_document_files.first.update_columns(status: "waiting") # a renewal waiting for the team
+    padel = sport_document("Padel licence", sport: "padel")
+    other = member("Hala Samir", sports: %w[swimming], approval_status: "approved")
+    sport_file(other, padel, "waiting") # not a sport she teaches: not counted
+    count = nil
+    assert_equal 1, trips { count = Admin::CoachApprovalQueue.count }.size
+    assert_equal 3, count
+    sign_in
+    get "/admin/coach-approvals"
+    assert_select "td.name", count
+  end
+
+  # Review C1 (owner's decision 2026-12-23: the owner who holds a set coaches): the coaching owner's set goes through the team's
+  # list and badge like any coach's; approved, swimming opens, also with coaches hidden.
+  test "a coaching owner uploads swimming's set, is in the list and the badge, and the team's approval opens swimming" do
+    @owner.update_columns(coaches: true, approval_status: "approved")
+    auth = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
+    [ swimming, swimming("Swim instructor card") ].each do |document|
+      post "/provider/coaches/#{@owner.id}/sport-documents/#{document.id}/file", params: { file: photo }, headers: auth
+      assert_response :created
+    end
+    assert_equal 3, Admin::CoachApprovalQueue.count, "Sara, Tarek and the owner's files"
+    sign_in
+    get "/admin/coach-approvals"
+    assert_select "td.name", /Nour/
+    @owner.sport_document_files.order(:created_at).each do |file|
+      version = SportDocumentFile.where(id: file.id).pick(Arel.sql("xmin::text"))
+      post "/admin/coach-approvals/#{@owner.id}/files/#{file.id}/approve", params: { version: version }
+    end
+    assert_equal %w[approved approved], @owner.sport_document_files.pluck(:status)
+    ProviderApp::CoachVisibilityWriter.save!(provider_id: @provider.id, version: Provider.where(id: @provider.id).pick(Arel.sql("xmin::text")), show: false)
+    assert swim_mark(@provider)
+    assert takes_clients_sql(@provider.id, @swimmer.id, sport_id("swimming"))
+  end
+
+  # Review I4: the badge and the Waiting tab agree for an owner's file of a sport the academy offers that the owner doesn't teach.
+  test "the badge counts a coaching owner's new file of an offered sport they don't teach, as the Waiting tab does" do
+    @owner.update_columns(coaches: true, approval_status: "approved")
+    give_sports(@owner, :tennis)
+    sport_file(@owner, swimming, "waiting")
+    sign_in
+    get "/admin/coach-approvals"
+    assert_select "td.name", /Nour/
+    assert_equal css_select("td.name").size, Admin::CoachApprovalQueue.count
   end
 end

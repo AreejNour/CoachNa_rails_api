@@ -137,6 +137,28 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_equal PhoneVerification.find_by!(phone: OWNER_PHONE, purpose: "reset_password").id, codes.first[:verification_id]
   end
 
+  test "under Puma the code is queued only after the answer, with the request's IP (M5)" do
+    hooks = []
+    with_sender { ask(local(OWNER_PHONE), {}, { "REMOTE_ADDR" => "41.33.1.2", "rack.after_reply" => hooks }) }
+
+    assert_response :ok
+    assert_equal 1, hooks.size, "the account's queue work waits for the answer"
+    assert_empty queued_codes(OWNER_PHONE), "nothing is queued before the answer"
+    assert PhoneVerification.exists?(phone: OWNER_PHONE, purpose: "reset_password"), "the code row is made before the answer"
+
+    hooks.each(&:call)
+    assert_equal [ { phone: OWNER_PHONE, code: data["devCode"], lang: "en", ip: "41.33.1.2" } ],
+                 queued_codes(OWNER_PHONE).map { _1.slice(:phone, :code, :lang, :ip) }
+  end
+
+  test "under Puma an unknown number leaves no after-reply work (M5)" do
+    hooks = []
+    with_sender { ask(local(UNKNOWN), {}, { "rack.after_reply" => hooks }) }
+
+    assert_response :ok
+    assert_empty hooks
+  end
+
   test "a failed enqueue answers like an unknown number and logs neither the code nor the number" do
     answers = [ UNKNOWN, COACH_PHONE ].map do |phone|
       lines = logged do

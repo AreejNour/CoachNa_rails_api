@@ -9,6 +9,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
       password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
       is_owner: true, status: "active"
     )
+    give_sports(@provider, "padel")
     @token = ProviderApp::AccessToken.sign(@gym_user.id)
   end
 
@@ -182,8 +183,8 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   # --- GET index ---
 
   test "GET index returns active packages only" do
-    pkg1 = ProviderPackage.create!(provider: @provider, name: "Active Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
-    pkg2 = ProviderPackage.create!(provider: @provider, name: "Archived Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, archived_at: Time.current)
+    pkg1 = ProviderPackage.create!(provider: @provider, name: "Active Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
+    pkg2 = ProviderPackage.create!(provider: @provider, name: "Archived Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, archived_at: Time.current, sport_id: sport_id("padel"))
 
     get "/provider/packages", headers: auth_headers, as: :json
 
@@ -197,7 +198,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   test "GET index does not return another provider's packages" do
     other_provider = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
     Branch.create!(provider: other_provider, name: "Other Branch", status: "active")
-    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     get "/provider/packages", headers: auth_headers, as: :json
 
@@ -215,7 +216,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   # --- PATCH update ---
 
   test "PATCH update changes a field and reflects it" do
-    pkg = ProviderPackage.create!(provider: @provider, name: "Old Name", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    pkg = ProviderPackage.create!(provider: @provider, name: "Old Name", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_patch(pkg.id, { name: "New Name", durationDays: 30, pricePiastres: 10_000, sessionCount: 4, bookingType: "private", partySize: 1 })
 
@@ -227,7 +228,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   test "PATCH another provider's package returns 404" do
     other_provider = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
     Branch.create!(provider: other_provider, name: "Other Branch", status: "active")
-    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_patch(other_pkg.id, { name: "Hacked", durationDays: 30, pricePiastres: 10_000, sessionCount: 4, bookingType: "private", partySize: 1 })
 
@@ -235,7 +236,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "PATCH without token returns 401" do
-    pkg = ProviderPackage.create!(provider: @provider, name: "Test", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    pkg = ProviderPackage.create!(provider: @provider, name: "Test", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_patch(pkg.id, { name: "Hacked" }, token: nil)
 
@@ -245,7 +246,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   # --- DELETE destroy (archive) ---
 
   test "DELETE archives the package (archived_at set) and disappears from index" do
-    pkg = ProviderPackage.create!(provider: @provider, name: "To Archive", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    pkg = ProviderPackage.create!(provider: @provider, name: "To Archive", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_delete(pkg.id)
 
@@ -262,7 +263,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   test "DELETE another provider's package returns 404" do
     other_provider = Provider.create!(name: "Other Trainer", kind: "trainer", status: "incomplete")
     Branch.create!(provider: other_provider, name: "Other Branch", status: "active")
-    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    other_pkg = ProviderPackage.create!(provider: other_provider, name: "Other Pkg", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_delete(other_pkg.id)
 
@@ -270,7 +271,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "DELETE without token returns 401" do
-    pkg = ProviderPackage.create!(provider: @provider, name: "Test", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1)
+    pkg = ProviderPackage.create!(provider: @provider, name: "Test", duration_days: 30, price_piastres: 10_000, session_count: 4, booking_type: "private", party_size: 1, sport_id: sport_id("padel"))
 
     do_delete(pkg.id, token: nil)
 
@@ -282,7 +283,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   def add_rule(branch, weekday, kind: "group")
     AvailabilityRule.create!(provider: @provider, branch: branch, kind: kind, weekday: weekday,
                              start_time: "10:00", end_time: "11:00",
-                             capacity: (kind == "group" ? 5 : nil), published: true)
+                             capacity: (kind == "group" ? 5 : nil), published: true, sport_id: sport_id("padel"))
   end
 
   def fit_body(count: 12, days: 30, type: "group", name: "Fit")
@@ -333,7 +334,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   test "PATCH rename of a package that fits nowhere still returns 200" do
     [ 0, 2 ].each { add_rule(@branch, _1) }
     pkg = ProviderPackage.create!(provider: @provider, name: "Old", duration_days: 30, price_piastres: 10_000,
-                                  session_count: 12, booking_type: "group")
+                                  session_count: 12, booking_type: "group", sport_id: sport_id("padel"))
 
     do_patch(pkg.id, fit_body.merge(name: "New"))
 
@@ -345,7 +346,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
   test "PATCH changing sessions to a count that still does not fit returns 422" do
     [ 0, 2 ].each { add_rule(@branch, _1) }
     pkg = ProviderPackage.create!(provider: @provider, name: "Old", duration_days: 30, price_piastres: 10_000,
-                                  session_count: 12, booking_type: "group")
+                                  session_count: 12, booking_type: "group", sport_id: sport_id("padel"))
 
     do_patch(pkg.id, fit_body(count: 10))
 
@@ -381,7 +382,8 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     [ 0, 2, 4 ].each { add_rule(@branch, _1) }
     make = ->(i) do
       ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30 + i, price_piastres: 10_000,
-                              session_count: 12 + i, booking_type: i.even? ? "group" : "private", party_size: (1 unless i.even?))
+                              session_count: 12 + i, booking_type: i.even? ? "group" : "private", party_size: (1 unless i.even?),
+                              sport_id: sport_id("padel"))
     end
     make.(0)
     one = table_queries { get "/provider/packages", headers: auth_headers, as: :json }
@@ -399,7 +401,7 @@ class ProviderApp::PackagesControllerTest < ActionDispatch::IntegrationTest
     [ 0, 2, 4 ].each { add_rule(@branch, _1) }
     3.times do |i|
       ProviderPackage.create!(provider: @provider, name: "P#{i}", duration_days: 30, price_piastres: 10_000,
-                              session_count: 12 + i * 2, booking_type: "group")
+                              session_count: 12 + i * 2, booking_type: "group", sport_id: sport_id("padel"))
     end
 
     get "/provider/packages", headers: auth_headers, as: :json

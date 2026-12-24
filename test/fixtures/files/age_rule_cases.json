@@ -1,0 +1,912 @@
+{
+  "about": "B: children's age rules, the cases both servers check (coaches_api src/training/age-rules.test.ts and CoachNa_rails_api test/services/provider_app/age_rules_test.rb). The two copies must stay identical. 'example' = the four example rules. D2: 'otherGenderMaxAge' = up to what age a boy may join a women-only session and a girl a men-only one (absent = null, none).",
+  "example": [
+    {
+      "sportId": null,
+      "min": 3,
+      "max": 5,
+      "private": true,
+      "group": false,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 6,
+      "max": 9,
+      "private": false,
+      "group": true,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 10,
+      "max": 12,
+      "private": true,
+      "group": true,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 13,
+      "max": 17,
+      "private": false,
+      "group": true,
+      "withAdults": true
+    }
+  ],
+  "cases": [
+    {
+      "name": "4, private kids",
+      "rules": "example",
+      "child": {
+        "dob": "2023-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "4, group kids: private only 3-5",
+      "rules": "example",
+      "child": {
+        "dob": "2023-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "private_only",
+        "min": 3,
+        "max": 5,
+        "age": 4
+      }
+    },
+    {
+      "name": "4, private mixed: not with adults",
+      "rules": "example",
+      "child": {
+        "dob": "2023-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "mixed",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 4
+      }
+    },
+    {
+      "name": "7, group kids",
+      "rules": "example",
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "7, private kids: group only 6-9",
+      "rules": "example",
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "group_only",
+        "min": 6,
+        "max": 9,
+        "age": 7
+      }
+    },
+    {
+      "name": "11, private kids",
+      "rules": "example",
+      "child": {
+        "dob": "2016-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "11, group kids",
+      "rules": "example",
+      "child": {
+        "dob": "2016-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "11, group mixed: not with adults",
+      "rules": "example",
+      "child": {
+        "dob": "2016-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "mixed",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 11
+      }
+    },
+    {
+      "name": "14, group kids",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "14, group mixed with adults",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "mixed",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "14, group women, a girl",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "14, group women, a boy: gender",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "gender",
+        "age": 14
+      }
+    },
+    {
+      "name": "14, group men, a girl: gender",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "men",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "gender",
+        "age": 14
+      }
+    },
+    {
+      "name": "14, private mixed: group only 13-17",
+      "rules": "example",
+      "child": {
+        "dob": "2013-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "mixed",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "group_only",
+        "min": 13,
+        "max": 17,
+        "age": 14
+      }
+    },
+    {
+      "name": "2: not for age 2",
+      "rules": "example",
+      "child": {
+        "dob": "2025-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_for_age",
+        "age": 2
+      }
+    },
+    {
+      "name": "no rules, 9, private kids",
+      "rules": [],
+      "child": {
+        "dob": "2018-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "private",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "no rules, 9, group kids",
+      "rules": [],
+      "child": {
+        "dob": "2018-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "no rules, 9, group mixed: not with adults",
+      "rules": [],
+      "child": {
+        "dob": "2018-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "mixed",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 9
+      }
+    },
+    {
+      "name": "a swimming rule replaces the all-sports ones: 7 at swimming",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 17,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        },
+        {
+          "sportId": "swimming",
+          "min": 3,
+          "max": 5,
+          "private": true,
+          "group": false,
+          "withAdults": false
+        }
+      ],
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_for_age",
+        "age": 7
+      }
+    },
+    {
+      "name": "a swimming rule leaves other sports to the all-sports ones: 7 at padel, mixed",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 17,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        },
+        {
+          "sportId": "swimming",
+          "min": 3,
+          "max": 5,
+          "private": true,
+          "group": false,
+          "withAdults": false
+        }
+      ],
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "mixed",
+        "sportId": "padel"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "swimming rules only: padel falls back to no rules, kids ok",
+      "rules": [
+        {
+          "sportId": "swimming",
+          "min": 3,
+          "max": 5,
+          "private": true,
+          "group": false,
+          "withAdults": false
+        }
+      ],
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "padel"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "swimming rules only: padel falls back to no rules, mixed refused",
+      "rules": [
+        {
+          "sportId": "swimming",
+          "min": 3,
+          "max": 5,
+          "private": true,
+          "group": false,
+          "withAdults": false
+        }
+      ],
+      "child": {
+        "dob": "2020-01-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "mixed",
+        "sportId": "padel"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 7
+      }
+    },
+    {
+      "name": "turns 6 on the session's date: the birthday counts",
+      "rules": "example",
+      "child": {
+        "dob": "2021-03-10",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "the day before turning 6: still 5",
+      "rules": "example",
+      "child": {
+        "dob": "2021-03-10",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-09T15:00:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "private_only",
+        "min": 3,
+        "max": 5,
+        "age": 5
+      }
+    },
+    {
+      "name": "the session's date is Cairo's: 00:30 on the birthday in Cairo is 22:30 the day before in UTC",
+      "rules": "example",
+      "child": {
+        "dob": "2021-03-10",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-09T22:30:00.000Z",
+        "kind": "group",
+        "audience": "kids",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "D2 max 7: boy 6 in a women-only group",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "D2 max 7: boy 6 in a women-only pool (whole place)",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming",
+        "wholePlace": true
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "D2 max 7: boy 8 in a women-only group: boys up to 7",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2018-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "boys_up_to",
+        "max": 7,
+        "age": 8
+      }
+    },
+    {
+      "name": "D2 max 7: boy 8 in a women-only pool: boys up to 7",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2018-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming",
+        "wholePlace": true
+      },
+      "expected": {
+        "ok": false,
+        "reason": "boys_up_to",
+        "max": 7,
+        "age": 8
+      }
+    },
+    {
+      "name": "D2 max 7: girl 6 in a men-only group",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "men",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "D2 max 7: girl 9 in a men-only group: girls up to 7",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2017-06-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "men",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "girls_up_to",
+        "max": 7,
+        "age": 9
+      }
+    },
+    {
+      "name": "D2 max 7: a boy turning 7 on the session's date may come",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-03-10",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "D2 max 7: a boy turning 8 on the session's date is 8: boys up to 7",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2019-03-10",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "boys_up_to",
+        "max": 7,
+        "age": 8
+      }
+    },
+    {
+      "name": "D2 max 7: boy 6 in a women-only session, his range without \"with adults\": not with adults",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": true,
+          "group": true,
+          "withAdults": false
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 6
+      }
+    },
+    {
+      "name": "D2 no setting: boy 6 in a women-only group: the gender refusal",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": null,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "gender",
+        "age": 6
+      }
+    },
+    {
+      "name": "D2 no setting: girl 6 in a men-only group: the gender refusal",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": null,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "men",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "gender",
+        "age": 6
+      }
+    },
+    {
+      "name": "D2 max 7, no age rules: boy 6 in a women-only group: kids sessions only",
+      "rules": [],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2020-06-01",
+        "gender": "male"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 6
+      }
+    },
+    {
+      "name": "D2 max 7: a girl in a women-only group is not touched",
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": false,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "child": {
+        "dob": "2014-06-01",
+        "gender": "female"
+      },
+      "session": {
+        "startsAt": "2027-03-10T15:00:00.000Z",
+        "kind": "group",
+        "audience": "women",
+        "sportId": "swimming"
+      },
+      "expected": {
+        "ok": true
+      }
+    }
+  ]
+}

@@ -34,7 +34,7 @@ module Admin
       raise Invalid, errors if errors.any?
 
       provider = create!(admin, attrs, files)
-      # After the commit: tell the owner to activate. A failed text doesn't undo the account.
+      # After the commit: queue the owner's WhatsApp invite to activate. A failed queue doesn't undo the account.
       provider.owner.invite_sms_sent = ProviderApp::OwnerInvite.deliver(provider)
       provider
     end

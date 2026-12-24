@@ -10,10 +10,11 @@ class ProviderApp::SessionListDtoTest < ActiveSupport::TestCase
   end
 
   # The same session read one association at a time, as session history and one session's page do.
-  def one_by_one(id) = ProviderApp::SessionRowDto.call(SessionSlot.find(id), @owner)
+  def one_by_one(id) = ProviderApp::SessionRowDto.call(SessionSlot.find(id), ProviderApp::SessionList.stand_in(@academy))
 
   test "every session as the other pages show it, without a query" do
-    plain, cancelled, left = session, session(coach: @sara, at: 2.days.from_now, status: "cancelled", cancelled_by: @owner.id, cancel_reason: "Rain"), session(at: 3.days.from_now)
+    # The owner's own carry the owner's id at an academy (A4).
+    plain, cancelled, left = session(coach: @owner), session(coach: @sara, at: 2.days.from_now, status: "cancelled", cancelled_by: @owner.id, cancel_reason: "Rain"), session(coach: @owner, at: 3.days.from_now)
     book(plain)
     leave(book(plain, name: "Layla Hassan"))
     leave(book(cancelled), by: "staff")

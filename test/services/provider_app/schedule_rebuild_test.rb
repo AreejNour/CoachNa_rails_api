@@ -12,14 +12,14 @@ class ProviderApp::ScheduleRebuildTest < ActiveSupport::TestCase
   teardown { travel_back }
 
   def rule(**attrs)
-    AvailabilityRule.create!({
+    AvailabilityRule.create!({ sport_id: sport_id("swimming"),
       provider: @provider, branch: @branch, kind: "private",
       weekday: 0, start_time: "18:00", end_time: "19:00", published: true
     }.merge(attrs))
   end
 
   def slot(r, starts_at, booked: 0)
-    SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private",
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private",
                         starts_at: starts_at, ends_at: starts_at + 1.hour, capacity: 1,
                         booked_count: booked, status: "open")
   end
@@ -61,7 +61,7 @@ class ProviderApp::ScheduleRebuildTest < ActiveSupport::TestCase
 
   test "partly booked group slot at the old time is closed to new bookings and listed" do
     r = rule(kind: "group", capacity: 10)
-    g = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "group",
+    g = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "group",
                             starts_at: Time.utc(2027, 1, 10, 18, 0), ends_at: Time.utc(2027, 1, 10, 19, 0),
                             capacity: 10, booked_count: 3, status: "open")
     out = StringIO.new
@@ -75,7 +75,7 @@ class ProviderApp::ScheduleRebuildTest < ActiveSupport::TestCase
 
   test "booked slot already at the correct Cairo time is untouched and not listed" do
     r = rule(kind: "group", capacity: 10)
-    ok = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "group",
+    ok = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "group",
                              starts_at: Time.utc(2027, 1, 10, 16, 0), ends_at: Time.utc(2027, 1, 10, 17, 0),
                              capacity: 10, booked_count: 2, status: "open")
     out = StringIO.new
@@ -88,7 +88,7 @@ class ProviderApp::ScheduleRebuildTest < ActiveSupport::TestCase
 
   test "second run changes no data for a closed mis-timed slot" do
     r = rule(kind: "group", capacity: 10)
-    g = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "group",
+    g = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "group",
                             starts_at: Time.utc(2027, 1, 10, 18, 0), ends_at: Time.utc(2027, 1, 10, 19, 0),
                             capacity: 10, booked_count: 3, status: "open")
     ProviderApp::ScheduleRebuild.call(io: StringIO.new)

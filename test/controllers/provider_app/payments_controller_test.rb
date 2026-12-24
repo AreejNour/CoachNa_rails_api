@@ -8,7 +8,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
     @owner = member(@academy, "Owner", "+201012364099", is_owner: true)
     @sara = member(@academy, "Sara", "+201012364001")
-    @package = ProviderPackage.create!(provider: @academy, name: "Group swim", duration_days: 30, price_piastres: 120_000, session_count: 8, booking_type: "group")
+    @package = ProviderPackage.create!(sport_id: sport_id("swimming"), provider: @academy, name: "Group swim", duration_days: 30, price_piastres: 120_000, session_count: 8, booking_type: "group")
     @seq = 0
   end
 
@@ -108,7 +108,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
   test "one bill: a single session says which, and how it was paid" do
     branch = Branch.create!(provider: @academy, name: "Main", status: "active")
     payment = pay(package: nil, method: "card", card_brand: "Visa", card_last4: "1234")
-    slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: @sara.id, kind: "group", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 5)
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: @sara.id, kind: "group", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 5)
     Booking.create!(client_id: payment.client_id, slot: slot, provider: @academy, subscription_id: payment.subscription_id, status: "booked")
 
     get "/provider/payments/#{payment.id}", headers: auth(@owner)

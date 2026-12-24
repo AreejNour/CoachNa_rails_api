@@ -88,7 +88,7 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
   def cancelled_slot_for(payment, by_admin:, reason:)
     provider = Provider.find(payment.subscription.provider_id)
     branch = Branch.create!(provider: provider, name: "Main", status: "active")
-    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
                                ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "cancelled",
                                cancelled_at: Time.current, cancel_reason: reason, cancelled_by_admin: by_admin)
     Booking.create!(client_id: payment.client_id, slot: slot, provider: provider, subscription_id: payment.subscription_id,
@@ -140,7 +140,7 @@ class Admin::MoneyControllerTest < ActionDispatch::IntegrationTest
     flagged.update!(provider_ref: "tx-9")
     provider = Provider.find(flagged.subscription.provider_id)
     branch = Branch.create!(provider: provider, name: "Main", status: "active")
-    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now,
                                ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
     Booking.create!(client_id: flagged.client_id, slot: slot, provider: provider, subscription_id: flagged.subscription_id,
                     party_size: 1, status: "cancelled", cancelled_by: "client", cancelled_at: Time.current)

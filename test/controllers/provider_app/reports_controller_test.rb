@@ -21,7 +21,7 @@ class ProviderApp::ReportsControllerTest < ActionDispatch::IntegrationTest
 
   def book(client, coach)
     at = 2.days.from_now
-    slot = SessionSlot.create!(provider: @academy, branch: @branch, coach_id: coach.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, status: "open")
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: coach.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, status: "open")
     sub = Subscription.create!(client_id: client.id, partner_type: "training", provider_id: @academy.id, status: "active", price_piastres: 100, commission_percent: 10,
                                commission_piastres: 10, starts_at: Time.current, ends_at: at + 1.hour, sessions_total: 1)
     @booking = Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: sub.id, party_size: 1, status: "booked")

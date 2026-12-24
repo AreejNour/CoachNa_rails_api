@@ -14,7 +14,7 @@ module ProviderApp
       ratings = provider.training_reviews.where(status: "visible").group(:coach_id).pluck(:coach_id, Arel.sql("SUM(rating)"), Arel.sql("COUNT(*)"))
                         .to_h { |id, *sum_and_count| [ id, sum_and_count ] }
       coaches = provider.gym_users.order(is_owner: :desc, created_at: :asc).filter_map do |member|
-        ids = ids_of(member)
+        ids = ids_of(provider, member)
         sessions = by_coach.values_at(*ids).compact.sum
         next if sessions.zero? && (member.status == "removed" || !member.coaches)
 
@@ -28,7 +28,7 @@ module ProviderApp
     end
 
     def coach(provider, member, filters)
-      held = held(provider, filters).where(coach_id: ids_of(member))
+      held = held(provider, filters).where(coach_id: ids_of(provider, member))
       marks = bookings(held).group(:attendance).count
       zone = ScheduleTime::ZONE
       {
@@ -51,11 +51,11 @@ module ProviderApp
     def bookings(held) = Booking.active.where(slot_id: held.select(:id))
     def people(held) = bookings(held).distinct.pluck(:client_id, :child_id).size
 
-    # The owner's own sessions may carry no coach.
-    def ids_of(member) = member.is_owner ? [ member.id, nil ] : [ member.id ]
+    # A private coach's own sessions may carry no coach; an academy's with none are nobody's yet (A4), the owner's carry the owner's id.
+    def ids_of(provider, member) = member.is_owner && provider.kind != "academy" ? [ member.id, nil ] : [ member.id ]
 
     def rating_of(provider, member)
-      reviews = provider.training_reviews.where(status: "visible", coach_id: ids_of(member))
+      reviews = provider.training_reviews.where(status: "visible", coach_id: ids_of(provider, member))
       stars = reviews.group(:rating).count
       count = stars.values.sum
       { averageRating: count.zero? ? nil : (stars.sum { |star, n| star * n }.to_f / count).round(1), reviewCount: count,

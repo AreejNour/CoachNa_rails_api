@@ -3,6 +3,13 @@ module ProviderApp
   class WeeklyTimesRulesValidator
     def self.call!(week, input) = new(week, input).call!
 
+    # A4: the academy-wide timetable is saved for every open branch, so the user must be allowed to plan each.
+    def self.academy_wide!(academy)
+      raise ApiError.new(409, "schedule is not academy-wide") unless academy.academy? && academy.provider.schedule_by == "academy"
+      raise ApiError.new(404, "branch not found") if academy.active_branch_ids.empty?
+      raise ApiError.new(403, "forbidden") unless academy.active_branch_ids.all? { academy.allows?("schedule.manage", _1) }
+    end
+
     def initialize(week, input) = (@week, @input = week, input)
 
     def call!
@@ -12,9 +19,10 @@ module ProviderApp
       refuse!(404, "coach not found") unless @input.coach_id.nil? || (@week.coach&.coaches && @week.coach.status != "removed")
       refuse!(404, "not found") unless groups_found?
       # One coach for everything: in some parts nobody (the owner), in others somebody else.
-      CoachApp::Input.invalid!(:branch_id) unless @input.parts.all? { @week.of_coach?(_1) }
+      CoachApp::Input.invalid!(:branch_id) unless @input.parts.all? { @week.asks_this_coach?(_1) }
       refuse!(403, "forbidden") unless allowed?
-      refuse!(409, "coach not at this branch") if @week.academy? && needs_coach_here? && !@week.coach_works_here?
+      # A4: a time with no coach needs nobody at the branch.
+      refuse!(409, "coach not at this branch") if @week.academy? && @week.calendar? && needs_coach_here? && !@week.coach_works_here?
       refuse!(409, "branch is hidden") if !@week.gym? && offers_times? && @week.branch.status == "hidden"
     end
 
@@ -40,7 +48,7 @@ module ProviderApp
         times = edited_times.select { group.time_ids.include?(_1.id) }
         group.weekdays.any? do |weekday|
           time = times.find { _1.weekday == weekday }
-          time.nil? || time.branch_id != group.branch_id || time.coach_id != group.coach_id
+          time.nil? || time.branch_id != group.branch_id || time.coach_id != @week.coach_of(group.coach_id)
         end
       end
     end

@@ -184,12 +184,10 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
                           provider: "paymob", status: "paid", provider_ref: "774411", paid_at: Time.current,
                           refund_needed_at: Time.current)
     with_gateway { refund!(15_000, payment: pay) }
-    assert_equal 1, emails.size
-    payload = emails.first.payload
-    assert_equal "nour@example.com", payload["to"]
-    assert_equal "payment_refunded", payload["template"]
-    assert_equal({ "amountEgp" => "150", "coachName" => "Swim Academy", "kind" => "session", "subscriptionEnded" => "false" },
-                 payload["data"])
+    # One Notify request (Task 13): Node sends the email with the in-app row and the push (src/notify/catalog/payments.ts).
+    assert_empty emails
+    assert_equal [ { "v" => 1, "type" => "refund.training.client", "channels" => %w[in_app push email], "to" => { "type" => "client", "id" => @client.id },
+                     "refs" => { "paymentId" => pay.id }, "facts" => { "amountPiastres" => 15_000 } } ], refund_told
   end
 
   test "no email or notification for a gym subscription with a provider_id" do
@@ -200,6 +198,8 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   end
 
   def pushes = Notification.where(recipient_type: "client", recipient_id: @client.id, type: "refund").to_a
+  # A training refund is one Notify request (Task 13); its words are in Node's src/notify/catalog/payments.test.ts.
+  def refund_told = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "refund.training.client" }
 
   def provider_payment(type: "training", package: SecureRandom.uuid, sessions: 0)
     provider = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
@@ -209,7 +209,7 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     branch = Branch.create!(provider: provider, name: "Main", status: "active")
     sessions.times do |i|
       at = (i + 1).days.from_now
-      slot = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 5, booked_count: 1)
+      slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 5, booked_count: 1)
       Booking.create!(client_id: @client.id, slot: slot, provider: provider, subscription_id: sub.id, party_size: 1, status: "booked")
     end
     Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000,
@@ -219,22 +219,18 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   test "refunding and ending a training package tells the client how many sessions were cancelled" do
     pay = provider_payment(sessions: 3)
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
-    assert_equal({ "amountEgp" => "150", "coachName" => "Swim Academy", "kind" => "package", "subscriptionEnded" => "true",
-                   "cancelledSessions" => "3" }, emails.last.payload["data"])
-    push = pushes.sole
-    assert_equal "أعدنا إليك ١٥٠ جنيه", push.title
-    assert_equal "باقتك مع Swim Academy. انتهت باقتك. أُلغيت حصصك الـ٣ القادمة.", push.body
-    assert_equal "We refunded EGP 150", push.title_en
-    assert_equal "Your package with Swim Academy. Your package has ended. Your 3 upcoming sessions were cancelled.", push.body_en
-    assert_equal({ "screen" => "training_bookings" }, push.data)
+    assert_empty emails
+    assert_empty pushes
+    told = refund_told.sole
+    assert_equal({ "amountPiastres" => 15_000, "ended" => 3 }, told["facts"])
+    assert_equal({ "paymentId" => pay.id }, told["refs"])
   end
 
   test "a partial package refund that keeps the package says only that money came back" do
     pay = provider_payment(sessions: 2)
     with_gateway { refund!(5_050, payment: pay) }
-    assert_equal({ "amountEgp" => "50.50", "coachName" => "Swim Academy", "kind" => "package", "subscriptionEnded" => "false" },
-                 emails.last.payload["data"])
-    assert_equal [ "أعدنا إليك ٥٠٫٥٠ جنيه", "باقتك مع Swim Academy." ], [ pushes.sole.title, pushes.sole.body ]
+    # Not ended: no `ended` fact.
+    assert_equal({ "amountPiastres" => 5_050 }, refund_told.sole["facts"])
     assert_equal 2, Booking.where(subscription_id: pay.subscription_id, status: "booked").count
   end
 
@@ -243,7 +239,8 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     @client.update_columns(email: nil)
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
     assert_empty emails
-    assert_includes pushes.sole.body_en, "Your upcoming session was cancelled."
+    # The same request: Node skips the email (no address) and sends the rest.
+    assert_equal({ "amountPiastres" => 15_000, "ended" => 1 }, refund_told.sole["facts"])
   end
 
   test "a stale in-memory payment is re-read under the lock before checking" do
@@ -278,12 +275,12 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
   end
 
   def training_payment(package:, coaches:)
-    pkg = ProviderPackage.create!(provider: academy, name: "Pack", duration_days: 30, price_piastres: 15_000, session_count: 8, booking_type: "private") if package
+    pkg = ProviderPackage.create!(sport_id: sport_id("swimming"), provider: academy, name: "Pack", duration_days: 30, price_piastres: 15_000, session_count: 8, booking_type: "private") if package
     sub = Subscription.create!(client: @client, partner_type: "training", provider_id: academy.id, provider_package_id: pkg&.id, status: "active", price_piastres: 15_000,
                                commission_percent: 10, commission_piastres: 1_500, starts_at: Time.current, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: 1)
     coaches.each_with_index do |coach, i|
       at = Time.utc(2030, 1, 7 + i, 16, 0)
-      slot = SessionSlot.create!(provider: academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, booked_count: 1)
+      slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, booked_count: 1)
       Booking.create!(client: @client, slot: slot, provider: academy, subscription_id: sub.id, party_size: 1, status: "booked")
     end
     Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 15_000, provider: "paymob", status: "paid",
@@ -317,10 +314,9 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     academy
     pay = training_payment(package: false, coaches: [ @sara ])
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
-    push = sent_to("client").sole
-    assert_equal [ "We refunded EGP 150", "Your session with Swim Academy. It was cancelled." ], [ push["title"]["en"], push["body"]["en"] ]
-    assert_equal @client.id, push["recipient"]["id"]
-    assert_equal [ "session", "true", "1" ], emails.last.payload["data"].values_at("kind", "subscriptionEnded", "cancelledSessions")
+    assert_empty sent_to("client")
+    told = refund_told.sole
+    assert_equal [ @client.id, %w[in_app push email], { "amountPiastres" => 15_000, "ended" => 1 } ], told.values_at("to", "channels", "facts").then { [ _1["id"], _2, _3 ] }
     assert_equal [ @owner.id, @sara.id ].sort, staff_told.map { _1.dig("to", "id") }.sort
   end
 
@@ -330,7 +326,8 @@ class Admin::PaymentRefundTest < ActiveSupport::TestCase
     with_gateway { refund!(15_000, payment: pay, end_subscription: true) }
     assert_empty sent_to("provider")
     assert_empty staff_told
-    assert_equal "Your session with Swim Academy.", sent_to("client").sole["body"]["en"]
+    # Ended with no session to cancel: `ended` is 0, so Node says only that the money came back.
+    assert_equal({ "amountPiastres" => 15_000, "ended" => 0 }, refund_told.sole["facts"])
   end
 end
 

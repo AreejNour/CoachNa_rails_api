@@ -9,7 +9,8 @@ module ProviderApp
     # What to save. `orig`: the asked-about session's new values ({} when it stays). `booking`: the old booking's (a move).
     # `target`: the coach's session the client joins (a move), else nil. `new_session`/`new_booking`: rows to add.
     # `extend_to`: a single session's purchase now ends then. `clash_check`: whether the save looks again for a clash.
-    # `orig_session`, `old_booking`, `owner_id`: as read, for the save's versions and its calendar lock.
+    # `orig_session`, `old_booking`, `owner_id`: as read, for the save's versions and its calendar lock; `owner_id` is nil at an academy,
+    # where a session with no coach is nobody's (A4), not the owner's.
     Plan = Data.define(:request, :orig_session, :old_booking, :owner_id, :orig, :booking, :target, :new_session, :new_booking, :extend_to, :subscription,
                       :notice, :clash_check, :now)
 
@@ -86,7 +87,7 @@ module ProviderApp
       new_booking = { id: SecureRandom.uuid, client_id: request["client_id"], child_id: self.booking["child_id"], slot_id: slot_id,
                       subscription_id: self.booking["subscription_id"], provider_id: request["provider_id"], party_size: 1, status: "booked", created_at: @now,
                       **CancelRules::COLUMNS.values.to_h { [ _1, self.booking[_1.to_s] ] } } # as CancelRules.copy, from the read row
-      Plan.new(request: request, orig_session: session, old_booking: self.booking, owner_id: @l.owner_id, orig: orig, booking: booking, target: target, new_session: new_session, new_booking: new_booking,
+      Plan.new(request: request, orig_session: session, old_booking: self.booking, owner_id: (@l.owner_id unless @l.provider[:kind] == "academy"), orig: orig, booking: booking, target: target, new_session: new_session, new_booking: new_booking,
                extend_to: (slot_ends_at if single?), subscription: @l.subscription, notice: notice(branch_name), clash_check: clash_check, now: @now)
     end
 

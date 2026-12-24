@@ -4,6 +4,9 @@
 # added coach_sports/provider_sports/sports subqueries (the coach's and owner's sport ids, the place's, and every sport's key by id,
 # so that AcademyService, turning the request's keys into ids and the answer need no query): approved 2026-12-22
 # (docs/superpowers/specs/sports-table/step1-unapproved-numbers.md, item 2).
+# A4 (approved 2026-12-23): at an academy a time with no coach is nobody's (the academy chooses), so only a private coach's
+# rows with no coach are the owner's (:null_is_owner); per branch (:no_coach) the times with no coach at the branch are loaded,
+# with only their own sessions. The academy-wide save reads with ACADEMY_SQL below (read shape C).
 module ProviderApp
   # What saving a coach's weekly times needs: the branch, the coach and the owner, the coach's weekly times at every branch,
   # and their coming sessions with what their bookings say. The owner is both their own id and no coach at all.
@@ -12,20 +15,25 @@ module ProviderApp
     # `versions`: id => the row's version (xmin) when it was read, for weekly times and sessions. `coach_sports`: member id => their
     # sport ids (coach_sports); `place_sports`: the place's (provider_sports). Both in the sports' position order. `sport_keys`:
     # sport id => key.
-    Loaded = Data.define(:now, :branch_id, :coach_id, :branches, :members, :assigned_ids, :roles, :times, :sessions, :bookings, :versions, :coach_sports, :place_sports,
-                         :sport_keys)
+    # `no_coach`: A4, the times saved have no coach (per branch or per academy). `active_branch_ids`: per academy, the active
+    # branches the timetable is copied to, in id order (nil otherwise).
+    Loaded = Data.define(:now, :branch_id, :coach_id, :no_coach, :active_branch_ids, :branches, :members, :assigned_ids, :roles, :times, :sessions, :bookings, :versions, :coach_sports, :place_sports,
+                         :sport_keys) do
+      def initialize(no_coach: false, active_branch_ids: nil, **) = super
+    end
 
     # Sessions in ANY status: a cancelled one, or one moved away from a coming date (rule_starts_at), keeps its date taken.
     SQL = <<~SQL.freeze
       WITH owner AS MATERIALIZED (SELECT id FROM gym_users WHERE provider_id = :provider_id AND is_owner LIMIT 1),
       who AS MATERIALIZED (
         SELECT CAST(:coach_id AS uuid) AS coach_id, (SELECT id FROM owner) AS owner_id,
-               CAST(:coach_id AS uuid) IS NULL OR CAST(:coach_id AS uuid) = (SELECT id FROM owner) AS is_owner
+               NOT :no_coach AND (CAST(:coach_id AS uuid) IS NULL OR CAST(:coach_id AS uuid) = (SELECT id FROM owner)) AS is_owner
       ),
       my_times AS MATERIALIZED (
         SELECT r.*, r.xmin::text AS row_version FROM availability_rules r, who
         WHERE r.provider_id = :provider_id
-          AND (r.coach_id = who.coach_id OR (who.is_owner AND (r.coach_id IS NULL OR r.coach_id = who.owner_id)) OR r.id = ANY (CAST(:time_ids AS uuid[])))
+          AND (r.coach_id = who.coach_id OR (who.is_owner AND (r.coach_id = who.owner_id OR (:null_is_owner AND r.coach_id IS NULL)))
+               OR (:no_coach AND r.coach_id IS NULL AND r.branch_id = :branch_id) OR r.id = ANY (CAST(:time_ids AS uuid[])))
       ),
       my_sessions AS MATERIALIZED (
         SELECT s.*, s.xmin::text AS row_version, b.any_booking, b.booked, b.held FROM who, session_slots s
@@ -35,7 +43,7 @@ module ProviderApp
           FROM bookings WHERE slot_id = s.id
         ) b
         WHERE s.provider_id = :provider_id AND (s.starts_at >= :now OR s.rule_starts_at >= :now)
-          AND (s.rule_id IN (SELECT id FROM my_times) OR s.coach_id = who.coach_id OR (who.is_owner AND (s.coach_id IS NULL OR s.coach_id = who.owner_id)))
+          AND (s.rule_id IN (SELECT id FROM my_times) OR s.coach_id = who.coach_id OR (who.is_owner AND (s.coach_id = who.owner_id OR (:null_is_owner AND s.coach_id IS NULL))))
       )
       SELECT
         (SELECT COALESCE(jsonb_agg(to_jsonb(b)), '[]') FROM branches b
@@ -61,12 +69,67 @@ module ProviderApp
         (SELECT COALESCE(jsonb_agg(to_jsonb(s)), '[]') FROM my_sessions s) AS sessions
     SQL
 
+    # A4, the academy-wide save (read shape C, approved by the owner 2026-12-23): every copy of the academy's timetable (few: a
+    # provider's weekly times, by availability_rules_provider_branch_idx; no timetable_id index, the owner's decision), but only the
+    # sessions of the times being saved, each copy's looked up by its id (index_session_slots_on_rule_id_starts_at): a time with no
+    # coach clashes with nobody, so no other time's sessions are needed. `whole_week`: the private week is sent, so every private
+    # copy is being saved. Also the academy's branches (the open ones are what the timetable is copied to), the owner, the
+    # place's sports and the user's roles.
+    ACADEMY_SQL = <<~SQL.freeze
+      WITH copies AS MATERIALIZED (
+        SELECT r.*, r.xmin::text AS row_version FROM availability_rules r WHERE r.provider_id = :provider_id AND r.timetable_id IS NOT NULL
+      ),
+      saved AS MATERIALIZED (
+        SELECT c.id FROM copies c
+        WHERE c.timetable_id IN (SELECT timetable_id FROM copies WHERE id = ANY (CAST(:time_ids AS uuid[])) OR timetable_id = ANY (CAST(:time_ids AS uuid[])))
+           OR (:whole_week AND c.kind = 'private') OR c.branch_id = CAST(:branch_id AS uuid)
+      ),
+      my_sessions AS MATERIALIZED (
+        SELECT s.*, b.any_booking, b.booked, b.held FROM saved t
+        CROSS JOIN LATERAL (
+          SELECT x.*, x.xmin::text AS row_version FROM session_slots x
+          WHERE x.rule_id = t.id AND (x.starts_at >= :now OR x.rule_starts_at >= :now) OFFSET 0
+        ) s
+        CROSS JOIN LATERAL (
+          SELECT count(*) > 0 AS any_booking, COALESCE(bool_or(status = 'booked'), false) AS booked,
+                 COALESCE(bool_or(status IN ('booked', 'pending_payment')), false) AS held
+          FROM bookings WHERE slot_id = s.id
+        ) b
+      )
+      SELECT
+        (SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY b.id), '[]') FROM branches b WHERE b.provider_id = :provider_id) AS branches,
+        (SELECT COALESCE(jsonb_agg(to_jsonb(m) - 'password_hash'), '[]') FROM gym_users m WHERE m.provider_id = :provider_id AND m.is_owner) AS members,
+        (SELECT COALESCE(jsonb_agg(ps.sport_id ORDER BY sp.position), '[]') FROM provider_sports ps JOIN sports sp ON sp.id = ps.sport_id
+          WHERE ps.provider_id = :provider_id) AS place_sports,
+        (SELECT COALESCE(jsonb_object_agg(sp.id, sp.key), '{}'::jsonb) FROM sports sp) AS sport_keys,
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('branch_id', u.branch_id, 'permissions', r.permissions)), '[]')
+          FROM user_branch_roles u JOIN roles r ON r.id = u.role_id WHERE u.gym_user_id = :user_id) AS roles,
+        (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]') FROM copies c) AS times,
+        (SELECT COALESCE(jsonb_agg(to_jsonb(s)), '[]') FROM my_sessions s) AS sessions
+    SQL
+
     class << self
-      def load(provider_id:, user_id:, coach_id:, branch_id:, time_ids:, now:)
-        found = row(SQL, provider_id: provider_id, user_id: uuid(user_id), coach_id: uuid(coach_id), branch_id: uuid(branch_id), time_ids: uuid_list(time_ids), now: now)
+      # A4: what saving the academy-wide timetable needs (ACADEMY_SQL). `time_ids`: the copies (or timetable ids) asked for.
+      # `branch_id`: also every copy at that branch is being saved (a branch opened again, FillBranchTimetableOrchestrator).
+      def load_academy(provider_id:, user_id:, time_ids:, whole_week:, now:, branch_id: nil)
+        found = row(ACADEMY_SQL, provider_id: provider_id, user_id: uuid(user_id), time_ids: uuid_list(time_ids), whole_week: whole_week, now: now, branch_id: uuid(branch_id))
+        active = found["branches"].select { _1["status"] == "active" }.map { _1["id"] }
+        loaded(found.merge("assigned_ids" => [], "coach_sports" => {}), now: now, branch_id: active.first, coach_id: nil, no_coach: true, active_branch_ids: active)
+      end
+
+      # `academy`: the place is an academy (A4: there a time with no coach is nobody's). `no_coach`: the times saved have none.
+      def load(provider_id:, user_id:, coach_id:, branch_id:, time_ids:, now:, academy: false, no_coach: false)
+        found = row(SQL, provider_id: provider_id, user_id: uuid(user_id), coach_id: uuid(coach_id), branch_id: uuid(branch_id), time_ids: uuid_list(time_ids), now: now,
+                         null_is_owner: !academy, no_coach: no_coach)
+        loaded(found, now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach)
+      end
+
+      private
+
+      def loaded(found, now:, branch_id:, coach_id:, no_coach:, active_branch_ids: nil)
         times, sessions = found.values_at("times", "sessions")
         Loaded.new(
-          now: now, branch_id: branch_id, coach_id: coach_id,
+          now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach, active_branch_ids: active_branch_ids,
           branches: models(Branch, found["branches"]), members: models(GymUser, found["members"]),
           assigned_ids: found["assigned_ids"], roles: found["roles"], coach_sports: found["coach_sports"], place_sports: found["place_sports"],
           sport_keys: found["sport_keys"] || {},

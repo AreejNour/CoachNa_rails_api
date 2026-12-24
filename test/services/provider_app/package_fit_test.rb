@@ -4,7 +4,7 @@ class ProviderApp::PackageFitTest < ActiveSupport::TestCase
   Fit = ProviderApp::PackageFit
 
   setup do
-    @provider = Provider.create!(name: "Fit Coach", kind: "trainer", status: "approved")
+    @provider = give_sports(Provider.create!(name: "Fit Coach", kind: "trainer", status: "approved"), "swimming")
     @main = Branch.create!(provider: @provider, name: "Maadi", status: "active")
     @dojo = Branch.create!(provider: @provider, name: "Rehab dojo", status: "active")
   end
@@ -12,11 +12,11 @@ class ProviderApp::PackageFitTest < ActiveSupport::TestCase
   def add_rule(branch, weekday, kind: "group", published: true, start_time: "10:00", end_time: "11:00", audience: "mixed")
     AvailabilityRule.create!(provider: @provider, branch: branch, kind: kind, weekday: weekday, audience: audience,
                              start_time: start_time, end_time: end_time,
-                             capacity: (kind == "group" ? 5 : nil), published: published)
+                             capacity: (kind == "group" ? 5 : nil), published: published, sport_id: sport_id("swimming"))
   end
 
   def fit(count: 12, type: "group", days: 30, **rest)
-    Fit.call(provider: @provider, session_count: count, booking_type: type, duration_days: days, **rest)
+    Fit.call(provider: @provider, session_count: count, booking_type: type, duration_days: days, sport: sport_id("swimming"), **rest)
   end
 
   test "max_sessions follows the T1 table" do
@@ -123,4 +123,14 @@ class ProviderApp::PackageFitTest < ActiveSupport::TestCase
     assert_equal 5, fit.branches.first[:maxSessions]
     assert_equal 8, fit.branches.first[:maxSessionsLongest]
   end
+  test "C: an open time counts for both package kinds and for every client group one of its audiences is for" do
+    skip "migration 0134 not applied" unless ProviderApp::OpenTimes.ready?
+    open = add_rule(@main, 0, audience: "women")
+    open.update!(kinds: %w[private group], audiences: %w[women men], group_size: 5)
+    add_rule(@main, 2, audience: "men")
+    group, private = fit(type: "group"), fit(type: "private")
+    # Men: Sunday (open) + Tuesday = 9 in 30 days; private: only the open Sunday (5).
+    assert_equal [ 9, 5 ], [ group.branches.first&.dig(:maxSessions), private.branches.first&.dig(:maxSessions) ]
+  end
+
 end

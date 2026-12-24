@@ -70,7 +70,7 @@
         <% @documents.each do |document| %>
           <tr>
             <td><span class="name"><%= document.name_en %></span><br><small class="muted" lang="ar" dir="rtl"><%= document.name_ar %></small></td>
-            <td><% if document.from_academy_coach %><span class="pill muted"><%= admin_icon("users") %> Academy coach</span><% end %></td>
+            <td><% if document.from_academy_coach %><span class="pill muted" title="Per coach: the academy needs one full set, from the owner or one coach."><%= admin_icon("users") %> Academy coach</span><% end %></td>
             <td><span class="pill <%= document.show_to_clients ? "ok" : "muted" %>"><%= sport_document_seen_by(document) %></span></td>
             <td class="right">
               <div class="hstack" style="justify-content:flex-end">

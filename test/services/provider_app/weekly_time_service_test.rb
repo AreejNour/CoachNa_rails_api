@@ -101,7 +101,6 @@ class ProviderApp::WeeklyTimeServiceTest < ActiveSupport::TestCase
     group = weekly(published: false)
     assert plan(groups: [ ask_group(of: [ group ]) ]).changed.sole.published
     @provider.update!(kind: "gym")
-    group.update!(sport_id: nil)
     assert_empty plan(groups: [ ask_group(of: [ group ]) ]).changed
   end
 

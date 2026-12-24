@@ -33,16 +33,41 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
     assert_equal @sara.reload.attributes.except("password_hash"), people[@sara.id].attributes
   end
 
-  test "the owner is the same coach as no coach at all" do
+  # A4: at an academy no coach is nobody's (the academy chooses); the owner's own carry the owner's id.
+  test "at an academy the owner is their own id, and no coach is nobody's" do
+    named, unnamed = weekly(coach: @owner), weekly(coach: nil, weekday: 1)
+    own, nobodys = session(coach: @owner), session(coach: nil, at: 4.days.from_now)
+    weekly(coach: @sara, weekday: 2)
+    [ @owner, nil ].each do |coach|
+      loaded = load_context(coach: coach)
+      assert_equal [ named.id ], loaded.times.map(&:id)
+      assert_equal [ own.id ], loaded.sessions.map(&:id)
+    end
+    assert_empty load_context(coach: @omar).times
+    assert_not_includes load_context(coach: nil).sessions.map(&:id), nobodys.id
+  end
+
+  test "at a private coach the owner is the same coach as no coach at all" do
+    @provider.update_columns(kind: "trainer")
     named, unnamed = weekly(coach: @owner), weekly(coach: nil, weekday: 1)
     one_off = session(coach: nil)
-    weekly(coach: @sara, weekday: 2)
     [ @owner, nil ].each do |coach|
       loaded = load_context(coach: coach)
       assert_equal [ named.id, unnamed.id ].sort, loaded.times.map(&:id).sort
       assert_equal [ one_off.id ], loaded.sessions.map(&:id)
     end
-    assert_empty load_context(coach: @omar).times
+  end
+
+  test "per branch: the times with no coach at the branch, and only their sessions" do
+    @provider.update_columns(schedule_by: "branch")
+    here, there = weekly(coach: nil), weekly(coach: nil, branch: @zayed)
+    weekly(coach: @owner, weekday: 1)
+    mine, single = session(here), session(coach: nil, at: 5.days.from_now)
+    loaded = load_context(coach: nil)
+    assert_equal [ here.id ], loaded.times.map(&:id)
+    assert_equal [ mine.id ], loaded.sessions.map(&:id)
+    assert_not_includes loaded.times.map(&:id), there.id
+    assert_not_includes loaded.sessions.map(&:id), single.id
   end
 
   test "a coach's times at every branch, and the branches they are at" do
@@ -55,7 +80,7 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
   test "the groups being edited come whoever's they are, but never another provider's" do
     mine = weekly(coach: @omar)
     other = Provider.create!(name: "Other", kind: "trainer", status: "approved")
-    theirs = AvailabilityRule.create!(provider: other, branch: Branch.create!(provider: other, name: "B", status: "active"), kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00",
+    theirs = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: other, branch: Branch.create!(provider: other, name: "B", status: "active"), kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00",
                                       capacity: 5, published: true, audience: "mixed")
     slot = session(mine)
     loaded = load_context(times: [ mine, theirs ])
@@ -125,8 +150,8 @@ class ProviderApp::WeeklyTimesContextTest < ActiveSupport::TestCase
   test "with many sessions in the tables, no table of sessions or bookings is read in full" do
     rule = weekly
     ActiveRecord::Base.lease_connection.execute(<<~SQL)
-      INSERT INTO session_slots (id, provider_id, branch_id, kind, starts_at, ends_at, capacity, created_at, updated_at)
-        SELECT gen_random_uuid(), p.id, p.branch, 'group', now() + n * interval '1 minute', now() + n * interval '1 minute' + interval '1 hour', 8, now(), now()
+      INSERT INTO session_slots (id, provider_id, branch_id, kind, starts_at, ends_at, capacity, sport_id, created_at, updated_at)
+        SELECT gen_random_uuid(), p.id, p.branch, 'group', now() + n * interval '1 minute', now() + n * interval '1 minute' + interval '1 hour', 8, md5('coachna-sport:swimming')::uuid, now(), now()
         FROM generate_series(1, 50000) n CROSS JOIN (SELECT '#{other_place.id}'::uuid AS id, '#{@other_branch.id}'::uuid AS branch) p;
       INSERT INTO bookings (client_id, slot_id, subscription_id, provider_id) SELECT '#{@client.id}', id, '#{@sub.id}', provider_id FROM session_slots;
       ANALYZE session_slots; ANALYZE bookings;

@@ -2,7 +2,7 @@ module ProviderApp
   # Packages clients bought, and the place's catalog of them, when an account is deleted. Works on what was loaded.
   class PackageService
     # `packages`: clients' packages that end now. `payments`: their paid payments, for the admin to refund. `catalog`:
-    # catalog packages whose sport changes, with the new one (nil = to choose again).
+    # catalog packages of a sport nobody here teaches any more, to hide (their sport stays).
     Plan = Data.define(:packages, :payments, :catalog)
     Retag = Data.define(:id, :sport_id, :version)
 
@@ -17,16 +17,14 @@ module ProviderApp
       Plan.new(packages: @account.packages, payments: @account.packages.select(&:payment_id), catalog: [])
     end
 
-    # A coach leaves: catalog packages follow the sports still taught here, as when the owner removes a coach
-    # (SessionSport.follow!): kept while taught, set when one sport is left, emptied when several are.
+    # A coach leaves: catalog packages of a sport nobody here teaches any more are hidden, as when the owner removes a
+    # coach (SessionSport.follow!; owner, 2026-12-23). Their sport stays.
     def follow_sports
       taught = @account.package_sports(leaving: @account.user.id)
-      only = taught.first if taught.one?
       @account.catalog.filter_map do |package|
-        next unless package.sport_id.nil? || taught.exclude?(package.sport_id)
-        next if package.sport_id == only
+        next if taught.include?(package.sport_id)
 
-        Retag.new(id: package.id, sport_id: only, version: package.version)
+        Retag.new(id: package.id, sport_id: package.sport_id, version: package.version)
       end
     end
   end

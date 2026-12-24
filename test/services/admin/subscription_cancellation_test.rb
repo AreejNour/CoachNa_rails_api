@@ -14,7 +14,7 @@ class Admin::SubscriptionCancellationTest < ActiveSupport::TestCase
   end
 
   def booking(sub, at:, booking_status: "booked", slot_status: "open")
-    slot = SessionSlot.create!(provider: @provider, branch: @branch, kind: "group", starts_at: at, ends_at: at + 1.hour,
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, kind: "group", starts_at: at, ends_at: at + 1.hour,
                                capacity: 6, booked_count: 3, status: slot_status)
     Booking.create!(client_id: @client.id, slot: slot, provider: @provider, subscription_id: sub.id, party_size: 1, status: booking_status)
   end

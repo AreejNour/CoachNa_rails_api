@@ -106,7 +106,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_operator sub.ends_at, :>=, 7.days.from_now - 1.second
 
     asked = told(client).sole
-    assert_equal [ "session.choose_time.client", %w[in_app push email whatsapp], { "slotId" => @slot.id, "bookingId" => leaves.id } ],
+    assert_equal [ "session.choose_time.client", %w[in_app push email], { "slotId" => @slot.id, "bookingId" => leaves.id } ],
                  asked.values_at("type", "channels", "refs")
     assert_equal({ "startsAt" => @new.utc.iso8601(3), "oldStartsAt" => @start.utc.iso8601(3), "oldBranchId" => @branch.id, "why" => "package_ends",
                    "outcome" => { "type" => "package", "left" => 6, "total" => 8 }, "note" => "Pool closed" }, asked["facts"])
@@ -154,7 +154,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_equal 1, @slot.reload.booked_count
     asked = told(client, "session.choose_time.client").sole
     # Still paying: no email (nothing was booked), and Node says the seat is no longer held.
-    assert_equal [ %w[in_app push whatsapp], true, { "slotId" => @slot.id } ], [ asked["channels"], asked.dig("facts", "paying"), asked["refs"] ]
+    assert_equal [ %w[in_app push], true, { "slotId" => @slot.id } ], [ asked["channels"], asked.dig("facts", "paying"), asked["refs"] ]
   end
 
   # ---------------------------------------------------------------- another coach or branch with it
@@ -172,7 +172,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_equal [ @new.utc.iso8601(3), @zamalek.id ], staff.first["facts"].values_at("startsAt", "branchId")
   end
 
-  test "to the owner it is stored as no coach; a stranger, another sport or another place is refused" do
+  test "to the owner it is stored with the owner's id (A4); a stranger, another sport or another place is refused" do
     give_sports(@academy)
     give_sports(@owner, "swimming")
     give_sports(@lina, "football")
@@ -185,7 +185,7 @@ class ProviderApp::CantRunSessionTest < ActionDispatch::IntegrationTest
     assert_equal [ 400, "branch not found" ], [ response.status, error ]
     move coachId: @owner.id
     assert_response :ok
-    assert_nil @slot.reload.coach_id
+    assert_equal @owner.id, @slot.reload.coach_id
   end
 
   # ---------------------------------------------------------------- when a coach is free

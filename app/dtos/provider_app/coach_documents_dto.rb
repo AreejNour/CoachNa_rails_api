@@ -12,7 +12,9 @@ module ProviderApp
     end
 
     # One coach's documents, in the order they were added to the list.
-    CoachDocuments = Data.define(:entries) do
+    # `sets`: { sport id => { approved:, holder_id: } }, the academy's set of each sport the coach is asked for (A3).
+    CoachDocuments = Data.define(:entries, :sets) do
+      def initialize(entries:, sets: {}) = super
       def complete? = entries.all?(&:sent?)
       # For one sport id, or for all the coach teaches.
       def approved?(sport_id = nil) = waiting_for(sport_id).empty?
@@ -25,20 +27,20 @@ module ProviderApp
 
       # As it will be once this file is saved.
       def with(document_id, approved:, open:)
-        CoachDocuments.new(entries: entries.map { _1.document.id == document_id ? _1.with(approved: approved, open: open) : _1 })
+        CoachDocuments.new(entries: entries.map { _1.document.id == document_id ? _1.with(approved: approved, open: open) : _1 }, sets: sets)
       end
     end
 
     def self.load(coaches) = new(coaches: coaches, loaded: CoachDocumentsContext.load(coaches: coaches))
 
     # `loaded`: from CoachDocumentsContext. An academy coach is asked only for the documents of their own sports (coach_sports),
-    # never of the academy's other ones (sports table design, rule 1).
+    # never of the academy's other ones (sports table design, rule 1); the owner for those of every sport the academy offers (A3).
     def initialize(coaches:, loaded:)
       files = loaded.files.group_by { [ _1.gym_user_id, _1.sport_document_id ] }
       @by_coach = coaches.to_h do |coach|
         taught = loaded.taught.fetch(coach.id, [])
         asked = loaded.documents.select { taught.include?(_1.sport_id) }
-        [ coach.id, CoachDocuments.new(entries: asked.map { entry(_1, files.fetch([ coach.id, _1.id ], [])) }) ]
+        [ coach.id, CoachDocuments.new(entries: asked.map { entry(_1, files.fetch([ coach.id, _1.id ], [])) }, sets: loaded.sets.fetch(coach.id, {})) ]
       end
     end
 

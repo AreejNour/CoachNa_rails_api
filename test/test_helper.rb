@@ -45,9 +45,16 @@ GymUser.prepend(Module.new do
     return unless first && provider.kind == "academy" && approval_status == "approved"
 
     sent = sport_document_files.pluck(:sport_document_id)
-    SportDocument.active.where(from_academy_coach: true, sport_id: ids).where.not(id: sent).find_each do |document|
+    added = SportDocument.active.where(from_academy_coach: true, sport_id: ids).where.not(id: sent).map do |document|
       sport_document_files.create!(sport_document: document, provider: provider, file_key: "test/#{document.id}.jpg", file_mime: "image/jpeg", status: "approved")
     end
+    return if added.empty?
+
+    # A3: the academy's set is read from its saved mark (provider_sports.documents_approved). The app never lets a coach teach a
+    # sport outside the academy's list, so the sport is added to it, and the mark is refreshed.
+    sports = added.map { _1.sport_document.sport_id }.uniq
+    ProviderSport.insert_all(sports.map { { provider_id: provider_id, sport_id: _1, created_at: Time.current } }, unique_by: %i[provider_id sport_id])
+    ActiveRecord::Base.transaction { ProviderApp::DocumentsMark.refresh!(provider_id: provider_id, sport_ids: sports) }
   end
 end)
 

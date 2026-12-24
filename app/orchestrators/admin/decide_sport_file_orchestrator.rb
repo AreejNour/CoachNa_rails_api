@@ -44,10 +44,10 @@ module Admin
       change.document
     end
 
+    # A file rejected: told only for an approved coach. A sport that may have opened (A3, any coach who isn't rejected may hold the
+    # academy's set): the writer sends it only if its refresh turned the academy's mark true.
     def notice(service, change)
-      return unless @coach.approval_status == "approved"
-
-      if @decision == :reject then service.file_rejected(change.document, change.reason)
+      if @decision == :reject then (service.file_rejected(change.document, change.reason) if @coach.approval_status == "approved")
       elsif change.opened then service.sport_opened(change.document)
       end
     end

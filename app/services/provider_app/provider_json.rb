@@ -19,9 +19,16 @@ module ProviderApp
         sports: provider.sport_keys,
         audience: provider.audience, audiences: provider.audiences,
         peopleOfDetermination: provider.people_of_determination,
-        childAges: provider.child_ages,
+        # B: the children's age ranges and what each may book (AgeRulesContext.rules).
+        ageRules: AgeRulesContext.rules(provider.id),
+        # D2: up to what age a boy may join the place's women-only sessions and a girl its men-only ones; nil = none.
+        childrenOtherGenderMaxAge: AgeRules.other_gender_max_age(provider),
         singlePrices: single_prices(provider),
         cancelRules: CancelRules.json(provider),
+        # A1: false when the academy hides its coaches from clients.
+        showCoaches: !provider.coaches_hidden?,
+        # A4: who the timetable belongs to: "coach", "branch" or "academy".
+        scheduleBy: provider.schedule_by,
         # The academy's own words; `description` below is its first branch's.
         about: provider.about,
         # For the owner and CoachNa only.
@@ -44,7 +51,7 @@ module ProviderApp
 
       { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sport_keys,
         audience: provider.audience, audiences: provider.audiences, peopleOfDetermination: provider.people_of_determination,
-        childAges: provider.child_ages }
+        ageRules: AgeRulesContext.rules(provider.id) }
     end
 
     # What one session costs without a package, in piastres; nil = not offered.

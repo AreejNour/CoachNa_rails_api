@@ -4,6 +4,7 @@
 # lands, sessions the hourly job adds) is looked for at the end.
 # People and packages are found by id (LATERAL, then the row itself): joined to the list, Postgres read every coach (2.8 ms)
 # and every package (4.1 → 0.4 ms). Approved 2026-12-22 (docs/superpowers/plans/2026-12-22-step-14-part-2.md, D3).
+# Locks: also the academy's provider_sports rows (documents mark), approved 2026-12-23.
 module ProviderApp
   # Saves a deleted account in one transaction, one statement for each kind of change. Files go after the commit.
   class DeleteAccountWriter
@@ -27,6 +28,8 @@ module ProviderApp
         forget
         messages
         nothing_left!
+        # A3: a coach who leaves holds no set any more. A deleted place needs no mark.
+        DocumentsMark.refresh!(provider_id: @rows.leaving[:provider_id]) unless @rows.place
       end
       delete_files
     end
@@ -53,7 +56,7 @@ module ProviderApp
         WHERE t.id = w.id AND t.xmin::text = w.version AND t.refund_needed_at IS NULL
       SQL
       expect(@rows.retag_catalog, run(<<~SQL, rows: json(@rows.retag_catalog)))
-        UPDATE provider_packages t SET sport_id = w.sport_id, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport_id uuid)
+        UPDATE provider_packages t SET archived_at = :now, updated_at = :now FROM jsonb_to_recordset(:rows) w(id uuid, version text, sport_id uuid)
         CROSS JOIN LATERAL (SELECT x.ctid AS row FROM provider_packages x WHERE x.id = w.id OFFSET 0) l
         WHERE t.ctid = l.row AND t.xmin::text = w.version
       SQL

@@ -7,9 +7,9 @@ module ProviderApp
     def initialize(change, by:) = (@change, @by = change, by)
 
     # Its clients, then the new coach, the one who had it, and the owner when CoachNa did it. Nobody hears twice, or of what
-    # they did themselves.
+    # they did themselves. An academy that hides its coaches (A1): its clients aren't told, a coach change is nothing to them.
     def given(note:)
-      [ *@change.people.map { client_given(_1, note) },
+      [ *(@change.people.map { client_given(_1, note) } unless hidden_coaches?),
         *handed_over, owner_given ].compact
     end
 
@@ -34,19 +34,24 @@ module ProviderApp
 
     def session = @change.session
 
+    # A1: the academy hides its coaches from clients, so nothing a client gets names or points at one.
+    def hidden_coaches? = @change.provider.coaches_hidden?
+
     # A time as the message states it (zod's datetime: UTC with "Z").
     def iso(time) = time.utc.iso8601(3)
     def starts_at = iso(session.starts_at)
 
-    # The new coach as the WhatsApp check compares it with the session's: none for the owner. When the coach stays, the session's.
+    # The new coach as the old WhatsApp payload carried it (Node no longer checks it: no WhatsApp since 2026-12-23): none for the
+    # owner. When the coach stays, the session's.
     def checked_coach_id
       coach = @change.other_coach
       coach ? (coach.id unless coach.is_owner) : session.coach_id
     end
 
-    # Gyms keep the messages they had: no WhatsApp. One without an email address gets no email: Node's rules decide.
+    # No WhatsApp for client session messages (owner decision 2026-12-23). One without an email address gets no email: Node's
+    # rules decide.
     def client_request(type, client_id, booking_id, facts, email: true)
-      { type: type, channels: [ "in_app", "push", ("email" if email), ("whatsapp" unless @change.gym?) ].compact,
+      { type: type, channels: [ "in_app", "push", ("email" if email) ].compact,
         to: { type: "client", id: client_id }, refs: { slotId: session.id, bookingId: booking_id }.compact, facts: facts }
     end
 
@@ -57,9 +62,11 @@ module ProviderApp
     end
 
     # What a tap opens: a booked place; nothing while it is only a held seat, which the client doesn't see as a session.
+    # Coaches hidden (A1): no coach, so the words name none (a move's coach is never checked before sending).
     def client_moved(people, note)
+      coaches = hidden_coaches? ? {} : { coachId: checked_coach_id, newCoachId: @change.other_coach&.id }
       facts = { startsAt: iso(@change.starts_at), oldStartsAt: starts_at, oldBranchId: session.branch_id, branchId: @change.other_branch&.id,
-                coachId: checked_coach_id, newCoachId: @change.other_coach&.id, note: note }.compact
+                **coaches, note: note }.compact
       client_request("session.rescheduled.client", people.first.booking.client_id, people.find { !_1.paying? }&.booking&.id, facts)
     end
 
@@ -101,10 +108,13 @@ module ProviderApp
       [ staff_cancelled("session.cancelled.staff", coach, coach) ]
     end
 
+    # A2: the gym user who did it already knows; Node then sends the owner no copy forwarded for a coach without app access.
+    def actor_knows = @by.is_a?(GymUser) ? { known_to: [ @by.id ] } : {}
+
     # `runner`: who runs it, for the push to open their calendar.
     def staff_cancelled(type, person, runner)
       { type: type, channels: %w[in_app push], to: { type: "provider", id: person.id }, refs: { slotId: session.id },
-        facts: { startsAt: starts_at, coachId: runner&.id }.compact }
+        facts: { startsAt: starts_at, coachId: runner&.id }.compact, **actor_knows }
     end
 
     def handed_over
@@ -139,7 +149,8 @@ module ProviderApp
       return if person.nil? || person.status == "removed" || (@by.is_a?(GymUser) && person.id == @by.id)
 
       { type: type, channels: %w[in_app push], to: { type: "provider", id: person.id }, refs: { slotId: session.id },
-        facts: { startsAt: iso(@change.starts_at), branchId: @change.other_branch&.id || session.branch_id, coachId: coach_id, newCoachId: new_coach_id }.compact }
+        facts: { startsAt: iso(@change.starts_at), branchId: @change.other_branch&.id || session.branch_id, coachId: coach_id, newCoachId: new_coach_id }.compact,
+        **actor_knows }
     end
   end
 end

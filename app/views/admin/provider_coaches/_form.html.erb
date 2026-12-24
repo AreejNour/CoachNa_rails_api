@@ -64,6 +64,14 @@
         <% end %>
       </div>
 
+      <% unless coach&.is_owner %>
+        <div class="form-row">
+          <input type="hidden" name="coach[app_access]" value="0">
+          <label class="check"><input type="checkbox" name="coach[app_access]" value="1" <%= "checked" unless f[:app_access].to_s == "0" %>> 📱 Can use the app</label>
+          <small class="muted">When off, they get no invite and can't sign in. Their notices go to the owner.</small>
+        </div>
+      <% end %>
+
       <% if coach&.is_owner %>
         <div class="form-row">
           <input type="hidden" name="coach[also_coaches]" value="0">

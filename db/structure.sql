@@ -456,6 +456,7 @@ CREATE TABLE public.notifications (
 -- Name: outbox_messages; Type: TABLE; Schema: public; Owner: -
 --
 
+-- No `whatsapp` kind since Node migration 0124 (its rows were deleted there, a one-off approved by the owner 2026-12-23).
 CREATE TABLE public.outbox_messages (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     kind text NOT NULL,
@@ -466,7 +467,7 @@ CREATE TABLE public.outbox_messages (
     attempts integer DEFAULT 0 NOT NULL,
     last_error text,
     failed_at timestamp with time zone,
-    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text, 'whatsapp'::text, 'notify'::text, 'code'::text])))
+    CONSTRAINT outbox_messages_kind_valid CHECK ((kind = ANY (ARRAY['push'::text, 'email'::text, 'notify'::text, 'code'::text])))
 );
 
 
@@ -1991,13 +1992,13 @@ CREATE TABLE public.providers (
     single_group_price_piastres integer,
     deletion_requested_at timestamp with time zone,
     single_private_price_piastres integer,
-    child_min_age integer,
-    child_max_age integer,
     about text,
     social_links jsonb DEFAULT '{}'::jsonb NOT NULL,
+    show_coaches boolean DEFAULT true NOT NULL,
+    children_other_gender_max_age integer CONSTRAINT providers_children_other_gender_max_age_check CHECK (((children_other_gender_max_age >= 1) AND (children_other_gender_max_age <= 12))),
+    schedule_by text DEFAULT 'coach'::text NOT NULL CONSTRAINT providers_schedule_by_valid CHECK ((schedule_by = ANY (ARRAY['coach'::text, 'branch'::text, 'academy'::text]))),
     CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
-    CONSTRAINT providers_child_ages_check CHECK ((((child_min_age IS NULL) AND (child_max_age IS NULL)) OR ((child_min_age IS NOT NULL) AND (child_max_age IS NOT NULL) AND (child_min_age >= 1) AND (child_max_age <= 17) AND (child_min_age <= child_max_age)))),
     CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),
     CONSTRAINT providers_single_private_price_positive CHECK (((single_private_price_piastres IS NULL) OR (single_private_price_piastres > 0)))
 );
@@ -2051,9 +2052,26 @@ CREATE TABLE public.availability_rules (
     note text,
     published boolean DEFAULT false NOT NULL,
     audience character varying DEFAULT 'mixed' NOT NULL,
-    sport_id uuid,
+    sport_id uuid NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    whole_place boolean DEFAULT false NOT NULL,
+    covered boolean DEFAULT false NOT NULL,
+    timetable_id uuid,
+    kinds text[] NOT NULL,
+    audiences text[] NOT NULL,
+    at_once integer DEFAULT 1 NOT NULL,
+    group_size integer,
+    CONSTRAINT availability_rules_at_once_valid CHECK (((at_once >= 1) AND (at_once <= 20))),
+    CONSTRAINT availability_rules_audiences_valid CHECK ((((cardinality(audiences) >= 1) AND (cardinality(audiences) <= 4)) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
+    CONSTRAINT availability_rules_group_size_valid CHECK (
+CASE
+    WHEN ('group'::text = ANY (kinds)) THEN ((group_size >= 1) AND (group_size <= 1000))
+    ELSE (group_size IS NULL)
+END),
+    CONSTRAINT availability_rules_kinds_valid CHECK ((((cardinality(kinds) >= 1) AND (cardinality(kinds) <= 2)) AND (kinds <@ ARRAY['private'::text, 'group'::text]))),
+    CONSTRAINT availability_rules_member_seats_group_only CHECK (((member_seats = 0) OR (kinds = ARRAY['group'::text]))),
+    CONSTRAINT availability_rules_whole_place_women CHECK (((NOT whole_place) OR (audiences = ARRAY['women'::text])))
 );
 
 ALTER TABLE ONLY public.availability_rules ADD CONSTRAINT availability_rules_pkey PRIMARY KEY (id);
@@ -2069,13 +2087,13 @@ CREATE TABLE public.session_slots (
     branch_id uuid NOT NULL,
     coach_id uuid,
     rule_id uuid,
-    kind character varying NOT NULL,
+    kind character varying,
     starts_at timestamp with time zone NOT NULL,
     ends_at timestamp with time zone NOT NULL,
     capacity integer NOT NULL,
     booked_count integer DEFAULT 0 NOT NULL,
     status character varying DEFAULT 'open'::character varying NOT NULL,
-    audience character varying DEFAULT 'mixed' NOT NULL,
+    audience character varying DEFAULT 'mixed'::character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     cancelled_at timestamp with time zone,
@@ -2094,11 +2112,21 @@ CREATE TABLE public.session_slots (
     cancelled_coach_leaving boolean DEFAULT false NOT NULL,
     rescheduled_by_admin boolean DEFAULT false NOT NULL,
     coach_changed_by_admin boolean DEFAULT false NOT NULL,
-    sport_id uuid,
+    sport_id uuid NOT NULL,
     closed_at timestamp with time zone,
     finished_at timestamp with time zone,
     finished_by text,
     finish_reminded_at timestamp with time zone,
+    whole_place boolean DEFAULT false NOT NULL,
+    covered boolean DEFAULT false NOT NULL,
+    needs_coach_reminded smallint DEFAULT 0 NOT NULL,
+    decided_at timestamp with time zone DEFAULT now(),
+    place smallint DEFAULT 1 NOT NULL,
+    CONSTRAINT session_slots_decided_together CHECK ((((kind IS NULL) = (audience IS NULL)) AND ((kind IS NULL) = (decided_at IS NULL)))),
+    CONSTRAINT session_slots_needs_coach_reminded_valid CHECK (((needs_coach_reminded >= 0) AND (needs_coach_reminded <= 4))),
+    CONSTRAINT session_slots_place_valid CHECK (((place >= 1) AND (place <= 20))),
+    CONSTRAINT session_slots_undecided_empty CHECK (((decided_at IS NOT NULL) OR ((capacity = 0) AND (booked_count = 0)))),
+    CONSTRAINT session_slots_whole_place_women CHECK (((NOT whole_place) OR ((audience)::text = 'women'::text))),
     CONSTRAINT session_slots_finished_by_valid CHECK ((finished_by = ANY (ARRAY['coach'::text, 'owner'::text, 'auto'::text, 'admin'::text])))
 );
 
@@ -2108,7 +2136,10 @@ CREATE INDEX session_slots_unfinished_end_idx ON public.session_slots USING btre
 CREATE INDEX index_session_slots_on_provider_id ON public.session_slots USING btree (provider_id);
 -- An academy coach's chats list: the clients of the sessions they coach (Node migration 0117).
 CREATE INDEX session_slots_coach_idx ON public.session_slots USING btree (coach_id) WHERE (coach_id IS NOT NULL);
-CREATE UNIQUE INDEX index_session_slots_on_rule_id_starts_at ON public.session_slots USING btree (rule_id, starts_at) WHERE (rule_id IS NOT NULL);
+-- C (Node migration 0134): one weekly time runs several sessions at once, one per place.
+CREATE UNIQUE INDEX session_slots_rule_start_place_idx ON public.session_slots USING btree (rule_id, starts_at, place) WHERE (rule_id IS NOT NULL);
+-- A4 (Node migration 0133): booked academy sessions that still need a coach, for the owner's list and reminders.
+CREATE INDEX session_slots_needs_coach_idx ON public.session_slots USING btree (provider_id, starts_at) WHERE ((coach_id IS NULL) AND (booked_count > 0) AND ((status)::text <> 'cancelled'::text));
 CREATE INDEX session_slots_branch_kind_start_idx ON public.session_slots USING btree (provider_id, branch_id, kind, starts_at) WHERE (status <> 'cancelled'::text);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES public.providers(id);
 ALTER TABLE ONLY public.session_slots ADD CONSTRAINT session_slots_branch_id_fkey FOREIGN KEY (branch_id) REFERENCES public.branches(id);
@@ -2137,6 +2168,8 @@ CREATE TABLE public.gym_users (
     deleted_at timestamp with time zone,
     blocked_phone_mark text,
     language text,
+    app_access boolean DEFAULT true NOT NULL,
+    CONSTRAINT gym_users_owner_app_access CHECK (((is_owner = false) OR app_access)),
     CONSTRAINT gym_users_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text]))),
     CONSTRAINT gym_users_gender_valid CHECK ((gender = ANY (ARRAY['male'::text, 'female'::text]))),
     CONSTRAINT gym_users_coaching_since_valid CHECK (((coaching_since >= 1950) AND (coaching_since <= 2200)))
@@ -2290,7 +2323,22 @@ CREATE TABLE public.provider_packages (
     session_count integer,
     booking_type character varying,
     party_size integer,
-    sport_id uuid
+    sport_id uuid NOT NULL
+);
+
+CREATE TABLE public.provider_age_rules (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_id uuid NOT NULL,
+    sport_id uuid,
+    min_age integer NOT NULL,
+    max_age integer NOT NULL,
+    private_ok boolean NOT NULL,
+    group_ok boolean NOT NULL,
+    with_adults_ok boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT provider_age_rules_ages_check CHECK (((min_age >= 1) AND (max_age <= 17) AND (min_age <= max_age))),
+    CONSTRAINT provider_age_rules_kind_check CHECK ((private_ok OR group_ok))
 );
 
 CREATE TABLE public.documents (
@@ -2459,6 +2507,8 @@ CREATE TABLE public.bookings (
     cancelled_starts_at timestamp with time zone,
     cancelled_ends_at timestamp with time zone,
     cancelled_early boolean,
+    seat_kind character varying,
+    seat_audience character varying,
     CONSTRAINT bookings_attendance_valid CHECK (((attendance IS NULL) OR (attendance = ANY (ARRAY['attended'::text, 'missed'::text])))),
     CONSTRAINT bookings_cancelled_by_valid CHECK (((cancelled_by IS NULL) OR (cancelled_by = ANY (ARRAY['client'::text, 'staff'::text]))))
 );
@@ -2528,6 +2578,7 @@ CREATE TABLE public.provider_sports (
   provider_id uuid NOT NULL REFERENCES public.providers(id) ON DELETE CASCADE,
   sport_id uuid NOT NULL REFERENCES public.sports(id),
   created_at timestamptz NOT NULL DEFAULT now(),
+    documents_approved boolean DEFAULT false NOT NULL,
   PRIMARY KEY (provider_id, sport_id)
 );
 CREATE INDEX provider_sports_sport_idx ON public.provider_sports (sport_id);
@@ -2603,28 +2654,172 @@ CREATE INDEX sport_document_files_waiting_idx ON public.sport_document_files (gy
 -- Always for a private coach or gym. At an academy: an approved member who coaches (no coach = the owner), with no
 -- required document of the sport missing an approved file. A time without a sport counts as every sport its coach
 -- teaches (that coach's coach_sports). Node migration 0116.
-CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport uuid) RETURNS boolean
-LANGUAGE sql STABLE AS $$
-  SELECT p.kind <> 'academy' OR EXISTS (
-    SELECT 1 FROM public.gym_users m
-    WHERE m.provider_id = p.id
-      AND CASE WHEN of_coach IS NULL THEN m.is_owner ELSE m.id = of_coach END
-      AND m.status <> 'removed' AND m.coaches AND m.approval_status = 'approved'
-      AND NOT EXISTS (
-        SELECT 1 FROM public.sport_documents d
-        WHERE d.archived_at IS NULL AND d.from_academy_coach
-          AND d.sport_id = ANY (CASE WHEN of_sport IS NOT NULL THEN ARRAY[of_sport]
-                                     ELSE ARRAY(SELECT cs.sport_id FROM public.coach_sports cs WHERE cs.gym_user_id = m.id) END)
+CREATE FUNCTION public.academy_set_approved(of_provider uuid, of_sport uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM providers p
+    WHERE p.id = of_provider AND p.kind = 'academy'
+      AND EXISTS (SELECT 1 FROM sport_documents d WHERE d.sport_id = of_sport AND d.archived_at IS NULL AND d.from_academy_coach)
+      -- hidden: a sport the academy offers (by its key, provider_sports_pkey)
+      AND (p.show_coaches OR EXISTS (SELECT 1 FROM provider_sports ps WHERE ps.provider_id = of_provider AND ps.sport_id = of_sport))
+      AND EXISTS (
+        SELECT 1 FROM gym_users h
+        WHERE h.provider_id = p.id AND h.status <> 'removed' AND h.approval_status <> 'rejected'
+          AND CASE WHEN p.show_coaches
+                   THEN h.coaches AND EXISTS (SELECT 1 FROM coach_sports cs WHERE cs.gym_user_id = h.id AND cs.sport_id = of_sport)
+                   ELSE h.is_owner END
           AND NOT EXISTS (
-            SELECT 1 FROM public.sport_document_files f
-            WHERE f.provider_id = p.id AND f.gym_user_id = m.id AND f.sport_document_id = d.id AND f.status = 'approved'
-          )
-      )
-  )
-  FROM public.providers p WHERE p.id = of_provider
+            SELECT 1 FROM sport_documents d
+            WHERE d.sport_id = of_sport AND d.archived_at IS NULL AND d.from_academy_coach
+              AND NOT EXISTS (SELECT 1 FROM sport_document_files f
+                              WHERE f.provider_id = p.id AND f.gym_user_id = h.id AND f.sport_document_id = d.id AND f.status = 'approved'))))
 $$;
 
--- Node-owned (CoachNa_api drizzle/0061_home_banners.sql): the photo carousel on the client app's Home.
+CREATE FUNCTION public.academy_set_holder(of_provider uuid, of_sport uuid) RETURNS uuid
+    LANGUAGE plpgsql STABLE
+    AS $$
+BEGIN
+  RETURN (
+    SELECT h.id FROM gym_users h JOIN providers p ON p.id = h.provider_id
+    WHERE h.provider_id = of_provider AND p.kind = 'academy' AND h.status <> 'removed' AND h.approval_status <> 'rejected'
+      AND CASE WHEN p.show_coaches
+               THEN h.coaches AND EXISTS (SELECT 1 FROM coach_sports cs WHERE cs.gym_user_id = h.id AND cs.sport_id = of_sport OFFSET 0)
+               ELSE h.is_owner END
+      AND (p.show_coaches OR EXISTS (SELECT 1 FROM provider_sports ps WHERE ps.provider_id = of_provider AND ps.sport_id = of_sport))
+      AND EXISTS (SELECT 1 FROM sport_documents d WHERE d.sport_id = of_sport AND d.archived_at IS NULL AND d.from_academy_coach)
+      AND NOT EXISTS (
+        SELECT 1 FROM sport_documents d
+        WHERE d.sport_id = of_sport AND d.archived_at IS NULL AND d.from_academy_coach
+          AND NOT EXISTS (SELECT 1 FROM sport_document_files f WHERE f.provider_id = h.provider_id AND f.gym_user_id = h.id
+                            AND f.sport_document_id = d.id AND f.status <> 'rejected' OFFSET 0))
+    ORDER BY h.is_owner DESC, h.created_at, h.id LIMIT 1);
+END
+$$;
+
+CREATE FUNCTION public.refresh_documents_approved(of_provider uuid, of_sports uuid[] DEFAULT NULL::uuid[]) RETURNS uuid[]
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  opened uuid[];
+BEGIN
+  PERFORM 1 FROM provider_sports ps
+  WHERE ps.provider_id = of_provider AND (of_sports IS NULL OR ps.sport_id = ANY (of_sports))
+  ORDER BY ps.sport_id
+  FOR NO KEY UPDATE;
+
+  WITH changed AS (
+    UPDATE provider_sports ps SET documents_approved = x.ok
+    FROM (SELECT ps2.sport_id, academy_set_approved(ps2.provider_id, ps2.sport_id) AS ok
+          FROM provider_sports ps2
+          WHERE ps2.provider_id = of_provider AND (of_sports IS NULL OR ps2.sport_id = ANY (of_sports))
+            AND EXISTS (SELECT 1 FROM providers p WHERE p.id = of_provider AND p.kind = 'academy')) x
+    WHERE ps.provider_id = of_provider AND ps.sport_id = x.sport_id AND ps.documents_approved IS DISTINCT FROM x.ok
+    RETURNING ps.sport_id, x.ok
+  )
+  SELECT coalesce(array_agg(sport_id ORDER BY sport_id) FILTER (WHERE ok), '{}') INTO opened FROM changed;
+  RETURN opened;
+END
+$$;
+
+CREATE FUNCTION public.refresh_documents_approved_of_sport(of_sport uuid) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  changed integer;
+BEGIN
+  -- Driven from provider_sports by sport (provider_sports_sport_idx); each place looked up by id (providers_pkey), never read whole.
+  PERFORM 1 FROM provider_sports ps
+  CROSS JOIN LATERAL (SELECT 1 FROM providers p WHERE p.id = ps.provider_id AND p.kind = 'academy' OFFSET 0) a
+  WHERE ps.sport_id = of_sport
+  ORDER BY ps.provider_id
+  FOR NO KEY UPDATE OF ps;
+
+  UPDATE provider_sports ps SET documents_approved = x.ok
+  FROM (SELECT ps2.provider_id, academy_set_approved(ps2.provider_id, ps2.sport_id) AS ok
+        FROM provider_sports ps2
+        CROSS JOIN LATERAL (SELECT 1 FROM providers p WHERE p.id = ps2.provider_id AND p.kind = 'academy' OFFSET 0) a
+        WHERE ps2.sport_id = of_sport) x
+  WHERE ps.sport_id = of_sport AND ps.provider_id = x.provider_id AND ps.documents_approved IS DISTINCT FROM x.ok;
+  GET DIAGNOSTICS changed = ROW_COUNT;
+  RETURN changed;
+END
+$$;
+
+CREATE FUNCTION public.refresh_all_documents_approved() RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  changed integer;
+BEGIN
+  PERFORM 1 FROM provider_sports ps
+  WHERE EXISTS (SELECT 1 FROM providers p WHERE p.id = ps.provider_id AND p.kind = 'academy')
+  ORDER BY ps.provider_id, ps.sport_id
+  FOR NO KEY UPDATE OF ps;
+
+  UPDATE provider_sports ps SET documents_approved = x.ok
+  FROM (SELECT ps2.provider_id, ps2.sport_id, academy_set_approved(ps2.provider_id, ps2.sport_id) AS ok
+        FROM provider_sports ps2 JOIN providers p ON p.id = ps2.provider_id AND p.kind = 'academy') x
+  WHERE ps.provider_id = x.provider_id AND ps.sport_id = x.sport_id AND ps.documents_approved IS DISTINCT FROM x.ok;
+  GET DIAGNOSTICS changed = ROW_COUNT;
+  RETURN changed;
+END
+$$;
+
+CREATE FUNCTION public.coach_takes_clients(of_provider uuid, of_coach uuid, of_sport uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  SELECT p.kind <> 'academy' OR (
+    (of_coach IS NULL OR EXISTS (
+      SELECT 1 FROM gym_users m
+      WHERE m.provider_id = p.id AND m.id = of_coach
+        AND m.status <> 'removed' AND m.coaches AND m.approval_status <> 'rejected'
+    ))
+    AND (
+      NOT EXISTS (SELECT 1 FROM sport_documents d
+                  WHERE d.sport_id = of_sport AND d.archived_at IS NULL AND d.from_academy_coach)
+      OR EXISTS (SELECT 1 FROM provider_sports ps
+                 WHERE ps.provider_id = p.id AND ps.sport_id = of_sport AND ps.documents_approved)
+    )
+  )
+  FROM providers p WHERE p.id = of_provider
+$$;
+
+
+
+-- Node-owned (coaches_api drizzle/0134_open_times.sql): keeps kind/audience and kinds/audiences in step.
+CREATE FUNCTION public.availability_rules_mirror() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.kinds IS NULL THEN NEW.kinds := ARRAY[NEW.kind::text];
+    ELSE NEW.kind := CASE WHEN 'group' = ANY (NEW.kinds) THEN 'group' ELSE NEW.kinds[1] END; END IF;
+    IF NEW.audiences IS NULL THEN NEW.audiences := ARRAY[NEW.audience::text];
+    ELSE NEW.audience := CASE WHEN 'mixed' = ANY (NEW.audiences) THEN 'mixed' ELSE NEW.audiences[1] END; END IF;
+    IF NOT ('group' = ANY (NEW.kinds)) THEN NEW.group_size := NULL;
+    ELSIF NEW.group_size IS NULL THEN NEW.group_size := GREATEST(COALESCE(NEW.capacity, 0) + NEW.member_seats, 1);
+    ELSE NEW.capacity := NEW.group_size - NEW.member_seats; END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.kinds IS DISTINCT FROM OLD.kinds THEN
+    NEW.kind := CASE WHEN 'group' = ANY (NEW.kinds) THEN 'group' ELSE NEW.kinds[1] END;
+  ELSIF NEW.kind IS DISTINCT FROM OLD.kind THEN NEW.kinds := ARRAY[NEW.kind::text]; END IF;
+  IF NEW.audiences IS DISTINCT FROM OLD.audiences THEN
+    NEW.audience := CASE WHEN 'mixed' = ANY (NEW.audiences) THEN 'mixed' ELSE NEW.audiences[1] END;
+  ELSIF NEW.audience IS DISTINCT FROM OLD.audience THEN NEW.audiences := ARRAY[NEW.audience::text]; END IF;
+  IF NOT ('group' = ANY (NEW.kinds)) THEN NEW.group_size := NULL;
+  ELSIF NEW.group_size IS DISTINCT FROM OLD.group_size AND NEW.group_size IS NOT NULL THEN
+    NEW.capacity := NEW.group_size - NEW.member_seats;
+  ELSE
+    -- group_size not written: the old columns say it (a writer of kind/capacity/member_seats may change members alone).
+    NEW.group_size := GREATEST(COALESCE(NEW.capacity, 0) + NEW.member_seats, 1);
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER availability_rules_mirror BEFORE INSERT OR UPDATE ON public.availability_rules FOR EACH ROW EXECUTE FUNCTION public.availability_rules_mirror();-- Node-owned (CoachNa_api drizzle/0061_home_banners.sql): the photo carousel on the client app's Home.
 -- The admin panel writes it (Admin::HomeBannersController); the Node API serves the live ones.
 CREATE TABLE public.home_banners (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -2803,3 +2998,14 @@ ALTER TABLE ONLY public.conversation_staff_reads
     ADD CONSTRAINT conversation_staff_reads_gym_user_id_gym_users_id_fk FOREIGN KEY (gym_user_id) REFERENCES public.gym_users(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.conversations
     ADD CONSTRAINT conversations_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.provider_age_rules
+    ADD CONSTRAINT provider_age_rules_pkey PRIMARY KEY (id);
+
+CREATE INDEX provider_age_rules_provider_idx ON public.provider_age_rules USING btree (provider_id);
+
+ALTER TABLE ONLY public.provider_age_rules
+    ADD CONSTRAINT provider_age_rules_provider_id_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.providers(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.provider_age_rules
+    ADD CONSTRAINT provider_age_rules_sport_id_sports_id_fk FOREIGN KEY (sport_id) REFERENCES public.sports(id);

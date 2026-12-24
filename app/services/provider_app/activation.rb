@@ -37,6 +37,8 @@ module ProviderApp
     def self.find_invited!(e164)
       user = GymUser.find_by(phone: e164, status: "invited") || raise(ApiError.new(404, "no pending invite"))
       raise ApiError.new(403, "academy not available") if user.academy_blocked?
+      # Invited, then the owner switched their app access off (A2).
+      raise ApiError.new(403, "no app access") unless user.app_access?
 
       user
     end

@@ -31,7 +31,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
   def data = response.parsed_body["data"]
 
   def book(client, coach, at:, provider: @academy, kind: "private", status: "booked", sub: nil, slot_status: "open")
-    slot = SessionSlot.create!(provider: provider, branch: @branch, coach_id: coach&.id, kind: kind, starts_at: at,
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: @branch, coach_id: coach&.id, kind: kind, starts_at: at,
                                ends_at: at + 1.hour, capacity: 2, status: slot_status)
     Booking.create!(client: client, slot: slot, provider: provider, subscription_id: (sub || single_sub(client, provider, at)).id,
                     party_size: 1, status: status)
@@ -44,7 +44,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def package_sub(client, left_used: 3, total: 8, status: "active", ends_at: 20.days.from_now, booking_type: "group", provider: @academy)
-    pkg = ProviderPackage.create!(provider: provider, name: "8 sessions", duration_days: 30, price_piastres: 1000,
+    pkg = ProviderPackage.create!(sport_id: sport_id("swimming"), provider: provider, name: "8 sessions", duration_days: 30, price_piastres: 1000,
                                   session_count: total, booking_type: booking_type, party_size: 1)
     Subscription.create!(client_id: client.id, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id,
                          status: status, price_piastres: 1000, commission_percent: 10, commission_piastres: 100,
@@ -220,6 +220,7 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     post "/provider/chats/#{@nour.id}/messages", params: { body: "and a towel" }, headers: auth(@owner), as: :json
     assert_response :created
     assert_equal [ client_notice(stored.id), client_notice(data["message"]["id"]) ], client_notices
+    # (collapse proved in notify.worker.test.ts and the comparison)
     assert_equal 0, Notification.count
     assert_equal 0, OutboxMessage.where(kind: "push").count
   end
@@ -487,8 +488,8 @@ class ProviderApp::ChatsControllerTest < ActionDispatch::IntegrationTest
     # A busy academy: many sessions of another coach, each booked by another client.
     sub = Subscription.find_by!(client_id: @layla.id)
     ActiveRecord::Base.lease_connection.execute(<<~SQL)
-      INSERT INTO session_slots (provider_id, branch_id, coach_id, kind, starts_at, ends_at, capacity, booked_count, created_at, updated_at)
-        SELECT '#{@academy.id}', '#{@branch.id}', '#{@hany.id}', 'group', now() + n * interval '1 hour', now() + n * interval '1 hour' + interval '1 hour', 8, 1, now(), now()
+      INSERT INTO session_slots (provider_id, branch_id, coach_id, kind, starts_at, ends_at, capacity, booked_count, sport_id, created_at, updated_at)
+        SELECT '#{@academy.id}', '#{@branch.id}', '#{@hany.id}', 'group', now() + n * interval '1 hour', now() + n * interval '1 hour' + interval '1 hour', 8, 1, md5('coachna-sport:swimming')::uuid, now(), now()
         FROM generate_series(1, 4000) n;
       INSERT INTO clients (id, phone, password_hash, full_name, status, created_at, updated_at)
         SELECT md5('busy-' || s.id)::uuid, '+2011' || lpad(row_number() OVER ()::text, 8, '0'), 'x', 'Busy', 'active', now(), now()

@@ -24,7 +24,7 @@ class ProviderApp::FinishedResultsComparisonTest < ActiveSupport::TestCase
     count.times do
       at = Time.current - random.rand(-10.0..60.0).days
       at = at.change(sec: 0) if random.rand < 0.1 # the same start for some, for the pages
-      slot = SessionSlot.create!(provider: @academy, branch: @branches.sample(random: random), coach_id: [ nil, *@people.map(&:id) ].sample(random: random),
+      slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branches.sample(random: random), coach_id: [ @people.first.id, *@people.map(&:id) ].sample(random: random), # the owner's own carry the owner's id (A4)
                                  kind: %w[group private].sample(random: random), starts_at: at, ends_at: at + 1.hour, capacity: 10,
                                  status: random.rand < 0.15 ? "cancelled" : "open", rescheduled_at: (at if random.rand < 0.1))
       clients.sample(random.rand(0..4), random: random).each do |client|
@@ -84,10 +84,10 @@ class ProviderApp::FinishedResultsComparisonTest < ActiveSupport::TestCase
     owner, sara = @people
     book = ->(slot) { Booking.create!(client: Client.create!(phone: "+20109980#{rand(10_000..99_999)}", password_hash: HASH, full_name: "Mona"), slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, status: "booked") }
     [ 1.second.ago, 1.minute.from_now, 2.days.ago, 40.days.ago ].each do |at|
-      [ sara.id, nil ].each { |coach| book.(SessionSlot.create!(provider: @academy, branch: @branches.first, coach_id: coach, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 4)) }
+      [ sara.id, owner.id ].each { |coach| book.(SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branches.first, coach_id: coach, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 4)) }
     end
-    book.(SessionSlot.create!(provider: @academy, branch: @branches.last, coach_id: sara.id, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1, status: "cancelled"))
-    SessionSlot.create!(provider: @academy, branch: @branches.last, coach_id: owner.id, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1)
+    book.(SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branches.last, coach_id: sara.id, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1, status: "cancelled"))
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branches.last, coach_id: owner.id, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1)
     finish_every_started
     assert_equal 0, differences
     assert_equal 6, ProviderApp::Results.overview(@academy, {})[:sessions]

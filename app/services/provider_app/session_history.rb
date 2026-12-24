@@ -15,8 +15,8 @@ module ProviderApp
     # filters: q, coach_id, branch_id, sport (an id, SessionSport.parse), kind, status, from, to (ISO, `to` left out), before (the
     # last page's `nextBefore`).
     def call(provider:, scope:, filters:)
-      owner = provider.gym_users.find_by(is_owner: true)
-      slots = filtered(scope, filters, owner)
+      owner = SessionList.stand_in(provider)
+      slots = filtered(scope, filters, provider, owner)
       page = slots.order(starts_at: :desc, id: :desc)
       if filters[:before].present?
         at, id = cursor_of(filters[:before])
@@ -29,7 +29,7 @@ module ProviderApp
         nextBefore: rows.size > PAGE_SIZE ? "#{shown.last.starts_at.utc.iso8601(6)}_#{shown.last.id}" : nil }
     end
 
-    def filtered(scope, f, owner)
+    def filtered(scope, f, provider, owner)
       # A session waiting to be marked finished stays on Today and Schedule (decision D9).
       slots = scope.where(HAD_CLIENT)
                    .where("session_slots.finished_at IS NOT NULL OR session_slots.status = 'cancelled'")
@@ -39,7 +39,7 @@ module ProviderApp
       slots = slots.where(kind: one_of(f[:kind], SlotParams::KINDS)) if f[:kind].present?
       slots = slots.where("session_slots.starts_at >= ?", time(f[:from])) if f[:from].present?
       slots = slots.where("session_slots.starts_at < ?", time(f[:to])) if f[:to].present?
-      slots = slots.where(id: matching(scope, f[:q], owner)) if f[:q].to_s.strip.present?
+      slots = slots.where(id: matching(scope, f[:q], provider, owner)) if f[:q].to_s.strip.present?
       case f[:status].present? && one_of(f[:status], STATUSES)
       when "done" then slots.where(status: "open").where(HAS_CLIENT)
       when "moved" then slots.where.not(rescheduled_at: nil)
@@ -49,12 +49,12 @@ module ProviderApp
       end
     end
 
-    # A client's or child's name, or the coach's (the owner's own sessions carry no coach).
-    def matching(scope, text, owner)
-      people = Booking.where(provider_id: owner&.provider_id).where(WAS_IN).joins(:client).left_joins(:child)
+    # A client's or child's name, or the coach's (a private coach's own sessions carry no coach; `owner` is SessionList.stand_in).
+    def matching(scope, text, provider, owner)
+      people = Booking.where(provider_id: provider.id).where(WAS_IN).joins(:client).left_joins(:child)
       by_person, person_binds = Admin::Search.condition(text, names: %w[clients.full_name client_children.first_name])
       coach_sql, coach_binds = Admin::Search.condition(text, names: %w[name])
-      coaches = GymUser.where(provider_id: owner&.provider_id).where(coach_sql, coach_binds).pluck(:id)
+      coaches = GymUser.where(provider_id: provider.id).where(coach_sql, coach_binds).pluck(:id)
       coaches << nil if owner && coaches.include?(owner.id)
       scope.where(id: people.where(by_person, person_binds).select(:slot_id)).or(scope.where(coach_id: coaches)).select(:id)
     end

@@ -6,21 +6,19 @@
 <% end %>
 <%= render "admin/provider_sessions/summary" %>
 
-<% if @new_time_required %>
+<% if @booked %>
   <div class="card">
     <div class="card-body pad">
-      <p><strong>Clients are booked, so this session needs a new time.</strong></p>
-      <p class="muted">They move with it and are told. Anyone who can't come then is asked to choose another time.</p>
+      <p><strong>Clients are booked.</strong> You can still cancel: they get the session back. Or keep it on another time or with another coach.</p>
       <div class="hstack">
-        <%= link_to admin_provider_session_time_path(@provider, @slot.id, return_to: return_to_param), class: "btn primary" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Choose a new time<% end %>
+        <%= link_to admin_provider_session_time_path(@provider, @slot.id, return_to: return_to_param), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "clock" %> Choose a new time<% end %>
         <% if @provider.kind == "academy" %>
           <%= link_to admin_provider_session_coach_path(@provider, @slot.id, return_to: return_to_param), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "user" %> Give it to another coach<% end %>
         <% end %>
-        <%= link_to (return_to_param || admin_provider_sessions_path(@provider)), class: "btn" do %><%= render "admin/provider_sessions/icon", name: "back" %> Keep it<% end %>
       </div>
     </div>
   </div>
-<% else %>
+<% end %>
 <%= form_with url: admin_provider_session_cancel_path(@provider, @slot.id), method: :post, scope: :session do %>
   <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
   <% if leaving_param %><input type="hidden" name="leaving" value="<%= leaving_param %>"><% end %>
@@ -37,5 +35,4 @@
       </div>
     </div>
   </div>
-<% end %>
 <% end %>

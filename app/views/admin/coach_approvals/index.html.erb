@@ -1,19 +1,19 @@
 <div class="page-head">
   <div>
     <h1>Academy coaches to review</h1>
-    <div class="sub">Coaches of academies. Clients only see the ones you approve.</div>
+    <div class="sub">Coaches of academies. Check each one; clients can book a coach once the academy's set of the sport is approved, and only your rejection stops them.</div>
   </div>
 </div>
 
 <%
   filters = Admin::ListFilters.new(path: ->(p) { admin_coach_approvals_path(p) })
-  filters.group(:tab, title: "Show", icon: "check", value: @tab, all: "all", counts: @counts, options: { "ready" => "Ready to check", "missing" => "Documents missing" })
+  filters.group(:tab, title: "Show", icon: "check", value: @tab, all: "all", counts: @counts, options: { "waiting" => "Waiting for you" })
 %>
 <%= render "admin/shared/filters", filters: filters, results: pluralize(@coaches.size, "coach", "coaches") %>
 
 <div class="card">
   <% if @coaches.empty? %>
-    <div class="card-body"><p class="empty"><%= @tab == "ready" ? "Nobody is waiting. New coaches appear here as soon as they're ready to check." : @tab == "all" ? "Nobody is waiting." : "No documents are missing." %></p></div>
+    <div class="card-body"><p class="empty">Nobody is waiting. New coaches appear here as soon as they are added.</p></div>
   <% else %>
     <div class="scroll-x">
     <table>
@@ -25,7 +25,7 @@
             <td><%= coach.provider.name %> <%= status_pill(coach.provider.status) %></td>
             <td><%= coach.sport_names.join(", ").presence || "—" %></td>
             <td><small><%= coach.approval_waiting_since.in_time_zone(PromoCode::TIME_ZONE).strftime("%b %d, %Y") %></small></td>
-            <td><%= link_to(@tab == "ready" ? "Review" : "Open", admin_coach_approval_path(coach)) %></td>
+            <td><%= link_to("Review", admin_coach_approval_path(coach)) %></td>
           </tr>
         <% end %>
       </tbody>

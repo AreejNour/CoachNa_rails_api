@@ -1,7 +1,8 @@
 module ProviderApp
   # What was decided for a session, as rows with the tables' own columns.
   class SessionChangeMapper
-    # `coach`: whoever will run it, with their own id also for the owner, whose sessions may carry no coach at all.
+    # `coach`: whoever will run it, with their own id also for the owner, whose sessions may carry no coach at all (a private coach's;
+    # `is_owner`: those count as theirs). At an academy no coach is nobody yet (A4): `id` nil, `is_owner` false, on no calendar.
     # `session`: its new values, with `id` and `version`; `rule_id`: its weekly time. `others`: the sessions that make room:
     # empty private times (`cancel`), and the one its weekly time has at that start (`release`). `kind`: :given, :moved or :cancelled.
     # When it moves or is cancelled, `answered_by`: who ends the open requests to move it. When it moves, `left`: the bookings that
@@ -35,7 +36,7 @@ module ProviderApp
 
       def shared(change, given, requests)
         coach = change.runner
-        { now: change.now, provider_id: change.provider.id, coach: { id: coach&.id, version: change.runner_version, is_owner: coach.nil? || coach.is_owner },
+        { now: change.now, provider_id: change.provider.id, coach: { id: coach&.id, version: change.runner_version, is_owner: change.provider.kind != "academy" && (coach.nil? || coach.is_owner) },
           session: { id: change.session.id, version: change.version, **given.values }, rule_id: change.session.rule_id, starts_at: change.starts_at, ends_at: change.ends_at,
           others: others(given.cancelled, change.same_weekly_start), notifications: [], messages: messages(requests, change.now) }
       end
@@ -45,8 +46,8 @@ module ProviderApp
         same_start.nil? || rows.any? { _1[:release] } ? rows : [ *rows, { **same_start, cancel: false, release: true } ]
       end
 
-      # Each a moment after the one before, so they keep their order (Notify.row).
-      def messages(requests, now) = requests.each_with_index.map { |request, i| Notify.row(**request, at: now + Rational(i, 1_000_000)) }
+      # Each a moment after the one before, so they keep their order; staff told about the same session know each other (Notify.rows).
+      def messages(requests, now) = Notify.rows(requests, at: now)
     end
   end
 end

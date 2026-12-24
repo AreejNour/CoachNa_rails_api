@@ -21,10 +21,15 @@ class GymUser < ApplicationRecord
   # Members who coach ("I also coach" for an academy owner).
   scope :coaching, -> { current.where(coaches: true) }
 
-  # Only active members may log in or refresh (invited ones haven't activated; removed ones are out).
+  # Only active members may log in or refresh (invited ones haven't activated; removed ones are out), and only with
+  # app access (A2: the owner can switch a coach's off).
   def can_sign_in?
-    status == "active" && password_hash.present?
+    status == "active" && password_hash.present? && app_access?
   end
+
+  # A2: whether this member may use the coach app (owners always may: a CHECK in Node migration 0132).
+  # TODO(A2 integration): `self[:app_access]` is nil until 0132 is applied; then this is the column's own reader.
+  def app_access? = app_access
 
   # A provider that's out of business (suspended, rejected, deactivated) locks its coaches out; the
   # owner still signs in to see their status screen.

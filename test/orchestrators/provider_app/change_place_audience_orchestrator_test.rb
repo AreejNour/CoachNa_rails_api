@@ -28,12 +28,12 @@ class ProviderApp::ChangePlaceAudienceOrchestratorTest < ActiveSupport::TestCase
   def coach(provider) = GymUser.create!(provider: provider, name: "Coach #{@seq += 1}", phone: format("+20100555%04d", @seq), password_hash: HASH, status: "active")
 
   def rule(provider, branch, **attrs)
-    AvailabilityRule.create!({ provider: provider, branch: branch, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00",
+    AvailabilityRule.create!({ sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00",
                                published: true, audience: "mixed" }.merge(attrs)).tap { ProviderApp::SlotGenerator.materialize_rule(_1) }
   end
 
   def session(provider, branch, at:, **attrs)
-    SessionSlot.create!({ provider: provider, branch: branch, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, booked_count: 0,
+    SessionSlot.create!({ sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "private", starts_at: at, ends_at: at + 1.hour, capacity: 1, booked_count: 0,
                           status: "open", audience: "mixed" }.merge(attrs))
   end
 

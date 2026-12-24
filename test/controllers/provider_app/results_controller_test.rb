@@ -21,9 +21,10 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
   def data = response.parsed_body["data"]
 
   # A session that has started was marked finished (at its start, so the counts are those of the start-time rule before it).
-  def held(at, *clients, coach: nil, branch: @main, attendance: nil, **more)
+  # The owner's own carry the owner's id (A4).
+  def held(at, *clients, coach: @owner, branch: @main, attendance: nil, **more)
     finished = at <= Time.current ? { finished_at: at, finished_by: "coach" } : {}
-    slot = SessionSlot.create!({ provider: @academy, branch: branch, coach_id: coach&.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 10, **finished }.merge(more))
+    slot = SessionSlot.create!({ sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach&.id, kind: "group", starts_at: at, ends_at: at + 1.hour, capacity: 10, **finished }.merge(more))
     clients.each { |c| Booking.create!(client: c, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, status: "booked", attendance: attendance) }
     slot
   end
@@ -98,20 +99,22 @@ class ProviderApp::ResultsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sara", data.dig("coach", "name")
   end
 
-  test "the owner's own include sessions with no coach written on them" do
-    held(2.days.ago, @mona)
+  # A4: at an academy a session with no coach is nobody's yet (the academy will choose), not the owner's.
+  test "the owner's own are those with the owner's id, not sessions with no coach" do
+    held(2.days.ago, @mona, coach: nil)
     held(3.days.ago, @mona, coach: @owner)
     results(path: "/coaches/#{@owner.id}")
-    assert_equal 2, data["sessions"]
+    assert_equal 1, data["sessions"]
   end
 
-  test "the owner's rating is one number: reviews that name them and reviews that name nobody" do
+  # A4: a review that names nobody belongs to the academy, not to the owner.
+  test "the owner's rating is the reviews that name them, not reviews that name nobody" do
     review(5, coach: @owner)
     TrainingReview.create!(client: @nour, provider: @academy, rating: 2, status: "visible")
     results
-    assert_equal [ 3.5, 2 ], data["coaches"].find { _1["isOwner"] }.values_at("rating", "reviewCount")
+    assert_equal [ 5.0, 1 ], data["coaches"].find { _1["isOwner"] }.values_at("rating", "reviewCount")
     results(path: "/coaches/#{@owner.id}")
-    assert_equal [ 3.5, 2 ], data["rating"].values_at("averageRating", "reviewCount")
+    assert_equal [ 5.0, 1 ], data["rating"].values_at("averageRating", "reviewCount")
   end
 
   test "a private coach's reviews carry no coach" do

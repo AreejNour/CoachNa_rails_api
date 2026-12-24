@@ -1,4 +1,5 @@
 require "test_helper"
+require "support/documents_mark"
 require "support/delete_account"
 require "support/old_remove_coach"
 require "support/crowd"
@@ -7,6 +8,8 @@ require "support/crowd"
 # data, the same answer and the same rows saved. A removal makes no new rows, so rows are compared by id.
 class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
   include DeleteAccount
+
+  include DocumentsMark
 
   setup do
     freeze_time
@@ -74,7 +77,7 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
     sessions[3].update_columns(booked_count: 1, closed_at: 1.day.ago)
     theirs = weekly_with_sessions(coach: @omar, weekday: 4)
     coming(theirs).first.update!(coach_id: @sara.id, coach_changed_at: Time.current)
-    session(nil, at: 5.days.from_now)
+    session(nil, at: 5.days.from_now, sport_id: sport_id("swimming"))
     ProviderRefreshToken.create!(gym_user_id: @sara.id, token: "t-#{SecureRandom.hex}", expires_at: 1.day.from_now)
     assert_same(@sara)
   end
@@ -97,7 +100,7 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
   test "the sports that follow: the catalog, a coach's weekly times and empty sessions, one sport left" do
     @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
     padel = weekly_with_sessions(weekday: 1, sport_id: sport_id("padel"))
-    weekly_with_sessions(coach: @omar, weekday: 2, sport_id: nil)
+    weekly_with_sessions(coach: @omar, weekday: 2)
     ProviderPackage.create!(provider: @provider, name: "Padel 8", duration_days: 30, price_piastres: 80_000, session_count: 8, sport_id: sport_id("padel"))
     coming(padel).first.update!(coach_id: @omar.id, coach_changed_at: Time.current)
     assert_same(@sara)
@@ -112,10 +115,13 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
     12.times do |i|
       make_place
       coaches = [ @owner, @sara, @omar ]
+      # Each coach teaches a random mix, so a removal has to pick the first sport left by position, or leave it.
+      sports = %w[swimming padel tennis].map { sport_id(_1) }
+      [ @sara, @omar ].each { _1.sport_ids = sports.sample(random.rand(1..3), random: random) }
       random.rand(1..5).times do |n|
         rule = weekly_with_sessions(coach: coaches.sample(random: random), weekday: n % 7, kind: %w[group private].sample(random: random),
                                     at: format("%02d:00", 7 + n), to: format("%02d:00", 8 + n), published: random.rand < 0.8,
-                                    sport_id: [ sport_id("swimming"), nil ].sample(random: random))
+                                    sport_id: sports.sample(random: random))
         coming(rule).each do |s|
           case random.rand(8)
           when 0 then s.update!(coach_id: coaches.sample(random: random).id, coach_changed_at: Time.current)
@@ -125,14 +131,14 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
           end
         end
       end
-      random.rand(0..2).times { session(nil, at: random.rand(1..20).days.from_now, coach: [ @sara, @omar ].sample(random: random)) }
+      random.rand(0..2).times { session(nil, at: random.rand(1..20).days.from_now, coach: [ @sara, @omar ].sample(random: random), sport_id: sports.sample(random: random)) }
       [ @sara, @omar ].each { assert_same(_1, "random #{i}, #{_1.name}") }
     end
   end
 
   test "the comparison sees a mistake" do
     weekly_with_sessions(weekday: 1)
-    session(nil, at: 5.days.from_now) # a one-off: only the step after the weekly times takes it away
+    session(nil, at: 5.days.from_now, sport_id: sport_id("swimming")) # a one-off: only the step after the weekly times takes it away
     broken = Module.new { def clear_left = nil }
     ProviderApp::CoachRemovalService.prepend(broken)
     old, new = both(@sara)
@@ -169,7 +175,7 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
   test "a session the hourly job adds between the read and the save stops the save" do
     rule = weekly_with_sessions(weekday: 1)
     plan = plan_now
-    session(rule, at: coming(rule).last.starts_at + 7.days)
+    session(rule, at: coming(rule).last.starts_at + 7.days, sport_id: rule.sport_id)
     assert_raises(ProviderApp::RemoveCoachWriter::Changed) { ProviderApp::RemoveCoachWriter.save!(plan) }
     assert_equal "active", @sara.reload.status
   end
@@ -205,7 +211,7 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
   end
 
   test "reads no whole table: not in its reads, not in its save" do
-    # Her sport leaves with her, so the save changes packages as well as weekly times and sessions.
+    # Her sport leaves with her, so the save hides packages as well as changing weekly times and sessions.
     @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
     weekly_with_sessions(weekday: 1, sport_id: sport_id("padel"))
     padel = ProviderPackage.create!(provider: @provider, name: "Padel 8", duration_days: 30, price_piastres: 80_000, session_count: 8, sport_id: sport_id("padel"))
@@ -214,15 +220,25 @@ class ProviderApp::RemoveCoachOrchestratorTest < ActiveSupport::TestCase
                                           commission_percent: 0, commission_piastres: 0, starts_at: 1.day.ago, ends_at: 90.days.from_now))
     # Other places' packages and sign-ins too: on a near-empty table Postgres reads it whole whatever its indexes.
     ActiveRecord::Base.lease_connection.execute(<<~SQL)
-      INSERT INTO provider_packages (provider_id, name, duration_days, price_piastres, session_count, booking_type, created_at, updated_at)
-        SELECT p.id, 'Pack ' || n, 30, 100, 8, 'group', now(), now() FROM providers p, generate_series(1, 2) n WHERE p.name LIKE 'Place %';
+      INSERT INTO provider_packages (provider_id, name, duration_days, price_piastres, session_count, booking_type, sport_id, created_at, updated_at)
+        SELECT p.id, 'Pack ' || n, 30, 100, 8, 'group', md5('coachna-sport:padel')::uuid, now(), now() FROM providers p, generate_series(1, 2) n WHERE p.name LIKE 'Place %';
       INSERT INTO provider_refresh_tokens (gym_user_id, token, expires_at, created_at)
         SELECT g.id, md5(g.id::text || n), now() + interval '1 day', now() FROM gym_users g, generate_series(1, 2) n
         WHERE g.provider_id IN (SELECT id FROM providers WHERE name LIKE 'Place %');
       ANALYZE provider_packages; ANALYZE provider_refresh_tokens;
     SQL
     scans = full_scans { ProviderApp::RemoveCoachOrchestrator.call(provider: Provider.find(@provider.id), coach: GymUser.find(@sara.id)) }
-    assert_not_equal sport_id("padel"), padel.reload.sport_id, "the package save ran"
+    assert padel.reload.archived_at, "the package save ran" # nobody teaches padel now: hidden, keeping its sport (owner 2026-12-23)
     assert_empty scans - %w[sports], "read whole: #{scans}" # the 11 sports are read whole on purpose, as in the other contexts
+  end
+
+  # A3 Task 3, path 8: removing the only holder closes the sport for everyone else.
+  test "removing only holder closes sport" do
+    only_holder!(@provider, @sara)
+    assert swim_mark(@provider)
+    ProviderApp::RemoveCoachOrchestrator.call(provider: Provider.find(@provider.id), coach: GymUser.find(@sara.id))
+    assert_equal "removed", @sara.reload.status
+    assert_not swim_mark(@provider)
+    assert_not takes_clients_sql(@provider.id, @omar.id, sport_id("swimming"))
   end
 end

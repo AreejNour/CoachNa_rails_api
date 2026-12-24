@@ -21,7 +21,7 @@ class Admin::CoachReassignControllerTest < ActionDispatch::IntegrationTest
 
   def booked_slot(coach, starts_at, name = "Mona Ali")
     slot = SessionSlot.create!(provider: @academy, branch: @branch, coach_id: coach&.id, kind: "private", capacity: 1,
-                               starts_at: starts_at, ends_at: starts_at + 1.hour, booked_count: 1)
+                               starts_at: starts_at, ends_at: starts_at + 1.hour, booked_count: 1, sport_id: sport_id("yoga"))
     @n += 1
     client = Client.create!(phone: format("+2010888%05d", @n), password_hash: "x", full_name: name)
     Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")

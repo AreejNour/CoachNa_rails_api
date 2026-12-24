@@ -1,10 +1,13 @@
 require "test_helper"
+require "support/documents_mark"
 require "support/delete_account"
 require "support/crowd"
 
 # The mapper and the writer: from what the services decided to the rows saved.
 class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
   include DeleteAccount
+
+  include DocumentsMark
 
   setup do
     freeze_time
@@ -47,9 +50,12 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal 0, ProviderRefreshToken.where(gym_user_id: @sara.id).count + DeviceToken.where(owner_id: @owner.id).count
     assert_equal 0, SportDocumentFile.where(gym_user_id: [ @owner.id, @sara.id, @omar.id ]).count + Document.where(provider_id: @provider.id).count
     assert_equal "deleted", ProviderStatusChange.where(provider_id: @provider.id).sole.to_status
-    note = Notification.where(recipient_type: "client", recipient_id: @client.id).sole
-    assert_equal [ "provider_closed", "Your package with Place has ended" ], [ note.type, note.title_en ]
-    assert_equal note.id, OutboxMessage.where(kind: "push").sole.payload["notificationId"]
+    # One notify request; Node's place.closed says it (src/notify/catalog/deletions.ts). Left for the sweeper, as before.
+    assert_equal 0, Notification.count
+    request = OutboxMessage.sole.payload
+    assert_equal [ "notify", { "v" => 1, "type" => "place.closed", "channels" => %w[in_app push], "to" => { "type" => "client", "id" => @client.id },
+                               "refs" => { "providerId" => @provider.id }, "facts" => { "providerName" => "Place", "sessionsCancelled" => false } } ],
+                 [ OutboxMessage.sole.kind, request ]
   end
 
   test "booked sessions go with the place: cancelled, the money flagged, and the client told everywhere" do
@@ -62,12 +68,13 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal [ "cancelled", @owner.id ], [ slot.reload.status, slot.cancelled_by ]
     assert_equal "cancelled", sub.reload.status
     assert_equal Time.current, Payment.find_by(subscription_id: sub.id).refund_needed_at
-    assert_equal "Your coming sessions were cancelled", Notification.where(recipient_id: @client.id).sole.title_en
-    sent = OutboxMessage.all.index_by(&:kind)
-    assert_equal %w[notify push], sent.keys.sort
-    # The email and WhatsApp go as one request; Node's session.cancelled.closed says why (src/notify/catalog/sessions.ts).
-    request = sent["notify"].payload
-    assert_equal [ "session.cancelled.closed", %w[email whatsapp], { "type" => "client", "id" => @client.id }, { "slotId" => slot.id } ],
+    sent = OutboxMessage.all.index_by { _1.payload["type"] }
+    assert_equal %w[notify notify], OutboxMessage.pluck(:kind)
+    assert_equal({ "providerName" => "Place", "sessionsCancelled" => true }, sent["place.closed"].payload["facts"])
+    # The email goes as one request (no WhatsApp: owner decision 2026-12-23); Node's session.cancelled.closed says why
+    # (src/notify/catalog/sessions.ts).
+    request = sent["session.cancelled.closed"].payload
+    assert_equal [ "session.cancelled.closed", %w[email], { "type" => "client", "id" => @client.id }, { "slotId" => slot.id } ],
                  request.values_at("type", "channels", "to", "refs")
     assert_equal({ "startsAt" => slot.starts_at.utc.iso8601(3), "coachId" => slot.coach_id, "branchName" => "Main", "providerName" => "Place" }.compact, request["facts"])
   end
@@ -81,8 +88,9 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     save(rows_for(@owner))
     said = OutboxMessage.all.map { _1.payload.to_json }.join
     assert_not_includes said, "Lina"
-    assert_equal %w[notify push], OutboxMessage.pluck(:kind).sort
-    assert_equal({ "unnamed" => true }, OutboxMessage.find_by(kind: "notify").payload["facts"].slice("unnamed", "branchName", "providerName"))
+    sent = OutboxMessage.all.index_by { _1.payload["type"] }
+    assert_equal({ "unnamed" => true }, sent["session.cancelled.closed"].payload["facts"].slice("unnamed", "branchName", "providerName"))
+    assert_equal({ "sessionsCancelled" => true }, sent["place.closed"].payload["facts"])
   end
 
   test "a payment that lands between the read and the save is not lost" do
@@ -120,7 +128,9 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     assert_equal "active", @omar.reload.status
     assert_not SessionSlot.exists?(own.id)
     assert_equal "cancelled", given.reload.status
-    assert_equal [ @owner.id, "Sara left the academy" ], Notification.where(type: "coach_left").sole.then { [ _1.recipient_id, _1.title_en ] }
+    told = OutboxMessage.where(kind: "notify").where("payload->>'type' = 'academy_coach.left'").sole.payload
+    assert_equal [ { "type" => "provider", "id" => @owner.id }, { "coachId" => @sara.id }, { "name" => "Sara" } ], told.values_at("to", "refs", "facts")
+    assert_equal 0, Notification.count
   end
 
   test "a client who books between the read and the save stops it, and nothing is saved" do
@@ -158,9 +168,10 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
                                                 requested_by_type: "client", requested_by_id: @client.id, starts_at: 3.days.from_now,
                                                 ends_at: 3.days.from_now + 1.hour, status: "pending", cancel_kind: "client", early: false)
     save(rows_for(@owner))
-    note = Notification.where(recipient_id: @client.id).sole
-    assert_not_includes [ note.title, note.body, note.title_en, note.body_en ].join(" "), "Lina"
-    assert_equal "Your package with your private coach has ended", note.title_en
+    # Node's place.closed without a providerName is the private coach's wording (src/notify/catalog/deletions.ts).
+    told = OutboxMessage.where("payload->>'type' = 'place.closed'").sole.payload
+    assert_not_includes told.to_json, "Lina"
+    assert_equal [ { "type" => "client", "id" => @client.id }, { "sessionsCancelled" => false } ], told.values_at("to", "facts")
     assert_equal "withdrawn", request.reload.status
   end
 
@@ -201,7 +212,7 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
                                           commission_percent: 0, commission_piastres: 0, starts_at: 1.day.ago, ends_at: 90.days.from_now))
   end
 
-  # A padel package only Sara teaches: when she leaves, it follows the one sport still taught, swimming.
+  # A padel package only Sara teaches: when she leaves, it is hidden (archived) and keeps its sport (owner decision 2026-12-23).
   def padel_package
     @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
     ProviderPackage.create!(provider: @provider, name: "Padel 8", duration_days: 30, price_piastres: 80_000, session_count: 8, sport_id: sport_id("padel"))
@@ -211,14 +222,14 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     package = padel_package
     crowd!
     ActiveRecord::Base.lease_connection.execute(<<~SQL)
-      INSERT INTO provider_packages (provider_id, name, duration_days, price_piastres, session_count, booking_type, created_at, updated_at)
-        SELECT p.id, 'Other ' || n, 30, 100, 8, 'group', now(), now() FROM providers p, generate_series(1, 2) n WHERE p.name LIKE 'Place %';
+      INSERT INTO provider_packages (provider_id, name, duration_days, price_piastres, session_count, booking_type, sport_id, created_at, updated_at)
+        SELECT p.id, 'Other ' || n, 30, 100, 8, 'group', md5('coachna-sport:padel')::uuid, now(), now() FROM providers p, generate_series(1, 2) n WHERE p.name LIKE 'Place %';
       ANALYZE provider_packages;
     SQL
     rows = rows_for(@sara)
     scans = full_scans { save(rows) }
     assert_empty scans & %w[gym_users provider_packages]
-    assert_equal [ "removed", sport_id("swimming") ], [ @sara.reload.status, package.reload.sport_id ]
+    assert_equal [ "removed", sport_id("padel"), true ], [ @sara.reload.status, package.reload.sport_id, package.archived_at.present? ]
   end
 
   test "a package changed since it was read stops it" do
@@ -227,5 +238,14 @@ class ProviderApp::DeleteAccountWriterTest < ActiveSupport::TestCase
     package.update_columns(name: "Padel eight")
     assert_raises(ProviderApp::DeleteAccountWriter::Changed) { save(rows) }
     assert_equal [ "active", sport_id("padel") ], [ @sara.reload.status, package.reload.sport_id ]
+  end
+
+  # A3 Task 3, path 9: the only holder deleting their account closes the sport.
+  test "holder deleting account closes sport" do
+    only_holder!(@provider, @sara)
+    assert swim_mark(@provider)
+    save(rows_for(@sara))
+    assert_not swim_mark(@provider)
+    assert_not takes_clients_sql(@provider.id, @omar.id, sport_id("swimming"))
   end
 end

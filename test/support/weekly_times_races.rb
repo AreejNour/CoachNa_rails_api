@@ -63,8 +63,8 @@ module WeeklyTimesRaces
         day = (57..63).map { ZONE.today + _1 }.find { _1.wday == time["weekday"].to_i }
         at = ZONE.local(day.year, day.month, day.day, time["start_time"].to_i)
         db.exec_params(<<~SQL, [ @provider.id, @main.id, rule.id, rule.kind, at.utc.iso8601, (at + 1.hour).utc.iso8601, @sara.id ])
-          INSERT INTO session_slots (provider_id, branch_id, rule_id, kind, starts_at, ends_at, capacity, created_at, updated_at, coach_id)
-          VALUES ($1, $2, $3, $4, $5, $6, 8, now(), now(), $7) ON CONFLICT DO NOTHING
+          INSERT INTO session_slots (provider_id, branch_id, rule_id, kind, starts_at, ends_at, capacity, created_at, updated_at, coach_id, sport_id)
+          SELECT $1, $2, $3, $4, $5, $6, 8, now(), now(), $7, r.sport_id FROM availability_rules r WHERE r.id = $3 ON CONFLICT DO NOTHING
         SQL
       end
       db.exec("COMMIT")

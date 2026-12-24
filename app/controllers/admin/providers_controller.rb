@@ -46,6 +46,8 @@ module Admin
       @closed_before = mark ? GymUser.where(blocked_phone_mark: mark).where.not(provider_id: @provider.id).includes(:provider).order(:deleted_at).to_a : []
       @closed_status = ProviderStatusChange.where(provider_id: @closed_before.map(&:provider_id), to_status: "deleted").pluck(:provider_id, :from_status).to_h
       @deletion = deletion_wait(@provider)
+      # A4: booked sessions ahead with no coach yet, as the owner's "Needs a coach" list.
+      @needs_coach = @provider.kind == "academy" ? ProviderApp::NeedsCoachContext.load(provider_id: @provider.id) : []
     end
 
     # Fixes the owner's name/phone while they are still invited.
@@ -95,27 +97,19 @@ module Admin
       # The form's checkboxes carry a blank hidden value, so "none ticked" arrives and is refused.
       audiences = ProviderApp::ProviderAudience.parse(params.key?(:audiences) ? Array(params[:audiences]).map(&:to_s).compact_blank : params[:audience].to_s)
       removed = provider.audiences - audiences
-      # Both ages, or neither (= not said).
-      ages = [ params[:child_min_age], params[:child_max_age] ].map { |a| a.to_s.strip }
-      ages = ages.all?(&:empty?) ? [ nil, nil ] : ages.map { |a| Integer(a, 10, exception: false) || 0 } # 0 = refused below
       # Only a real change runs the session rewrite, so saving just the tag never touches sessions.
       changed = audiences != provider.audiences
       Provider.transaction do
         ProviderApp::ProviderAudience.set!(provider, audiences) if changed
-        # A form without the fields (an old tab) leaves the ages as they are.
-        provider.assign_attributes(child_min_age: ages[0], child_max_age: ages[1]) if params.key?(:child_min_age)
         provider.update!(people_of_determination: params[:people_of_determination].to_s == "1")
       end
       label = audiences.map { AUDIENCE_LABELS.fetch(_1) }.join(", ")
       notice = "Who this is for: #{label}."
       notice += " Upcoming sessions without bookings were updated." if removed.any?
       notice += " Trains people of determination." if provider.people_of_determination
-      notice += " Takes children aged #{provider.child_min_age} to #{provider.child_max_age}." if provider.child_ages
       redirect_to admin_provider_path(provider), notice: notice
     rescue Admin::ProviderEditing::Error => e
       redirect_to admin_provider_path(provider), alert: e.message
-    rescue ActiveRecord::RecordInvalid
-      redirect_to admin_provider_path(provider), alert: "Children's ages: fill in both, from 1 to 17, youngest first."
     rescue ApiError => e
       # A 409 is the type change giving up after its tries (ChangePlaceAudienceOrchestrator); anything else is the list itself.
       alert = e.status == 409 ? "Sessions of this place changed while saving. Nothing was saved: try again." : "Choose who this is for"
@@ -162,6 +156,73 @@ module Admin
       redirect_to admin_provider_path(provider), alert: e.message
     rescue ApiError
       redirect_to admin_provider_path(provider), alert: "Choose one of the listed options for each cancellation rule."
+    end
+
+    # A1: shows or hides an academy's coaches from clients, with the owner's validator and writer.
+    def update_coach_visibility
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      raise Admin::ProviderEditing::Error, "Coaches can be hidden for academies only." unless provider.kind == "academy"
+
+      input = ProviderApp::CoachVisibilityInputValidator.call!(showCoaches: { "1" => true, "0" => false }[params[:show_coaches]])
+      # A3: hiding needs the owner's own documents, as for the owner.
+      unless input.show
+        ProviderApp::CoachVisibilityRulesValidator.call!(ProviderApp::OwnerDocumentSetContext.missing_sports(provider_id: provider.id),
+                                                         owner_coaches: ProviderApp::OwnerDocumentSetContext.owner_coaches?(provider_id: provider.id))
+      end
+      version = Provider.where(id: provider.id).pick(Arel.sql("xmin::text"))
+      ProviderApp::CoachVisibilityWriter.save!(provider_id: provider.id, version: version, show: input.show)
+      notice = input.show ? "Coaches shown to clients." : "Coaches hidden. Clients see the academy's name instead."
+      redirect_to admin_provider_path(provider), notice: notice
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ProviderApp::CoachVisibilityWriter::Changed
+      redirect_to admin_provider_path(provider), alert: "The academy changed meanwhile. Try again."
+    rescue ApiError => e
+      redirect_to admin_provider_path(provider), alert: e.status == 409 ? e.message : "Choose whether clients see the coaches."
+    end
+
+    # A4: who an academy's timetable belongs to (per coach, per branch, per academy), with the owner's validators and orchestrator.
+    def update_schedule_by
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      input = ProviderApp::ScheduleByInputValidator.call!(scheduleBy: params[:schedule_by])
+      ProviderApp::SaveScheduleByOrchestrator.call(provider_id: provider.id, input: input)
+      redirect_to admin_provider_path(provider), notice: "Timetable saved."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ApiError => e
+      alert = { 400 => "Choose one of the three timetables.", 409 => e.message == "academies only" ? "Timetables are chosen for academies only." : e.message }[e.status]
+      redirect_to admin_provider_path(provider), alert: alert || e.message
+    end
+
+    # B: the children's age ranges and what each may book, with the owner's validator and orchestrator. Blank rows (the form's
+    # "add a range" lines) and rows ticked "Remove" are left out; the rest replace the list. D2: `other_gender_max_age`, one
+    # number field, empty = none; left out of the form = kept.
+    def update_age_rules
+      provider = Provider.find(params[:id])
+      Admin::ProviderEditing.check!(provider)
+      rows = params[:rules].is_a?(ActionController::Parameters) ? params[:rules].to_unsafe_h.values : []
+      yes = ->(v) { v.to_s == "1" }
+      rules = rows.reject { |r| yes.(r["remove"]) || (r["min"].to_s.strip.empty? && r["max"].to_s.strip.empty?) }.map do |r|
+        { sportId: r["sport_id"].presence, min: Integer(r["min"].to_s, 10, exception: false), max: Integer(r["max"].to_s, 10, exception: false),
+          private: yes.(r["private"]), group: yes.(r["group"]), withAdults: yes.(r["with_adults"]) }
+      end
+      given = { rules: rules }
+      if params.key?(:other_gender_max_age) # a form without the field keeps the setting
+        max = params[:other_gender_max_age].to_s.strip
+        given[:otherGenderMaxAge] = max.empty? ? nil : (Integer(max, 10, exception: false) || max)
+      end
+      input = ProviderApp::AgeRulesInputValidator.call!(given)
+      saved = ProviderApp::SaveAgeRulesOrchestrator.call(provider: provider, input: input)[:rules]
+      redirect_to admin_provider_path(provider), notice: saved.empty? ? "Children's ages cleared: children may book Kids sessions only." : "Children's ages saved. They apply to new bookings."
+    rescue Admin::ProviderEditing::Error => e
+      redirect_to admin_provider_path(provider), alert: e.message
+    rescue ApiError => e
+      return redirect_to(admin_provider_path(provider), alert: "Age rules are for academies and private coaches.") if e.status == 403
+
+      alert = e.message.start_with?("Age ") ? "#{e.message}." : "Children's ages: each range from 1 to 17, youngest first, with Private or Group ticked, and a sport the place offers; children of the other gender up to an age from 1 to 12, or empty."
+      redirect_to admin_provider_path(provider), alert: alert
     end
 
     def approve

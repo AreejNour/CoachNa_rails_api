@@ -18,9 +18,8 @@ module ProviderApp
         (!@change.held? || @change.new_coach_takes_clients?)
     end
 
-    # The new coach's own sports count, never the academy's list (sports table design, rule 1), as loaded. A session with no
-    # sport goes with every coach.
-    def new_coach_teaches? = session.sport_id.nil? || @change.new_coach_sport_ids.include?(session.sport_id)
+    # The new coach's own sports count, never the academy's list (sports table design, rule 1), as loaded.
+    def new_coach_teaches? = @change.new_coach_sport_ids.include?(session.sport_id)
 
     def coach_free!
       clash = @change.clashes.first

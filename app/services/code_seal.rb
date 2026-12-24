@@ -11,7 +11,7 @@ module CodeSeal
   IV_BYTES = 12
   TAG_BYTES = 16
   KEY_BYTES = 32
-  MISSING_KEY_WARNING = "[code-seal] CODE_QUEUE_KEY is not set; phone codes cannot be queued until it is".freeze
+  MISSING_KEY_WARNING = "[code-seal] CODE_QUEUE_KEY is not set; phone codes are sent directly (not queued) until it is set".freeze
 
   def self.seal(code)
     cipher = OpenSSL::Cipher.new("aes-256-gcm").encrypt
@@ -35,14 +35,13 @@ module CodeSeal
     raise Error, "sealed code does not open (#{e.class})"
   end
 
-  # Run at boot. In production CODE_QUEUE_KEY is required unless SMS_DRIVER=console; elsewhere a missing key only logs
-  # one warning (seal and open raise when called), so a dev server and rake tasks still start. A key that is set must be
-  # 32 bytes of base64 everywhere.
+  # Run at boot. In production CODE_QUEUE_KEY is always required (production already refuses SMS_DRIVER=console:
+  # CoachApp::OtpSender.validate_settings!); elsewhere a missing key only logs one warning and codes are sent directly
+  # (seal and open raise when called), so a dev server and rake tasks still start. A key that is set must be 32 bytes of
+  # base64 everywhere.
   def self.validate_settings!(production: Rails.env.production?)
     if setting("CODE_QUEUE_KEY").nil?
-      return if driver == "console" && production
-
-      raise "CODE_QUEUE_KEY must be set when SMS_DRIVER=#{driver}" if production
+      raise "CODE_QUEUE_KEY is required in production (it seals the phone codes; the same value as in coaches_api)" if production
 
       Rails.logger.warn(MISSING_KEY_WARNING)
       warn MISSING_KEY_WARNING unless Rails.env.test?
@@ -67,9 +66,6 @@ module CodeSeal
     nil
   end
   private_class_method :parse_key
-
-  def self.driver = (setting("SMS_DRIVER") || "console").downcase
-  private_class_method :driver
 
   def self.setting(name) = ENV[name].to_s.strip.presence
   private_class_method :setting

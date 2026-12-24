@@ -188,7 +188,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
 
   test "a clash with the coach's other session is 409 coach busy and the request stays pending" do
     req = make_request(client: @client, sub: @package, coach: @sara)
-    SessionSlot.create!(provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at + 30.minutes,
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at + 30.minutes,
                         ends_at: req.starts_at + 90.minutes, capacity: 1)
     assert_no_difference -> { Booking.count } do
       answer req, "accept", @sara
@@ -198,9 +198,10 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pending", req.reload.status
   end
 
-  test "the owner's NULL-coach slots clash with the owner's id" do
-    req = make_request(client: @client, sub: @package)
-    SessionSlot.create!(provider: @academy, branch: @branch, coach_id: @owner.id, kind: "group", starts_at: req.starts_at,
+  # A4: the owner's own sessions carry the owner's id at an academy.
+  test "the owner's own slots clash with the owner's other sessions" do
+    req = make_request(client: @client, sub: @package, coach: @owner)
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: @owner.id, kind: "group", starts_at: req.starts_at,
                         ends_at: req.starts_at + 1.hour, capacity: 5)
     answer req, "accept"
     assert_response :conflict
@@ -340,12 +341,12 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a weekly-schedule edit keeps a slot a client cancelled from, so its request still lists and resolves" do
-    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "private", weekday: 1, start_time: "09:00",
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, kind: "private", weekday: 1, start_time: "09:00",
                                     end_time: "10:00", published: true)
     req = make_request(client: @client, sub: @package, coach: @sara)
     slot = req.booking.slot
     slot.update!(rule_id: rule.id)
-    empty = SessionSlot.create!(provider: @academy, branch: @branch, rule_id: rule.id, kind: "private", starts_at: 4.days.from_now,
+    empty = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, rule_id: rule.id, kind: "private", starts_at: 4.days.from_now,
                                 ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open", audience: "women")
 
     ProviderApp::SlotGenerator.purge_future_open(rule)
@@ -437,7 +438,7 @@ class ProviderApp::ReplacementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def open_slot(req, branch: @branch, **attrs)
-    SessionSlot.create!({ provider: @academy, branch: branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at, ends_at: req.ends_at,
+    SessionSlot.create!({ sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: @sara.id, kind: "private", starts_at: req.starts_at, ends_at: req.ends_at,
                           capacity: 1, booked_count: 0, status: "open", audience: "women" }.merge(attrs))
   end
 

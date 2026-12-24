@@ -7,7 +7,7 @@
 <div class="card">
   <div class="card-body pad">
     <p><strong><%= slot_when(starts) %></strong> to <%= cairo(ends).strftime("%H:%M") %> (Cairo time) ·
-      <%= s[:kind] == "group" ? "Group" : "Private" %><%= " · #{sport_name(s[:sport])}" if s[:sport] %> · <%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></p>
+      <%= kind_text(s[:kind]) %><%= " · #{sport_name(s[:sport])}" if s[:sport] %> · <%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></p>
     <% if s[:status] == "cancelled" %>
       <p><span class="pill danger">Cancelled</span></p>
     <% elsif s[:finished] %>

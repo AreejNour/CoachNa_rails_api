@@ -11,6 +11,7 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
     @branch   = Branch.create!(provider: @provider, name: "Branch", status: "active", session_minutes: 60)
     @owner    = GymUser.create!(provider: @provider, name: "Owner", phone: "+201099880031", password_hash: HASH,
                                 is_owner: true, status: "active")
+    give_sports(@provider, "swimming")
     @token = ProviderApp::AccessToken.sign(@owner.id)
   end
 
@@ -98,7 +99,7 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
     @provider.update!(kind: "academy")
     give_sports(@provider, "swimming")
     sara, omar = [ [ "Sara", "+201099880041" ], [ "Omar", "+201099880042" ] ].map do |name, phone|
-      GymUser.create!(provider: @provider, name: name, phone: phone, password_hash: HASH, status: "active").tap { CoachBranch.create!(gym_user: _1, branch: @branch) }
+      GymUser.create!(provider: @provider, name: name, phone: phone, password_hash: HASH, status: "active").tap { CoachBranch.create!(gym_user: _1, branch: @branch); give_sports(_1, "swimming") }
     end
     save(week: week([ 5, "10:00", "12:00" ], coachId: sara.id), groups: [ group(coachId: sara.id) ])
     assert_response :ok
@@ -117,6 +118,7 @@ class ProviderApp::AvailabilitySessionsTest < ActionDispatch::IntegrationTest
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201099880032", password_hash: HASH, is_owner: true, coaches: true, status: "active")
     sara = GymUser.create!(provider: academy, name: "Sara", phone: "+201099880033", password_hash: HASH, coaches: true, status: "active")
     sara.coach_branches.create!(branch_id: main.id)
+    give_sports(sara, "swimming")
     token = ProviderApp::AccessToken.sign(owner.id)
 
     save(groups: [ group(branchId: zayed.id, coachId: sara.id) ], token: token)

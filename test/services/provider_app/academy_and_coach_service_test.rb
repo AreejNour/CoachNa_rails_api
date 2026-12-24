@@ -17,7 +17,8 @@ class ProviderApp::AcademyAndCoachServiceTest < ActiveSupport::TestCase
     give_sports(@sara, "football")
     [ %w[swimming], [] ].each do |own|
       give_sports(@provider, *own)
-      [ @sara, nil, @owner ].each { |coach| assert_equal ProviderApp::SessionSport.choices(@provider, coach&.id), allowed(coach: coach).sports }
+      # A4: per coach, a time sent with no coach is the owner's own.
+      [ @sara, nil, @owner ].each { |coach| assert_equal ProviderApp::SessionSport.choices(@provider, (coach || @owner).id), allowed(coach: coach).sports }
     end
   end
 
@@ -27,8 +28,9 @@ class ProviderApp::AcademyAndCoachServiceTest < ActiveSupport::TestCase
     assert_equal [ swimming, swimming ], [ one.sport(nil), one.sport(nil, current: tennis) ]
     give_sports(@sara, "swimming", "tennis")
     two = allowed
-    assert_equal [ tennis, tennis, nil ], [ two.sport(tennis), two.sport(nil, current: tennis), two.kept_sport(nil, current: nil) ]
+    assert_equal [ tennis, tennis ], [ two.sport(tennis), two.sport(nil, current: tennis) ]
     assert_refused(400, "sport required") { two.sport(nil) }
+    assert_refused(400, "sport required") { two.kept_sport(nil, current: nil) }
     assert_refused(400, "sport not taught") { two.sport(sport_id("football")) }
     @provider.update!(kind: "gym")
     assert_nil allowed.sport(tennis)

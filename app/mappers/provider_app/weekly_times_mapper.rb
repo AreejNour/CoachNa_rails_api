@@ -3,11 +3,23 @@ module ProviderApp
   class WeeklyTimesMapper
     # `delete_*` and `update_*` rows carry `version`, see WeeklyTimesContext. `loaded_session_ids`: the sessions we knew of
     # in weekly times that go or change.
-    Rows = Data.define(:now, :branch, :delete_times, :delete_sessions, :update_sessions, :update_times, :insert_times, :insert_sessions, :loaded_session_ids)
+    # `place`: A4, the academy-wide save: { provider_id:, branch_ids: } the open branches it copied the timetable to (the writer
+    # locks the academy and checks they are still the open ones); nil for one branch's save.
+    Rows = Data.define(:now, :branch, :delete_times, :delete_sessions, :update_sessions, :update_times, :insert_times, :insert_sessions, :loaded_session_ids, :place) do
+      def initialize(place: nil, **) = super
+    end
 
     def self.call(...) = new(...).call
 
     def initialize(week, times, sessions) = (@week, @times, @sessions = week, times, sessions)
+
+    # A4: the academy-wide save locks the academy and checks the open branches (WeeklyTimesWriter#lock_place).
+    # A4 review: a new session length goes to every open branch (`branch` then names them all: `ids`).
+    def self.academy_wide(week, times, sessions)
+      minutes = times.branch_minutes && { ids: week.active_branch_ids, session_minutes: times.branch_minutes }
+      new(week, times.with(branch_minutes: nil), sessions).call
+        .with(branch: minutes, place: { provider_id: week.provider.id, branch_ids: week.active_branch_ids, schedule_by: week.provider.schedule_by })
+    end
 
     def call
       touched = (@times.deleted + @times.changed).to_set(&:id)
@@ -29,12 +41,30 @@ module ProviderApp
 
     # What a save can change.
     def time_row(time)
-      { **time.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note), start_time: clock(time.from), end_time: clock(time.to) }
+      { **time.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note, :timetable_id), **PlaceFacts.row(time),
+        start_time: clock(time.from), end_time: clock(time.to), **open_time_row(time) }
     end
 
     def session_row(session)
       session.to_h.slice(:branch_id, :coach_id, :rule_id, :rule_starts_at, :kind, :ends_at, :capacity, :status, :cancelled_at, :closed_at, :audience, :sport_id)
+             .merge(PlaceFacts.row(session), **open_session_row(session))
     end
+
+    # C, once migration 0134 is in: what the time allows (a fixed time one kind and one audience), and each session's place and
+    # whether it is decided (decided_at nil while undecided; a decided one keeps its moment, a new one is decided now).
+    def open_time_row(time)
+      return {} unless open_times?
+
+      { kinds: time.kinds, audiences: time.audiences, at_once: time.at_once, group_size: time.group_size }
+    end
+
+    def open_session_row(session)
+      return {} unless open_times?
+
+      { place: session.place, decided_at: (session.decided_at || @week.now unless session.kind.nil?) }
+    end
+
+    def open_times? = @open_times.nil? ? (@open_times = OpenTimes.ready?) : @open_times
 
     def clock(minutes) = format("%02d:%02d", minutes / 60, minutes % 60)
     def provider_id = @week.provider.id

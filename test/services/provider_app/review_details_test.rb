@@ -18,7 +18,7 @@ class ProviderApp::ReviewDetailsTest < ActiveSupport::TestCase
 
   def add_time(coach, branch: @main, published: true, weekday: 1)
     AvailabilityRule.create!(provider: @academy, branch: branch, coach_id: coach&.id, kind: "private", weekday: weekday,
-                             start_time: "09:00", end_time: "10:00", published: published)
+                             start_time: "09:00", end_time: "10:00", published: published, sport_id: sport_id("swimming"))
   end
 
   test "names the documents still missing" do
@@ -57,16 +57,16 @@ class ProviderApp::ReviewDetailsTest < ActiveSupport::TestCase
 
     @owner.update!(coaches: true)
     assert_equal %w[Owner Mona], names(:coachesWithoutSessions)
-    add_time(nil)
+    add_time(@owner) # the owner's own carry the owner's id (A4)
     assert_equal %w[Mona], names(:coachesWithoutSessions)
     assert_equal 2, details[:summary][:weeklySessions]
   end
 
   test "names a package that fits nowhere" do
-    add_time(person("Mona"), weekday: 0)
+    add_time(person("Mona", sports: %w[swimming]), weekday: 0)
     [ [ "8 sessions", 8 ], [ "2 sessions", 2 ] ].each do |name, count|
       ProviderPackage.create!(provider: @academy, name: name, duration_days: 30, price_piastres: 10_000,
-                              session_count: count, booking_type: "private", party_size: 1)
+                              session_count: count, booking_type: "private", party_size: 1, sport_id: sport_id("swimming"))
     end
     assert_equal [ "8 sessions" ], details[:packagesNotFitting]
     assert_equal 2, details[:summary][:packages]

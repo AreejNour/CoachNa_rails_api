@@ -40,7 +40,7 @@ module ReplacementFixtures
     slot = SessionSlot.create!(provider: @academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: orig_start,
                                ends_at: orig_start + 1.hour, capacity: 1, booked_count: by == "client" ? 0 : 1,
                                status: by == "client" ? "open" : "cancelled", cancelled_at: (Time.current if by == "staff"),
-                               audience: "women")
+                               audience: "women", sport_id: sport_id("swimming"))
     booking = Booking.create!(client: client, slot: slot, provider: @academy, subscription_id: sub.id, party_size: 1,
                               status: "cancelled", cancelled_by: by, cancelled_at: Time.current)
     SessionReplacementRequest.create!(booking_id: booking.id, provider_id: @academy.id, client_id: client.id,

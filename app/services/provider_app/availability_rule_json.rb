@@ -18,8 +18,21 @@ module ProviderApp
         memberSeats: rule.member_seats,
         nextBooked: next_booked.to_i,
         note:      rule.note,
-        published: rule.published
+        published: rule.published,
+        # A4: the academy-wide time this one is the copy of at its branch; nil for a time of its branch only.
+        timetableId: rule.timetable_id,
+        **PlaceFacts.json(rule), # wholePlace, covered (D1)
+        **open_json(rule)
       }
     end
+
+    # C, once migration 0134 is in: what the time allows. `kind`, `audience` and `capacity` above stay for older readers (group
+    # when group is allowed, mixed when allowed else the first audience, the group's seats for clients).
+    def self.open_json(rule)
+      return {} unless OpenTimes.ready?
+
+      { kinds: rule.kinds, audiences: rule.audiences, atOnce: rule.at_once, groupSize: rule.group_size }
+    end
+    private_class_method :open_json
   end
 end

@@ -1,17 +1,12 @@
 module ProviderApp
   # What marking a session as finished changes, and who is asked about it. The coaches_api worker's auto-finish
-  # (training/finish-sweep.ts) asks in the same words.
+  # (training/finish-sweep.ts) asks the same way.
   class SessionFinishService
-    # `by`: 'coach', 'owner' or 'admin'. `notices`: one per client to ask.
+    # `by`: 'coach', 'owner' or 'admin'. `notices`: one notify request per client to ask.
     Finish = Data.define(:by, :notices)
-    # `to`: { type: "client", id: }.
-    Notice = Data.define(:to, :type, :title, :body, :data)
 
-    TYPE = "session_finished".freeze
-    TITLE = { ar: "كيف كانت حصتك؟", en: "How was your session?" }.freeze
-
-    # The words of the question, with the first name of who ran it.
-    def self.body(first) = { ar: "انتهت حصتك مع #{first}. هل حضرت؟ أخبرنا كيف كانت.", en: "Your session with #{first} is finished. Did you attend? Tell us how it went." }
+    # "How was your session?" (Node's catalog/session-finish.ts writes it, naming who ran it when it is sent).
+    TYPE = "session.finished.client".freeze
 
     # `finish`: a FinishSessionDto.
     def initialize(finish) = @finish = finish
@@ -38,10 +33,8 @@ module ProviderApp
     def notices
       return [] if @finish.coach_deleted?
 
-      first = @finish.who.to_s.strip.split.first
       @finish.places.reject { _1.coming == "no" }.group_by(&:client_id).map do |client_id, mine|
-        Notice.new(to: { type: "client", id: client_id }, type: TYPE, title: TITLE, body: self.class.body(first),
-                   data: { screen: "training_bookings", bookingId: mine.first.id })
+        { type: TYPE, channels: %w[in_app push], to: { type: "client", id: client_id }, refs: { bookingId: mine.first.id } }
       end
     end
   end

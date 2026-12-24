@@ -4,6 +4,7 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
   setup do
     @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
     @branch   = Branch.create!(provider: @provider, name: "Branch", status: "active")
+    give_sports(@provider, "swimming")
     @gym_user = GymUser.create!(
       provider: @provider, name: "Owner", phone: "+201099880011",
       password_hash: "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S",
@@ -29,10 +30,11 @@ class ProviderApp::AvailabilityRulesControllerTest < ActionDispatch::Integration
 
   # --- index ---
   test "index returns the provider's rules and excludes other providers'" do
-    mine = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00")
+    mine = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00", sport_id: sport_id("swimming"))
     other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
     ob = Branch.create!(provider: other, name: "OB", status: "active")
-    theirs = AvailabilityRule.create!(provider: other, branch: ob, kind: "private", weekday: 2, start_time: "09:00", end_time: "10:00")
+    give_sports(other, "swimming")
+    theirs = AvailabilityRule.create!(provider: other, branch: ob, kind: "private", weekday: 2, start_time: "09:00", end_time: "10:00", sport_id: sport_id("swimming"))
 
     get "/provider/availability", headers: auth_headers, as: :json
 

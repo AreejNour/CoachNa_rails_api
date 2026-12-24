@@ -34,7 +34,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   end
 
   def publish_rule(coach, branch)
-    AvailabilityRule.create!(provider: @academy, branch: branch, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5, published: true)
   end
 
@@ -164,9 +164,9 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "remove unpublishes and cancels open sessions" do
     coach = add_coach
-    rule = AvailabilityRule.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
                                     weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
-    open_slot = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
+    open_slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
@@ -186,7 +186,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
   test "remove is refused with a clear message when the coach has booked upcoming sessions" do
     coach = add_coach
     [ 3, 4 ].each do |days|
-      book_slot(SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+      book_slot(SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
                                     starts_at: days.days.from_now, ends_at: days.days.from_now + 1.hour, capacity: 1, booked_count: 1))
     end
     sign_in
@@ -213,7 +213,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
   test "remove refusal for a single booked session uses the singular" do
     coach = add_coach
-    book_slot(SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+    book_slot(SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
                                   starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 1))
     sign_in
     post remove_admin_provider_coach_path(@academy, coach)
@@ -342,5 +342,45 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "male", nil, %w[arabic english] ], trainer.owner.reload.then { [ _1.gender, _1.coaching_since, _1.languages ] }
     patch admin_provider_coach_details_path(@academy), params: { coach: { gender: "male" } }
     assert_nil @owner.reload.gender
+  end
+
+  # A2: "Can use the app".
+  test "the admin adds a coach without the app: active, no invite" do
+    sign_in
+    get new_admin_provider_coach_path(@academy)
+    assert_includes response.body, "Can use the app"
+
+    post admin_provider_coaches_path(@academy), params: { coach: coach_params(app_access: "0") }
+    coach = @academy.gym_users.find_by!(phone: "+201011112222")
+    assert_equal [ "active", false ], [ coach.status, coach.app_access ]
+    assert_equal "Coach added without the app: they get no invite and can't sign in. Their notices go to the owner.", flash[:notice]
+    assert_empty OutboxMessage.where(kind: "notify").select { _1.payload["type"] == "invite.coach" }
+
+    get admin_provider_path(@academy)
+    assert_includes response.body, "No app access"
+  end
+
+  test "the admin switches a coach's access off and on again" do
+    sign_in
+    coach = add_coach
+    patch admin_provider_coach_path(@academy, coach), params: { coach: coach_params(app_access: "0").except(:phone, :country) }
+    assert_equal false, coach.reload.app_access
+    patch admin_provider_coach_path(@academy, coach), params: { coach: coach_params(app_access: "1").except(:phone, :country) }
+    assert_equal [ true, "invited" ], [ coach.reload.app_access, coach.status ]
+  end
+
+  test "an edit without the app access field keeps the coach's access as it is (review M4)" do
+    sign_in
+    coach = add_coach
+    coach.update_columns(app_access: false)
+    patch admin_provider_coach_path(@academy, coach), params: { coach: coach_params.except(:phone, :country) }
+    assert_equal false, coach.reload.app_access
+  end
+
+  test "the owner's edit form has no app access box" do
+    sign_in
+    get edit_admin_provider_coach_path(@academy, @owner)
+    assert_response :ok
+    assert_not_includes response.body, "Can use the app"
   end
 end

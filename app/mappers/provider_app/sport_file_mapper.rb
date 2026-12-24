@@ -2,13 +2,14 @@ module ProviderApp
   # A change of a coach's sport files, as rows.
   class SportFileMapper
     # `gone`, `decided`: only if still the version read. `gone_keys`: the stored files deleted after the save. `waiting_since`: nil =
-    # leave it. `opened`: a sport id; the messages go out only if clients can really book this sport now; nil = always.
-    Rows = Data.define(:now, :provider_id, :coach_id, :gone, :gone_keys, :added, :decided, :waiting_since, :opened, :notices)
+    # leave it. `sport_id`: the document's, whose saved mark the save refreshes (A3). `opened`: a sport id; the messages go out only if
+    # the refresh says the academy's set of this sport has just become approved; nil = always.
+    Rows = Data.define(:now, :provider_id, :coach_id, :sport_id, :gone, :gone_keys, :added, :decided, :waiting_since, :opened, :notices)
 
     class << self
       # `change`: from SportDocumentService. `notices`: from CoachNoticeService. `stored`: the new file. `by`: the admin, or nil for the owner.
       def call(coach, change, notices, now:, by: nil, stored: nil)
-        Rows.new(now: now, provider_id: coach.provider_id, coach_id: coach.id,
+        Rows.new(now: now, provider_id: coach.provider_id, coach_id: coach.id, sport_id: change.document.sport_id,
                  gone: change.gone.map { { id: _1.id, version: _1[:row_version] } }, gone_keys: change.gone.map(&:file_key),
                  added: (added(coach, change, stored, now, by) if change.added), decided: (decided(change, now, by) if change.decided),
                  waiting_since: (now if change.waits_again), opened: change.opened&.id, notices: OwnerNoticeMapper.call(notices, now: now))

@@ -51,7 +51,7 @@ class ProviderApp::MoveSessionOrchestratorTest < ActiveSupport::TestCase
   end
 
   test "its weekly time's own session at the new start gives up its place, whichever id comes first" do
-    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
+    rule = AvailabilityRule.create!(sport_id: sport_id("football"), provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
     ids = [ "00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-bfff-ffffffffffff" ]
     [ ids, ids.reverse ].each do |given, mate|
       was = 3.days.from_now
@@ -65,7 +65,7 @@ class ProviderApp::MoveSessionOrchestratorTest < ActiveSupport::TestCase
   end
 
   test "the hourly job adds its weekly time's session at the new start meanwhile: that one gives up its place" do
-    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
+    rule = AvailabilityRule.create!(sport_id: sport_id("football"), provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
     @slot.update!(rule: rule)
     late = nil
     assert_equal 2, interrupted(-> { late = session(coach: @omar, at: @later, rule: rule) }) { move(at: @later) }
@@ -133,5 +133,12 @@ class ProviderApp::MoveSessionOrchestratorTest < ActiveSupport::TestCase
       notices = ProviderApp::SessionNoticeService.new(change, by: @owner).moved(settled.people, note: "rain")
       ProviderApp::SessionChangeMapper.moved(change, given, settled, notices, by: @owner)
     end
+  end
+  test "A4 review: a moved session's \"needs a coach\" reminders start again from none" do
+    buyer
+    @slot.update_columns(needs_coach_reminded: 3)
+    move(at: @later)
+    assert_equal 0, @slot.reload.needs_coach_reminded
   end
+
 end

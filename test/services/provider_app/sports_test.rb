@@ -10,11 +10,12 @@ class ProviderApp::SportsTest < ActiveSupport::TestCase
     assert_raises(ApiError) { ProviderApp::Sports.parse(%w[padel padel], kind: "academy") }
   end
 
-  test "an academy is complete when it has its own list and every coaching member has a sport" do
+  test "an academy is complete when it has its own list and every coaching member (if any) has a sport" do
     academy = give_sports(Provider.create!(name: "Acad", kind: "academy", status: "incomplete"), "tennis")
     owner = GymUser.create!(provider: academy, name: "Owner", phone: "+201077700001", password_hash: HASH,
                             is_owner: true, status: "active", coaches: false)
-    assert_not ProviderApp::Sports.complete?(academy), "nobody coaches"
+    # A4 Task 9: an academy may submit with no coaching member yet (it adds coaches later, or picks one per booked session).
+    assert ProviderApp::Sports.complete?(academy), "nobody coaches yet"
 
     coach = give_sports(GymUser.create!(provider: academy, name: "Sara", phone: "+201077700002", status: "invited"), "tennis")
     assert ProviderApp::Sports.complete?(academy)

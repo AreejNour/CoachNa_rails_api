@@ -1,9 +1,12 @@
 require "test_helper"
+require "support/documents_mark"
 
 # Whose sports count (sports table design, rule 1): a private coach's one sport, an academy coach's own sports, and for
 # academy packages the sports its coaches teach. The academy's list is only what clients browse by.
 class ProviderApp::SessionSportServiceTest < ActiveSupport::TestCase
   def sport(key) = Sport.find_by!(key: key).id
+
+  include DocumentsMark
 
   setup do
     @academy = Provider.create!(name: "Acad", kind: "academy", status: "approved")
@@ -17,10 +20,12 @@ class ProviderApp::SessionSportServiceTest < ActiveSupport::TestCase
     assert_equal [ sport("swimming") ], ProviderApp::SessionSport.choices(@academy, @ahmed.id)
   end
 
-  test "no coach given at an academy means the owner's own sports" do
-    assert_equal [], ProviderApp::SessionSport.choices(@academy, nil)
+  # A4: no coach at an academy is nobody yet (the academy will choose); the owner's own carry the owner's id.
+  test "no coach given at an academy means what anyone coaching here teaches; the owner's id their own sports" do
+    assert_equal [ sport("swimming") ], ProviderApp::SessionSport.choices(@academy, nil)
+    assert_equal [], ProviderApp::SessionSport.choices(@academy, @owner.id)
     @owner.sport_ids = [ sport("padel") ]
-    assert_equal [ sport("padel") ], ProviderApp::SessionSport.choices(@academy, nil)
+    assert_equal [ sport("padel") ], ProviderApp::SessionSport.choices(@academy, @owner.id)
   end
 
   test "academy packages can only be sports its coaches teach" do
@@ -73,5 +78,29 @@ class ProviderApp::SessionSportServiceTest < ActiveSupport::TestCase
     assert_equal sport("padel"), ProviderApp::SessionSport.parse("padel")
     assert_nil ProviderApp::SessionSport.parse("")
     assert_equal 400, assert_raises(ApiError) { ProviderApp::SessionSport.parse("chess") }.status
+  end
+
+  # A3 Task 3, path 10: `sport_ids=` deletes and re-inserts every provider_sports row (mark false); the save refreshes after it.
+  test "saving sport list keeps approved mark" do
+    assert swim_mark(@academy), "Ahmed holds the approved set (test_helper)"
+    ProviderApp::SessionSport.save_list!(@academy, [ sport("swimming"), sport("padel") ])
+    assert swim_mark(@academy)
+    assert takes_clients_sql(@academy.id, @ahmed.id, sport("swimming"))
+  end
+
+  test "added sport with holder opens at once" do
+    ProviderSport.where(provider_id: @academy.id, sport_id: sport("swimming")).delete_all
+    ProviderApp::SessionSport.save_list!(@academy, [ sport("swimming"), sport("padel") ])
+    assert swim_mark(@academy)
+  end
+
+  # Review M1: saving the same list keeps each row (and its mark) as it is; only removed rows go and added rows come.
+  test "sport_ids= keeps the rows of sports still in the list" do
+    ProviderSport.where(provider_id: @academy.id).update_all(documents_approved: true)
+    @academy.sport_ids = [ sport("swimming"), sport("padel"), sport("tennis") ]
+    marks = ProviderSport.where(provider_id: @academy.id).pluck(:sport_id, :documents_approved).to_h
+    assert_equal({ sport("swimming") => true, sport("padel") => true, sport("tennis") => false }, marks)
+    @academy.sport_ids = [ sport("swimming") ]
+    assert_equal [ sport("swimming") ], ProviderSport.where(provider_id: @academy.id).pluck(:sport_id)
   end
 end

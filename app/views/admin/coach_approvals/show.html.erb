@@ -2,7 +2,7 @@
 
 <div class="page-head">
   <div>
-    <div class="hstack"><h1><%= @coach.name %></h1> <%= coach_approval_pill(@coach, @documents) %></div>
+    <div class="hstack"><h1><%= @coach.name %></h1> <%= coach_review_pill(@coach) %></div>
     <div class="sub"><%= link_to @provider.name, admin_provider_path(@provider) %> <%= status_pill(@provider.status) %></div>
   </div>
 </div>
@@ -21,7 +21,7 @@
       <dt>Sports</dt><dd><%= @coach.sport_names.join(", ").presence || "—" %></dd>
       <dt>Works at</dt><dd><%= (ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || []).filter_map { branches[_1] }.join(", ").presence || "—" %></dd>
       <dt>Details</dt><dd><%= coach_details_line(@coach) %></dd>
-      <dt>Account</dt><dd><%= @coach.status == "invited" ? "Invited, not activated yet" : @coach.status.humanize %></dd>
+      <dt>Account</dt><dd><%= if !@coach.app_access? then "No app access" elsif @coach.status == "invited" then "Invited, not activated yet" else @coach.status.humanize end %></dd>
     </dl>
     <h3 class="mt">Academy's social links</h3>
     <%= render "admin/providers/social_links", provider: @provider %>
@@ -46,20 +46,22 @@
 <div class="card">
   <div class="card-head"><h2>Your decision</h2></div>
   <div class="card-body">
-    <% ready = @documents.approved? %>
+    <% if @sets.any? %>
+      <p class="muted">The academy needs one full set of each sport's documents, from the owner or one coach. Then every coach of the sport who isn't rejected takes clients.</p>
+      <ul class="plain"><% @sets.each do |sport, approved| %><li><%= academy_set_line(sport, approved) %></li><% end %></ul>
+    <% end %>
     <% if @coach.approval_status != "approved" %>
-      <% unless ready %><div class="flash warn" role="status">Approve first: <%= @documents.waiting_for.map { _1.document.name_en }.join(", ") %>. Then you can approve the coach.</div><% end %>
       <div class="hstack">
-        <%= button_to "✓ Approve coach", admin_approve_coach_approval_path(@coach), method: :post, class: "btn primary", disabled: !ready %>
-        <small class="muted">The owner gets one notification and one email.</small>
+        <%= button_to "✓ Approve coach", admin_approve_coach_approval_path(@coach), method: :post, class: "btn primary" %>
+        <small class="muted">The owner gets one notification and one email. Documents don't have to be there first.</small>
       </div>
     <% else %>
-      <% if ready %><p>Approved. Clients can see and book this coach<%= " once the academy is approved" unless @provider.status == "approved" %>.</p><% else %><p>The coach is approved.</p><div class="flash warn" role="status">Clients can't book <%= sports_waiting(@documents) %> with this coach until these are approved: <%= @documents.waiting_for.map { _1.document.name_en }.join(", ") %>.</div><% end %>
+      <p>Approved.<%= " Clients see the academy once it is approved too." unless @provider.status == "approved" %></p>
     <% end %>
     <% if @coach.approval_status != "rejected" %>
       <% taking_back = @coach.approval_status == "approved" %>
-      <% warning = "Take back this approval? Clients can't book this coach any more. #{@booked} booked upcoming #{@booked == 1 ? 'session goes' : 'sessions go'} ahead." %>
-      <%= form_with url: admin_reject_coach_approval_path(@coach), method: :post, class: "mt", html: (taking_back ? { onsubmit: "return confirm(#{warning.to_json})" } : {}) do %>
+      <% warning = "#{taking_back ? 'Take back this approval' : 'Reject this coach'}? Clients can't book this coach any more. #{@booked} booked upcoming #{@booked == 1 ? 'session' : 'sessions'}. Their booked sessions lose the coach and show in Needs a coach: the owner is told to choose someone else." %>
+      <%= form_with url: admin_reject_coach_approval_path(@coach), method: :post, class: "mt", html: { onsubmit: "return confirm(#{warning.to_json})" } do %>
         <div class="form-row">
           <label for="reason">Reason, if you reject (the owner reads it)</label>
           <textarea id="reason" name="reason" rows="3" required maxlength="<%= Admin::ReasonText::MAX %>"><%= Admin::CoachApprovalDecision.suggested_reason(@documents) %></textarea>

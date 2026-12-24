@@ -10,6 +10,7 @@ module ProviderApp
         email: user.email,
         isOwner: user.is_owner,
         status: user.status,
+        appAccess: user.app_access?,
         sports: user.sport_keys,
         coaches: user.coaches,
         roles: user.user_branch_roles.map { |ubr|

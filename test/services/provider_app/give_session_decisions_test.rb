@@ -26,7 +26,7 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
     values = decide(note: "ill").first.values
     assert_equal({ coach_id: @omar.id, coach_changed_at: Time.current, coach_changed_from_name: "Sara", coach_change_note: "ill", coach_changed_by: @owner.id,
                    coach_changed_by_admin: false, closed_at: nil }, values)
-    assert_nil decide(to: @owner).first.values[:coach_id]
+    assert_equal @owner.id, decide(to: @owner).first.values[:coach_id], "the owner's own carry the owner's id at an academy (A4)"
     assert_equal [ @admin.id, true ], decide(by: @admin).first.values.values_at(:coach_changed_by, :coach_changed_by_admin)
   end
 
@@ -70,7 +70,7 @@ class ProviderApp::GiveSessionDecisionsTest < ActiveSupport::TestCase
     assert_equal %w[notify notify notify], rows.messages.pluck(:kind)
     assert_equal rows.messages.pluck(:created_at), rows.messages.pluck(:created_at).uniq.sort
     to_client, to_omar, to_sara = rows.messages.pluck(:payload)
-    assert_equal({ "v" => 1, "type" => "session.coach_changed.client", "channels" => %w[in_app push email whatsapp],
+    assert_equal({ "v" => 1, "type" => "session.coach_changed.client", "channels" => %w[in_app push email],
                    "to" => { "type" => "client", "id" => client.id }, "refs" => { "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: client.id, slot_id: @slot.id).id },
                    "facts" => { "startsAt" => @slot.starts_at.utc.iso8601(3), "branchId" => @slot.branch_id, "coachId" => @omar.id, "newCoachId" => @omar.id,
                                 "oldCoachName" => "Sara", "note" => "ill" } }, to_client)

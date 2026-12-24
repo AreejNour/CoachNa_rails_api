@@ -100,7 +100,7 @@ class Admin::ChangeWeeklyTimeOrchestratorTest < ActiveSupport::TestCase
     rule = weekly(published: false)
     stale = AvailabilityRule.find(rule.id)
     rule.update!(coach: @owner)
-    book(busy = session(coach: nil, at: ZONE.local(2026, 12, 6, 17)))
+    book(busy = session(coach: @owner, at: ZONE.local(2026, 12, 6, 17))) # A4: the owner's own session carries the owner's id
     Admin::ChangeWeeklyTimeOrchestrator.call(provider: @provider, action: :publish, time: stale)
     assert_equal [ @owner.id ], coming(rule).map(&:coach_id).uniq
     assert_equal "cancelled", coming(rule).find { _1.starts_at == busy.starts_at }.status

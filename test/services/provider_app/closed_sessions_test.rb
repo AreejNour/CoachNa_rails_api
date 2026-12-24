@@ -217,7 +217,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     give_session(@academy, held.reload, by: @owner, to: @lina)
     assert_closed(held)
 
-    single = SessionSlot.create!(provider: @academy, branch: booked.branch, coach_id: held.coach_id, kind: "private", starts_at: to + 2.days,
+    single = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: booked.branch, coach_id: held.coach_id, kind: "private", starts_at: to + 2.days,
                                  ends_at: to + 2.days + 1.hour, capacity: 1, status: "open", audience: booked.audience, closed_at: Time.current)
     move_session(@academy, single, by: @owner, at: (to + 3.days).iso8601)
     assert_nil single.reload.closed_at
@@ -276,9 +276,10 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
     [ a, b ].each { assert_not_includes on, _1.starts_at }
   end
 
-  test "the owner's own sessions may carry no coach" do
+  # A4: at an academy the owner's own sessions carry the owner's id; one with no coach is nobody's, so in nobody's way.
+  test "the owner's own sessions carry the owner's id; one with no coach is in nobody's way" do
     book(single_at(next_monday(18), coach_id: nil))
-    assert_equal 1, save_group(coach_id: @owner.id).booked_private
+    assert_equal 0, save_group(coach_id: @owner.id).booked_private
     book(single_at(next_monday(20), coach_id: @owner.id))
     assert_equal 1, save_group(coach_id: nil, start_time: "20:00", end_time: "21:00").booked_private
   end
@@ -331,7 +332,7 @@ class ProviderApp::ClosedSessionsTest < ActiveSupport::TestCase
         next unless (reads += 1) == 1
 
         later = nth(time, 0).starts_at + 10.weeks # a date the job could add, past what we make
-        SessionSlot.create!(provider: @academy, branch: @branch, coach_id: time.coach_id, rule_id: time.id, kind: time.kind, starts_at: later,
+        SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: time.coach_id, rule_id: time.id, kind: time.kind, starts_at: later,
                             ends_at: later + 1.hour, capacity: time.capacity, booked_count: 0, status: "open", audience: time.audience)
       end
     end

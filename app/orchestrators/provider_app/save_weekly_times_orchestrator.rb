@@ -16,7 +16,7 @@ module ProviderApp
       attempts = 0
       begin
         attempts += 1
-        save
+        @input.academy? ? save_academy : save
       rescue *SOMEONE_ELSE_SAVED
         raise ApiError.new(409, "schedule changed, try again") if attempts == ATTEMPTS
 
@@ -30,7 +30,7 @@ module ProviderApp
     def save
       # Load
       context = WeeklyTimesContext.load(provider_id: @provider.id, user_id: @user.id, coach_id: @input.coach_id, branch_id: @input.branch_id,
-                                        time_ids: @input.time_ids, now: Time.current)
+                                        time_ids: @input.time_ids, now: Time.current, academy: @provider.kind == "academy", no_coach: @input.no_coach?)
       week = WeeklyTimesDto.new(context, provider: @provider, user: @user)
 
       # Decide
@@ -46,6 +46,28 @@ module ProviderApp
       Result.new(times: times.all.select { _1.branch_id == week.branch.id && week.of_coach?(_1) },
                  kept_booked: sessions.kept_booked, closed_private: sessions.closed_private, booked_private: sessions.booked_private,
                  sport_keys: week.sport_keys)
+    end
+
+    # A4: the academy-wide timetable. Decided once at one branch (the template), then copied to every open branch.
+    def save_academy
+      # Load
+      context = WeeklyTimesContext.load_academy(provider_id: @provider.id, user_id: @user.id, time_ids: @input.time_ids, whole_week: !@input.week.nil?, now: Time.current)
+      academy = WeeklyTimesDto.new(context, provider: @provider, user: @user)
+
+      # Decide
+      WeeklyTimesRulesValidator.academy_wide!(academy)
+      copies = AcademyTimetableService.new(academy)
+      template, input = academy.template, copies.template_input(@input)
+      WeeklyTimesRulesValidator.call!(template, input)
+      decided = WeeklyTimeService.new(template).plan(input, allowed: AcademyService.new(template).allowed, hours_taken: [])
+      times = copies.spread(decided)
+      sessions = SessionService.new(academy).follow(times.steps)
+
+      # Save
+      WeeklyTimesWriter.save!(WeeklyTimesMapper.academy_wide(academy, times, sessions))
+
+      Result.new(times: times.all.select { _1.branch_id == academy.template_branch_id }, kept_booked: sessions.kept_booked, closed_private: sessions.closed_private,
+                 booked_private: sessions.booked_private, sport_keys: academy.sport_keys)
     end
   end
 end

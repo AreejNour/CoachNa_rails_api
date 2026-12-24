@@ -30,10 +30,14 @@ class ProviderApp::WeeklyTimesDtoTest < ActiveSupport::TestCase
     assert_equal({ paying.id => [ false, true, false ], left.id => [ false, false, false ], seat.id => [ false, true, false ] }, said)
   end
 
-  test "the owner is one coach under two names; anyone else is only themselves" do
+  # A4: at an academy no coach is nobody's, and the owner's own times carry the owner's id; a private coach is still both.
+  test "the owner is one coach under two names at a private coach; at an academy only their id; anyone else is only themselves" do
+    assert_equal [ @owner.id ], load_week(coach: nil).coach_ids
+    assert_equal [ @owner.id ], load_week(coach: @owner).coach_ids
+    assert_equal [ @sara.id ], load_week.coach_ids
+    @provider.update_columns(kind: "trainer")
     assert_equal [ nil, @owner.id ], load_week(coach: nil).coach_ids
     assert_equal [ nil, @owner.id ], load_week(coach: @owner).coach_ids
-    assert_equal [ @sara.id ], load_week.coach_ids
   end
 
   test "whether the coach works at the branch, as today's check says" do

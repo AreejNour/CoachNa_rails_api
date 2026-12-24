@@ -11,7 +11,7 @@ class SessionSlot < ApplicationRecord
   STATUSES = %w[open cancelled].freeze
   AUDIENCES = AvailabilityRule::AUDIENCES
 
-  validates :audience, inclusion: { in: AUDIENCES }
+  validates :audience, inclusion: { in: AUDIENCES }, unless: -> { kind.nil? && has_attribute?(:decided_at) } # C: undecided
 
   scope :open,     -> { where(status: "open") }
   scope :upcoming, -> { where("starts_at >= ?", Time.current) }
@@ -32,6 +32,10 @@ class SessionSlot < ApplicationRecord
   scope :standing, -> { where("session_slots.closed_at IS NULL OR session_slots.booked_count > 0") }
 
   def closed? = closed_at.present?
+  # C (migration 0134): a session of an open weekly time has no kind or audience until its first booking decides it.
+  def decided? = !kind.nil?
+  # decided_at's column default is now() (a fixed time's session is decided when it is made): an undecided one must send its NULL.
+  before_create { attribute_will_change!("decided_at") if kind.nil? && has_attribute?(:decided_at) && decided_at.nil? }
 
   # What coaches and admins see: a closed session nobody is left in is over, not an open time.
   def shown_status = closed? && booked_count.zero? ? "cancelled" : status

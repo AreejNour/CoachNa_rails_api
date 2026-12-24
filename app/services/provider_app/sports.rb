@@ -38,7 +38,8 @@ module ProviderApp
     end
 
     # Whether a provider's sports are enough to submit for review. An academy needs a sport of its own
-    # (provider_sports), at least one coaching member, and every coaching member needs a sport.
+    # (provider_sports), and every coaching member, if it has any, needs a sport. A4: no coaching member is needed to submit;
+    # going live needs one (Admin::ProviderGoLive).
     def self.complete?(provider)
       case provider.kind
       when "trainer" then provider.sport_ids.size == 1
@@ -46,7 +47,7 @@ module ProviderApp
         return false if provider.sport_ids.empty?
 
         coaching = provider.gym_users.coaching.includes(:coach_sports).to_a
-        coaching.any? && coaching.all? { |member| member.coach_sports.any? }
+        coaching.all? { |member| member.coach_sports.any? }
       else true
       end
     end

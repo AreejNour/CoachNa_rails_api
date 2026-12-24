@@ -4,7 +4,7 @@ module ProviderApp
       from = (ProviderApp::ScheduleTime::ZONE.parse(params[:from].to_s) rescue nil)
       to   = (ProviderApp::ScheduleTime::ZONE.parse(params[:to].to_s) rescue nil)
 
-      slots = own_rows(current_provider.session_slots).open.upcoming.standing.includes(:sport).order(:starts_at)
+      slots = own_rows(current_provider.session_slots).open.upcoming.standing.includes(:sport, *(:rule if OpenTimes.ready?)).order(:starts_at) # C: openTime
       slots = slots.where("starts_at >= ?", from) if from
       slots = slots.where("starts_at <= ?", to)   if to
 
@@ -15,6 +15,7 @@ module ProviderApp
       require_schedulable!
       attrs  = ProviderApp::SlotParams.parse(params, provider: current_provider)
       attrs[:audience] = ProviderApp::ProviderAudience.for_session(current_provider, attrs[:audience]) if attrs.key?(:audience)
+      attrs[:whole_place] = false if attrs[:whole_place] && attrs[:audience] != "women" # D1: a place for one type only
       branch = current_provider.branches.find_by(id: attrs[:branch_id]) || raise(ApiError.new(404, "branch not found"))
       BranchHiding.require_open!(current_provider, branch)
       if academy_coach?

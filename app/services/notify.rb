@@ -16,8 +16,10 @@ module Notify
       @contract ||= JSON.parse(File.read(Rails.root.join("config/notification_types.json")))
     end
 
-    def call!(type:, channels:, to:, refs:, facts: {}, from: nil)
-      CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "notify", payload: payload(type:, channels:, to:, refs:, facts:, from:))
+    # `known_to` (A2): gym-user ids who already know about this notice (the one who acted, the owner when they get a summary
+    # of their own). Node does not send the owner a copy forwarded for a coach without app access when the owner is one of them.
+    def call!(type:, channels:, to:, refs:, facts: {}, from: nil, known_to: nil)
+      CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "notify", payload: payload(type:, channels:, to:, refs:, facts:, from:, known_to:))
     end
 
     # One insert for all; created_at is the transaction's now() plus k microseconds, so order is kept.
@@ -26,13 +28,39 @@ module Notify
 
       now = ActiveRecord::Base.lease_connection.select_value("SELECT now()")
       now = Time.zone.parse(now) if now.is_a?(String)
-      rows = requests.each_with_index.map { |request, k| row(**request, at: now + (k / 1_000_000r)) }
+      rows = rows(requests, at: now)
       CoachApp::Outbox.save_all!(notifications: [], messages: rows)
       rows.pluck(:id)
     end
 
-    def row(type:, channels:, to:, refs:, at:, facts: {}, from: nil)
-      { id: SecureRandom.uuid, kind: "notify", payload: payload(type:, channels:, to:, refs:, facts:, from:), created_at: at }
+    # The rows of requests written together, each a microsecond after the one before (so they keep their order), with the
+    # staff told about the same thing knowing each other (with_staff_known). For writers that save in bulk themselves.
+    def rows(requests, at:)
+      with_staff_known(requests).each_with_index.map { |request, k| row(**request, at: at + Rational(k, 1_000_000)) }
+    end
+
+    def row(type:, channels:, to:, refs:, at:, facts: {}, from: nil, known_to: nil)
+      { id: SecureRandom.uuid, kind: "notify", payload: payload(type:, channels:, to:, refs:, facts:, from:, known_to:), created_at: at }
+    end
+
+    # The refs that name the one thing a staff notice is about, as Node's SAME_THING_REFS. A broad id shared by unrelated
+    # notices (a client, a place) is not one (review M2).
+    SAME_THING_REFS = %i[slotId bookingId requestId paymentId messageId].freeze
+
+    # A2, as Node's withStaffKnown: staff requests written together that name the same thing (SAME_THING_REFS) know each other,
+    # so each one's `known_to` gains the other staff told. Requests that gain nothing are returned as they were.
+    def with_staff_known(requests)
+      staff = requests.select { _1[:to][:type] == "provider" }
+      return requests if staff.size < 2
+
+      requests.map do |request|
+        next request unless request[:to][:type] == "provider"
+
+        mine = same_thing(request[:refs])
+        others = staff.filter_map { |o| o[:to][:id] if o[:to][:id] != request[:to][:id] && same_thing(o[:refs]).intersect?(mine) }
+        known = (Array(request[:known_to]) + others).uniq
+        known.size == Array(request[:known_to]).size ? request : request.merge(known_to: known)
+      end
     end
 
     def check!(request)
@@ -53,10 +81,20 @@ module Notify
 
     private
 
-    def payload(type:, channels:, to:, refs:, facts:, from:)
+    def payload(type:, channels:, to:, refs:, facts:, from:, known_to: nil)
       request = { type:, channels:, to:, refs:, facts: }
       check!(request)
-      { v: 1, type:, channels:, to:, **(from ? { from: } : {}), refs:, facts: }.deep_stringify_keys
+      known!(known_to)
+      { v: 1, type:, channels:, to:, **(from ? { from: } : {}), refs:, facts:, **(known_to.present? ? { knownTo: known_to } : {}) }.deep_stringify_keys
+    end
+
+    def same_thing(refs) = SAME_THING_REFS.filter_map { |key| "#{key}:#{refs[key]}" if refs[key] }
+
+    # As Node's requestShape: a list of at most 100 ids.
+    def known!(ids)
+      return if ids.nil?
+
+      invalid!("knownTo must be a list of up to 100 ids") unless ids.is_a?(Array) && ids.size <= 100 && ids.all? { _1.to_s.match?(UUID) }
     end
 
     def recipient!(who, allowed, name)

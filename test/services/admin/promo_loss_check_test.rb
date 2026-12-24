@@ -133,7 +133,7 @@ class Admin::PromoLossCheckTest < ActiveSupport::TestCase
   def make_academy
     academy = Provider.create!(name: "Academy", kind: "academy", status: "approved", commission_percent: 10,
                                single_group_price_piastres: 25_000)
-    ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 160_000,
+    ProviderPackage.create!(sport_id: sport_id("swimming"), provider: academy, name: "Eight", duration_days: 30, price_piastres: 160_000,
                             session_count: 8, booking_type: "group")
     academy
   end

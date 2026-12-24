@@ -101,15 +101,13 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     assert_equal sport_id("football"), admin_change(@provider, :update, rule, coach_id: @omar.id, sport: nil).time.sport_id
   end
 
-  test "a booked session gets a sport when it had none, and keeps the one it has" do
+  test "a booked session keeps the sport it has" do
     rule = group_rule(@sara, "yoga")
-    rule.update!(sport_id: nil)
-    rule.session_slots.update_all(sport_id: nil)
     booked = book!(rule.session_slots.order(:starts_at).first)
     admin_change(@provider, :update, rule, sport: "swimming")
-    assert_equal "swimming", booked.reload.sport_key
+    assert_equal "yoga", booked.reload.sport_key
     admin_change(@provider, :update, rule, sport: "yoga")
-    assert_equal "swimming", booked.reload.sport_key
+    assert_equal "yoga", booked.reload.sport_key
     assert_equal [ "yoga" ], rule.session_slots.where(booked_count: 0).includes(:sport).map(&:sport_key).uniq
   end
 
@@ -129,15 +127,19 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     assert_equal %w[swimming swimming swimming], data["rules"].map { _1["sport"] }
   end
 
-  test "old times without a sport don't stop the coach from saving another, and are sorted one by one" do
+  test "every weekly time saved ends with a sport: a new hour without one is refused, kept hours keep theirs" do
     save(week: week_body(@sara, [ { start: "09:00", end: "11:00", sport: "yoga" } ]))
-    @provider.availability_rules.update_all(sport_id: nil)
+    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ]))
+    assert_equal [ 400, "sport required" ], [ response.status, error ]
     save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00", sport: "swimming" } ]))
-    assert_response :ok
-    assert_equal [ nil, nil, "swimming" ], data["rules"].map { _1["sport"] }
-    save(week: week_body(@sara, [ { start: "09:00", end: "11:00" }, { start: "17:00", end: "18:00" } ], sessionMinutes: 30))
-    assert_response :ok, "another session length keeps the undecided ones undecided"
-    assert_equal [ nil, nil, nil, nil, "swimming", "swimming" ], data["rules"].map { _1["sport"] }
+    assert_equal %w[yoga yoga swimming], data["rules"].map { _1["sport"] }
+    assert_equal 0, @provider.availability_rules.where(sport_id: nil).count + @provider.session_slots.where(sport_id: nil).count
+  end
+
+  test "someone with no sport can't be given weekly times or sessions" do
+    @owner.update!(coaches: true)
+    error = assert_raises(ApiError) { ProviderApp::SessionSport.for_session(@provider, @owner.id, nil) }
+    assert_equal [ 400, "sport required" ], [ error.status, error.message ]
   end
 
   test "a weekly group has one sport on all its days" do
@@ -159,15 +161,15 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
   test "a session on one date asks too, and tells only clients whose package is of its sport" do
     swimmer = subscriber("group", "swimming")
     subscriber("group", "football")
-    older = subscriber("group", nil)
+    older = subscriber("group", "football", sport_id: nil)
     call(:post, "/slots", slot_body(@sara))
     assert_equal [ 400, "sport required" ], [ response.status, error ]
     OutboxMessage.delete_all
     call(:get, "/slots/preview?kind=group&coachId=#{@hana.id}")
-    assert_equal 2, data["total"]
+    assert_equal 1, data["total"], "a package with no sport goes with none"
     call(:post, "/slots", slot_body(@hana))
-    assert_equal [ "swimming", 2 ], [ data["slot"]["sport"], data["notified"] ]
-    assert_equal [ swimmer.id, older.id ].sort, OutboxMessage.where(kind: "push").map { _1.payload["recipient"] }.select { _1["type"] == "client" }.map { _1["id"] }.sort
+    assert_equal [ "swimming", 1 ], [ data["slot"]["sport"], data["notified"] ]
+    assert_equal [ swimmer.id ], OutboxMessage.where(kind: "notify").map { _1.payload["to"] }.select { _1["type"] == "client" }.map { _1["id"] }.sort
   end
 
   test "a private session is booked from a package of its sport only" do
@@ -185,8 +187,6 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     slot = group_rule(@hana, "swimming").session_slots.order(:starts_at).first
     assert_equal [ "Sara" ], ProviderApp::SessionCoachChange.candidates(provider: @provider, slot: slot).map { _1[:name] }
     assert_raises(ApiError) { give_session(@provider, slot, by: @owner, to: @omar) }
-    slot.update!(sport_id: nil)
-    assert_equal %w[Omar Sara], ProviderApp::SessionCoachChange.candidates(provider: @provider, slot: slot).map { _1[:name] }
   end
 
   # ---------------------------------------------------------------- packages
@@ -239,9 +239,29 @@ class ProviderApp::SessionSportTest < ActionDispatch::IntegrationTest
     pkg = package("group", "football")
     patch_coach(@omar, %w[tennis])
     assert_response :ok
-    assert_equal [ "tennis", [ "tennis" ], nil ], [ rule.reload.sport_key, rule.session_slots.includes(:sport).map(&:sport_key).uniq, pkg.reload.sport_key ]
+    assert_equal [ "tennis", [ "tennis" ] ], [ rule.reload.sport_key, rule.session_slots.includes(:sport).map(&:sport_key).uniq ]
+    pkg.reload
+    assert_equal [ "football", true ], [ pkg.sport_key, pkg.archived_at.present? ], "nobody teaches football: the package is hidden, its sport kept"
     patch_coach(@omar, %w[football padel])
-    assert_equal [ nil, [ nil ] ], [ rule.reload.sport_key, rule.session_slots.includes(:sport).map(&:sport_key).uniq ]
+    first = sport_id("football") # football is before padel in the sports list
+    assert_equal [ first, [ first ] ], [ rule.reload.sport_id, rule.session_slots.pluck(:sport_id).uniq ],
+                 "several left: the coach's first sport by position, never empty"
+  end
+
+  test "a coach who stops one sport keeps teaching: its times and empty sessions take their first sport left" do
+    mona = member("Mona", %w[padel swimming tennis])
+    rule = group_rule(mona, "padel")
+    patch_coach(mona, %w[swimming tennis])
+    assert_response :ok
+    first = sport_id("swimming") # swimming is before tennis in the sports list
+    assert_equal [ first, [ first ] ], [ rule.reload.sport_id, rule.session_slots.pluck(:sport_id).uniq ]
+  end
+
+  test "a private package of one sport never covers a session of another, and one with no sport covers none" do
+    swimmer = subscriber("private", "swimming")
+    older = subscriber("private", "padel", sport_id: nil)
+    eligible = ->(c, sport) { ProviderApp::SessionCreate.send(:eligible, @provider, c.id, nil, Time.current, sport_id(sport)).exists? }
+    assert_equal [ true, false, false ], [ eligible.(swimmer, "swimming"), eligible.(swimmer, "padel"), eligible.(older, "swimming") ]
   end
 
   test "a gym has no sport to say" do

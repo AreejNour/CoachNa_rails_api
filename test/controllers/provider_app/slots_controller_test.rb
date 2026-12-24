@@ -2,7 +2,7 @@ require "test_helper"
 
 class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
   setup do
-    @provider = Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete")
+    @provider = give_sports(Provider.create!(name: "Test Trainer", kind: "trainer", status: "incomplete"), "swimming")
     @branch   = Branch.create!(provider: @provider, name: "Branch", status: "active")
     @gym_user = GymUser.create!(
       provider: @provider, name: "Owner", phone: "+201099881100",
@@ -22,7 +22,7 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
 
   def slot(**attrs)
     SessionSlot.create!({ provider: @provider, branch: @branch, kind: "private",
-      starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open" }.merge(attrs))
+      starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open", sport_id: sport_id("swimming") }.merge(attrs))
   end
 
   def valid_params(**overrides)
@@ -43,7 +43,7 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     past        = slot(starts_at: 2.days.ago, ends_at: 2.days.ago + 1.hour)
     other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
     ob = Branch.create!(provider: other, name: "OB", status: "active")
-    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
+    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open", sport_id: sport_id("swimming"))
 
     get "/provider/slots", headers: auth_headers, as: :json
 
@@ -201,7 +201,7 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
   test "destroy another provider's slot returns 404" do
     other = Provider.create!(name: "Other", kind: "trainer", status: "incomplete")
     ob = Branch.create!(provider: other, name: "OB", status: "active")
-    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open")
+    theirs = SessionSlot.create!(provider: other, branch: ob, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, status: "open", sport_id: sport_id("swimming"))
     delete "/provider/slots/#{theirs.id}", headers: auth_headers, as: :json
     assert_failure :not_found, "not found"
   end
@@ -295,10 +295,12 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def private_package_sub(provider, client, used: 0)
-    pkg = ProviderPackage.create!(provider: provider, name: "p", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private")
+    pkg = ProviderPackage.create!(provider: provider, name: "p", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private",
+                                 sport_id: sport_id("swimming"))
     Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id,
                          status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
-                         starts_at: 10.days.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used)
+                         starts_at: 10.days.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used,
+                         sport_id: sport_id("swimming"))
   end
 
   def make_client(name)
@@ -313,11 +315,11 @@ class ProviderApp::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "total" => 1, "package" => 1, "single" => 0 }, data)
   end
 
-  test "an academy coach CoachNa hasn't approved is told nobody will hear, and has no client to pick" do
+  test "an academy coach CoachNa rejected is told nobody will hear, and has no client to pick" do
     coach_setup
     private_package_sub(@acad, make_client("A"))
     headers = { "Authorization" => "Bearer #{@sara_token}" }
-    @sara.update!(approval_status: "waiting")
+    @sara.update!(approval_status: "rejected") # A3: a waiting coach takes clients; only a rejected one doesn't
     get "/provider/slots/preview", params: { kind: "private", audience: "mixed" }, headers: headers
     assert_equal({ "total" => 0, "package" => 0, "single" => 0, "hidden" => true }, data)
     get "/provider/slots/private_clients", params: { audience: "mixed" }, headers: headers

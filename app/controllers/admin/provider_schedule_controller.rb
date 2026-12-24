@@ -5,6 +5,9 @@ module Admin
     WEEKDAYS = %w[Sunday Monday Tuesday Wednesday Thursday Friday Saturday].freeze
     AUDIENCE_LABELS = { "mixed" => "Mixed", "women" => "Women only", "men" => "Men only", "kids" => "Kids" }.freeze
     KIND_LABELS = { "private" => "Private", "group" => "Group" }.freeze
+    # D1: the form's "Who is it for" choices; women is split into the group and the whole pool. [value, label, audience offered].
+    AUDIENCE_CHOICES = [ %w[mixed Mixed mixed], [ "women", "Women-only group", "women" ], [ WeeklyTimeInputValidator::WOMEN_POOL, "Women-only pool", "women" ],
+                         [ "men", "Men only", "men" ], %w[kids Kids kids] ].freeze
 
     INVALID = "Check the values: start before end, group capacity 1 or more, note up to " \
               "#{WeeklyTimeInputValidator::NOTE_MAX} characters.".freeze
@@ -17,6 +20,8 @@ module Admin
       member_seats: "Kept seats must be a whole number, 0 or more.",
       audience: "Choose who the slot is for.",
       sport: "Choose a sport from the list.",
+      whole_place: ProviderApp::PlaceFacts::WHOLE_PLACE_NOT_WOMEN,
+      covered: ProviderApp::PlaceFacts::COVERED_NOT_SWIMMING,
       note: "The note can be up to #{WeeklyTimeInputValidator::NOTE_MAX} characters."
     }.freeze
     NOT_AT_BRANCH = "This coach doesn't work at that branch. Tick the branch under Coaches first.".freeze
@@ -29,15 +34,17 @@ module Admin
 
     before_action :load_provider
     before_action :load_rule, only: %i[edit update destroy publish unpublish]
+    before_action :not_academy_wide, except: %i[index]
 
-    helper_method :weekday_label, :audience_label, :kind_label
+    helper_method :weekday_label, :audience_label, :kind_label, :rule_audience_label, :swimming_place?
 
     def index
       @branches = @provider.branches.active.order(:created_at).to_a
       @filter_branch = @branches.find { |b| b.id == params[:branch] } if @provider.kind == "academy"
       rules = @provider.availability_rules.includes(:branch, :sport).order(:weekday, :start_time).to_a
       rules = rules.select { |r| r.branch_id == @filter_branch.id } if @filter_branch
-      @sections = @provider.kind == "academy" ? academy_sections(rules) : branch_sections(rules)
+      # A4: per branch or per academy the times have no coach: shown by branch.
+      @sections = @provider.kind == "academy" && @provider.schedule_by == "coach" ? academy_sections(rules) : branch_sections(rules)
     end
 
     def new
@@ -56,9 +63,12 @@ module Admin
 
     def edit
       r = @rule
-      @form = { branch_id: r.branch_id, coach_id: r.coach_id.to_s, weekday: r.weekday.to_s,
+      # The form names the owner "" (A4: their own times carry their id).
+      @form = { branch_id: r.branch_id, coach_id: (r.coach_id == @provider.owner&.id ? "" : r.coach_id.to_s), weekday: r.weekday.to_s,
                 start_time: r.start_time.strftime("%H:%M"), end_time: r.end_time.strftime("%H:%M"), kind: r.kind,
-                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: r.audience, sport: r.sport_key, note: r.note, published: r.published ? "1" : "0" }
+                capacity: r.capacity.to_s, member_seats: (r.member_seats.to_s if r.kind == "group"), audience: (ProviderApp::PlaceFacts.of(r)[:whole_place] ? WeeklyTimeInputValidator::WOMEN_POOL : r.audience), sport: r.sport_key, note: r.note, published: r.published ? "1" : "0",
+                covered: ProviderApp::PlaceFacts.of(r)[:covered] ? "1" : "0",
+                **(ProviderApp::OpenTimes.ready? ? { at_once: r.at_once.to_s, client_chooses: (r.kinds.size > 1 ? "1" : "0"), open_audiences: (r.audiences.size > 1 ? r.audiences : []) } : {}) }
     end
 
     def update
@@ -99,6 +109,30 @@ module Admin
     def audience_label(value) = AUDIENCE_LABELS.fetch(value, value.to_s.humanize)
     def kind_label(value) = KIND_LABELS.fetch(value, value.to_s.humanize)
 
+    # D1: the list says which women-only kind a time is, and a covered pool.
+    def rule_audience_label(rule)
+      facts = ProviderApp::PlaceFacts.of(rule)
+      label = rule.audience == "women" ? (facts[:whole_place] ? "Women-only pool" : "Women-only group") : audience_label(rule.audience)
+      label = open_label(rule) || label
+      facts[:covered] ? "#{label} · Covered pool" : label
+    end
+
+    # C: what an open time leaves to its first bookings (kinds, audiences), its group size, and how many run at once; nil for a
+    # fixed time with one at once.
+    def open_label(rule)
+      return unless rule.has_attribute?(:kinds) && (rule.open? || rule.at_once > 1)
+
+      parts = []
+      parts << "Client chooses#{" (group of #{rule.group_size})" if rule.group_size}" if rule.kinds.size > 1
+      parts << "First booking decides: #{rule.audiences.map { audience_label(_1) }.join(" / ")}" if rule.audiences.size > 1
+      parts << (rule.audiences.size > 1 ? nil : audience_label(rule.audiences.first))
+      parts << "#{rule.at_once} at once" if rule.at_once > 1
+      parts.compact.join(" · ")
+    end
+
+    # The Covered pool box is offered where swimming is one of the place's sports.
+    def swimming_place? = Sport.where(id: ProviderApp::SessionSport.package_choices(@provider)).exists?(key: ProviderApp::PlaceFacts::SWIMMING)
+
     def load_provider
       @provider = Provider.find(params[:provider_id])
       Admin::ProviderEditing.check!(@provider)
@@ -113,6 +147,13 @@ module Admin
 
     def slot_not_found = redirect_to(admin_provider_path(@provider), alert: SLOT_NOT_FOUND)
 
+    # A4 (lead's ruling 2026-12-23): an academy-wide timetable is one linked copy per branch, changed together from the coach app's
+    # academy-wide save; changing one copy here would split it.
+    ACADEMY_WIDE = "This academy has one timetable for every branch: change it in the coach app.".freeze
+    def not_academy_wide
+      redirect_to admin_provider_schedule_path(@provider), alert: ACADEMY_WIDE if @provider.kind == "academy" && @provider.schedule_by == "academy"
+    end
+
     def change(action, input: nil) = ChangeWeeklyTimeOrchestrator.call(provider: @provider, action: action, time: @rule, input: input)
 
     # Without a form to show it on: removed, or changed again and again, by someone else meanwhile.
@@ -126,10 +167,12 @@ module Admin
     def form_params
       raw = params[:rule]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :sport, :note, :published)
+        .permit(:branch_id, :coach_id, :weekday, :start_time, :end_time, :kind, :capacity, :member_seats, :audience, :sport, :note, :published, :covered,
+                :at_once, :client_chooses, open_audiences: []) # C: the open part, sent once migration 0134 is in
     end
 
-    def form_input = WeeklyTimeInputValidator.call!(form_params, academy: @provider.kind == "academy")
+    # A4: only an academy timetabled per coach chooses a coach on a weekly time.
+    def form_input = WeeklyTimeInputValidator.call!(form_params, academy: @provider.kind == "academy" && @provider.schedule_by == "coach")
 
     def heads_up(saved)
       other = saved.other_time
@@ -168,7 +211,7 @@ module Admin
       owner = @provider.gym_users.owner.first
       coaches = @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a
       shown = coaches.to_set(&:id)
-      owner_rules = ->(r) { r.coach_id.nil? || r.coach_id == owner&.id }
+      owner_rules = ->(r) { r.coach_id == owner&.id } # A4: no coach is nobody's at an academy
       sections = coaches.map do |member|
         mine = member.is_owner ? rules.select(&owner_rules) : rules.select { |r| r.coach_id == member.id }
         { title: member.is_owner ? "#{member.name} (owner)" : member.name, name: member.name, rules: mine,

@@ -53,7 +53,7 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Swimming"
   end
 
-  test "a package asks for its sport, and one without is marked" do
+  test "a package asks for its sport" do
     form = { name: "Four", session_count: "4", booking_type: "group", duration_days: "30", price_egp: "500" }
     post admin_provider_packages_path(@provider), params: { package: form }
     assert_includes response.body, "Choose the sport of this package"
@@ -62,9 +62,6 @@ class Admin::ProviderSportTest < ActionDispatch::IntegrationTest
     assert_equal "yoga", pkg.sport_key
     patch admin_provider_package_path(@provider, pkg), params: { package: form.merge(sport: "swimming") }
     assert_equal "swimming", pkg.reload.sport_key
-    pkg.update!(sport_id: nil)
-    get admin_provider_path(@provider)
-    assert_includes response.body, "Not chosen"
   end
 
   test "nothing is asked when there is one sport" do

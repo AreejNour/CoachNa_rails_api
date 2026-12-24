@@ -209,13 +209,13 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     branch = @academy.branch
     add_coach
     coach = GymUser.find(data["coach"]["id"])
-    rule = AvailabilityRule.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
                                     weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
-    open_slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, rule_id: rule.id, kind: "private",
+    open_slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach.id, rule_id: rule.id, kind: "private",
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
-    one_off = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+    one_off = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
                                   starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1)
-    booked = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
+    booked = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach.id, kind: "private",
                                  starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
 
     delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
@@ -310,7 +310,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   test "un-assigning a branch with a weekly rule there is 409" do
     two_branches
     coach = make_coach(branches: [ @main ])
-    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5)
 
     patch_coach(coach, { branchIds: [ @zayed.id ] })
@@ -322,7 +322,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   test "un-assigning a branch with only a future booked one-off slot is 409" do
     two_branches
     coach = make_coach(branches: [ @main ])
-    SessionSlot.create!(provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.from_now,
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.from_now,
                         ends_at: 2.days.from_now + 1.hour, capacity: 5, booked_count: 1)
 
     patch_coach(coach, { branchIds: [ @zayed.id ] })
@@ -334,7 +334,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   test "un-assigning a branch with only past slots is fine" do
     two_branches
     coach = make_coach(branches: [ @main ])
-    SessionSlot.create!(provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.ago,
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", starts_at: 2.days.ago,
                         ends_at: 2.days.ago + 1.hour, capacity: 5, booked_count: 1)
 
     patch_coach(coach, { branchIds: [ @zayed.id ] })
@@ -357,7 +357,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
     two_branches
     coach = make_coach(branches: [ @main ])
     coach.update!(phone: "+201011112222")
-    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5)
     delete "/provider/coaches/#{coach.id}", headers: headers, as: :json
     assert_response :ok
@@ -372,7 +372,7 @@ class ProviderApp::CoachesControllerTest < ActionDispatch::IntegrationTest
   test "patch with an uppercased branch id is a no-op" do
     two_branches
     coach = make_coach(branches: [ @main ])
-    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5)
 
     patch_coach(coach, { branchIds: [ @main.id.upcase ] })

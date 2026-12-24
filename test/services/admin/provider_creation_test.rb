@@ -81,6 +81,18 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal true, provider.owner.invite_sms_sent
   end
 
+  test "an invite that cannot be queued still creates the account, reported as not sent" do
+    original = Notify.method(:call!)
+    Notify.define_singleton_method(:call!) { |**| raise ActiveRecord::StatementInvalid, "boom" }
+    provider = Admin::ProviderCreation.call(admin: @admin, params: params)
+
+    assert_equal "approved", provider.reload.status
+    assert_equal false, provider.owner.invite_sms_sent
+    assert_equal false, ProviderApp::OwnerInvite.deliver(provider)
+  ensure
+    Notify.define_singleton_method(:call!, original)
+  end
+
   test "an academy owner has their own name; a private coach owner takes the account name" do
     academy = Admin::ProviderCreation.call(admin: @admin, params: academy_params)
     assert_equal "Hany Fahmy", academy.owner.name

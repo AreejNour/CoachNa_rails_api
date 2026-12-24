@@ -34,7 +34,7 @@
             <td>
               <%= link_to admin_provider_session_path(@provider, s[:slotId]) do %><strong><%= cairo(starts).strftime("%a %-d %b") %></strong><br>
               <%= cairo(starts).strftime("%H:%M") %>–<%= cairo(ends).strftime("%H:%M") %><% end %>
-              <small>· <%= s[:kind] == "group" ? "Group" : "Private" %></small>
+              <small>· <%= kind_text(s[:kind]) %></small>
             </td>
             <td><%= s[:branch][:name] %><%= " · #{s[:coach][:name]}" if s[:coach] %></td>
             <td>

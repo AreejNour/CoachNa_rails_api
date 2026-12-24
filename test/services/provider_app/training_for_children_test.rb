@@ -10,10 +10,11 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     @owner = GymUser.create!(provider: @provider, name: "Omar", phone: "+201088800001", password_hash: HASH, is_owner: true, status: "active")
     @branch = Branch.create!(provider: @provider, name: "Maadi", status: "active", gender_policy: "mixed", working_hours: {})
     CoachBranch.create!(gym_user: @owner, branch: @branch)
+    give_sports(@owner, "swimming")
     @parent = Client.create!(phone: "+201088800002", password_hash: HASH, full_name: "Sara Ali", email: "sara@example.com")
     @youssef = child("Youssef", "male", 8, allergies: [ "peanuts" ], coach_note: "Inhaler in bag")
     @layan = child("Layan", "female", 12)
-    @private = ProviderPackage.create!(provider: @provider, name: "Private", duration_days: 30, price_piastres: 80_000,
+    @private = ProviderPackage.create!(sport_id: sport_id("swimming"), provider: @provider, name: "Private", duration_days: 30, price_piastres: 80_000,
                                        session_count: 8, booking_type: "private")
   end
 
@@ -23,12 +24,15 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
 
   def sub(child: nil, used: 0)
     Subscription.create!(client: @parent, child: child, partner_type: "training", provider_id: @provider.id,
-                         provider_package_id: @private.id, status: "active", price_piastres: 80_000, commission_percent: 10,
+                         provider_package_id: @private.id, sport_id: @private.sport_id, status: "active", price_piastres: 80_000, commission_percent: 10,
                          commission_piastres: 8_000, starts_at: 1.day.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used)
   end
 
-  # Reloaded: a refused SessionCreate leaves its unsaved slot on the object, and update! would save it.
-  def ages(min, max) = @provider.reload.update!(child_min_age: min, child_max_age: max)
+  # B: the place's one age range for all sports (nil = no rules: kids sessions only), private and group, with adults unless said.
+  def ages(min, max, with_adults: true)
+    ProviderAgeRule.where(provider_id: @provider.id).delete_all
+    ProviderAgeRule.create!(provider: @provider, min_age: min, max_age: max, private_ok: true, group_ok: true, with_adults_ok: with_adults) if min
+  end
   def names(audience) = SVC.private_clients(provider: @provider, audience: audience).map { _1[:name] }
   def told(audience) = SVC.told(provider: @provider, kind: "private", audience: audience).map { _1[:client_id] }
 
@@ -36,7 +40,8 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     starts = 2.days.from_now.change(usec: 0)
     ProviderApp::SessionCreate.call(
       provider: @provider, created_by: @owner, client_id: person,
-      attrs: { branch_id: @branch.id, coach_id: nil, kind: "private", starts_at: starts, ends_at: starts + 1.hour, capacity: 1, audience: audience }
+      attrs: { branch_id: @branch.id, coach_id: nil, kind: "private", starts_at: starts, ends_at: starts + 1.hour, capacity: 1, audience: audience,
+               sport_id: sport_id("swimming") }
     )
   end
 
@@ -55,7 +60,7 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     assert_equal [ @parent.id, "#{@parent.id}:#{@youssef.id}" ], list.map { _1[:id] }
   end
 
-  test "a child suits a kids session, and other sessions only within the provider's ages" do
+  test "a child suits a kids session, and other sessions only within an age range that allows sessions with adults" do
     sub(child: @youssef)
     sub(child: @layan)
     assert_equal [ "Layan (Sara Ali)", "Youssef (Sara Ali)" ], names("kids")
@@ -70,6 +75,10 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
 
     ages(5, 10)
     assert_equal [ "Youssef (Sara Ali)" ], names("kids")
+
+    ages(5, 14, with_adults: false)
+    assert_empty names("mixed")
+    assert_equal [ "Layan (Sara Ali)", "Youssef (Sara Ali)" ], names("kids")
   end
 
   test "booking a child draws from the child's package and tells the parent" do
@@ -80,9 +89,9 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     assert_equal [ @youssef.id, his.id, @parent.id ], [ booking.child_id, booking.subscription_id, booking.client_id ]
     assert_equal [ 0, 1 ], [ mine.reload.sessions_used, his.reload.sessions_used ]
     assert_equal "Youssef", result[:booked_name]
-    push = OutboxMessage.order(:created_at).last.payload
-    assert_equal @parent.id, push.dig("recipient", "id")
-    assert_equal "Omar booked Youssef a private session", push.dig("title", "en")
+    # Told through Notify (Task 12b); Node names the child from the booking ("Omar booked Youssef a private session").
+    told = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "session.booked_by_staff.client" }.sole
+    assert_equal [ @parent.id, { "bookingId" => booking.id } ], [ told.dig("to", "id"), told["refs"] ]
   end
 
   test "a child without a package, too old, deleted or of another family cannot be booked" do
@@ -137,14 +146,15 @@ class ProviderApp::TrainingForChildrenTest < ActiveSupport::TestCase
     assert_equal @youssef.id, Booking.find(req.reload.new_booking_id).child_id
   end
 
-  test "ages must be a full range from 1 to 17" do
+  test "an age range is whole years from 1 to 17, the youngest first" do
     [ [ 5, nil ], [ nil, 5 ], [ 0, 5 ], [ 5, 18 ], [ 9, 8 ] ].each do |min, max|
-      @provider.assign_attributes(child_min_age: min, child_max_age: max)
-      assert_not @provider.valid?, "#{min.inspect}-#{max.inspect}"
+      assert_raises(ActiveRecord::NotNullViolation, ActiveRecord::StatementInvalid, "#{min.inspect}-#{max.inspect}") do
+        ProviderAgeRule.transaction(requires_new: true) do
+          ProviderAgeRule.create!(provider: @provider, min_age: min, max_age: max, private_ok: true, group_ok: true)
+        end
+      end
     end
     ages(8, 8)
-    assert_equal({ min: 8, max: 8 }, @provider.child_ages)
-    ages(nil, nil)
-    assert_nil @provider.child_ages
+    assert_equal [ [ 8, 8 ] ], ProviderAgeRule.where(provider_id: @provider.id).pluck(:min_age, :max_age)
   end
 end

@@ -28,11 +28,12 @@ module ProviderApp
       LEFT JOIN LATERAL (SELECT name FROM branches WHERE id = s.branch_id OFFSET 0) br ON true
     SQL
 
-    # As CoachCalendar.slots: standing, open, the coach's (the owner is both no coach and their own id), not the session itself.
+    # As CoachCalendar.slots: standing, open, the coach's (the owner is both no coach and their own id, except at an academy, where
+    # no coach is nobody yet, A4), not the session itself.
     CALENDAR_SQL = <<~SQL.freeze
       SELECT s.*, s.xmin::text AS version, br.name AS branch_name,
              (s.kind = 'private' AND s.starts_at = :starts_at AND s.ends_at = :ends_at AND s.closed_at IS NULL AND s.booked_count < s.capacity
-               AND (CAST(:sport_id AS uuid) IS NULL OR s.sport_id IS NULL OR s.sport_id = CAST(:sport_id AS uuid))) AS target
+               AND (CAST(:sport_id AS uuid) IS NULL OR s.sport_id = CAST(:sport_id AS uuid))) AS target
       FROM session_slots s
       LEFT JOIN LATERAL (SELECT name FROM branches WHERE id = s.branch_id OFFSET 0) br ON true
       WHERE s.provider_id = :provider_id AND s.status = 'open' AND (s.closed_at IS NULL OR s.booked_count > 0) AND s.id <> :session_id
@@ -48,7 +49,7 @@ module ProviderApp
 
         request, session = JSON.parse(row["request"]), JSON.parse(row["session"])
         owner_id = row["owner_id"]
-        owner_coach = session["coach_id"].nil? || session["coach_id"] == owner_id
+        owner_coach = row["provider_kind"] != "academy" && (session["coach_id"].nil? || session["coach_id"] == owner_id)
         calendar = rows(CALENDAR_SQL, provider_id: provider_id, session_id: session["id"], starts_at: request["starts_at"], ends_at: request["ends_at"],
                                       sport_id: session["sport_id"], owner_coach: owner_coach, coach_ids: uuid_list([ session["coach_id"], (owner_id if owner_coach) ]))
         Loaded.new(request: request, booking: JSON.parse(row["booking"]), session: session, subscription: row["subscription"] && JSON.parse(row["subscription"]),

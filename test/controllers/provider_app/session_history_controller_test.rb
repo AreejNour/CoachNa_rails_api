@@ -18,7 +18,7 @@ class ProviderApp::SessionHistoryControllerTest < ActionDispatch::IntegrationTes
   # A session that has started was marked finished (at its start): history lists finished or cancelled sessions.
   def slot(at, coach: nil, branch: @main, kind: "group", client: "Mona Ali", booking: {}, **more)
     finished = at <= Time.current ? { finished_at: at, finished_by: "coach" } : {}
-    slot = SessionSlot.create!(provider: @academy, branch: branch, coach_id: coach&.id, kind: kind, starts_at: at,
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: coach&.id, kind: kind, starts_at: at,
                                ends_at: at + 1.hour, capacity: 10, **finished, **more)
     book(slot, client, **booking) if client
     slot
@@ -75,7 +75,7 @@ class ProviderApp::SessionHistoryControllerTest < ActionDispatch::IntegrationTes
 
   test "filters by coach, branch, sport, type and dates" do
     a = slot(2.days.ago, coach: @sara, sport_id: sport_id("swimming"))
-    b = slot(3.days.ago, branch: @zayed, kind: "private", sport_id: sport_id("fitness"))
+    b = slot(3.days.ago, coach: @owner, branch: @zayed, kind: "private", sport_id: sport_id("fitness")) # the owner's own carry their id (A4)
     { { coachId: @sara.id } => [ a ], { coachId: @owner.id } => [ b ], { branchId: @zayed.id } => [ b ], { sport: "swimming" } => [ a ],
       { kind: "private" } => [ b ], { from: 60.hours.ago.iso8601 } => [ a ], { to: 60.hours.ago.iso8601 } => [ b ] }.each do |query, want|
       history(query)

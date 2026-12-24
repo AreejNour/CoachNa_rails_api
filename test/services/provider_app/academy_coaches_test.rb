@@ -1,8 +1,11 @@
 require "test_helper"
+require "support/documents_mark"
 
 class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
   Service = ProviderApp::AcademyCoaches
+
+  include DocumentsMark
 
   setup do
     @academy = give_sports(Provider.create!(name: "Acad", kind: "academy", status: "approved"), :swimming, :tennis, :football, :yoga)
@@ -157,7 +160,7 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   test "update refuses un-assigning a branch where the coach has a published rule" do
     zayed = Branch.create!(provider: @academy, name: "Zayed", status: "active")
     coach = add(branch_ids: [ @main.id ])
-    AvailabilityRule.create!(provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5, published: true)
 
     assert_api_error(409, "coach has slots at this branch") { Service.update!(@academy, coach, branch_ids: [ zayed.id ]) }
@@ -178,11 +181,11 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
   test "remove stops future sessions but keeps booked ones" do
     coach = add
     token = ProviderApp::RefreshTokens.issue(coach.id)
-    rule = AvailabilityRule.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
                                     weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
-    open_slot = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
+    open_slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, rule_id: rule.id, kind: "private",
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
-    booked = SessionSlot.create!(provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
+    booked = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @main, coach_id: coach.id, kind: "private",
                                  starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
 
     assert_nil Service.remove!(@academy, coach)
@@ -275,5 +278,41 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
     assert_equal({ "v" => 1, "type" => "invite.coach", "channels" => [ "whatsapp" ], "to" => { "type" => "provider", "id" => coach.id },
                    "refs" => { "gymUserId" => coach.id }, "facts" => {} }, row.payload)
     assert_equal true, coach.invite_sms_sent
+  end
+
+  # A3 Task 3, paths 5-7: adding, editing and starting over refresh the academy's saved mark.
+  test "removed holder added again starts over and closes sport" do
+    sara = add
+    swim_set!(sara)
+    refresh_mark!(@academy.id)
+    assert swim_mark(@academy)
+    sara.update_columns(status: "removed")
+    refresh_mark!(@academy.id)
+    ProviderSport.where(provider_id: @academy.id).update_all(documents_approved: true) # stale on purpose: the add puts it right
+    add
+    assert_empty SportDocumentFile.where(gym_user_id: sara.id)
+    assert_equal "waiting", sara.reload.approval_status
+    assert_not swim_mark(@academy)
+  end
+
+  test "holder stops teaching sport closes it" do
+    sara = add
+    swim_set!(sara)
+    refresh_mark!(@academy.id)
+    assert swim_mark(@academy)
+    Service.update!(@academy, sara, sports: %w[tennis])
+    assert_not swim_mark(@academy)
+    Service.update!(@academy, sara, sports: %w[tennis swimming])
+    assert swim_mark(@academy), "teaching it again with the approved files kept"
+  end
+
+  test "owner stops coaching closes owners set when shown" do
+    @owner.update!(coaches: true)
+    give_sports(@owner, :swimming) # approved: the owner gets the approved cards (test_helper)
+    refresh_mark!(@academy.id)
+    assert swim_mark(@academy)
+    Service.update!(@academy, @owner, coaches: false)
+    assert_not swim_mark(@academy)
+    assert_equal academy_set_approved_a(@academy.id, sport_id("swimming")), swim_mark(@academy)
   end
 end

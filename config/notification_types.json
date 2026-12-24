@@ -65,6 +65,25 @@
       "provider"
     ]
   },
+  "academy_coach.left": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "name": {
+        "type": "string"
+      }
+    },
+    "refs": {
+      "coachId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
   "academy_coach.rejected": {
     "channels": [
       "in_app",
@@ -189,11 +208,10 @@
       "choose": {
         "type": "boolean"
       },
-      "leftBranchName": {
-        "optional": true,
-        "type": "string"
+      "coachChanged": {
+        "type": "boolean"
       },
-      "newCoachName": {
+      "leftBranchName": {
         "optional": true,
         "type": "string"
       },
@@ -247,6 +265,25 @@
       "provider"
     ]
   },
+  "client.left": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "sessions": {
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "clientId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
   "invite.coach": {
     "channels": [
       "whatsapp"
@@ -273,6 +310,115 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "payment.failed.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.failed_schedule.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.failed_single.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.paid.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.paid_schedule.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "booked": {
+        "type": "integer"
+      },
+      "toSchedule": {
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.paid_single.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "filledUp": {
+        "type": "boolean"
+      },
+      "startsAt": {
+        "optional": true,
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "bookedSlotId": {
+        "optional": true,
+        "type": "uuid"
+      },
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   },
   "payment.timed_out.client": {
@@ -303,6 +449,25 @@
     "facts": {},
     "refs": {
       "subscriptionId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "payment.to_refund.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "amountPiastres": {
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "paymentId": {
         "type": "uuid"
       }
     },
@@ -345,6 +510,29 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "place.closed": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "providerName": {
+        "optional": true,
+        "type": "string"
+      },
+      "sessionsCancelled": {
+        "type": "boolean"
+      }
+    },
+    "refs": {
+      "providerId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   },
   "place.deactivated": {
@@ -545,6 +733,30 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "refund.training.client": {
+    "channels": [
+      "in_app",
+      "push",
+      "email"
+    ],
+    "facts": {
+      "amountPiastres": {
+        "type": "integer"
+      },
+      "ended": {
+        "optional": true,
+        "type": "integer"
+      }
+    },
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   },
   "replacement.accepted.client": {
@@ -975,7 +1187,6 @@
         "type": "object"
       },
       "reason": {
-        "max": 600,
         "min": 1,
         "optional": true,
         "type": "string"
@@ -1102,6 +1313,107 @@
       "provider"
     ]
   },
+  "review.branch.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "branchReviewId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "review.training.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "trainingReviewId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "sale.booking.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "sessions": {
+        "type": "integer"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "sale.package.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "sale.session.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      },
+      "withCoach": {
+        "type": "boolean"
+      }
+    },
+    "refs": {
+      "paymentId": {
+        "type": "uuid"
+      },
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
   "seat_wait.open.client": {
     "channels": [
       "in_app",
@@ -1204,8 +1516,7 @@
     "channels": [
       "in_app",
       "push",
-      "email",
-      "whatsapp"
+      "email"
     ],
     "facts": {
       "chooseInstead": {
@@ -1261,8 +1572,7 @@
   },
   "session.cancelled.closed": {
     "channels": [
-      "email",
-      "whatsapp"
+      "email"
     ],
     "facts": {
       "branchName": {
@@ -1344,8 +1654,7 @@
     "channels": [
       "in_app",
       "push",
-      "email",
-      "whatsapp"
+      "email"
     ],
     "facts": {
       "note": {
@@ -1446,8 +1755,7 @@
     "channels": [
       "in_app",
       "push",
-      "email",
-      "whatsapp"
+      "email"
     ],
     "facts": {
       "branchId": {
@@ -1517,6 +1825,87 @@
       "provider"
     ]
   },
+  "session.finish_reminder.staff": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "coachId": {
+        "type": "uuid"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.finished.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {},
+    "refs": {
+      "bookingId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
+    ]
+  },
+  "session.needs_coach": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "startsAt": {
+        "type": "iso_time"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
+  "session.needs_coach_reminder": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "stage": {
+        "type": "integer"
+      },
+      "startsAt": {
+        "type": "iso_time"
+      },
+      "today": {
+        "type": "boolean"
+      }
+    },
+    "refs": {
+      "slotId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "provider"
+    ]
+  },
   "session.new.client": {
     "channels": [
       "in_app",
@@ -1544,8 +1933,7 @@
     "channels": [
       "in_app",
       "push",
-      "email",
-      "whatsapp"
+      "email"
     ],
     "facts": {
       "branchId": {
@@ -1791,6 +2179,30 @@
     },
     "to": [
       "provider"
+    ]
+  },
+  "support.reply.client": {
+    "channels": [
+      "in_app",
+      "push"
+    ],
+    "facts": {
+      "event": {
+        "type": "enum",
+        "values": [
+          "reply",
+          "resolved",
+          "closed"
+        ]
+      }
+    },
+    "refs": {
+      "ticketId": {
+        "type": "uuid"
+      }
+    },
+    "to": [
+      "client"
     ]
   }
 }

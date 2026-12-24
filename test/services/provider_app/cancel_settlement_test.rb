@@ -12,7 +12,7 @@ class ProviderApp::CancelSettlementTest < ActiveSupport::TestCase
     @branch = Branch.create!(provider: @provider, name: "Main", status: "active")
     @owner = GymUser.create!(provider: @provider, name: "Owner", phone: "+201012370099", password_hash: HASH, is_owner: true, status: "active")
     coach = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, status: "active")
-    @slot = SessionSlot.create!(provider: @provider, branch: @branch, coach_id: coach.id, kind: "private", starts_at: 3.days.from_now,
+    @slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, coach_id: coach.id, kind: "private", starts_at: 3.days.from_now,
                                 ends_at: 3.days.from_now + 1.hour, capacity: 3)
     @seq = 0
     @admin = AdminUser.create!(email: "admin@coachna.app", name: "Admin", password: "Secret123")

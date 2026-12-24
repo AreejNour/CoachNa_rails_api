@@ -1,7 +1,8 @@
 module ProviderApp
   # One session as the coach app and the admin's pages show it: with who booked it (first names only) and the client's
   # attendance mark, who cancelled, and who left or switched after a change. Reads only what is already loaded.
-  # `owner` stands in for the coach of a session that has none.
+  # `owner` stands in for the coach of a session that has none (SessionList.stand_in: nobody at an academy, A4). `coachToBeChosen`:
+  # it has no coach yet, the academy will choose one.
   module SessionRowDto
     def self.call(slot, owner)
       coach = slot.coach || owner
@@ -14,6 +15,7 @@ module ProviderApp
         status: slot.shown_status,
         closed: slot.closed?, # takes no new bookings; whoever is in it stays
         audience: slot.audience,
+        **PlaceFacts.json(slot), # wholePlace, covered (D1)
         sport: slot.sport_key,
         capacity: slot.capacity,
         # Seats the weekly group keeps for the coach's own members, outside `capacity`.
@@ -21,6 +23,7 @@ module ProviderApp
         bookedCount: slot.booked_count,
         branch: { id: slot.branch.id, name: slot.branch.name },
         coach: coach && { id: coach.id, name: coach.name, removed: coach.status == "removed" },
+        coachToBeChosen: coach.nil?,
         cancelledAt: slot.cancelled_at&.iso8601,
         cancelReason: slot.cancel_reason,
         rescheduledFrom: slot.rescheduled_from&.iso8601,
@@ -34,6 +37,7 @@ module ProviderApp
         finished: !slot.finished_at.nil?,
         finishedAt: slot.finished_at&.iso8601,
         finishedBy: slot.finished_by,
+        **open_json(slot),
         # Clients who cancelled themselves (additive; not in `bookings`): open slots, and slots Node closed when a
         # replacement was accepted (no slot-level canceller). Never on a slot staff cancelled.
         clientCancels: client_cancels(slot),
@@ -75,6 +79,25 @@ module ProviderApp
       { startsAt: slot.starts_at.iso8601, branchName: slot.branch.name, coachName: (slot.coach || owner)&.name }
     end
 
-    private_class_method :client_cancels, :replacement_json, :former, :switched_json
+    # C (migration 0134): `kind` and `audience` are null while the session is undecided. `decided`; `openTime`: its weekly time
+    # leaves something open (the owner may reopen it when empty); `place`: which of the sessions at once at that start;
+    # `decidedBy`: the first name of whom the deciding booking was for (the child's for a child), null when unknown or when that
+    # booking has left (ruling: the first booking made since the decision that is still in it, booked or paying).
+    def self.open_json(slot)
+      return {} unless slot.has_attribute?(:decided_at)
+
+      { decided: !slot.kind.nil?, openTime: slot.rule&.open? || false, place: slot.place, decidedAt: slot.decided_at&.iso8601,
+        decidedBy: decided_by(slot) }
+    end
+
+    # Public: SlotJson gives it too when the slot's bookings are loaded.
+    def self.decided_by(slot)
+      return if slot.kind.nil? || slot.decided_at.nil? || !slot.rule&.open?
+
+      first = slot.bookings.select { _1.created_at && _1.created_at >= slot.decided_at - 1.minute }.min_by { [ _1.created_at, _1.id ] }
+      ProviderApp::Attendee.first_name(first) if first && %w[booked pending_payment].include?(first.status)
+    end
+
+    private_class_method :client_cancels, :replacement_json, :former, :switched_json, :open_json
   end
 end

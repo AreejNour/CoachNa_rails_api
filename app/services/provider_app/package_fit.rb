@@ -21,16 +21,15 @@ module ProviderApp
 
     # What a fit check reads from the database, loaded once per provider (two queries) and shared by
     # every package checked: active branches as [id, name] by name, and published rules at them as
-    # [branch_id, kind, weekday, audience, sport_id].
+    # [branch_id, kinds, weekday, audiences, sport_id]. C: an open time allows several kinds and audiences (coaches_api
+    # package-fit.ts); before migration 0134 each is the time's one kind and audience.
     Context = Struct.new(:branches, :rules)
 
     def self.context(provider)
       active = provider.branches.active
-      Context.new(
-        active.order(:name, :id).pluck(:id, :name),
-        provider.availability_rules.where(published: true, branch_id: active.select(:id))
-                .pluck(:branch_id, :kind, :weekday, :audience, :sport_id)
-      )
+      columns = OpenTimes.ready? ? %i[branch_id kinds weekday audiences sport_id] : %i[branch_id kind weekday audience sport_id]
+      rules = provider.availability_rules.where(published: true, branch_id: active.select(:id)).pluck(*columns)
+      Context.new(active.order(:name, :id).pluck(:id, :name), rules.map { |id, kinds, day, audiences, sport| [ id, Array(kinds), day, Array(audiences), sport ] })
     end
 
     # Who can attend a class of each audience: a client belongs to one of these groups, so the sessions
@@ -38,20 +37,21 @@ module ProviderApp
     CLIENT_GROUPS = [ %w[women mixed], %w[men mixed], %w[kids] ].freeze
 
     # The most sessions one client can attend, as the best of the client groups. rows are
-    # [weekday, audience] of one branch's rules of the package's type.
+    # [weekday, audiences] of one branch's rules of the package's type (C: an open time counts for every group one of its
+    # audiences is for).
     def self.best_for_a_client(rows, duration_days)
       CLIENT_GROUPS.map do |audiences|
-        max_sessions(rows.select { audiences.include?(_2) }.map(&:first), duration_days)
+        max_sessions(rows.select { |_, theirs| theirs.intersect?(audiences) }.map(&:first), duration_days)
       end.max
     end
     private_class_method :best_for_a_client
 
-    # `sport`: the package's sport id (nil goes with every sport).
+    # `sport`: the package's sport id; only weekly times of that sport count.
     def self.call(provider:, session_count:, booking_type:, duration_days:, sport: nil, context: nil)
       context ||= context(provider)
       weekdays = Hash.new { |h, k| h[k] = [] }
-      context.rules.each do |branch_id, kind, weekday, audience, rule_sport|
-        weekdays[branch_id] << [ weekday, audience ] if kind == booking_type && SessionSport.same?(rule_sport, sport)
+      context.rules.each do |branch_id, kinds, weekday, audiences, rule_sport|
+        weekdays[branch_id] << [ weekday, audiences ] if kinds.include?(booking_type) && SessionSport.same?(rule_sport, sport)
       end
 
       branches = []

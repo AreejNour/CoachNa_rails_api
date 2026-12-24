@@ -36,7 +36,8 @@ class ProviderApp::AcceptReplacementOrchestratorTest < ActiveSupport::TestCase
     subs = Subscription.where(provider_id: @academy.id).map { _1.attributes.slice("id", "status", "ends_at", "sessions_used") }
     payments = Payment.where(client_id: @client.id).map { _1.attributes.slice("id", "status", "refund_needed_at") }
     notes = Notification.all.map { _1.attributes.slice("recipient_type", "recipient_id", "type", "title", "title_en", "body", "body_en", "data") }
-    outbox = OutboxMessage.all.map { [ _1.kind, _1.payload.except("notificationId") ] }
+    # A4 review fix 4: only the new way asks the owner to choose a coach (its own test below), so that request is left out here.
+    outbox = OutboxMessage.all.reject { _1.payload["type"] == "session.needs_coach" }.map { [ _1.kind, _1.payload.except("notificationId") ] }
     [ sessions, bookings, subs, payments, notes, outbox ].map { |rows| rows.map(&:to_s).sort }
   end
 
@@ -76,7 +77,7 @@ class ProviderApp::AcceptReplacementOrchestratorTest < ActiveSupport::TestCase
   # A booked session the client asks to move to another time.
   def move_request(new_start: 5.days.from_now.change(usec: 0), coach: @sara)
     sub = make_sub(@client)
-    slot = SessionSlot.create!(provider: @academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: 3.days.from_now.change(usec: 0),
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: coach&.id, kind: "private", starts_at: 3.days.from_now.change(usec: 0),
                                ends_at: 3.days.from_now.change(usec: 0) + 1.hour, capacity: 1, booked_count: 1, status: "open", audience: "women")
     booking = Booking.create!(client: @client, slot: slot, provider: @academy, subscription_id: sub.id, party_size: 1, status: "booked")
     SessionReplacementRequest.create!(booking_id: booking.id, provider_id: @academy.id, client_id: @client.id, requested_by_type: "client",
@@ -84,7 +85,7 @@ class ProviderApp::AcceptReplacementOrchestratorTest < ActiveSupport::TestCase
   end
 
   def coach_session(at:, coach: @sara, kind: "private", booked: 0, capacity: 1, **attrs)
-    SessionSlot.create!({ provider: @academy, branch: @branch, coach_id: coach&.id, kind: kind, starts_at: at, ends_at: at + 1.hour, capacity: capacity,
+    SessionSlot.create!({ sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: coach&.id, kind: kind, starts_at: at, ends_at: at + 1.hour, capacity: capacity,
                           booked_count: booked, status: "open", audience: "women" }.merge(attrs))
   end
 
@@ -175,5 +176,14 @@ class ProviderApp::AcceptReplacementOrchestratorTest < ActiveSupport::TestCase
     request = make_request(client: @client, sub: make_sub(@client), coach: @sara, new_start: 9.days.from_now.change(hour: 15, usec: 0))
     old = undone { trips { old_accept(request, @sara) }.size }
     assert_operator counts.first, :<, old
+  end
+  test "A4 review: a move into a session with no coach asks the owner to choose one (the old way never did)" do
+    request = move_request(new_start: 5.days.from_now.change(usec: 0), coach: nil)
+    OutboxMessage.delete_all
+    new_accept(request, @owner)
+    moved = Booking.find_by!(id: SessionReplacementRequest.find(request.id).new_booking_id)
+    asked = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "session.needs_coach" }
+    assert_equal [ [ @owner.id, moved.slot_id ] ], asked.map { [ _1.dig("to", "id"), _1.dig("refs", "slotId") ] }
   end
+
 end

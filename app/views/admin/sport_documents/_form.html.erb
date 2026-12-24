@@ -20,7 +20,7 @@
       <div class="form-row">
         <label><%= admin_icon("users") %> Who sends it?</label>
         <label class="check"><input type="checkbox" name="sport_document[from][]" value="academy_coach" <%= "checked" if d.from_academy_coach %>> <%= admin_icon("users") %> Academy coach</label>
-        <small class="muted">Each coach of this sport sends their own. Clients can't book this sport with a coach until the document is approved.</small>
+        <small class="muted">Per coach: the academy needs one full set, from the owner or one coach. Until one set is approved, clients can't book this sport at the academy.</small>
       </div>
       <div class="form-row">
         <label><%= admin_icon("eye") %> Who sees it?</label>

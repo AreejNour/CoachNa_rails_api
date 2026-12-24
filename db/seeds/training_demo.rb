@@ -285,8 +285,10 @@ module TrainingDemoSeed
       audience = spec[:audience] == "mixed" ? (r[:audience] || "mixed") : spec[:audience]
       r[:days].each do |day|
         provider.availability_rules.create!(
-          branch: branch, # No coach = the owner (a trainer, or an academy's coaching owner).
-          coach: r[:coach] ? coaches[r[:coach]] : nil,
+          # No coach given = the owner: a trainer's stay without one; an academy's carry the owner's id (A4: no coach there means
+          # the academy will choose).
+          branch: branch,
+          coach: r[:coach] ? coaches[r[:coach]] : (owner if academy),
           kind: r[:kind], weekday: day, start_time: start.strftime("%H:%M"),
           end_time: (start + branch.session_minutes.minutes).strftime("%H:%M"),
           capacity: r[:kind] == "group" ? r[:capacity] : nil, published: true, audience: audience

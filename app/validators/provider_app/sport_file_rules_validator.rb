@@ -12,14 +12,17 @@ module ProviderApp
       end
 
       # `documents`: the coach's, from CoachDocumentsDto#for. `input`: from SportFileInputValidator.
-      def add!(documents, document_id, input)
+      # Owner's decision 2026-12-23: the owner sends sport coaching documents only while coaching (the academy's own documents,
+      # DocumentsController, stay open to every owner).
+      def add!(documents, document_id, input, coach: nil)
+        CoachVisibilityRulesValidator.owner_must_coach! if coach&.is_owner && !coach.coaches
         entry = documents.entry(document_id) || raise(ApiError.new(404, "not found"))
         photo!(input) if entry.document.show_to_clients
       end
 
-      def send_again!(coach, documents)
+      # A3: no documents needed: the team reviews a coach without them (the academy's set is the academy's).
+      def send_again!(coach, _documents)
         raise ApiError.new(409, "coach not rejected") unless coach.approval_status == "rejected"
-        raise ApiError.new(409, "documents missing") unless documents.complete?
       end
 
       private

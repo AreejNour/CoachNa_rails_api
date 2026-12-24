@@ -52,7 +52,8 @@ class ProviderApp::CoachDocumentsContextTest < ActiveSupport::TestCase
     SportDocumentFile.insert_all!(ids.map { { sport_document_id: @card.id, provider_id: @academy.id, gym_user_id: _1, file_key: "x", file_mime: "image/png", created_at: now, updated_at: now } })
     CoachSport.insert_all!(ids.map { { gym_user_id: _1, sport_id: sport_id("swimming"), created_at: now } })
     ActiveRecord::Base.connection.execute("ANALYZE sport_document_files; ANALYZE gym_users; ANALYZE coach_sports")
-    # sport_documents and sports are tiny and read whole.
-    assert_equal [], full_scans { load(GymUser.where(id: ids.first(5)).to_a) } - %w[sport_documents sports]
+    # sport_documents and sports are tiny and read whole; so is provider_sports here (A3: only this academy's rows, a page). Read
+    # by its key on large data, inside the functions too: test/models/documents_mark_scans_test.rb.
+    assert_equal [], full_scans { load(GymUser.where(id: ids.first(5)).to_a) } - %w[sport_documents sports provider_sports]
   end
 end

@@ -10,8 +10,9 @@ module CodeQueue
   # Writes the `code` row for a code just made, in the caller's transaction, and publishes it after the commit. The code
   # is sealed (CodeSeal), never stored in the clear; ip is the person's address (Akedly limits sends per person).
   # Returns the outbox id.
-  def self.enqueue!(verification_id:, code:, lang:)
-    payload = { v: 1, verificationId: verification_id, sealed: CodeSeal.seal(code), lang: language(lang), ip: Current.end_user_ip }
+  # `ip`: the request's, read by a caller that queues after the answer (Current is reset by then).
+  def self.enqueue!(verification_id:, code:, lang:, ip: Current.end_user_ip)
+    payload = { v: 1, verificationId: verification_id, sealed: CodeSeal.seal(code), lang: language(lang), ip: ip }
     CoachApp::Outbox.enqueue_and_publish_after_commit!(kind: "code", payload: payload)
   end
 

@@ -21,7 +21,7 @@ class ProviderApp::SessionAudienceClientsTest < ActiveSupport::TestCase
   end
 
   def package(kind, provider: @provider)
-    ProviderPackage.create!(provider: provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
+    ProviderPackage.create!(sport_id: sport_id("swimming"), provider: provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
                             session_count: 8, booking_type: kind)
   end
 
@@ -158,5 +158,79 @@ class ProviderApp::SessionAudienceClientsTest < ActiveSupport::TestCase
     assert_equal [ amy.id, zed.id ], list.map { |r| r[:id] }
     assert_kind_of Time, list.first[:ends_at]
     assert_equal 3, SVC.private_clients(provider: @provider, audience: "mixed").size
+  end
+
+  # B: a child is told, and can be booked privately, by the place's age rules on the session's date (by kind and sport).
+  def child_sub(parent, years, pkg, birthday_in: -30)
+    on = ClientChild.today + birthday_in
+    kid = ClientChild.create!(client_id: parent.id, first_name: "Kid#{@seq}", gender: "male", date_of_birth: Date.new(on.year - years, on.month, on.day))
+    sub(parent, pkg).tap { _1.update_columns(child_id: kid.id) }
+    kid
+  end
+
+  def example_rules!
+    [ [ 3, 5, true, false, false ], [ 6, 9, false, true, false ], [ 10, 12, true, true, false ], [ 13, 17, false, true, true ] ].each do |min, max, p, g, a|
+      ProviderAgeRule.create!(provider: @provider, min_age: min, max_age: max, private_ok: p, group_ok: g, with_adults_ok: a)
+    end
+  end
+
+  test "children are told by the age rules: kind, with adults, and their age on the session's date" do
+    example_rules!
+    grp = package("group")
+    four, seven, fourteen, turning_six = client, client, client, client
+    child_sub(four, 4, grp)
+    child_sub(seven, 7, grp)
+    child_sub(fourteen, 14, grp)
+    child_sub(turning_six, 6, grp, birthday_in: 10)
+    soon = 2.days.from_now
+    later = 15.days.from_now
+    # 4: 3-5 is private only; the one turning 6 in 10 days is still 5 in 2 days.
+    assert_equal [ seven.id, fourteen.id ].sort, ids(SVC.told(provider: @provider, kind: "group", audience: "kids", now: soon))
+    assert_equal [ fourteen.id ], ids(SVC.told(provider: @provider, kind: "group", audience: "mixed", now: soon))
+    assert_equal [ seven.id, fourteen.id, turning_six.id ].sort, ids(SVC.told(provider: @provider, kind: "group", audience: "kids", now: later))
+  end
+
+  test "private_clients takes a child only when a range allows private sessions" do
+    example_rules!
+    priv = package("private")
+    four, seven = client(name: "Four"), client(name: "Seven")
+    child_sub(four, 4, priv)
+    child_sub(seven, 7, priv)
+    names = SVC.private_clients(provider: @provider, audience: "kids").map { _1[:name] }
+    assert_equal 1, names.size
+    assert_match "(Four)", names.first
+  end
+
+  test "with no rules a child is told of kids sessions only; a sport's rules replace the all-sports ones" do
+    grp = package("group")
+    seven = client
+    child_sub(seven, 7, grp)
+    assert_equal [ seven.id ], ids(SVC.told(provider: @provider, kind: "group", audience: "kids"))
+    assert_empty SVC.told(provider: @provider, kind: "group", audience: "mixed")
+    ProviderAgeRule.create!(provider: @provider, min_age: 3, max_age: 17, private_ok: true, group_ok: true, with_adults_ok: true)
+    assert_equal [ seven.id ], ids(SVC.told(provider: @provider, kind: "group", audience: "mixed"))
+    swimming = TestSportIds.of("swimming")
+    ProviderAgeRule.create!(provider: @provider, sport_id: swimming, min_age: 3, max_age: 5, private_ok: true, group_ok: false, with_adults_ok: false)
+    grp.update_columns(sport_id: swimming)
+    Subscription.where(client_id: seven.id).update_all(sport_id: swimming)
+    assert_empty SVC.told(provider: @provider, kind: "group", audience: "kids", sport: swimming)
+  end
+
+  test "D2: boys up to the place's age are told of women-only sessions, and a coach may book them privately" do
+    ProviderAgeRule.create!(provider: @provider, min_age: 3, max_age: 12, private_ok: true, group_ok: true, with_adults_ok: true)
+    grp, priv = package("group"), package("private")
+    six, eight = client(name: "Six"), client(name: "Eight")
+    boy_six = child_sub(six, 6, grp)
+    boy_eight = child_sub(eight, 8, grp)
+    child_sub(six, 6, priv)
+    slot = Struct.new(:starts_at, :kind, :audience, :sport_id).new(2.days.from_now, "group", "women", nil)
+    refute SVC.child_may_join?(@provider, slot, boy_six)
+    assert_empty SVC.told(provider: @provider, kind: "group", audience: "women")
+    assert_empty SVC.private_clients(provider: @provider, audience: "women")
+    @provider.update_columns(children_other_gender_max_age: 7)
+    assert_equal [ six.id ], ids(SVC.told(provider: @provider, kind: "group", audience: "women"))
+    assert_equal 1, SVC.private_clients(provider: @provider, audience: "women").size
+    assert SVC.child_may_join?(@provider, slot, boy_six)
+    refute SVC.child_may_join?(@provider, slot, boy_eight)
   end
 end

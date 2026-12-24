@@ -9,7 +9,9 @@ module ProviderApp
     class << self
       # +phone+ is already E.164; +branch_ids+ is nil (the default) or raw ids, checked by CoachBranches.parse.
       # +details+: see CoachDetails.attributes.
-      def add!(provider, name:, phone:, sports:, branch_ids: nil, details: {})
+      # +app_access+ (A2): false adds a coach who never uses the app: active at once, no invite; their notices go to the owner.
+      def add!(provider, name:, phone:, sports:, branch_ids: nil, details: {}, app_access: true)
+        app_access = app_access_flag(app_access)
         name   = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) }
         sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) }
         CoachApp::Input.field(:sports) { CoachApp::Input.invalid! } if sports.empty?
@@ -19,7 +21,7 @@ module ProviderApp
         CoachApp::Input.field(:gender) { CoachApp::Input.invalid! } if details[:gender].nil?
 
         # A removed member comes back, and an invited one of the SAME academy is re-invited (update + resend,
-        # e.g. the first SMS was lost). Any other holder of the phone (active member, another provider, a
+        # e.g. the first invite was lost). Any other holder of the phone (active member, another provider, a
         # nutrition coach) is a 409.
         coach = provider.gym_users.find_by(phone: phone, status: %w[removed invited])
         raise ApiError.new(409, "phone already registered") if coach.nil? && phone_taken?(phone)
@@ -33,28 +35,34 @@ module ProviderApp
             coach.assign_attributes(email: nil, gender: nil, coaching_since: nil, languages: [])
             old_files = start_over!(coach)
           end
-          coach.update!(name: name, status: "invited", password_hash: nil, coaches: true, is_owner: false, **details)
+          coach.update!(name: name, status: app_access ? "invited" : "active", password_hash: nil, coaches: true, is_owner: false,
+                        app_access: app_access, **details)
           save_sports!(provider, coach, sports)
           CoachBranches.assign!(coach, branch_ids.presence || default_branch_ids(provider), provider: provider, keep_busy: true)
           # Queued with the add (never for a rolled-back one); the Node worker sends it by WhatsApp (Task 19).
-          invite!(coach)
+          invite!(coach) if app_access
         end
         old_files.each { Admin::BannerImage.delete(_1) }
         # The invite is queued: it goes out with retries, and a failure shows in the outbox row and the worker's log.
-        coach.invite_sms_sent = true
+        # Without app access there is no invite to speak of (nil).
+        coach.invite_sms_sent = (true if app_access)
         coach
       rescue ActiveRecord::RecordNotUnique
         raise ApiError.new(409, "phone already registered")
       end
 
       # Every argument defaults to :keep ("not given"); at least one must be given.
-      def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP, details: {})
+      # +app_access+ (A2): off ends the coach's sign-ins and forgets their phones; on again sends the invite to one who never
+      # set a password (they become invited), and simply gives access back to one who did.
+      def update!(provider, coach, name: KEEP, sports: KEEP, coaches: KEEP, branch_ids: KEEP, details: {}, app_access: KEEP)
         attrs = CoachApp::Input.field(:details) { CoachDetails.attributes(details) }
         CoachApp::Input.field(:gender) { CoachApp::Input.invalid! } if attrs.key?(:gender) && attrs[:gender].nil?
         attrs[:name]    = CoachApp::Input.field(:name) { CoachApp::Input.trimmed(name.to_s, max: NAME_MAX) } unless name == KEEP
         sports = CoachApp::Input.field(:sports) { coach_sports(provider, sports) } unless sports == KEEP
         attrs[:coaches] = coaches_flag(coach, coaches) unless coaches == KEEP
         branch_ids = CoachApp::Input.field(:branches) { CoachBranches.parse(branch_ids, provider: provider) } unless branch_ids == KEEP
+        access = access_change(coach, app_access)
+        attrs.merge!(access)
         CoachApp::Input.invalid! if attrs.empty? && sports == KEEP && branch_ids == KEEP
         # Starting to coach in a one-branch academy needs no choice: that branch, unless the member already has one.
         if attrs[:coaches] == true && branch_ids == KEEP && !coach.coach_branches.exists?
@@ -75,6 +83,7 @@ module ProviderApp
             SessionSport.within_list!(provider, coach.sport_ids)
           end
           CoachBranches.assign!(coach, branch_ids, provider: provider) unless branch_ids == KEEP
+          access_changed!(coach, access)
         end
         sports != KEEP || attrs.key?(:coaches) ? SessionSport.changing!(provider, &save) : GymUser.transaction(&save)
         coach
@@ -114,6 +123,38 @@ module ProviderApp
       # sends it again.
       def invite!(coach)
         Notify.call!(type: "invite.coach", channels: %w[whatsapp], to: { type: "provider", id: coach.id }, refs: { gymUserId: coach.id })
+      end
+
+      def app_access_flag(value)
+        CoachApp::Input.field(:appAccess) { CoachApp::Input.invalid! } unless [ true, false ].include?(value)
+        value
+      end
+
+      # The columns a change of app access sets ({} when it doesn't change). Owners always have access.
+      def access_change(coach, value)
+        return {} if value == KEEP
+
+        value = app_access_flag(value)
+        return {} if value == coach.app_access?
+
+        CoachApp::Input.field(:appAccess) { CoachApp::Input.invalid! } if coach.is_owner
+        return { app_access: false } unless value
+
+        # Never signed in: invited again, with the invite. Had a password: access returns as it was.
+        coach.password_hash.present? ? { app_access: true } : { app_access: true, status: "invited" }
+      end
+
+      # After the coach row is saved: off ends every sign-in and forgets their phones (no push reaches a coach without the
+      # app); on for one now invited queues the invite.
+      def access_changed!(coach, access)
+        return if access.empty?
+
+        if access[:app_access]
+          invite!(coach) if access[:status] == "invited"
+        else
+          RefreshTokens.revoke_all(coach.id)
+          DeviceToken.where(owner_type: "provider", owner_id: coach.id).delete_all
+        end
       end
 
       # A one-branch academy needs no choice; with several, the caller must pick (assign! raises 400).

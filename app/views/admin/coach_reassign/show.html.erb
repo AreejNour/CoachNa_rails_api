@@ -59,7 +59,7 @@
             <td><%= slot.bookings.map { _1.client.full_name.to_s.split.first }.uniq.to_sentence %></td>
             <td>
               <span class="pill ok"><%= render "admin/provider_sessions/icon", name: "check" %>
-                <% if slot.status == "cancelled" %>Cancelled<% else %>Now with <%= slot.coach&.name || @owner_name %><% end %> · clients notified</span>
+                <% if slot.status == "cancelled" %>Cancelled<% else %><%= slot.coach ? "Now with #{slot.coach.name}" : "Coach to be chosen" %><% end %> · clients notified</span>
             </td>
             <td></td>
           </tr>

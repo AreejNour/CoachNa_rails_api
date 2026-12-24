@@ -1,0 +1,1610 @@
+{
+  "about": "C: open times, the cases both servers check (coaches_api src/training/open-times.test.ts and CoachNa_rails_api test/services/provider_app/open_times_test.rb). The two copies must stay identical. Every case: 'decision' = decide(person, ask, time, age policy). With 'sessions' (the sessions of that weekly time and start): 'pick' = pickSession with that decision, 'taken' = nothing fits. 'rules': 'example' = age-rule-cases.json's four example rules, absent = none; 'otherGenderMaxAge' absent = null. Every session starts at 'startsAt' with sport 'sportId'.",
+  "startsAt": "2027-03-10T15:00:00.000Z",
+  "sportId": "swimming",
+  "example": [
+    {
+      "sportId": null,
+      "min": 3,
+      "max": 5,
+      "private": true,
+      "group": false,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 6,
+      "max": 9,
+      "private": false,
+      "group": true,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 10,
+      "max": 12,
+      "private": true,
+      "group": true,
+      "withAdults": false
+    },
+    {
+      "sportId": null,
+      "min": 13,
+      "max": 17,
+      "private": false,
+      "group": true,
+      "withAdults": true
+    }
+  ],
+  "cases": [
+    {
+      "name": "woman, Women only, group on mixed/women/men: group women",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "man, no filter, group: mixed",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "woman, Men only: wrong filter",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "men"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "wrong_filter"
+      }
+    },
+    {
+      "name": "man, Women only: wrong filter",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "wrong_filter"
+      }
+    },
+    {
+      "name": "man, no filter, on women/men: men",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "men"
+      }
+    },
+    {
+      "name": "woman, no filter, on women/men: women",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private"
+        ],
+        "audiences": [
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "private",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "woman, Women only, on mixed only: not offered",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "man, no filter, on women only: not offered",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "no gender, no filter, on women/men: gender required",
+      "person": {
+        "gender": null,
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "gender_required"
+      }
+    },
+    {
+      "name": "no gender, no filter, on mixed/women: mixed",
+      "person": {
+        "gender": null,
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "no gender, Women only: gender required",
+      "person": {
+        "gender": null,
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "gender_required"
+      }
+    },
+    {
+      "name": "private on a group-only time: not offered",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "group on a private-only time: not offered",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private"
+        ],
+        "audiences": [
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "adult, asked, on kids only: not offered",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "kids"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "adult, app did not ask, on kids only: kids (as today)",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": false
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "kids"
+        ],
+        "wholePlace": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "kids"
+      }
+    },
+    {
+      "name": "child 7 on kids/mixed: kids",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "kids",
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "rules": "example",
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "kids"
+      }
+    },
+    {
+      "name": "child 7 on kids/mixed, Women only: still kids",
+      "person": {
+        "gender": "female",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "female"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "kids",
+          "mixed",
+          "women"
+        ],
+        "wholePlace": false
+      },
+      "rules": "example",
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "kids"
+      }
+    },
+    {
+      "name": "child 7 on mixed, rule allows with adults: mixed",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "child 7 on mixed, rule without adults: not with adults",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "rules": "example",
+      "decision": {
+        "ok": false,
+        "reason": "not_with_adults",
+        "age": 7
+      }
+    },
+    {
+      "name": "child 4 private-only, group on kids/mixed: private only",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2023-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "kids",
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "rules": "example",
+      "decision": {
+        "ok": false,
+        "reason": "private_only",
+        "min": 3,
+        "max": 5,
+        "age": 4
+      }
+    },
+    {
+      "name": "girl 7, no filter, on women/men with adults: women",
+      "person": {
+        "gender": "female",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "female"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "girl 7, Women only, with adults: women",
+      "person": {
+        "gender": "female",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "female"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "boy 7, Women only, no other-gender age: wrong filter",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "decision": {
+        "ok": false,
+        "reason": "wrong_filter"
+      }
+    },
+    {
+      "name": "boy 7, Women only, other-gender age 8: women (D2)",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 8,
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "boy 9, Women only, other-gender age 7: boys up to 7 (D2)",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2018-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 12,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "decision": {
+        "ok": false,
+        "reason": "boys_up_to",
+        "max": 7,
+        "age": 9
+      }
+    },
+    {
+      "name": "women-only pool, woman, no filter: women",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "women-only pool, client chooses private: women",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "private",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "women-only pool, man: not offered",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": true
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "women-only pool, man, Men only: not offered",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "men"
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": true
+      },
+      "decision": {
+        "ok": false,
+        "reason": "not_offered"
+      }
+    },
+    {
+      "name": "women-only pool, boy 5, other-gender age 7: women (D2, as today)",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2022-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": true
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "fixed men time, girl 7, no other-gender age: gender (as today)",
+      "person": {
+        "gender": "female",
+        "child": {
+          "dob": "2020-01-01",
+          "gender": "female"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 6,
+          "max": 9,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "decision": {
+        "ok": false,
+        "reason": "gender",
+        "age": 7
+      }
+    },
+    {
+      "name": "join: woman asks group, decided women group 4/6 + undecided place 2: joins place 1",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 4,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        }
+      ],
+      "pick": {
+        "slotId": "s1",
+        "decides": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: man asks group, decided women group 4/6 + undecided place 2: decides place 2 as mixed",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 4,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        }
+      ],
+      "pick": {
+        "slotId": "s2",
+        "decides": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: all decided and full: taken",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 6,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": "private",
+          "audience": "mixed",
+          "bookedCount": 1,
+          "capacity": 1
+        }
+      ],
+      "pick": "taken",
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: man asks group, only a decided women group with seats: taken",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 2,
+          "capacity": 6
+        }
+      ],
+      "pick": "taken",
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: woman, Women only, decided mixed group with seats + undecided: decides place 2",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": "women"
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "mixed",
+          "bookedCount": 2,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        }
+      ],
+      "pick": {
+        "slotId": "s2",
+        "decides": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "join: lowest place first among fitting groups",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s3",
+          "place": 3,
+          "kind": "group",
+          "audience": "mixed",
+          "bookedCount": 1,
+          "capacity": 6
+        },
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 6,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 1,
+          "capacity": 6
+        }
+      ],
+      "pick": {
+        "slotId": "s2",
+        "decides": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: lowest undecided place decides",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s3",
+          "place": 3,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        },
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "mixed",
+          "bookedCount": 1,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        }
+      ],
+      "pick": {
+        "slotId": "s2",
+        "decides": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "private",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: private never joins a group with seats",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "mixed",
+          "bookedCount": 1,
+          "capacity": 6
+        }
+      ],
+      "pick": "taken",
+      "decision": {
+        "ok": true,
+        "kind": "private",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "fixed private time: takes its empty decided session (as today)",
+      "person": {
+        "gender": "male",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "private",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private"
+        ],
+        "audiences": [
+          "mixed"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "private",
+          "audience": "mixed",
+          "bookedCount": 0,
+          "capacity": 1
+        }
+      ],
+      "pick": {
+        "slotId": "s1",
+        "decides": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "private",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "fixed group time: joins while a seat is left (as today)",
+      "person": {
+        "gender": "female",
+        "child": null,
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "group"
+        ],
+        "audiences": [
+          "women"
+        ],
+        "wholePlace": false
+      },
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 5,
+          "capacity": 6
+        }
+      ],
+      "pick": {
+        "slotId": "s1",
+        "decides": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "women"
+      }
+    },
+    {
+      "name": "join: boy 5 joins a decided women group, other-gender age 7 (D2)",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2022-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 2,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": "group",
+          "audience": "mixed",
+          "bookedCount": 6,
+          "capacity": 6
+        }
+      ],
+      "pick": {
+        "slotId": "s1",
+        "decides": false
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    },
+    {
+      "name": "join: boy 9 skips the women group, other-gender age 7 (D2), decides place 2",
+      "person": {
+        "gender": "male",
+        "child": {
+          "dob": "2018-01-01",
+          "gender": "male"
+        },
+        "asked": true
+      },
+      "ask": {
+        "kind": "group",
+        "as": null
+      },
+      "time": {
+        "kinds": [
+          "private",
+          "group"
+        ],
+        "audiences": [
+          "mixed",
+          "women",
+          "men"
+        ],
+        "wholePlace": false
+      },
+      "rules": [
+        {
+          "sportId": null,
+          "min": 3,
+          "max": 12,
+          "private": true,
+          "group": true,
+          "withAdults": true
+        }
+      ],
+      "otherGenderMaxAge": 7,
+      "sessions": [
+        {
+          "id": "s1",
+          "place": 1,
+          "kind": "group",
+          "audience": "women",
+          "bookedCount": 2,
+          "capacity": 6
+        },
+        {
+          "id": "s2",
+          "place": 2,
+          "kind": null,
+          "audience": null,
+          "bookedCount": 0,
+          "capacity": 0
+        }
+      ],
+      "pick": {
+        "slotId": "s2",
+        "decides": true
+      },
+      "decision": {
+        "ok": true,
+        "kind": "group",
+        "audience": "mixed"
+      }
+    }
+  ]
+}

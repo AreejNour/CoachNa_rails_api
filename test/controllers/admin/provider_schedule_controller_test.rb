@@ -30,7 +30,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
 
   def make_rule(provider, branch, attrs = {})
     AvailabilityRule.create!({ provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
-                               end_time: "19:00", capacity: 12, published: true }.merge(attrs))
+                               end_time: "19:00", capacity: 12, published: true, sport_id: provider.sport_ids.first }.merge(attrs))
   end
 
   test "requires login" do
@@ -69,7 +69,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "#{@owner.name} (owner)"
     post admin_provider_rules_path(@academy), params: { rule: rule_params(branch_id: @a_main.id, coach_id: "") }
     assert_redirected_to admin_provider_schedule_path(@academy)
-    assert_nil @academy.availability_rules.sole.coach_id
+    assert_equal @owner.id, @academy.availability_rules.sole.coach_id # A4: the owner's own carry the owner's id
 
     maadi = @academy.branches.create!(name: "Maadi", status: "active", governorate: "cairo", area: "maadi")
     assert_no_difference -> { AvailabilityRule.count } do
@@ -148,9 +148,9 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_equal "20:00", rule.start_time.strftime("%H:%M")
   end
 
-  test "edit of an owner rule when the owner does not coach keeps coach nil" do
+  test "edit of an owner rule when the owner does not coach keeps it the owner's" do
     @owner.update!(coaches: false)
-    rule = make_rule(@academy, @a_main)
+    rule = make_rule(@academy, @a_main, coach_id: @owner.id) # A4: the owner's own carry the owner's id
     sign_in
     get edit_admin_provider_rule_path(@academy, rule)
     assert_select "select#rule_coach_id option[selected][value='']", text: "#{@owner.name} (owner, not coaching)"
@@ -158,7 +158,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
           params: { rule: rule_params(branch_id: @a_main.id, coach_id: "", start_time: "20:00", end_time: "21:00") }
     assert_redirected_to admin_provider_schedule_path(@academy)
     rule.reload
-    assert_nil rule.coach_id
+    assert_equal @owner.id, rule.coach_id
     assert_equal "20:00", rule.start_time.strftime("%H:%M")
   end
 
@@ -291,7 +291,7 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     body = response.body
     assert_includes body, @main.name
     assert_includes body, "Wednesday 09:00–10:00 · Private"
-    assert_includes body, "Sunday 18:00–19:00 · Group (12) · Women only · Maadi · Draft"
+    assert_includes body, "Sunday 18:00–19:00 · Group (12) · Women-only group · Padel · Maadi · Draft"
     assert_includes body, "Bring a mat"
     assert_includes body, "+ Add weekly slot"
     assert_select ".lf", count: 0
@@ -329,11 +329,11 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
 
   test "a locked provider's new-rule page shows the audience as text, not a select" do
     sign_in
-    ProviderApp::ProviderAudience.set!(@provider, "women")
+    ProviderApp::ProviderAudience.set!(@provider, "men") # women only still chooses group or pool (D1)
     get new_admin_provider_rule_path(@provider)
     assert_response :ok
     assert_not_includes response.body, 'name="rule[audience]"'
-    assert_includes response.body, "Women only (set for the whole private coach)"
+    assert_includes response.body, "Men only (set for the whole private coach)"
   end
 
   test "posting mixed for a locked provider stores the provider's audience" do
@@ -360,5 +360,62 @@ class Admin::ProviderScheduleControllerTest < ActionDispatch::IntegrationTest
     patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(audience: nil, capacity: "8") }
     assert_redirected_to admin_provider_schedule_path(@provider)
     assert_equal [ "kids", 8 ], [ rule.reload.audience, rule.capacity ]
+  end
+
+  # ---- D1: Women-only pool and covered pool
+
+  test "the form offers the five choices, and saves Women-only pool as women with the whole place" do
+    sign_in
+    get new_admin_provider_rule_path(@provider)
+    [ "Mixed", "Women-only group", "Women-only pool", "Men only", "Kids" ].each { assert_includes response.body, ">#{_1}</option>" }
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: "women_pool") }
+    assert_redirected_to admin_provider_schedule_path(@provider)
+    rule = @provider.availability_rules.sole
+    assert_equal [ "women", true ], [ rule.audience, rule.whole_place ]
+    assert_equal [ true ], SessionSlot.where(rule_id: rule.id).distinct.pluck(:whole_place)
+    get edit_admin_provider_rule_path(@provider, rule)
+    assert_includes response.body, %(<option value="women_pool" selected>)
+  end
+
+  test "Women-only group stays women without the whole place, and a change to men clears it" do
+    sign_in
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: "women") }
+    rule = @provider.availability_rules.sole
+    assert_equal [ "women", false ], [ rule.audience, rule.whole_place ]
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(audience: "women_pool") }
+    assert rule.reload.whole_place
+    patch admin_provider_rule_path(@provider, rule), params: { rule: rule_params(audience: "men") }
+    assert_equal [ "men", false ], [ rule.reload.audience, rule.whole_place ]
+  end
+
+  test "a swimming place's form has Covered pool, saved on the time and its sessions" do
+    swim = create_provider("Swim Coach", sports: %w[swimming])
+    sign_in
+    get new_admin_provider_rule_path(swim)
+    assert_includes response.body, 'name="rule[covered]"'
+    post admin_provider_rules_path(swim), params: { rule: rule_params(branch_id: swim.branches.sole.id, covered: "1") }
+    rule = swim.availability_rules.sole
+    assert rule.covered
+    assert_equal [ true ], SessionSlot.where(rule_id: rule.id).distinct.pluck(:covered)
+  end
+
+  test "covered on a padel time is refused" do
+    sign_in
+    get new_admin_provider_rule_path(@provider)
+    assert_not_includes response.body, 'name="rule[covered]"'
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(covered: "1", sport: "padel") }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Covered pool is for swimming times."
+    assert_equal 0, @provider.availability_rules.count
+  end
+
+  test "a place for women only still chooses Women-only group or Women-only pool" do
+    ProviderApp::ProviderAudience.set!(@provider, "women")
+    sign_in
+    get new_admin_provider_rule_path(@provider)
+    [ "Women-only group", "Women-only pool" ].each { assert_includes response.body, ">#{_1}</option>" }
+    assert_not_includes response.body, ">Mixed</option>"
+    post admin_provider_rules_path(@provider), params: { rule: rule_params(audience: "women_pool") }
+    assert_equal [ "women", true ], @provider.availability_rules.sole.then { [ _1.audience, _1.whole_place ] }
   end
 end

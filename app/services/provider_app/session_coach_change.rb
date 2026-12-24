@@ -1,7 +1,8 @@
 module ProviderApp
   # Who could take an academy's session from its coach (same time, branch and clients), for the lists to choose from. Giving it
   # away is GiveSessionOrchestrator. The coach can be from any branch, must teach the session's sport and be free then
-  # (CoachCalendar). The owner is a candidate too: their gym user id is posted, and stored as coach_id NULL.
+  # (CoachCalendar). The owner is a candidate too, with their own gym user id (A4: at an academy no coach means "the academy will
+  # choose", so the owner's sessions carry the owner's id).
   module SessionCoachChange
     MAX_NOTE = 300
 
@@ -20,7 +21,8 @@ module ProviderApp
       old ? scope.where.not(id: old.id) : scope
     end
 
-    # [{ id:, name:, free:, busy:, branchName: }] free first, then those of the session's branch, then by name.
+    # [{ id:, name:, free:, busy:, branchName: }] those of the session's branch first (A4), then the others; free before busy
+    # in each, then by name.
     # `branchName` is set for a coach who doesn't work at the session's branch: where they do (or "").
     def self.candidates(provider:, slot:)
       old = SessionCoachPush.coach_of(slot, provider)
@@ -28,7 +30,7 @@ module ProviderApp
       at = CoachBranches.active_ids_by_member(members)
       names = provider.branches.pluck(:id, :name).to_h
       list = members.map do |member|
-        clash = CoachCalendar.clash(provider, member.is_owner ? nil : member.id, slot.starts_at, slot.ends_at, except: slot)
+        clash = CoachCalendar.clash(provider, member.id, slot.starts_at, slot.ends_at, except: slot)
         own = at[member.id] || []
         { id: member.id, name: member.name, free: clash.nil?,
           branchName: (names[own.first].to_s unless own.include?(slot.branch_id)),
@@ -37,6 +39,6 @@ module ProviderApp
       list.sort_by { [ list_rank(_1), _1[:name].to_s.downcase, _1[:id] ] }
     end
 
-    def self.list_rank(item) = [ item[:free] ? 0 : 1, item[:branchName].nil? ? 0 : 1 ]
+    def self.list_rank(item) = [ item[:branchName].nil? ? 0 : 1, item[:free] ? 0 : 1 ]
   end
 end

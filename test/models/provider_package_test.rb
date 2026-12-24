@@ -6,7 +6,7 @@ class ProviderPackageTest < ActiveSupport::TestCase
   end
 
   test "active scope includes non-archived packages" do
-    pkg = ProviderPackage.create!(
+    pkg = ProviderPackage.create!(sport_id: sport_id("swimming"),
       provider: @provider,
       name: "Monthly",
       duration_days: 30,
@@ -16,7 +16,7 @@ class ProviderPackageTest < ActiveSupport::TestCase
   end
 
   test "active scope excludes archived packages" do
-    pkg = ProviderPackage.create!(
+    pkg = ProviderPackage.create!(sport_id: sport_id("swimming"),
       provider: @provider,
       name: "Old Package",
       duration_days: 30,

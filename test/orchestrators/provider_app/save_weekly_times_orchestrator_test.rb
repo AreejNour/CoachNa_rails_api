@@ -114,4 +114,109 @@ class ProviderApp::SaveWeeklyTimesOrchestratorTest < ActiveSupport::TestCase
       assert_refused(409, "coach not at this branch") { save(week: ask_week({ 1 => %w[10:00 12:00] }, coach: @omar)) }
     end
   end
+
+  # ---- D1: women-only pool (whole_place) and covered pool, per weekly time
+
+  # Read afresh: the writer saves with plain SQL, which leaves the query cache as it was.
+  def saved_group = AvailabilityRule.uncached { AvailabilityRule.find_by!(provider: @provider, coach: @sara, kind: "group") }
+  def facts(rule) = [ rule.audience, rule.whole_place, rule.covered ]
+
+  test "a women-only pool: the weekly time and its sessions say so" do
+    save(groups: [ ask_group([ 0 ], audience: "women", wholePlace: true) ])
+    assert_equal [ "women", true, false ], facts(saved_group)
+    assert_operator coming(saved_group).size, :>, 0
+    assert_equal [ [ "women", true, false ] ], coming(saved_group).map { facts(_1) }.uniq
+  end
+
+  test "a women-only group, or a time that doesn't say, is saved as today: no whole place, not covered" do
+    save(groups: [ ask_group([ 0 ], audience: "women") ])
+    assert_equal [ "women", false, false ], facts(saved_group)
+    assert_equal [ [ "women", false, false ] ], coming(saved_group).map { facts(_1) }.uniq
+  end
+
+  test "a whole place for anyone but women is a 400" do
+    %w[mixed men kids].each do |audience|
+      error = assert_raises(ApiError) { save(groups: [ ask_group([ 0 ], audience: audience, wholePlace: true) ]) }
+      assert_equal [ 400, "Only a women-only session can be women-only pool." ], [ error.status, error.message ]
+    end
+    error = assert_raises(ApiError) { save(week: ask_week({ 0 => %w[17:00 18:00] }, audience: "men", wholePlace: true)) }
+    assert_equal 400, error.status
+    error = assert_raises(ApiError) { save(groups: [ ask_group([ 0 ], audience: "women", wholePlace: "yes") ]) }
+    assert_equal [ 400, :whole_place ], [ error.status, error.field ]
+  end
+
+  test "changing the audience to men clears the whole place, on the time and its sessions" do
+    save(groups: [ ask_group([ 0 ], audience: "women", wholePlace: true) ])
+    save(groups: [ ask_group([ 0 ], of: [ saved_group ], audience: "men") ])
+    assert_equal [ "men", false, false ], facts(saved_group)
+    assert_equal [ [ "men", false, false ] ], coming(saved_group).map { facts(_1) }.uniq
+  end
+
+  test "a booked women-only group made a women-only pool: the booked session follows" do
+    save(groups: [ ask_group([ 0 ], audience: "women") ])
+    booked = coming(saved_group).first
+    book(booked)
+    save(groups: [ ask_group([ 0 ], of: [ saved_group ], audience: "women", wholePlace: true) ])
+    assert_equal [ "women", true, false ], facts(booked.reload)
+  end
+
+  test "a time changed from women to men: a booked women session keeps its women-only pool" do
+    save(groups: [ ask_group([ 0 ], audience: "women", wholePlace: true) ])
+    booked = coming(saved_group).first
+    book(booked)
+    save(groups: [ ask_group([ 0 ], of: [ saved_group ], audience: "men") ])
+    assert_equal [ "men", false, false ], facts(saved_group)
+    assert_equal [ "women", true, false ], facts(booked.reload)
+  end
+
+  test "a private week's range can be a women-only pool and covered" do
+    save(week: ask_week({ 0 => %w[17:00 18:00] }, audience: "women", wholePlace: true, covered: true))
+    time = AvailabilityRule.find_by!(provider: @provider, coach: @sara, kind: "private")
+    assert_equal [ "women", true, true ], facts(time)
+    assert_equal [ [ "women", true, true ] ], coming(time).map { facts(_1) }.uniq
+    save(week: ask_week({ 0 => %w[17:00 18:00] }, audience: "women"))
+    assert_equal [ "women", false, false ], facts(time.reload)
+    assert_equal [ [ "women", false, false ] ], coming(time).map { facts(_1) }.uniq
+  end
+
+  test "a covered swimming time: saved, and on its sessions" do
+    save(groups: [ ask_group([ 0 ], covered: true) ])
+    assert_equal [ "mixed", false, true ], facts(saved_group)
+    assert_equal [ [ "mixed", false, true ] ], coming(saved_group).map { facts(_1) }.uniq
+  end
+
+  test "two times at 11:00 at one branch, one covered and one open, are two weekly times" do
+    save(groups: [ ask_group([ 0 ], at: "11:00", to: "12:00", covered: true), ask_group([ 0 ], at: "11:00", to: "12:00") ])
+    assert_equal [ false, true ], AvailabilityRule.where(provider: @provider, kind: "group").map(&:covered).sort_by { _1 ? 1 : 0 }
+  end
+
+  test "covered on a sport that isn't swimming is a 400" do
+    @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
+    error = assert_raises(ApiError) { save(groups: [ ask_group([ 0 ], sport: "padel", covered: true) ]) }
+    assert_equal [ 400, "Covered pool is for swimming times." ], [ error.status, error.message ]
+    error = assert_raises(ApiError) { save(groups: [ ask_group([ 0 ], covered: 1) ]) }
+    assert_equal [ 400, :covered ], [ error.status, error.field ]
+  end
+
+  test "a swimming time changed to padel is no longer covered, nor are its sessions" do
+    @sara.sport_ids = [ sport_id("swimming"), sport_id("padel") ]
+    save(groups: [ ask_group([ 0 ], sport: "swimming", covered: true) ])
+    save(groups: [ ask_group([ 0 ], of: [ saved_group ], sport: "padel") ])
+    assert_equal [ sport_id("padel"), false ], [ saved_group.sport_id, saved_group.covered ]
+    assert_equal [ false ], coming(saved_group).map(&:covered).uniq
+  end
+
+  test "the answer says wholePlace and covered" do
+    result = save(groups: [ ask_group([ 0 ], audience: "women", wholePlace: true, covered: true) ])
+    json = ProviderApp::WeeklyTimesResponseDto.new(result).as_json
+    assert_equal [ [ true, true ] ], json[:rules].map { _1.values_at(:wholePlace, :covered) }
+  end
+
+  test "the branch pool card no longer takes covered or women only" do
+    %w[covered women_only].each do |gone|
+      error = assert_raises(ApiError) { ProviderApp::BranchParams.parse(ActionController::Parameters.new(poolFeatures: [ "heated", gone ]), require_name: false) }
+      assert_equal 400, error.status
+    end
+    assert_equal %w[heated], ProviderApp::BranchParams.parse(ActionController::Parameters.new(poolFeatures: [ "heated" ]), require_name: false)[:pool_features]
+  end
 end

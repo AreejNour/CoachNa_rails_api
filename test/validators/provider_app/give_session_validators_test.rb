@@ -35,8 +35,8 @@ class ProviderApp::GiveSessionValidatorsTest < ActiveSupport::TestCase
     [ nil, @sara ].each { |coach| assert_refused(400, "invalid coach") { check(to: coach) } }
     @omar.update!(status: "removed")
     assert_refused(400, "invalid coach") { check }
-    @slot.update!(coach_id: nil)
-    assert_refused(400, "invalid coach") { check(to: @owner) }
+    @slot.update!(coach_id: nil) # A4: no coach yet; the owner may take it
+    assert_nothing_raised { check(to: @owner) }
   end
 
   test "the sport: the coach's own, never the academy's list" do
@@ -46,8 +46,8 @@ class ProviderApp::GiveSessionValidatorsTest < ActiveSupport::TestCase
     assert_nil check
   end
 
-  test "a coach who isn't approved can take it only while nobody is in it" do
-    @omar.update!(approval_status: "waiting")
+  test "a coach CoachNa rejected can take it only while nobody is in it" do
+    @omar.update!(approval_status: "rejected") # A3: a waiting coach takes clients
     assert_nil check
     seat(status: "pending_payment")
     assert_refused(400, "invalid coach") { check }

@@ -177,9 +177,9 @@ class PromoCodeTest < ActiveSupport::TestCase
   test "a fixed training code is checked against training prices, never a gym's" do
     academy = Provider.create!(name: "Academy", kind: "academy", status: "approved")
     gym = Provider.create!(name: "Gym", kind: "gym", status: "approved")
-    ProviderPackage.create!(provider: academy, name: "Eight", duration_days: 30, price_piastres: 40_000,
+    ProviderPackage.create!(sport_id: sport_id("swimming"), provider: academy, name: "Eight", duration_days: 30, price_piastres: 40_000,
                             session_count: 8, booking_type: "group")
-    ProviderPackage.create!(provider: gym, name: "Year", duration_days: 365, price_piastres: 900_000)
+    ProviderPackage.create!(sport_id: sport_id("swimming"), provider: gym, name: "Year", duration_days: 365, price_piastres: 900_000)
 
     assert build(applies_to: "training", kind: "fixed", value: 39_000).valid?
     assert_not build(applies_to: "training", kind: "fixed", value: 39_001).valid?

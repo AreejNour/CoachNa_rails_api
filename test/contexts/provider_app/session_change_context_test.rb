@@ -20,10 +20,10 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     loaded = context
     assert_equal [ @slot.id, "Main", @sara.id, @owner.id, @omar.id, true ],
                  [ loaded.session.id, loaded.session.branch.name, loaded.coach.id, loaded.owner.id, loaded.new_coach.id, loaded.takes_clients ]
-    @omar.update!(approval_status: "waiting")
+    @omar.update!(approval_status: "rejected") # A3: a waiting coach takes clients; a rejected one doesn't
     assert_equal false, context.takes_clients
     @slot.update!(coach_id: nil)
-    assert_equal @owner.id, context.coach.id
+    assert_nil context.coach, "at an academy no coach is nobody yet (A4), not the owner"
     stranger = GymUser.create!(provider: Provider.create!(name: "Other", kind: "academy", status: "approved"), name: "Z", phone: "+201012369999", password_hash: "x", status: "active")
     assert_nil context(to: stranger).new_coach
     assert_nil context(to: nil).new_coach
@@ -40,9 +40,10 @@ class ProviderApp::SessionChangeContextTest < ActiveSupport::TestCase
     session(coach: @omar, at: @slot.starts_at, status: "cancelled")
     session(coach: @omar, at: @slot.starts_at, closed_at: Time.current)
     session(coach: @omar, at: @slot.starts_at, closed_at: Time.current, booked_count: 1)
-    { @omar => 3, @owner => 2 }.each do |coach, count|
+    # The session with no coach (at +15) is nobody's at an academy (A4), not the owner's.
+    { @omar => 3, @owner => 1 }.each do |coach, count|
       calendar = ProviderApp::CoachCalendar
-      want = calendar.overlapping(calendar.slots(@academy, coach.is_owner ? nil : coach.id, except: @slot), @slot.starts_at, @slot.ends_at).order(:starts_at, :id).ids
+      want = calendar.overlapping(calendar.slots(@academy, coach.id, except: @slot), @slot.starts_at, @slot.ends_at).order(:starts_at, :id).ids
       assert_equal count, want.size
       assert_equal want, context(to: coach).at_that_hour.map(&:id)
     end

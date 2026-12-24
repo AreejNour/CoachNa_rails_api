@@ -2,8 +2,23 @@ module ProviderApp
   # What was loaded, by name: the coach, their weekly times as they are now, and their coming sessions.
   class WeeklyTimesDto
     # `from` and `to` are minutes of the day. `version`: see WeeklyTimesContext; nil for a new one.
-    WeeklyTime = Data.define(:id, :branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport_id, :published, :note, :version) do
-      def initialize(capacity: nil, member_seats: 0, sport_id: nil, note: nil, version: nil, **) = super
+    # `whole_place`, `covered`: see PlaceFacts. `timetable_id`: A4, the academy-wide time this one is the copy of at its branch.
+    # C: `choices`, an open time's (or several-at-once) Choices; nil for a fixed time with one session at once, as every time was
+    # before. `kind`, `audience` and `capacity` of an open time are the old one-choice columns' mirror (availability_rules_mirror).
+    Choices = Data.define(:kinds, :audiences, :at_once, :group_size) do
+      def open? = kinds.size > 1 || audiences.size > 1
+    end
+
+    WeeklyTime = Data.define(:id, :branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :audience, :sport_id, :published, :note, :version,
+                             :whole_place, :covered, :timetable_id, :choices) do
+      def initialize(capacity: nil, member_seats: 0, sport_id: nil, note: nil, version: nil, whole_place: false, covered: false, timetable_id: nil, choices: nil, **) = super
+
+      # C: what the time allows; a fixed time one kind and one audience. `open?`: the first booking of each session decides it.
+      def kinds = choices ? choices.kinds : [ kind ]
+      def audiences = choices ? choices.audiences : [ audience ]
+      def at_once = choices ? choices.at_once : 1
+      def group_size = choices ? choices.group_size : (capacity.to_i + member_seats.to_i if group?)
+      def open? = choices&.open? || false
 
       def group? = kind == "group"
       def private? = kind == "private"
@@ -13,8 +28,12 @@ module ProviderApp
       def same_hour?(other) = weekday == other.weekday && from < other.to && other.from < to
     end
 
+    # C: `place`, which of the time's `at_once` sessions at that start (1 before C); `decided_at`, nil while undecided (kind and
+    # audience nil, capacity 0).
     Session = Data.define(:id, :branch_id, :coach_id, :rule_id, :rule_starts_at, :kind, :starts_at, :ends_at, :capacity, :booked_count, :status, :cancelled_at,
-                          :closed_at, :audience, :sport_id, :rescheduled_at, :coach_changed_at, :bookings, :version) do
+                          :closed_at, :audience, :sport_id, :rescheduled_at, :coach_changed_at, :bookings, :version, :whole_place, :covered, :place, :decided_at) do
+      def initialize(whole_place: false, covered: false, place: 1, decided_at: nil, **) = super
+      def decided? = !kind.nil?
       def open? = status == "open"
       # Moved to another time or given to another coach by the owner, on purpose.
       def moved? = !!(rescheduled_at || coach_changed_at)
@@ -35,6 +54,8 @@ module ProviderApp
       @branch = @branches[loaded.branch_id]
       @owner = loaded.members.find(&:is_owner)
       @coach_id = loaded.coach_id
+      @no_coach = loaded.no_coach
+      @loaded = loaded
       @coach = loaded.members.find { _1.id == @coach_id }
       @assigned_ids, @roles = loaded.assigned_ids, loaded.roles
       @coach_sports, @place_sport_ids, @sport_keys = loaded.coach_sports, loaded.place_sports, loaded.sport_keys
@@ -45,12 +66,60 @@ module ProviderApp
     def gym? = provider.kind == "gym"
     def academy? = provider.kind == "academy"
 
-    # The owner is both no coach at all and their own id.
-    def coach_ids = @coach_ids ||= @coach_id.nil? || @coach_id == owner&.id ? [ nil, owner&.id ].uniq : [ @coach_id ]
+    # A4: the times saved have no coach (the academy times per branch or per academy): the academy chooses one for each booked
+    # session. They have no calendar: no hours taken, nothing they are booked for elsewhere, no branch to work at.
+    def no_coach? = @no_coach
+    def calendar? = !no_coach?
+
+    # Whose times these are. A private coach (and a gym) is both no coach at all and their own id; at an academy no coach is
+    # nobody's (A4), and the owner's own times carry the owner's id.
+    def coach_ids
+      @coach_ids ||= if no_coach? then [ nil ]
+      elsif academy? then [ @coach_id || owner&.id ]
+      elsif @coach_id.nil? || @coach_id == owner&.id then [ nil, owner&.id ].uniq
+      else [ @coach_id ]
+      end
+    end
+
     def coach_is_owner? = coach_ids.include?(nil)
     def of_coach?(row) = coach_ids.include?(row.coach_id)
 
+    # The coach a time asked for is saved with: at an academy timetabled per coach, the owner's id for the owner (who is sent as
+    # no coach); else as sent.
+    def coach_of(asked) = academy? && calendar? ? (asked || owner&.id) : asked
+    def asks_this_coach?(part) = coach_ids.include?(coach_of(part.coach_id))
+
     def branch_of(time) = @branches[time.branch_id]
+
+    # ---- A4: the academy-wide timetable (loaded by WeeklyTimesContext.load_academy)
+
+    # The branches the timetable is copied to, in id order; nil when this is one branch's week.
+    def active_branch_ids = @loaded.active_branch_ids
+    def academy_wide? = !active_branch_ids.nil?
+
+    # timetable id => { branch id => that branch's copy }.
+    def timetable = @timetable ||= times.select(&:timetable_id).group_by(&:timetable_id).transform_values { _1.index_by(&:branch_id) }
+
+    # The copy that stands for each academy-wide time: the one at the first active branch (in id order) that has it, as the list
+    # shows it. timetable id => copy. A time with no copy at an open branch has none.
+    def representatives
+      @representatives ||= timetable.filter_map do |id, copies|
+        copy = active_branch_ids.lazy.filter_map { copies[_1] }.first
+        [ id, copy ] if copy
+      end.to_h
+    end
+
+    # The branch the academy-wide times are decided at, once, before they are copied to every branch.
+    def template_branch_id = active_branch_ids.first
+
+    # The same week as one branch sees it: each academy-wide time once, at the template branch, with no sessions (deciding the
+    # times never looks at them). AcademyTimetableService copies what is decided to every branch.
+    def template
+      @template ||= begin
+        rows = representatives.values.map { |copy| AvailabilityRule.instantiate(rule_row(copy.id).attributes.merge("branch_id" => template_branch_id)) }
+        WeeklyTimesDto.new(@loaded.with(branch_id: template_branch_id, times: rows, sessions: [], bookings: {}, active_branch_ids: nil), provider: provider, user: @user)
+      end
+    end
 
     # The id of a sport key from the request, from the sports the context read (no query). Nil for none; an unknown key is a
     # 400 on `sport`, as the input check gives.
@@ -63,6 +132,9 @@ module ProviderApp
     # A loaded member's own sport ids (coach_sports), in position order.
     def sport_ids_of(member) = @coach_sports.fetch(member.id, [])
 
+    # The sport key of an id, from what the context read.
+    def sport_key_of(id) = @sport_keys[id]
+
     def coach_works_here?
       member = coach || (owner unless owner&.status == "removed")
       !member.nil? && @assigned_ids.include?(member.id)
@@ -74,14 +146,24 @@ module ProviderApp
 
     private
 
+    def rule_row(id) = @loaded.times.find { _1.id == id }
+
     def weekly_time(row, versions)
-      WeeklyTime.new(**row.slice(:id, :branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note).symbolize_keys,
-                     from: minutes(row.start_time), to: minutes(row.end_time), version: versions.fetch(row.id))
+      WeeklyTime.new(**row.slice(:id, :branch_id, :coach_id, :kind, :weekday, :capacity, :member_seats, :audience, :sport_id, :published, :note, :timetable_id).symbolize_keys,
+                     **PlaceFacts.of(row), from: minutes(row.start_time), to: minutes(row.end_time), version: versions.fetch(row.id), choices: self.class.choices_of(row))
+    end
+
+    # C: a rule row's Choices (nil for a fixed time with one session at once, and before migration 0134).
+    def self.choices_of(row)
+      return unless row.has_attribute?(:kinds) && row.kinds
+
+      choices = Choices.new(kinds: row.kinds, audiences: row.audiences, at_once: row.at_once, group_size: row.group_size)
+      choices unless !choices.open? && choices.at_once == 1
     end
 
     def session(row, loaded)
-      columns = row.slice(*Session.members - %i[bookings version]).symbolize_keys
-      Session.new(**columns, bookings: loaded.bookings.fetch(row.id), version: loaded.versions.fetch(row.id))
+      columns = row.slice(*(Session.members - %i[bookings version whole_place covered]).select { row.has_attribute?(_1) }).symbolize_keys
+      Session.new(**columns, **PlaceFacts.of(row), bookings: loaded.bookings.fetch(row.id), version: loaded.versions.fetch(row.id))
     end
 
     def minutes(time) = (time.hour * 60) + time.min

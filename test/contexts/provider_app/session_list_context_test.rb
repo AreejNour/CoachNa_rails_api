@@ -29,7 +29,7 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
   end
 
   test "added: one-off open sessions ahead that nobody is in" do
-    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, published: true, audience: "mixed")
     one_off = session
     session(at: 1.hour.ago)
     session(status: "cancelled")
@@ -53,10 +53,11 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
     assert_equal [ sooner.id, *ids ], listed
   end
 
-  test "the owner is the same coach as no coach at all; anyone else is only themself" do
+  # A4: at an academy no coach is nobody yet (the academy will choose); the owner's own carry the owner's id.
+  test "the owner is only their own id, not no coach at all; anyone else is only themself" do
     none, owner, sara = [ nil, @owner, @sara ].each_with_index.map { |coach, i| session(coach: coach, at: (i + 1).days.from_now).tap { |s| book(s) }.id }
     assert_equal [ none, owner, sara ], listed
-    assert_equal [ none, owner ], listed(coach_id: @owner.id)
+    assert_equal [ owner ], listed(coach_id: @owner.id)
     assert_equal [ sara ], listed(coach_id: @sara.id)
     assert_empty listed(coach_id: @omar.id)
     assert_empty listed(coach_id: SecureRandom.uuid)
@@ -73,7 +74,7 @@ class ProviderApp::SessionListContextTest < ActiveSupport::TestCase
   end
 
   test "everything a session needs is loaded, and as the models read it" do
-    rule = AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, member_seats: 3, published: true, audience: "mixed")
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, kind: "group", weekday: 1, start_time: "10:00", end_time: "11:00", capacity: 5, member_seats: 3, published: true, audience: "mixed")
     slot = session(coach: @sara, rule: rule, sport_id: sport_id("swimming"), reschedule_note: "x", rescheduled_from: 1.day.ago)
     parent = book(slot)
     child = ClientChild.create!(client: parent.client, first_name: "Youssef", date_of_birth: "2018-01-01", gender: "male", allergies: [ "peanuts" ])

@@ -18,7 +18,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
   def make_fully_satisfied
     @branch.update!(gender_policy: "mixed", governorate: "cairo", area: "maadi")
     give_sports(@provider, "football")
-    ProviderPackage.create!(
+    ProviderPackage.create!(sport_id: sport_id("football"),
       provider: @provider, name: "Basic", duration_days: 30, price_piastres: 10_000,
       session_count: 8, booking_type: "private", party_size: 1
     )
@@ -27,7 +27,7 @@ class ProviderApp::ReviewControllerTest < ActionDispatch::IntegrationTest
     end
     # Three weekdays, so the 8-session package fits the timetable.
     [ 0, 2, 4 ].each do |weekday|
-      AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: weekday,
+      AvailabilityRule.create!(sport_id: sport_id("football"), provider: @provider, branch: @branch, kind: "private", weekday: weekday,
                                start_time: "09:00", end_time: "10:00", published: true)
     end
   end

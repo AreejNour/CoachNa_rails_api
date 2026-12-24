@@ -45,7 +45,7 @@ class Admin::ProviderDocumentReviewTest < ActiveSupport::TestCase
   test "reject! tells the owner through the notification service" do
     owner = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370099", is_owner: true, status: "active")
     Admin::ProviderDocumentReview.reject!(document: doc, reason: "Blurry")
-    request = OutboxMessage.where(kind: "notify").sole.payload
+    request = OutboxMessage.where(kind: "notify").where("payload->>'type' = 'place.document_rejected'").sole.payload
     assert_equal [ "place.document_rejected", %w[in_app push], { "type" => "provider", "id" => owner.id }, { "providerId" => @provider.id }, {} ],
                  request.values_at("type", "channels", "to", "refs", "facts")
     assert_equal 0, OutboxMessage.where(kind: "push").count

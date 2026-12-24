@@ -39,8 +39,10 @@ module Admin
       attrs = parse_form(require_name: true, clear_description: false)
       ProviderApp::BranchParams.check_unique_name!(@provider, attrs[:name])
       Branch.transaction do
-        @provider.branches.create!(attrs.merge(status: "active"))
+        ProviderApp::FillBranchTimetableOrchestrator.lock_place!(@provider) # A4: see that orchestrator
+        added = @provider.branches.create!(attrs.merge(status: "active"))
         ProviderApp::CoachBranches.assign_only!(@provider)
+        ProviderApp::FillBranchTimetableOrchestrator.call(provider: @provider, branch: added)
       end
       redirect_to admin_provider_path(@provider), notice: "Branch added."
     rescue ApiError => e

@@ -6,13 +6,13 @@ module ProviderApp
       def audience(asked) = ProviderAudience.for_session(provider, asked)
 
       # The sport of a new or edited time; `current` is the one it has, or the time it replaces had. 400 for one that isn't
-      # taught, or when there are several and none was chosen (unless not `required`). A gym's never have one.
-      def sport(asked, current: nil, required: true)
-        provider.kind == "gym" ? nil : kept_sport(asked, current: current, required: required)
+      # taught, or when there are several and none was chosen. A gym's never have one.
+      def sport(asked, current: nil)
+        provider.kind == "gym" ? nil : kept_sport(asked, current: current)
       end
 
       # The sport of a private hour that stays, saved along with the others.
-      def kept_sport(asked, current:, required: false) = SessionSport.pick(sports, asked, current: current, required: required)
+      def kept_sport(asked, current:) = SessionSport.pick(sports, asked, current: current)
     end
 
     def initialize(week) = @week = week
@@ -24,7 +24,8 @@ module ProviderApp
       coach = @week.coach || @week.owner
       sports = case provider.kind
       when "trainer" then @week.place_sport_ids
-      when "academy" then coach ? @week.sport_ids_of(coach) : []
+      # A4: a time with no coach may be any sport the academy offers (its provider_sports); its coach is chosen later.
+      when "academy" then @week.no_coach? ? @week.place_sport_ids : (coach ? @week.sport_ids_of(coach) : [])
       else []
       end
       Allowed.new(provider: provider, sports: sports)

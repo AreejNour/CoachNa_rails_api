@@ -46,15 +46,14 @@ class ProviderApp::FinishSessionOrchestratorTest < ActiveSupport::TestCase
     result = finish
     assert_equal [ Time.current, "coach" ], @slot.reload.then { [ _1.finished_at, _1.finished_by ] }
     assert_equal 1, result.notified
-    assert_equal [ place.client_id ], asked.pluck(:recipient_id)
-    note = asked.first
-    assert_equal [ "How was your session?", "Your session with Sara is finished. Did you attend? Tell us how it went.", { "screen" => "training_bookings", "bookingId" => place.id } ],
-                 [ note.title_en, note.body_en, note.data ]
-    assert_equal [ "كيف كانت حصتك؟", "انتهت حصتك مع Sara. هل حضرت؟ أخبرنا كيف كانت." ], [ note.title, note.body ]
-    assert_equal [ "push" ], OutboxMessage.pluck(:kind)
-    assert_equal note.id, OutboxMessage.first.payload["notificationId"]
+    assert_equal [ place.client_id ], asked_ids
+    # The words are Node's (catalog/session-finish.ts), checked there and by test/notify/session_finished_compare_test.rb.
+    assert_equal({ "v" => 1, "type" => "session.finished.client", "channels" => %w[in_app push], "to" => { "type" => "client", "id" => place.client_id },
+                   "refs" => { "bookingId" => place.id }, "facts" => {} }, asked.first.payload)
+    assert_equal [ "notify" ], OutboxMessage.pluck(:kind)
+    assert_equal 0, Notification.count
     assert Booking.where(slot_id: @slot.id, status: "booked").all? { _1.rate_asked_at == Time.current }
-    assert_nil Notification.find_by(recipient_id: away.client_id)
+    refute_includes asked_ids, away.client_id
     assert_equal({ finished: true, finishedAt: Time.current.iso8601, finishedBy: "coach" },
                  ProviderApp::FinishSessionResponseDto.new(result).as_json[:session].slice(:finished, :finishedAt, :finishedBy))
   end
@@ -108,7 +107,7 @@ class ProviderApp::FinishSessionOrchestratorTest < ActiveSupport::TestCase
     seat
     late = nil
     assert_equal 2, interrupted(-> { late = seat }) { assert_equal 2, finish.notified }
-    assert_includes asked.pluck(:recipient_id), late.client_id
+    assert_includes asked_ids, late.client_id
   end
 
   test "someone else finishes it meanwhile: 200, asked once" do

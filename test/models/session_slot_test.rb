@@ -7,7 +7,7 @@ class SessionSlotTest < ActiveSupport::TestCase
   end
 
   def build_slot(**attrs)
-    SessionSlot.create!({
+    SessionSlot.create!({ sport_id: sport_id("swimming"),
       provider: @provider, branch: @branch, kind: "private",
       starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour,
       capacity: 1

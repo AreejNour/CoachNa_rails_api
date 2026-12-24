@@ -108,7 +108,7 @@ class ProviderApp::NotificationsControllerTest < ActionDispatch::IntegrationTest
     code = ProviderApp::Otp.create(lina.phone)[:code]
     ProviderApp::Activation.activate(phone: "01012363002", country: "EG", code: code, password: "Secret@123")
     # Through the notification service, which writes the row (the words and screen are Node's: src/notify/catalog/places.ts).
-    request = OutboxMessage.where(kind: "notify").sole.payload
+    request = OutboxMessage.where(kind: "notify").where("payload->>'type' = 'academy_coach.joined'").sole.payload
     assert_equal [ "academy_coach.joined", %w[in_app push], { "type" => "provider", "id" => @owner.id }, { "gymUserId" => lina.id } ],
                  request.values_at("type", "channels", "to", "refs")
   end

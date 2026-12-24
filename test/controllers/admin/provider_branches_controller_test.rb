@@ -222,15 +222,15 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
   test "hide unpublishes the branch's rules and clears future open slots, keeping booked ones" do
     sign_in
     second = @provider.branches.create!(name: "Second", status: "active")
-    rule = AvailabilityRule.create!(provider: @provider, branch: second, kind: "private", weekday: 1,
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @provider, branch: second, kind: "private", weekday: 1,
                                     start_time: "09:00", end_time: "10:00", published: true)
-    other_rule = AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", weekday: 2,
+    other_rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, kind: "private", weekday: 2,
                                           start_time: "09:00", end_time: "10:00", published: true)
-    open_slot = SessionSlot.create!(provider: @provider, branch: second, rule_id: rule.id, kind: "private",
+    open_slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: second, rule_id: rule.id, kind: "private",
                                     starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
-    booked = SessionSlot.create!(provider: @provider, branch: second, rule_id: rule.id, kind: "private",
+    booked = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: second, rule_id: rule.id, kind: "private",
                                  starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1)
-    other_slot = SessionSlot.create!(provider: @provider, branch: @branch, rule_id: other_rule.id, kind: "private",
+    other_slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule_id: other_rule.id, kind: "private",
                                      starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1)
 
     post hide_admin_provider_branch_path(@provider, second)

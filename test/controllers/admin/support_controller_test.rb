@@ -160,11 +160,20 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
 
   # ── reply (Review Focus 3) ───────────────────────────────────────────────────
 
-  test "an admin reply sets answered, records one bell row and enqueues one push" do
+  # A client's notice is one Notify request (Task 14b); Node writes the bell row and the push from it, with the words
+  # checked in coaches_api src/notify/catalog/support-reviews.test.ts and the comparison.
+  def assert_support_request(ticket, event)
+    request = OutboxMessage.last
+    assert_equal "notify", request.kind
+    assert_equal({ "v" => 1, "type" => "support.reply.client", "channels" => %w[in_app push], "to" => { "type" => "client", "id" => @client.id },
+                   "refs" => { "ticketId" => ticket.id }, "facts" => { "event" => event } }, request.payload)
+  end
+
+  test "an admin reply sets answered and enqueues one notify request for the client" do
     sign_in
     ticket = make_ticket(last_activity_at: 1.day.ago)
 
-    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+    assert_difference -> { Notification.count } => 0, -> { OutboxMessage.count } => 1 do
       post admin_reply_support_ticket_path(ticket), params: { body: "  Refunded today  ", photos: [ upload ] }
     end
     assert_redirected_to admin_support_ticket_path(ticket)
@@ -176,26 +185,24 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "admin", @admin.id, "Refunded today" ], [ msg.author_type, msg.author_id, msg.body ]
     assert_match %r{\Asupport/#{ticket.id}/[0-9a-f-]{36}\.jpg\z}, msg.photo_keys.first
 
-    note = Notification.last
-    assert_equal [ "client", @client.id, "support_reply" ], [ note.recipient_type, note.recipient_id, note.type ]
-    assert_equal "ردّ فريق الدعم على طلبك", note.title
-    assert_equal "Support replied to your ticket", note.title_en
-    assert_equal [ "Refund please", "Refund please" ], [ note.body, note.body_en ]
-    assert_equal({ "ticketId" => ticket.id, "screen" => "support_ticket" }, note.data)
-
-    push = OutboxMessage.last
-    assert_equal "push", push.kind
-    assert_equal({ "type" => "client", "id" => @client.id }, push.payload["recipient"])
-    assert_equal note.id, push.payload["notificationId"]
+    assert_support_request(ticket, "reply")
   end
 
-  test "a reply to a coach's ticket notifies the coach" do
+  test "a reply to a nutrition coach's ticket keeps today's bell row and push" do
     sign_in
     ticket = make_ticket(@coach)
-    post admin_reply_support_ticket_path(ticket), params: { body: "Done" }
+    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+      post admin_reply_support_ticket_path(ticket), params: { body: "Done" }
+    end
     note = Notification.last
-    assert_equal [ "coach", @coach.id ], [ note.recipient_type, note.recipient_id ]
-    assert_equal({ "type" => "coach", "id" => @coach.id }, OutboxMessage.last.payload["recipient"])
+    assert_equal [ "coach", @coach.id, "support_reply" ], [ note.recipient_type, note.recipient_id, note.type ]
+    assert_equal [ "ردّ فريق الدعم على طلبك", "Support replied to your ticket" ], [ note.title, note.title_en ]
+    assert_equal [ "Refund please", "Refund please" ], [ note.body, note.body_en ]
+    assert_equal({ "ticketId" => ticket.id, "screen" => "support_ticket" }, note.data)
+    push = OutboxMessage.last
+    assert_equal "push", push.kind
+    assert_equal({ "type" => "coach", "id" => @coach.id }, push.payload["recipient"])
+    assert_equal note.id, push.payload["notificationId"]
   end
 
   test "an empty reply writes nothing and shows an error" do
@@ -213,12 +220,12 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
 
   # ── status control ───────────────────────────────────────────────────────────
 
-  test "resolved stamps resolved_at, clears closed_at, keeps last_activity_at and sends one push" do
+  test "resolved stamps resolved_at, clears closed_at, keeps last_activity_at and sends one notify request" do
     sign_in
     ticket = make_ticket(status: "closed", closed_at: 1.day.ago, last_activity_at: 2.days.ago)
     activity = ticket.reload.last_activity_at
 
-    assert_difference -> { Notification.count } => 1, -> { OutboxMessage.count } => 1 do
+    assert_difference -> { Notification.count } => 0, -> { OutboxMessage.count } => 1 do
       post admin_support_status_path(ticket), params: { status: "resolved" }
     end
     assert_redirected_to admin_support_ticket_path(ticket)
@@ -228,14 +235,16 @@ class Admin::SupportControllerTest < ActionDispatch::IntegrationTest
     assert_nil ticket.closed_at
     assert_equal activity, ticket.last_activity_at
 
-    note = Notification.last
-    assert_equal [ "client", @client.id, "support_reply" ], [ note.recipient_type, note.recipient_id, note.type ]
-    assert_equal [ "تم حل طلبك", "Your ticket was resolved" ], [ note.title, note.title_en ]
-    assert_equal [ "Refund please", "Refund please" ], [ note.body, note.body_en ]
-    assert_equal({ "ticketId" => ticket.id, "screen" => "support_ticket" }, note.data)
-    push = OutboxMessage.last
-    assert_equal "push", push.kind
-    assert_equal note.id, push.payload["notificationId"]
+    assert_support_request(ticket, "resolved")
+  end
+
+  test "closed on a client's ticket sends one notify request with the closed event" do
+    sign_in
+    ticket = make_ticket(status: "answered")
+    assert_difference -> { Notification.count } => 0, -> { OutboxMessage.count } => 1 do
+      post admin_support_status_path(ticket), params: { status: "closed" }
+    end
+    assert_support_request(ticket, "closed")
   end
 
   test "setting the status the ticket already has is a no-op" do

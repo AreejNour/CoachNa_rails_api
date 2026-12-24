@@ -35,7 +35,7 @@ module WeeklyTimes
 
   def session(rule = nil, at: 3.days.from_now, **attrs)
     base = { provider: @provider, branch: rule&.branch || @main, coach: rule ? rule.coach : @sara, rule: rule, kind: rule&.kind || "private", starts_at: at, ends_at: at + 1.hour,
-             capacity: 8, booked_count: 0, status: "open", audience: "mixed" }
+             capacity: 8, booked_count: 0, status: "open", audience: "mixed", sport_id: rule&.sport_id || sport_id("swimming") }
     SessionSlot.create!(base.merge(attrs))
   end
 
@@ -49,7 +49,8 @@ module WeeklyTimes
 
   def load_context(coach: @sara, branch: @main, times: [], user: @owner, now: Time.current)
     id = ->(value) { value.respond_to?(:id) ? value.id : value }
-    ProviderApp::WeeklyTimesContext.load(provider_id: @provider.id, user_id: user&.id, coach_id: id.(coach), branch_id: id.(branch), time_ids: times.map(&id), now: now)
+    ProviderApp::WeeklyTimesContext.load(provider_id: @provider.id, user_id: user&.id, coach_id: id.(coach), branch_id: id.(branch), time_ids: times.map(&id), now: now,
+                                          academy: @provider.kind == "academy", no_coach: @provider.kind == "academy" && @provider.schedule_by != "coach")
   end
 
   def load_week(user: @owner, **) = ProviderApp::WeeklyTimesDto.new(load_context(user: user, **), provider: @provider, user: user)

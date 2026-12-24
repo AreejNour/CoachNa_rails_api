@@ -12,7 +12,7 @@ class Admin::AttendanceMarkTest < ActiveSupport::TestCase
   end
 
   def booking_on(starts_at, status: "booked", slot_status: "open")
-    slot = SessionSlot.create!(provider: @provider, branch: @branch, kind: "private", capacity: 1, starts_at: starts_at,
+    slot = SessionSlot.create!(sport_id: sport_id("padel"), provider: @provider, branch: @branch, kind: "private", capacity: 1, starts_at: starts_at,
                                ends_at: starts_at + 1.hour, booked_count: 1, status: slot_status)
     Booking.create!(client: @client, slot: slot, provider: @provider, subscription_id: SecureRandom.uuid, party_size: 1, status: status)
   end

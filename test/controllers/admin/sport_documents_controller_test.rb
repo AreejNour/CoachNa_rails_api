@@ -1,10 +1,13 @@
 require "test_helper"
+require "support/documents_mark"
 require "support/sport_documents"
 require "support/trips"
 
 class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
   include SportDocuments
   include Trips
+
+  include DocumentsMark
 
   setup do
     AdminUser.create!(email: "team@coachna.app", name: "Team Lead", password: "Secret123")
@@ -161,5 +164,30 @@ class Admin::SportDocumentsControllerTest < ActionDispatch::IntegrationTest
     (2..60).each { academy(_1) }
     assert_equal one, trips { Admin::AddSportDocumentOrchestrator.call(input.("Two")) }.size
     assert_equal 61, OutboxMessage.where(kind: "notify").where("payload->>'type' = 'sport_document.added'").count
+  end
+
+  # A3 Task 3, path 12: a per-coach document added or removed by the admin refreshes every academy of the sport.
+  def ready_swimming_academy
+    place = give_sports(Provider.create!(kind: "academy", name: "Pool", status: "approved"), :swimming)
+    holder = place.gym_users.create!(name: "Omar", phone: "+2016#{rand(10_000_000..99_999_999)}", status: "active", coaches: true, approval_status: "waiting")
+    give_sports(holder, :swimming)
+    swim_set!(holder)
+    refresh_mark!(place.id)
+    assert swim_mark(place)
+    place
+  end
+
+  test "new per coach document closes ready academies" do
+    place = ready_swimming_academy
+    add(sport: "swimming", name_en: "First aid", from: %w[academy_coach])
+    assert_not swim_mark(place)
+  end
+
+  test "removed document opens them" do
+    place = ready_swimming_academy
+    add(sport: "swimming", name_en: "First aid", from: %w[academy_coach])
+    assert_not swim_mark(place)
+    delete "/admin/sport-documents/#{SportDocument.active.find_by!(sport_id: sport_id("swimming"), name_en: "First aid").id}"
+    assert swim_mark(place)
   end
 end

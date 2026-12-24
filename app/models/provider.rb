@@ -7,6 +7,9 @@ class Provider < ApplicationRecord
   # A private coach's place carries their own name: once deleted, no message to a client says it.
   def deleted_private_coach? = kind == "trainer" && status == "deleted"
 
+  # A1: an academy that hides its coaches from clients (`show_coaches` false): clients see the academy's name and the owner.
+  def coaches_hidden? = kind == "academy" && !show_coaches
+
   # The session types a trainer / academy can offer. `audiences` holds the ones they do, in this order;
   # `audience` is kept beside it for older readers: the type when there is one, else mixed.
   AUDIENCES = %w[mixed women men kids].freeze
@@ -38,12 +41,8 @@ class Provider < ApplicationRecord
   has_many :branch_reviews
   has_many :gym_reviews
 
-  # Ages of the children a trainer / academy takes: both set, or both nil (not said).
-  CHILD_AGES = (1..17)
-
   validates :audience, inclusion: { in: AUDIENCES }
   validate :audiences_are_known
-  validate :child_ages_make_a_range
 
   # The list in the order of AUDIENCES, with `audience` following it.
   def audiences=(value)
@@ -56,11 +55,6 @@ class Provider < ApplicationRecord
   def audience=(value)
     super
     self[:audiences] = value == "mixed" ? AUDIENCES : [ value ]
-  end
-
-  # { min:, max: } or nil.
-  def child_ages
-    child_min_age && child_max_age && { min: child_min_age, max: child_max_age }
   end
 
   scope :for_status, ->(status) { where(status: status) if status.present? }
@@ -92,12 +86,5 @@ class Provider < ApplicationRecord
     return if audiences.present? && (audiences - AUDIENCES).empty?
 
     errors.add(:audiences, "must be one or more of #{AUDIENCES.join(', ')}")
-  end
-
-  def child_ages_make_a_range
-    return if child_min_age.nil? && child_max_age.nil?
-    return if CHILD_AGES.cover?(child_min_age) && CHILD_AGES.cover?(child_max_age) && child_min_age <= child_max_age
-
-    errors.add(:child_min_age, "must be a range within 1 to 17")
   end
 end

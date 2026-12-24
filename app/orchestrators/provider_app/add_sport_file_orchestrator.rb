@@ -37,7 +37,7 @@ module ProviderApp
       owner = CoachDocumentsContext.owner(@coach.provider_id)
 
       # Decide
-      SportFileRulesValidator.add!(documents, @document_id, @input)
+      SportFileRulesValidator.add!(documents, @document_id, @input, coach: @coach)
       change = SportDocumentService.new(@coach, documents).add(@document_id, by_team: !@by_admin.nil?)
       notices = change.opened ? [ CoachNoticeService.new(@coach, owner: owner).sport_opened(change.document) ] : []
 

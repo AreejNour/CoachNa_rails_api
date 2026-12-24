@@ -6,7 +6,7 @@ module ProviderApp
     module_function
 
     def call(provider:, slot:, viewer:)
-      row = SessionList.json(slot, provider.gym_users.find_by(is_owner: true))
+      row = SessionList.json(slot, SessionList.stand_in(provider))
       booked = slot.bookings.index_by(&:id)
       subscriptions = Subscription.where(id: booked.values.map(&:subscription_id)).index_by(&:id)
 

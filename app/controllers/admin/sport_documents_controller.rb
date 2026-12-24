@@ -27,7 +27,7 @@ module Admin
       input = SportDocumentInputValidator.call!(form, sport: @document.sport)
       others = SportDocumentsContext.documents.select { _1.sport_id == @document.sport_id && _1.id != @document.id }
       SportDocumentRulesValidator.call!(others, input, sport: @document.sport)
-      return gone unless SportDocumentWriter.edit!(@document.id, SportDocumentMapper.edited(input, now: Time.current))
+      return gone unless SportDocumentWriter.edit!(@document.id, SportDocumentMapper.edited(input, now: Time.current), sport_id: @document.sport_id)
 
       redirect_to admin_sport_path(@document.sport_key), notice: "#{input.name_en} saved."
     rescue Invalid, SportDocumentWriter::Taken => e
@@ -35,7 +35,7 @@ module Admin
     end
 
     def destroy
-      return gone unless SportDocumentWriter.remove!(@document.id, now: Time.current)
+      return gone unless SportDocumentWriter.remove!(@document.id, sport_id: @document.sport_id, now: Time.current)
 
       redirect_to admin_sport_path(@document.sport_key), notice: "#{@document.name_en} removed. It isn't asked for any more."
     end

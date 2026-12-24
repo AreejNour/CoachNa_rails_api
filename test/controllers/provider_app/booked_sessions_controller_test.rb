@@ -23,7 +23,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
   def sessions = data["sessions"]
 
   def slot_for(coach_id, at:, provider: @academy, branch: @branch)
-    SessionSlot.create!(provider: provider, branch: branch, coach_id: coach_id, kind: "private",
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, coach_id: coach_id, kind: "private",
                         starts_at: at, ends_at: at + 1.hour, capacity: 2)
   end
 
@@ -46,7 +46,7 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
     assert_equal [ sooner.id, later.id ], sessions.map { _1["slotId"] }
     assert_equal "Nour", sessions.first["bookings"].first["clientFirstName"]
-    assert_equal %w[slotId startsAt endsAt past kind status closed audience sport capacity memberSeats bookedCount branch coach cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin finished finishedAt finishedBy clientCancels leftClients switchedClients bookings], sessions.first.keys
+    assert_equal %w[slotId startsAt endsAt past kind status closed audience wholePlace covered sport capacity memberSeats bookedCount branch coach coachToBeChosen cancelledAt cancelReason rescheduledFrom rescheduleNote coachChangedFrom coachChangeNote cancelledByAdmin rescheduledByAdmin coachChangedByAdmin finished finishedAt finishedBy clientCancels leftClients switchedClients bookings], sessions.first.keys
   end
 
   test "booking items carry the client's coming answer or null" do
@@ -153,18 +153,19 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
     assert_equal [ in_12_hours.id ], sessions.map { _1["slotId"] }
   end
 
-  test "owner's null-coach slot shows the owner as coach" do
-    book(slot_for(nil, at: 1.day.from_now), name: "Nour Ali")
+  # A4: the owner's own sessions at an academy carry the owner's id.
+  test "owner's own slot shows the owner as coach" do
+    book(slot_for(@owner.id, at: 1.day.from_now), name: "Nour Ali")
 
     get "/provider/sessions", headers: @headers, as: :json
 
     assert_equal({ "id" => @owner.id, "name" => "Owner", "removed" => false }, sessions.first["coach"])
   end
 
-  test "coachId filters; owner id matches null-coach slots" do
+  test "coachId filters; owner id matches the owner's own slots" do
     for_sara = slot_for(@sara.id, at: 1.day.from_now)
     for_omar = slot_for(@omar.id, at: 2.days.from_now)
-    for_owner = slot_for(nil, at: 3.days.from_now)
+    for_owner = slot_for(@owner.id, at: 3.days.from_now)
     [ for_sara, for_omar, for_owner ].each { book(_1, name: "Nour Ali") }
 
     get "/provider/sessions?coachId=#{@sara.id}", headers: @headers, as: :json
@@ -226,10 +227,10 @@ class ProviderApp::BookedSessionsControllerTest < ActionDispatch::IntegrationTes
 
   test "each session's sport as its key, with the list's own queries" do
     padel = slot_for(nil, at: 1.day.from_now).tap { _1.update!(sport_id: sport_id("padel")) }
-    plain = slot_for(nil, at: 2.days.from_now)
-    [ padel, plain ].each { book(_1, name: "Nour Ali") }
+    swim = slot_for(nil, at: 2.days.from_now)
+    [ padel, swim ].each { book(_1, name: "Nour Ali") }
     get "/provider/sessions", headers: @headers, as: :json
-    assert_equal [ [ padel.id, "padel" ], [ plain.id, nil ] ], sessions.map { _1.values_at("slotId", "sport") }
+    assert_equal [ [ padel.id, "padel" ], [ swim.id, "swimming" ] ], sessions.map { _1.values_at("slotId", "sport") }
   end
 
   test "history filters by a sport's key; an unknown key is a 400" do

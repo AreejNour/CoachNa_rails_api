@@ -21,6 +21,8 @@ module ProviderApp
         change_target
         SessionSlot.insert_all!([ @plan.new_session ]) if @plan.new_session
         Booking.insert_all!([ @plan.new_booking ])
+        # A4 review fix 4: the first booking of an academy session with no coach yet asks the owner to choose one.
+        @needs_coach = NeedsCoachNotice.first_booking!(slot_ids: [ @plan.new_booking[:slot_id] ], booking_ids: [ @plan.new_booking[:id] ], now: now)
         extend_single
         answer_request
         raise Changed if @plan.clash_check && clash?
@@ -40,10 +42,11 @@ module ProviderApp
       raise Changed unless row && row["status"] == "pending" && row["version"] == request["version"]
     end
 
-    # The owner is both no coach at all and their own id: one key for both.
+    # The owner is both no coach at all and their own id: one key for both. At an academy (no `owner_id`) a session with no coach is
+    # nobody's (A4): it locks itself, as SessionCreate.lock_coach!.
     def lock_calendar
       session = @plan.orig_session
-      key = "#{request["provider_id"]}:#{session["coach_id"] || @plan.owner_id}"
+      key = "#{request["provider_id"]}:#{session["coach_id"] || @plan.owner_id || "session:#{session["id"]}"}"
       connection.execute(sql("SELECT pg_advisory_xact_lock(hashtext(:key))", key: key))
     end
 
@@ -51,6 +54,8 @@ module ProviderApp
       return if @plan.orig.empty?
 
       sets = @plan.orig.keys.map { "#{_1} = :#{_1}" }.join(", ")
+      # C: the client's move empties an open time's session: it opens again (Reopen).
+      sets += Reopen.set_sql("session_slots", "CAST(:booked_count AS int)") if @plan.orig.key?(:booked_count)
       expect(sql("UPDATE session_slots SET #{sets}, updated_at = :now WHERE id = :id AND xmin::text = :version",
                  **@plan.orig, id: @plan.orig_session["id"], version: @plan.orig_session["version"]))
     end
@@ -90,7 +95,7 @@ module ProviderApp
     # The last look, under the calendar lock: another of the coach's open sessions over the new time.
     def clash?
       session = @plan.orig_session
-      owner_coach = session["coach_id"].nil? || session["coach_id"] == @plan.owner_id
+      owner_coach = !@plan.owner_id.nil? && (session["coach_id"].nil? || session["coach_id"] == @plan.owner_id)
       coach_ids = "{#{[ session["coach_id"], (@plan.owner_id if owner_coach) ].compact.uniq.join(",")}}"
       asked = { provider_id: request["provider_id"], orig_id: session["id"], new_id: @plan.new_session[:id], coach_ids: coach_ids, owner_coach: owner_coach,
                 starts_at: request["starts_at"], ends_at: request["ends_at"] }
@@ -105,7 +110,7 @@ module ProviderApp
 
     # The client's notification request (Notify.row): the notification service writes the in-app row and sends the push.
     def messages
-      { notifications: [], messages: [ Notify.row(**@plan.notice, at: now) ] }
+      { notifications: [], messages: Notify.rows([ @plan.notice, *@needs_coach ], at: now) }
     end
 
     def expect(statement) = (raise Changed unless connection.update(statement) == 1)

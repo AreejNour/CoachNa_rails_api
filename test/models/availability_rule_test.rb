@@ -7,7 +7,7 @@ class AvailabilityRuleTest < ActiveSupport::TestCase
   end
 
   def build_rule(**attrs)
-    AvailabilityRule.create!({
+    AvailabilityRule.create!({ sport_id: sport_id("swimming"),
       provider: @provider, branch: @branch, kind: "private",
       weekday: 1, start_time: "09:00", end_time: "10:00", published: true
     }.merge(attrs))
@@ -15,7 +15,7 @@ class AvailabilityRuleTest < ActiveSupport::TestCase
 
   test "destroying a rule detaches its session slots instead of deleting them" do
     rule = build_rule
-    slot = SessionSlot.create!(
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"),
       provider: @provider, branch: @branch, rule: rule, kind: "private",
       starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1
     )

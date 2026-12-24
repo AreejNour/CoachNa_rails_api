@@ -1,8 +1,8 @@
 require "test_helper"
 require "support/give_session"
 
-# The WhatsApp message beside the push and the email when a booked session changes. Rails only writes
-# the outbox row; the Node worker finds the phone, the language and the template.
+# A booked session changes: the client's notification request (Node's src/notify/catalog/sessions.ts). Since the owner's decision
+# of 2026-12-23 it asks for no WhatsApp, only in-app, push and email; no `whatsapp` outbox row is ever written either.
 class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   include ChangesSessions
 
@@ -15,9 +15,10 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
     @owner = member("Owner", "+201012380099", is_owner: true, coaches: true)
     @sara = member("Sara", "+201012380001")
     @omar = member("Omar", "+201012380002")
-    [ @owner, @sara, @omar ].each { CoachBranch.create!(gym_user: _1, branch: @branch) }
+    # A session goes only to a coach who teaches its sport.
+    [ @owner, @sara, @omar ].each { CoachBranch.create!(gym_user: _1, branch: @branch) && give_sports(_1, "swimming") }
     @start = Time.utc(2030, 12, 15, 15, 0)
-    @slot = SessionSlot.create!(provider: @academy, branch: @branch, kind: "group", starts_at: @start, ends_at: @start + 1.hour,
+    @slot = SessionSlot.create!(provider: @academy, branch: @branch, kind: "group", sport_id: sport_id("swimming"), starts_at: @start, ends_at: @start + 1.hour,
                                 capacity: 3, coach_id: @sara.id)
     @nour = book("Nour Ali", "+201088810001", "nour@example.com")
     @mona = book("Mona Said", "+201088810002", nil)
@@ -37,7 +38,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
   end
 
   def messages = OutboxMessage.where(kind: "whatsapp").map(&:payload)
-  # A client's WhatsApp is one channel of their notification request (Node's src/notify/catalog/sessions.ts).
+  # A client's channels are one notification request (Node's src/notify/catalog/sessions.ts).
   def requests(type) = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload).select { _1["type"] == type }
   def cancelled_requests = requests("session.cancelled.client")
 
@@ -56,8 +57,8 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
     assert_empty messages
     moved = requests("session.rescheduled.client")
     assert_equal 2, moved.size
-    assert(moved.all? { _1["channels"].include?("whatsapp") })
-    # The worker checks the session still starts at `startsAt` (whatsapp-worker.ts stillTrue).
+    assert(moved.all? { _1["channels"] == %w[in_app push email] })
+    # The message states the new time, `startsAt` (Node src/notify/catalog/sessions.ts).
     assert_equal({ "startsAt" => "2030-12-16T15:00:00.000Z", "oldStartsAt" => "2030-12-15T15:00:00.000Z", "oldBranchId" => @branch.id, "coachId" => @sara.id },
                  moved.first["facts"])
   end
@@ -67,6 +68,7 @@ class ProviderApp::SessionWhatsAppTest < ActiveSupport::TestCase
     assert_empty messages
     given = requests("session.coach_changed.client")
     assert_equal 2, given.size
+    assert(given.all? { _1["channels"] == %w[in_app push email] })
     assert_equal({ "startsAt" => "2030-12-15T15:00:00.000Z", "branchId" => @branch.id, "coachId" => @omar.id, "newCoachId" => @omar.id,
                    "oldCoachName" => "Sara", "note" => "Sara is away" }, given.first["facts"])
 

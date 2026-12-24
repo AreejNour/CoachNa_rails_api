@@ -1,13 +1,14 @@
 <% f = @form || {} %>
 <% branches = @provider.branches.active.order(:created_at).to_a %>
-<% academy = @provider.kind == "academy" %>
+<%# A4: only an academy timetabled per coach puts a coach on a weekly time. %>
+<% academy = @provider.kind == "academy" && @provider.schedule_by == "coach" %>
 <% members = academy ? @provider.gym_users.coaching.order(Arel.sql("is_owner DESC"), :created_at).to_a : [] %>
 <%# Editing: keep the saved branch/coach as a selected option even when it is no longer listed, so a save never silently moves the slot. %>
 <% extra_branch = f[:branch_id].present? && branches.none? { |b| b.id == f[:branch_id].to_s } ? @provider.branches.find_by(id: f[:branch_id]) : nil %>
 <% extra_coach = nil %>
 <% if academy && @rule&.persisted? %>
-  <% if @rule.coach_id.nil? && members.none?(&:is_owner) && f[:coach_id].to_s == "" %>
-    <% owner = @provider.gym_users.owner.first %>
+  <% owner = @provider.gym_users.owner.first %>
+  <% if (@rule.coach_id.nil? || @rule.coach_id == owner&.id) && members.none?(&:is_owner) && f[:coach_id].to_s == "" %>
     <% extra_coach = { value: "", label: "#{owner&.name} (owner, not coaching)" } %>
   <% elsif @rule.coach_id && members.none? { |m| m.id == @rule.coach_id } && f[:coach_id].to_s == @rule.coach_id.to_s %>
     <% gone = @provider.gym_users.find_by(id: @rule.coach_id) %>
@@ -83,18 +84,46 @@
         </div>
       </div>
       <div class="form-row">
-        <% if ProviderApp::ProviderAudience.only(@provider) %>
+        <%# D1: a place for women only still says, per time, women-only group or women-only pool. %>
+        <% if (only = ProviderApp::ProviderAudience.only(@provider)) && only != "women" %>
           <label>Who is it for</label>
           <p style="margin:4px 0">👥 <%= Admin::ProviderScheduleController::AUDIENCE_LABELS.fetch(@provider.audiences.first) %> (set for the whole <%= academy ? "academy" : "private coach" %>)</p>
         <% else %>
           <label for="rule_audience">Who is it for</label>
           <select id="rule_audience" name="rule[audience]">
-            <% Admin::ProviderScheduleController::AUDIENCE_LABELS.slice(*@provider.audiences).each do |value, label| %>
+            <% Admin::ProviderScheduleController::AUDIENCE_CHOICES.select { |_, _, offered| @provider.audiences.include?(offered) }.each do |value, label, _| %>
               <option value="<%= value %>" <%= "selected" if (f[:audience].presence || ProviderApp::ProviderAudience.default_for(@provider)) == value %>><%= label %></option>
             <% end %>
           </select>
+          <small class="muted">Women-only group: others may be in the pool. Women-only pool: only women in the whole pool at this time.</small>
         <% end %>
       </div>
+      <% if swimming_place? %>
+        <div class="form-row">
+          <input type="hidden" name="rule[covered]" value="0">
+          <label class="check"><input type="checkbox" name="rule[covered]" value="1" <%= "checked" if f[:covered].to_s == "1" %>> <%= render "admin/provider_sessions/icon", name: "check" %> Covered pool</label>
+          <small class="muted">Swimming times only. Clients see "Covered pool" or "Open pool".</small>
+        </div>
+      <% end %>
+      <% if ProviderApp::OpenTimes.ready? %>
+        <%# C: open times. The first booking of each session decides what is left open. %>
+        <div class="form-row">
+          <input type="hidden" name="rule[client_chooses]" value="0">
+          <label class="check"><input type="checkbox" name="rule[client_chooses]" value="1" <%= "checked" if f[:client_chooses].to_s == "1" %>> <%= render "admin/provider_sessions/icon", name: "check" %> Client chooses private or group</label>
+          <small class="muted">Each session is private or a group as its first booking says. No seats kept for own members.</small>
+        </div>
+        <div class="form-row">
+          <input type="hidden" name="rule[open_audiences][]" value="">
+          <label>First booking decides who it is for <small class="muted">Tick two or more; none keeps the choice above</small></label>
+          <% Admin::ProviderScheduleController::AUDIENCE_LABELS.select { |value, _| @provider.audiences.include?(value) }.each do |value, label| %>
+            <label class="check"><input type="checkbox" name="rule[open_audiences][]" value="<%= value %>" <%= "checked" if Array(f[:open_audiences]).include?(value) %>> <%= label %></label>
+          <% end %>
+        </div>
+        <div class="form-row">
+          <label for="rule_at_once">Sessions at once</label>
+          <input type="number" id="rule_at_once" name="rule[at_once]" min="1" max="20" value="<%= f[:at_once].presence || 1 %>">
+        </div>
+      <% end %>
       <%= render "admin/shared/sport_select", provider: @provider, scope: "rule", value: f[:sport] %>
       <div class="form-row">
         <label for="rule_note">Note</label>

@@ -20,12 +20,12 @@ class ProviderApp::CoachBranchesTest < ActiveSupport::TestCase
   end
 
   def rule(coach, branch = @main)
-    AvailabilityRule.create!(provider: @provider, branch: branch, coach: coach, kind: "group", weekday: 1,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @provider, branch: branch, coach: coach, kind: "group", weekday: 1,
                              start_time: "10:00", end_time: "11:00", capacity: 5, published: false)
   end
 
   def slot(coach, starts_at, status: "open", booked: 0)
-    SessionSlot.create!(provider: @provider, branch: @main, coach: coach, kind: "group", starts_at: starts_at,
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @main, coach: coach, kind: "group", starts_at: starts_at,
                         ends_at: starts_at + 1.hour, capacity: 5, booked_count: booked, status: status)
   end
 
@@ -55,10 +55,13 @@ class ProviderApp::CoachBranchesTest < ActiveSupport::TestCase
     assert CB.slots_at?(@coach, @main.id, provider: @provider)
   end
 
-  test "slots_at? treats null-coach rows as the owner's" do
+  # A4: at an academy a row with no coach is nobody's yet; the owner's own carry the owner's id.
+  test "slots_at? counts the owner's own rows, not rows with no coach" do
     rule(nil)
-    assert CB.slots_at?(@owner, @main.id, provider: @provider)
+    assert_not CB.slots_at?(@owner, @main.id, provider: @provider)
     assert_not CB.slots_at?(@coach, @main.id, provider: @provider)
+    rule(@owner)
+    assert CB.slots_at?(@owner, @main.id, provider: @provider)
   end
 
   test "assign! keeps hidden-branch assignments" do

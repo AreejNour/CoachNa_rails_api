@@ -21,7 +21,11 @@ module ProviderApp
         raise ApiError.new(400, "session too far") if attrs[:starts_at] > now + ProviderApp::SessionReschedule::WINDOW
       end
       ProviderApp::ScheduleRules.require_assigned!(provider, attrs[:coach_id], attrs[:branch_id])
+      sport_sent = !attrs[:sport_id].nil?
       attrs[:sport_id] = ProviderApp::SessionSport.for_session(provider, attrs[:coach_id], attrs[:sport_id])
+      # D1: covered only on swimming. A sport sent with it was checked by SlotParams (400 unless swimming); only when covered came
+      # without a sport is the sport looked up here (one indexed query, in that case only).
+      attrs[:covered] = Sport.where(id: attrs[:sport_id], key: ProviderApp::PlaceFacts::SWIMMING).exists? if attrs[:covered] && !sport_sent
 
       # A coach CoachNa hasn't approved can have sessions, but nobody is put in them or told about them.
       shown = ProviderApp::SportDocumentService.takes_clients?(provider, attrs[:coach_id], attrs[:sport_id])
@@ -48,6 +52,9 @@ module ProviderApp
         if client_id.present?
           booking, left = book!(provider, slot, client_id, now)
           notices << booked_notice(slot, booking, left)
+          # A4 review fix 4: the first booking of an academy session with no coach yet asks the owner to choose one.
+          notices.concat(ProviderApp::NeedsCoachNotice.first_booking!(slot_ids: [ slot.id ], booking_ids: [ booking.id ], now: now,
+                                                                      known_to: (created_by.is_a?(GymUser) ? [ created_by.id ] : nil)))
           booked_client_id = client_id
           booked_name = booking.child&.first_name || booking.client.full_name
           notified = 1
@@ -63,7 +70,7 @@ module ProviderApp
       { slot: slot, notified: notified, booked_client_id: booked_client_id, booked_name: booked_name }
     end
 
-    # Tells the slot's coach (the owner when it has none) when someone else added the session for them: never the coach adding
+    # Tells the slot's coach (the owner when it has none, nobody at an academy: SessionCoachPush) when someone else added the session for them: never the coach adding
     # their own, a removed coach, or a gym's people (SessionCoachPush's rule). The words: Node's session.added.staff.
     def self.coach_notice(provider, slot, created_by)
       return if provider.kind == "gym"
@@ -71,18 +78,27 @@ module ProviderApp
       coach = ProviderApp::SessionCoachPush.coach_of(slot, provider)
       return if coach.nil? || coach.status == "removed" || (created_by.is_a?(GymUser) && coach.id == created_by.id)
 
+      # A2: the gym user who added it already knows (Node forwards nothing to an owner who did it).
       { type: "session.added.staff", channels: %w[in_app push], to: { type: "provider", id: coach.id },
-        refs: { slotId: slot.id }, facts: { startsAt: iso(slot.starts_at), coachId: coach.id } }
+        refs: { slotId: slot.id }, facts: { startsAt: iso(slot.starts_at), coachId: coach.id },
+        **(created_by.is_a?(GymUser) ? { known_to: [ created_by.id ] } : {}) }
     end
 
     def self.iso(time) = time.utc.iso8601(3)
 
     # Serialises creates for one coach (a NULL coach and the owner are the same person, as in
-    # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice. Also taken by
+    # SessionReschedule.coach_slots) so a double submit cannot pass the overlap check twice. At an academy a NULL coach is nobody
+    # (A4) and on no calendar: the key is the session's own (`session_id`), or nothing to lock for one not made yet. Also taken by
     # ProviderApp::Replacement, so it is public, and with the same key by SessionChangeWriter (a new time or coach).
-    def self.lock_coach!(provider, coach_id)
-      owner_id = provider.gym_users.find_by(is_owner: true)&.id
-      key = "#{provider.id}:#{coach_id || owner_id}"
+    def self.lock_coach!(provider, coach_id, session_id: nil)
+      if provider.kind == "academy" && coach_id.nil?
+        return unless session_id
+
+        key = "#{provider.id}:session:#{session_id}"
+      else
+        owner_id = provider.gym_users.find_by(is_owner: true)&.id
+        key = "#{provider.id}:#{coach_id || owner_id}"
+      end
       SessionSlot.connection.execute("SELECT pg_advisory_xact_lock(hashtext(#{SessionSlot.connection.quote(key)}))")
     end
 
@@ -93,7 +109,7 @@ module ProviderApp
       child = child_id && (ClientChild.find_by(id: child_id, client_id: client.id, deleted_at: nil) ||
                            raise(ApiError.new(409, "client cannot be booked")))
       suits = if child
-        ProviderApp::SessionAudienceClients.child_ok?(provider, slot.audience, child)
+        ProviderApp::SessionAudienceClients.child_may_join?(provider, slot, child) # B: the age rules on the session's date
       else
         gender = ClientHealthProfile.where(client_id: client.id).pick(:gender)
         ProviderApp::SessionAudienceClients.audience_ok?(slot.audience, gender)
@@ -107,6 +123,9 @@ module ProviderApp
       end
 
       slot.lock!
+      # C Task 5: a seat must be left (the check createBooking makes in Node; SessionCreate only books the session it just made,
+      # so it never fails today, but nothing else guards it).
+      raise ApiError.new(409, "session full") unless slot.booked_count < slot.capacity
       # A package pays only for a session that starts before it ends.
       subs = eligible(provider, client.id, child&.id, [ now, slot.starts_at ].max, slot.sport_id).order(:ends_at, :id).to_a
       sub = subs.first || raise(ApiError.new(409, "client cannot be booked"))
@@ -127,13 +146,13 @@ module ProviderApp
              .where("session_slots.starts_at < ? AND session_slots.ends_at > ?", slot.ends_at, slot.starts_at).exists?
     end
 
-    # Packages with sessions left that are still running at `at`, that go with the sport id `sport` (nil: any).
+    # Packages with sessions left that are still running at `at`, of the sport id `sport` (nil: any, for a gym).
     def self.eligible(provider, client_id, child_id, at, sport)
       subs = Subscription.joins("JOIN provider_packages pp ON pp.id = subscriptions.provider_package_id")
                   .where(client_id: client_id, child_id: child_id, partner_type: "training", provider_id: provider.id, status: "active")
                   .where("subscriptions.ends_at > ? AND subscriptions.sessions_used < subscriptions.sessions_total", at)
                   .where("pp.booking_type = 'private'")
-      sport ? subs.where(sport_id: [ nil, sport ]) : subs
+      sport ? subs.where(sport_id: sport) : subs
     end
 
     # A new session, to one client it suits. The words: Node's session.new.client; the places are a group's only.

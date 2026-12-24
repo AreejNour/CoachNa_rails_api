@@ -19,8 +19,5 @@ module ProviderApp
 
     # Never about a coach who deleted their account.
     def coach_deleted? = !session.coach_deleted_at.nil?
-
-    # Who clients are asked about: the academy's coach, else the place.
-    def who = (@provider.kind == "academy" && session.coach_name.presence) || @provider.name
   end
 end

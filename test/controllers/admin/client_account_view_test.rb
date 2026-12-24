@@ -114,7 +114,7 @@ class Admin::ClientAccountViewTest < ActionDispatch::IntegrationTest
     Payment.create!(client_id: @client.id, purpose: "subscription", subscription_id: sub.id, amount_piastres: 100_000, provider: "paymob", status: "paid", provider_ref: "E1")
     get admin_client_path(@client)
     assert_select "input[name=end_subscription]", 0
-    slot = SessionSlot.create!(provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, booked_count: 1)
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "private", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1, booked_count: 1)
     Booking.create!(client: @client, slot: slot, provider: provider, subscription_id: sub.id, party_size: 1, status: "booked")
     get admin_client_path(@client)
     assert_select "input[name=end_subscription]", 1

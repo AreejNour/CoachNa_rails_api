@@ -21,7 +21,7 @@ module ProviderApp
     def send_again
       documents = CoachDocumentsDto.load([ @coach ]).for(@coach)
       SportFileRulesValidator.send_again!(@coach, documents)
-      raise ApiError.new(409, "coach not rejected") unless SportFileWriter.send_again!(@coach.id, now: Time.current)
+      raise ApiError.new(409, "coach not rejected") unless SportFileWriter.send_again!(@coach.id, provider_id: @coach.provider_id, now: Time.current)
 
       @coach.reload
       render_approval(documents)

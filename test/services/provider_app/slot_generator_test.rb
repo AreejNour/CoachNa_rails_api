@@ -7,7 +7,7 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
   end
 
   def rule(**attrs)
-    AvailabilityRule.create!({
+    AvailabilityRule.create!({ sport_id: sport_id("swimming"),
       provider: @provider, branch: @branch, kind: "private",
       weekday: 1, start_time: "09:00", end_time: "10:00", published: true
     }.merge(attrs))
@@ -84,7 +84,7 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
 
   test "regeneration after an audience change keeps booked slots on the old audience" do
     r = rule(audience: "women")
-    booked = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", audience: "women",
+    booked = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private", audience: "women",
                                  starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1, status: "open")
     ProviderApp::SlotGenerator.materialize_rule(r)
 
@@ -115,10 +115,10 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
 
   test "purge_future_open deletes future open unbooked slots but keeps booked, cancelled and past" do
     r = rule
-    future_open   = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open")
-    future_booked = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1, status: "open")
-    cancelled     = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 5.days.from_now, ends_at: 5.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "cancelled")
-    past_open     = SessionSlot.create!(provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1, booked_count: 0, status: "open")
+    future_open   = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open")
+    future_booked = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 4.days.from_now, ends_at: 4.days.from_now + 1.hour, capacity: 1, booked_count: 1, status: "open")
+    cancelled     = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 5.days.from_now, ends_at: 5.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "cancelled")
+    past_open     = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @provider, branch: @branch, rule: r, kind: "private", starts_at: 3.days.ago, ends_at: 3.days.ago + 1.hour, capacity: 1, booked_count: 0, status: "open")
 
     ProviderApp::SlotGenerator.purge_future_open(r)
 
@@ -148,7 +148,7 @@ class ProviderApp::SlotGeneratorTest < ActiveSupport::TestCase
     branch = Branch.create!(provider: provider, name: "Main", status: "active")
     coach = GymUser.create!(provider: provider, name: "Omar", phone: "+201012370399", status: "active")
     rules = [ 1, 3 ].map do |weekday|
-      AvailabilityRule.create!(provider: provider, branch: branch, coach: coach, kind: "private", weekday: weekday,
+      AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, coach: coach, kind: "private", weekday: weekday,
                                start_time: "09:00", end_time: "10:00", published: true, audience: "mixed")
     end
     rules.each { ProviderApp::SlotGenerator.materialize_rule(_1) }

@@ -4,7 +4,8 @@
 <% if @error %>
   <div class="flash alert" role="alert"><strong>Couldn't change the coach:</strong> <%= @error %></div>
 <% end %>
-<% @coach_name = (@slot.coach || @provider.gym_users.find_by(is_owner: true))&.name %>
+<%# A4: at an academy no coach means "the academy will choose". %>
+<% @coach_name = @slot.coach&.name || (@provider.kind == "academy" ? "No coach yet" : @provider.gym_users.find_by(is_owner: true)&.name) %>
 <%= render "admin/provider_sessions/summary" %>
 
 <%= form_with url: admin_provider_session_coach_path(@provider, @slot.id), method: :post, scope: :session do %>
@@ -44,3 +45,36 @@
     </div>
   </div>
 <% end %>
+
+<%# A4: a new coach for this session: its sport and branch, app access on and the invite. %>
+<div class="card mt" id="add_coach">
+  <div class="card-head"><h2><%= render "admin/provider_sessions/icon", name: "plus" %> Add a new coach</h2></div>
+  <div class="card-body pad">
+    <% if @add_error %>
+      <div class="flash alert" role="alert"><strong>Couldn't add the coach:</strong> <%= @add_error %></div>
+    <% end %>
+    <% given = @new_coach || {} %>
+    <%= form_with url: admin_provider_session_new_coach_path(@provider, @slot.id), method: :post, scope: :new_coach do %>
+      <% if return_to_param %><input type="hidden" name="return_to" value="<%= return_to_param %>"><% end %>
+      <div class="form-row">
+        <label for="new_coach_name"><%= render "admin/provider_sessions/icon", name: "user" %> Name</label>
+        <input type="text" id="new_coach_name" name="new_coach[name]" maxlength="<%= ProviderApp::AcademyCoaches::NAME_MAX %>" value="<%= given[:name] %>" required>
+      </div>
+      <div class="form-row">
+        <label for="new_coach_gender"><%= render "admin/provider_sessions/icon", name: "people" %> Gender</label>
+        <select id="new_coach_gender" name="new_coach[gender]" required>
+          <option value="">Choose</option>
+          <option value="female" <%= "selected" if given[:gender] == "female" %>>Woman</option>
+          <option value="male" <%= "selected" if given[:gender] == "male" %>>Man</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="new_coach_phone">📱 Phone</label>
+        <input type="tel" id="new_coach_phone" name="new_coach[phone]" value="<%= given[:phone] %>" required>
+        <input type="hidden" name="new_coach[country]" value="<%= given[:country].presence || "EG" %>">
+        <small class="muted">They get the invite to the coach app. The session's sport and branch are added to them.</small>
+      </div>
+      <div class="mt"><button type="submit" class="btn primary"><%= render "admin/provider_sessions/icon", name: "check" %> Add and put on this session</button></div>
+    <% end %>
+  </div>
+</div>

@@ -4,6 +4,7 @@
 # (docs/superpowers/plans/2026-12-22-step-9-remove-coach.md, G2).
 # Changed rows are found by id (LATERAL, then the row itself), as the delete-account save does (approved 2026-12-22, step 14
 # part 2, D3): joined to the list, Postgres read every package in the app.
+# Locks: also the academy's provider_sports rows (documents mark), approved 2026-12-23.
 module ProviderApp
   # Saves a coach's removal in one transaction, one statement for each kind of change.
   class RemoveCoachWriter
@@ -36,7 +37,9 @@ module ProviderApp
         run("DELETE FROM provider_refresh_tokens WHERE gym_user_id = :id", id: coach_id)
         delete_sessions
         update_sessions
-        update("provider_packages", @plan.changed_packages, sport_id: "uuid")
+        update("provider_packages", @plan.changed_packages, archived_at: "timestamptz")
+        # A3: the coach no longer holds a set. Last, so a save waiting for these rows sees this one.
+        DocumentsMark.refresh!(provider_id: @plan.place[:id])
       end
     end
 

@@ -70,32 +70,35 @@ module ProviderApp
       raise ApiError.new(409, "sport in use", sessions: 0, packages: packages) if packages.positive?
     end
 
-    # SessionSport.follow!: each coach's weekly times and empty sessions keep a sport they still teach, take the one left, or
-    # lose it; with one sport left, their sessions with none take it; the catalog packages follow what anyone here teaches.
+    # SessionSport.follow!: each coach's weekly times and empty sessions keep a sport they still teach, else take the first
+    # one left by position; catalog packages of a sport nobody here teaches any more are hidden (owner, 2026-12-23).
     def follow_sports
       members = members_after
       (@times.values.map { _1["coach_id"] } | @sessions.values.map { _1["coach_id"] }).each do |coach_id|
         taught = choices(members, coach_id)
         retag(@times.values.select { _1["coach_id"] == coach_id }, taught)
         retag(@sessions.values.select { _1["coach_id"] == coach_id && _1["booked_count"].zero? }, taught)
-        @sessions.values.select { _1["coach_id"] == coach_id && _1["sport_id"].nil? }.each { change(_1, "sport_id" => taught.first) } if taught.one?
       end
-      retag(@packages.values, package_choices(members))
+      taught = package_choices(members)
+      @packages.values.each { change(_1, "archived_at" => @now) unless taught.include?(_1["sport_id"]) }
     end
 
+    # Nothing left (the coach removed teaches nothing any more): unchanged.
     def retag(rows, taught)
-      only = taught.first if taught.one?
-      rows.each { change(_1, "sport_id" => only) if _1["sport_id"].nil? || !taught.include?(_1["sport_id"]) }
+      return if taught.empty?
+
+      rows.each { change(_1, "sport_id" => taught.first) unless taught.include?(_1["sport_id"]) }
     end
 
     # The coach is removed and teaches nothing any more.
     def members_after = @l.members.map { _1["id"] == @leaver ? _1.merge("status" => "removed", "sports" => []) : _1 }
 
-    # SessionSport.choices at an academy: the member's sports, the owner's for a session with no coach.
+    # SessionSport.choices at an academy: the member's sports; for a session with no coach (A4: nobody yet), what anyone coaching teaches.
     def choices(members, coach_id)
       return [] unless academy?
+      return package_choices(members) if coach_id.nil?
 
-      member = coach_id ? members.find { _1["id"] == coach_id } : members.find { _1["is_owner"] }
+      member = members.find { _1["id"] == coach_id }
       member ? member["sports"] : []
     end
 

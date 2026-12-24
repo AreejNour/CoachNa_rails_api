@@ -16,7 +16,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
                              is_owner: true, status: "active", coaches: true)
     @sara = member("Sara", "+201012370001")
     @omar = member("Omar", "+201012370002")
-    [ @owner, @sara, @omar ].each { CoachBranch.create!(gym_user: _1, branch: @branch) }
+    [ @owner, @sara, @omar ].each { CoachBranch.create!(gym_user: _1, branch: @branch); give_sports(_1, "swimming") }
     @start = Time.utc(2030, 12, 15, 15, 0)
     @slot = slot(coach: @sara)
     @client = Client.create!(phone: "+201088800001", password_hash: HASH, full_name: "Nour Ali", email: "nour@example.com")
@@ -29,7 +29,7 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
 
   def slot(coach: nil, kind: "private")
     SessionSlot.create!(provider: @academy, branch: @branch, kind: kind, starts_at: @start, ends_at: @start + 1.hour,
-                        capacity: 3, coach_id: coach&.id)
+                        capacity: 3, coach_id: coach&.id, sport_id: sport_id("swimming"))
   end
 
   def pushes = OutboxMessage.where(kind: "push").map(&:payload).select { _1.dig("recipient", "type") == "provider" }
@@ -68,8 +68,9 @@ class ProviderApp::AdminSessionActionsTest < ActiveSupport::TestCase
     assert_not @slot.cancelled_coach_leaving
   end
 
-  test "owner as the coach gets a single admin push (NULL coach and private coach)" do
-    own = slot(coach: nil, kind: "group")
+  # The owner's own sessions carry the owner's id at an academy (A4).
+  test "owner as the coach gets a single admin push" do
+    own = slot(coach: @owner, kind: "group")
     own.update_columns(starts_at: @start + 1.day, ends_at: @start + 1.day + 1.hour)
     cancel(@admin, own)
     assert_equal [ @owner.id ], asked_ids("session.cancelled.staff_by_admin")

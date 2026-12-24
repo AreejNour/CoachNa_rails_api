@@ -29,8 +29,10 @@ module Admin
       ) b
     SQL
 
-    # The owner is both no coach at all and their own id.
-    def self.of_coach(row) = "(#{row}.coach_id = CAST(:coach_id AS uuid) OR (:is_owner AND (#{row}.coach_id IS NULL OR #{row}.coach_id = CAST(:owner_id AS uuid))))"
+    # The owner is their own id, and at a private coach no coach at all too (A4, 2026-12-23: at an academy no coach is nobody's).
+    def self.of_coach(row)
+      "(#{row}.coach_id = CAST(:coach_id AS uuid) OR (:is_owner AND (#{row}.coach_id = CAST(:owner_id AS uuid) OR (:null_is_owner AND #{row}.coach_id IS NULL))))"
+    end
     private_class_method :of_coach
 
     # Sessions in ANY status: a cancelled one, or one moved away from a coming date (rule_starts_at), keeps its date taken.
@@ -61,15 +63,17 @@ module Admin
     class << self
       # `time_id`: the one being changed, nil for a new one. `offers_group`: whether it is a group clients can book afterwards.
       # `coach_times`: the coach's other weekly times, for a group and for the warning; stopping or removing one doesn't need them.
-      def load(provider_id:, coach_id:, branch_id:, time_id:, offers_group:, now:, coach_times: true)
+      # `academy`, `no_coach`: as ProviderApp::WeeklyTimesContext.load (A4). With no coach nothing else is the time's coach's.
+      def load(provider_id:, coach_id:, branch_id:, time_id:, offers_group:, now:, coach_times: true, academy: false, no_coach: false)
         people = rows(PEOPLE_SQL, provider_id: provider_id, coach_id: uuid(coach_id), branch_id: uuid(branch_id))
         owner_id = people.find { _1["is_owner"] }&.fetch("id")
-        asked = { provider_id: provider_id, coach_id: uuid(coach_id), owner_id: owner_id, is_owner: coach_id.nil? || coach_id == owner_id, time_id: uuid(time_id), now: now }
+        asked = { provider_id: provider_id, coach_id: uuid(coach_id), owner_id: owner_id, is_owner: !no_coach && (coach_id.nil? || coach_id == owner_id), time_id: uuid(time_id),
+                  now: now, null_is_owner: !academy }
 
         sessions = sessions(asked, offers_group)
         times = rows(TIMES_SQL, **asked, coach_times: coach_times, time_ids: uuid_list([ time_id, *sessions.pluck("rule_id") ]))
         branches = rows(BRANCHES_SQL, provider_id: provider_id, branch_ids: uuid_list([ branch_id, *times.pluck("branch_id") ]))
-        loaded(people, sessions, times, branches, now: now, branch_id: branch_id, coach_id: coach_id)
+        loaded(people, sessions, times, branches, now: now, branch_id: branch_id, coach_id: coach_id, no_coach: no_coach)
       end
 
       private

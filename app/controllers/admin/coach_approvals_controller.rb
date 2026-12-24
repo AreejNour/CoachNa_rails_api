@@ -3,24 +3,25 @@ module Admin
   class CoachApprovalsController < BaseController
     include SendsSportFile
 
-    TABS = %w[ready missing all].freeze
+    TABS = %w[waiting all].freeze
     FILE_ERRORS = { 400 => "Choose a JPG, PNG, WebP or PDF file up to 10 MB. A document clients see must be a photo, up to 5 MB and at least 500 px wide.",
                     404 => "This document isn't asked for any more." }.freeze
 
     before_action :load_coach, except: :index
 
-    # Oldest first. A coach whose documents aren't there yet is apart: nobody can decide on them.
+    # Oldest first. Every new coach waits for the team, documents or not (A3); "All" also has approved coaches whose new file is
+    # of a document no longer asked for.
     def index
-      queue = Admin::CoachApprovalQueue.split
-      ready, missing = queue.ready, queue.missing
-      @counts = { "ready" => ready.size, "missing" => missing.size }
-      @tab = params[:tab].presence_in(TABS) || "ready"
-      @coaches = { "ready" => ready, "missing" => missing, "all" => ready + missing }.fetch(@tab)
+      queue = Admin::CoachApprovalQueue.queue
+      @counts = { "waiting" => queue.to_check.size }
+      @tab = params[:tab].presence_in(TABS) || "waiting"
+      @coaches = @tab == "all" ? queue.all : queue.to_check
     end
 
     def show
       @documents = ProviderApp::CoachDocumentsDto.load([ @coach ]).for(@coach)
       @booked = ProviderApp::AcademyCoaches.booked_upcoming_slots(@provider, @coach).count
+      @sets = academy_sets
     end
 
     def approve
@@ -63,6 +64,16 @@ module Admin
 
     def decide_file(decision)
       Admin::DecideSportFileOrchestrator.call(coach: @coach, file_id: params[:file_id], version: params[:version], decision: decision, reason: params[:reason], admin: current_admin)
+    end
+
+    # A3: per sport of the coach that has per-coach documents, whether the academy's set is approved (its saved mark), as
+    # [Sport, approved].
+    def academy_sets
+      with_set = @documents.entries.map { _1.document.sport }.uniq
+      return [] if with_set.empty?
+
+      marks = ProviderSport.where(provider_id: @provider.id, sport_id: with_set.map(&:id)).pluck(:sport_id, :documents_approved).to_h
+      with_set.map { [ _1, marks[_1.id] == true ] }
     end
 
     def load_coach

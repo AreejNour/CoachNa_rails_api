@@ -8,7 +8,7 @@ module ProviderApp
     # child, latest replacement request and the booking the client switched to. Only the columns below are read.
     Loaded = Data.define(:sessions, :owner)
 
-    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience sport_id capacity booked_count
+    SESSION = %w[id branch_id coach_id rule_id starts_at ends_at kind status closed_at audience whole_place covered sport_id capacity booked_count
                  cancelled_at cancelled_by cancel_reason rescheduled_from reschedule_note coach_changed_from_name coach_change_note
                  cancelled_by_admin rescheduled_by_admin coach_changed_by_admin finished_at finished_by].freeze
     BOOKING = %w[id slot_id client_id child_id status party_size attendance attendance_marked_at attendance_marked_by_admin
@@ -23,13 +23,23 @@ module ProviderApp
     def self.columns(table, names, prefix = nil) = names.map { "#{table}.#{_1}#{" AS #{prefix}_#{_1}" if prefix}" }.join(", ")
     private_class_method :columns
 
-    OWNER_SQL = "WITH owner AS MATERIALIZED (SELECT id, name, status FROM gym_users WHERE provider_id = :provider_id AND is_owner LIMIT 1),".freeze
+    # `owner`: who a session with no coach is (SessionList.stand_in): nobody at an academy (A4), where no coach means the academy
+    # will choose. The provider's row is read by its id.
+    OWNER_SQL = <<~SQL.freeze
+      WITH owner AS MATERIALIZED (
+        SELECT id, name, status FROM gym_users
+        WHERE provider_id = :provider_id AND is_owner AND (SELECT kind FROM providers WHERE id = :provider_id) <> 'academy' LIMIT 1
+      ),
+    SQL
 
     # Every joined row is looked up by its id (LATERAL). `OFFSET 0` keeps Postgres from turning that into a plain join,
     # which reads the whole table once the list is long.
+    # C (migration 0134): each session's place and decision, and what its weekly time allows (OPEN_TIMES, put in by `ready`).
+    OPEN_SESSION = %w[place decided_at].freeze
+    OPEN_TIMES = "/*open*/"
     SHOWN_SQL = <<~SQL.freeze
       SELECT #{columns("l", SESSION)}, #{columns("p", PLACE, "branch")}, #{columns("c", PERSON, "coach")},
-             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}, sp.key AS sport_key
+             r.member_seats AS rule_member_seats, #{columns("o", PERSON, "owner")}, sp.key AS sport_key #{OPEN_TIMES}
       FROM listed l
       LEFT JOIN sports sp ON sp.id = l.sport_id
       CROSS JOIN LATERAL (SELECT * FROM branches WHERE id = l.branch_id OFFSET 0) p
@@ -41,7 +51,7 @@ module ProviderApp
 
     # Bookings are looked up session by session, so only this provider's are read. A session is listed when somebody is booked,
     # or when a booking was cancelled by the client or the staff (a client's cancel shows even on an open session). `added`:
-    # also open one-off sessions ahead that nobody is in. The owner's sessions carry their id or no coach at all.
+    # also open one-off sessions ahead that nobody is in. A private coach's own sessions carry their id or no coach at all.
     SESSIONS_SQL = <<~SQL.freeze
       #{OWNER_SQL}
       listed AS MATERIALIZED (
@@ -86,16 +96,23 @@ module ProviderApp
       # `window`: a Range of times. `own_coach_id`: only this coach's sessions (an academy coach's own list). `coach_id`: the
       # coach asked for; one that isn't an id finds nothing.
       def load(provider_id:, window:, coach_id: nil, own_coach_id: nil, added: false)
-        found = rows(SESSIONS_SQL, provider_id: provider_id, from: window.begin, to: window.end, to_included: !window.exclude_end?,
+        found = rows(ready(SESSIONS_SQL), provider_id: provider_id, from: window.begin, to: window.end, to_included: !window.exclude_end?,
                                    own_only: !own_coach_id.nil?, own_coach_id: uuid(own_coach_id),
                                    by_coach: coach_id.present?, coach_id: uuid(coach_id), added: added, now: Time.current)
         loaded(found)
       end
 
       # One session of the provider, whoever is in it.
-      def one(provider_id:, session_id:) = loaded(rows(ONE_SQL, provider_id: provider_id, session_id: uuid(session_id)))
+      def one(provider_id:, session_id:) = loaded(rows(ready(ONE_SQL), provider_id: provider_id, session_id: uuid(session_id)))
 
       private
+
+      # The statement as it is before migration 0134, or with C's columns once it is in.
+      def ready(statement)
+        return statement.sub(OPEN_TIMES, "") unless OpenTimes.ready?
+
+        statement.sub(OPEN_TIMES, ", #{columns("l", OPEN_SESSION)}, r.kinds AS rule_kinds, r.audiences AS rule_audiences")
+      end
 
       def loaded(found)
         return Loaded.new(sessions: [], owner: nil) if found.empty?
@@ -105,9 +122,10 @@ module ProviderApp
       end
 
       def session(row, bookings)
-        rule = AvailabilityRule.instantiate("id" => row["rule_id"], "member_seats" => row["rule_member_seats"]) if row["rule_id"]
+        rule = AvailabilityRule.instantiate({ "id" => row["rule_id"], "member_seats" => row["rule_member_seats"],
+                                              **row.slice("rule_kinds", "rule_audiences").transform_keys { _1.delete_prefix("rule_") } }) if row["rule_id"]
         sport = Sport.instantiate("id" => row["sport_id"], "key" => row["sport_key"]) if row["sport_id"]
-        with(SessionSlot.instantiate(row.slice(*SESSION)), rule: rule, bookings: bookings, sport: sport,
+        with(SessionSlot.instantiate(row.slice(*SESSION, *OPEN_SESSION)), rule: rule, bookings: bookings, sport: sport,
              branch: joined(Branch, row, "branch", PLACE), coach: joined(GymUser, row, "coach", PERSON))
       end
 

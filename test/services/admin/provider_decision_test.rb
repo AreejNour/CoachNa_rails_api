@@ -38,10 +38,10 @@ class Admin::ProviderDecisionTest < ActiveSupport::TestCase
                  request.values_at("type", "channels", "to", "refs")
     assert_equal({ "missing" => %w[package schedule] }, request["facts"])
 
-    ProviderPackage.create!(provider: @provider, name: "Eight", duration_days: 30, price_piastres: 10_000, session_count: 8, booking_type: "group")
+    ProviderPackage.create!(sport_id: sport_id("padel"), provider: @provider, name: "Eight", duration_days: 30, price_piastres: 10_000, session_count: 8, booking_type: "group")
     assert_equal({ "missing" => %w[schedule] }, sent.call["facts"])
 
-    AvailabilityRule.create!(provider: @provider, branch: branch, kind: "group", capacity: 5, weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    AvailabilityRule.create!(sport_id: sport_id("padel"), provider: @provider, branch: branch, kind: "group", capacity: 5, weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
     assert_equal({}, sent.call["facts"])
   end
 

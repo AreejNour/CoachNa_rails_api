@@ -16,6 +16,9 @@ module FinishSession
 
   def finish(by: @sara, slot: @slot) = finish_session(@academy, slot, by: by)
 
-  # The questions sent to clients ("How was your session?").
-  def asked = Notification.where(type: "session_finished")
+  # The questions sent to clients ("How was your session?"): their notify requests (Task 14f), oldest first.
+  def asked = OutboxMessage.where(kind: "notify").where("payload->>'type' = ?", ProviderApp::SessionFinishService::TYPE).order(:created_at)
+
+  # Who was asked, in the order they were.
+  def asked_ids = asked.map { _1.payload.dig("to", "id") }
 end

@@ -1,6 +1,6 @@
 module ProviderApp
-  # Which branches an academy member coaches at. In an academy a NULL coach_id on a rule or slot
-  # means the owner, so the owner's assignment governs those rows.
+  # Which branches an academy member coaches at. In an academy a NULL coach_id on a rule or slot is nobody yet (A4: the academy
+  # will choose); the owner's own rows carry the owner's id.
   module CoachBranches
     UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
 
@@ -46,7 +46,8 @@ module ProviderApp
     end
 
     def slots_at?(member, branch_id, provider:)
-      owner = member.is_owner
+      # A private coach's rows without a coach are their own; an academy's are nobody's (A4).
+      owner = member.is_owner && provider.kind != "academy"
       rules = provider.availability_rules.where(branch_id: branch_id)
       slots = provider.session_slots.where(branch_id: branch_id)
                       .where("starts_at > ?", Time.current).where.not(status: "cancelled").standing

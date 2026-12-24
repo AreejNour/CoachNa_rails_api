@@ -1,0 +1,5095 @@
+{
+  "list": {
+    "sessions": [
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "955620ec-736d-4282-8b10-2a1cccaa2711",
+        "startsAt": "2026-12-24T10:23:00Z",
+        "endsAt": "2026-12-24T11:23:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-24T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "515e2032-7945-461e-8d19-9f48839a0778",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "deb5651c-1947-4e2b-824a-ab96cc7c7154",
+        "startsAt": "2026-12-30T10:14:00Z",
+        "endsAt": "2026-12-30T11:14:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-30T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "04acbf75-36fa-42dc-8dc3-c8e78069bae2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "b1145d5b-56db-4ec4-8ff4-53da723593f8",
+        "startsAt": "2026-12-30T11:15:00Z",
+        "endsAt": "2026-12-30T12:15:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-30T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c2bce411-0a61-44b9-8fdc-d5e6b9c3618b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "a9838c3f-afa8-4222-8902-faab61f6b1f1",
+        "startsAt": "2026-12-31T06:01:00Z",
+        "endsAt": "2026-12-31T07:01:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-31T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "698349d7-49b9-46c1-8def-fd059876137a",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "f6d51be3-8e7e-4cae-8161-407f146ba47e",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "8884901b-1985-43bb-8f5e-f56d253ab1a7",
+        "startsAt": "2027-01-03T07:24:00Z",
+        "endsAt": "2027-01-03T08:24:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-03T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "66e2375a-bc67-4dbb-8e76-9407cbde30f4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6dd53eba-4a10-498b-81c6-c881912dfb31",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-07T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "0125eea5-03e4-46e2-882c-60d25217bdeb",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dbf26cf8-5c83-46e7-8a3d-5bc6b25b07d3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "acb78ef7-108b-4417-87d4-a08d70e23a1e",
+        "startsAt": "2027-01-09T07:00:00Z",
+        "endsAt": "2027-01-09T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-09T09:00:00Z",
+        "finishedBy": "coach",
+        "clientCancels": [
+          {
+            "id": "911dca0c-11ae-4f27-8b55-8ba68c21a7b2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "be2e4290-38d5-4a52-813e-d9a447a84192",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "30630b3e-a6ee-4f5b-86b6-8ec1646ec04f",
+        "startsAt": "2027-01-10T10:10:00Z",
+        "endsAt": "2027-01-10T11:10:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "49e54999-cf34-486c-8b5e-3254c6166ab2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "66494e20-355e-4782-81c4-9f9fafecbfe2",
+        "startsAt": "2027-01-11T12:12:00Z",
+        "endsAt": "2027-01-11T13:12:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "c3e862cf-e2fe-45fc-8acb-b011b12b91b4",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "64fecfad-5163-46e0-8219-3b2380b1e368",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "82f0af3c-6903-4a7a-83c3-3e6fd7de13c4",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 4,
+        "memberSeats": 0,
+        "bookedCount": 2,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a95f692-5aed-4738-8f9a-7b94c9b25dbf",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          },
+          {
+            "id": "8b302c6c-1942-4b03-819d-448cc17947c3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a42b8fe-1845-4877-8ef0-718b8ceff853",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6e5e1189-ba37-49cf-806d-9724098e7672",
+        "startsAt": "2027-01-12T10:19:00Z",
+        "endsAt": "2027-01-12T11:19:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "03519f03-bbeb-443d-8732-02aed9eef2be",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "fc3d45f5-6aeb-4e60-849f-9010ad4e496b",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "86ee2305-f762-4de1-8135-6a038b593dcd",
+        "startsAt": "2027-01-12T14:29:00Z",
+        "endsAt": "2027-01-12T15:29:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "d8e1ee9c-0e87-4d41-88cb-eee0bafd5d7f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "f0a84334-58c5-4243-8928-044387b2ff0f",
+        "startsAt": "2027-01-14T11:03:00Z",
+        "endsAt": "2027-01-14T12:03:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "bae468a4-c1d8-4c72-82d6-851d89507c6e",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "c48e82db-ff53-4df1-824f-f62f5bfe2b1d",
+        "startsAt": "2027-01-14T12:22:00Z",
+        "endsAt": "2027-01-14T13:22:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "39b38dba-9fb4-42a5-88f4-64d3c24439d0",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ec3385aa-f270-4e51-8b83-c7f5186a8581",
+        "startsAt": "2027-01-15T09:27:00Z",
+        "endsAt": "2027-01-15T10:27:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "a73d0e0c-2fa3-4f82-8eec-1548e0d01458",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "5de63ba7-9238-4e2e-854e-0ce11cf632e3",
+        "startsAt": "2027-01-17T11:16:00Z",
+        "endsAt": "2027-01-17T12:16:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "7c204979-7326-481e-82ba-5ac37724a2c6",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "7109e651-8ac6-4379-8eda-50d8a300293c",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "11ebbde3-ec60-43a9-8891-6bfc5af2af9c",
+        "startsAt": "2027-01-18T16:11:00Z",
+        "endsAt": "2027-01-18T17:11:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "1aabbaf5-cccd-4fa1-87ec-42fd79ce9cd9",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "cacfde8e-e8da-4a50-83e7-f2924479dd61",
+        "startsAt": "2027-01-27T06:20:00Z",
+        "endsAt": "2027-01-27T07:20:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "af56a558-09ae-48d9-86e3-1da70f197fe7",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dd1cbab7-3358-4459-8e15-21ff58a9d54b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      }
+    ]
+  },
+  "list_owner": {
+    "sessions": [
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "30630b3e-a6ee-4f5b-86b6-8ec1646ec04f",
+        "startsAt": "2027-01-10T10:10:00Z",
+        "endsAt": "2027-01-10T11:10:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "49e54999-cf34-486c-8b5e-3254c6166ab2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a42b8fe-1845-4877-8ef0-718b8ceff853",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "c48e82db-ff53-4df1-824f-f62f5bfe2b1d",
+        "startsAt": "2027-01-14T12:22:00Z",
+        "endsAt": "2027-01-14T13:22:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "39b38dba-9fb4-42a5-88f4-64d3c24439d0",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ec3385aa-f270-4e51-8b83-c7f5186a8581",
+        "startsAt": "2027-01-15T09:27:00Z",
+        "endsAt": "2027-01-15T10:27:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "a73d0e0c-2fa3-4f82-8eec-1548e0d01458",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "5de63ba7-9238-4e2e-854e-0ce11cf632e3",
+        "startsAt": "2027-01-17T11:16:00Z",
+        "endsAt": "2027-01-17T12:16:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "7c204979-7326-481e-82ba-5ac37724a2c6",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "7109e651-8ac6-4379-8eda-50d8a300293c",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "11ebbde3-ec60-43a9-8891-6bfc5af2af9c",
+        "startsAt": "2027-01-18T16:11:00Z",
+        "endsAt": "2027-01-18T17:11:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "1aabbaf5-cccd-4fa1-87ec-42fd79ce9cd9",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      }
+    ]
+  },
+  "list_sara": {
+    "sessions": [
+      {
+        "slotId": "955620ec-736d-4282-8b10-2a1cccaa2711",
+        "startsAt": "2026-12-24T10:23:00Z",
+        "endsAt": "2026-12-24T11:23:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-24T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "515e2032-7945-461e-8d19-9f48839a0778",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "b1145d5b-56db-4ec4-8ff4-53da723593f8",
+        "startsAt": "2026-12-30T11:15:00Z",
+        "endsAt": "2026-12-30T12:15:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-30T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c2bce411-0a61-44b9-8fdc-d5e6b9c3618b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "8884901b-1985-43bb-8f5e-f56d253ab1a7",
+        "startsAt": "2027-01-03T07:24:00Z",
+        "endsAt": "2027-01-03T08:24:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-03T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "66e2375a-bc67-4dbb-8e76-9407cbde30f4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6dd53eba-4a10-498b-81c6-c881912dfb31",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-07T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "0125eea5-03e4-46e2-882c-60d25217bdeb",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dbf26cf8-5c83-46e7-8a3d-5bc6b25b07d3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "66494e20-355e-4782-81c4-9f9fafecbfe2",
+        "startsAt": "2027-01-11T12:12:00Z",
+        "endsAt": "2027-01-11T13:12:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "c3e862cf-e2fe-45fc-8acb-b011b12b91b4",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "64fecfad-5163-46e0-8219-3b2380b1e368",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "82f0af3c-6903-4a7a-83c3-3e6fd7de13c4",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 4,
+        "memberSeats": 0,
+        "bookedCount": 2,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a95f692-5aed-4738-8f9a-7b94c9b25dbf",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          },
+          {
+            "id": "8b302c6c-1942-4b03-819d-448cc17947c3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "86ee2305-f762-4de1-8135-6a038b593dcd",
+        "startsAt": "2027-01-12T14:29:00Z",
+        "endsAt": "2027-01-12T15:29:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "d8e1ee9c-0e87-4d41-88cb-eee0bafd5d7f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "f0a84334-58c5-4243-8928-044387b2ff0f",
+        "startsAt": "2027-01-14T11:03:00Z",
+        "endsAt": "2027-01-14T12:03:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "bae468a4-c1d8-4c72-82d6-851d89507c6e",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "cacfde8e-e8da-4a50-83e7-f2924479dd61",
+        "startsAt": "2027-01-27T06:20:00Z",
+        "endsAt": "2027-01-27T07:20:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "af56a558-09ae-48d9-86e3-1da70f197fe7",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dd1cbab7-3358-4459-8e15-21ff58a9d54b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      }
+    ]
+  },
+  "list_added": {
+    "sessions": [
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "955620ec-736d-4282-8b10-2a1cccaa2711",
+        "startsAt": "2026-12-24T10:23:00Z",
+        "endsAt": "2026-12-24T11:23:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-24T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "515e2032-7945-461e-8d19-9f48839a0778",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "deb5651c-1947-4e2b-824a-ab96cc7c7154",
+        "startsAt": "2026-12-30T10:14:00Z",
+        "endsAt": "2026-12-30T11:14:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-30T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "04acbf75-36fa-42dc-8dc3-c8e78069bae2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "b1145d5b-56db-4ec4-8ff4-53da723593f8",
+        "startsAt": "2026-12-30T11:15:00Z",
+        "endsAt": "2026-12-30T12:15:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-30T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c2bce411-0a61-44b9-8fdc-d5e6b9c3618b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "a9838c3f-afa8-4222-8902-faab61f6b1f1",
+        "startsAt": "2026-12-31T06:01:00Z",
+        "endsAt": "2026-12-31T07:01:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-31T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "698349d7-49b9-46c1-8def-fd059876137a",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "f6d51be3-8e7e-4cae-8161-407f146ba47e",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "8884901b-1985-43bb-8f5e-f56d253ab1a7",
+        "startsAt": "2027-01-03T07:24:00Z",
+        "endsAt": "2027-01-03T08:24:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-03T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "66e2375a-bc67-4dbb-8e76-9407cbde30f4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6dd53eba-4a10-498b-81c6-c881912dfb31",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-07T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "0125eea5-03e4-46e2-882c-60d25217bdeb",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dbf26cf8-5c83-46e7-8a3d-5bc6b25b07d3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "acb78ef7-108b-4417-87d4-a08d70e23a1e",
+        "startsAt": "2027-01-09T07:00:00Z",
+        "endsAt": "2027-01-09T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-09T09:00:00Z",
+        "finishedBy": "coach",
+        "clientCancels": [
+          {
+            "id": "911dca0c-11ae-4f27-8b55-8ba68c21a7b2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "be2e4290-38d5-4a52-813e-d9a447a84192",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "30630b3e-a6ee-4f5b-86b6-8ec1646ec04f",
+        "startsAt": "2027-01-10T10:10:00Z",
+        "endsAt": "2027-01-10T11:10:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "49e54999-cf34-486c-8b5e-3254c6166ab2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "66494e20-355e-4782-81c4-9f9fafecbfe2",
+        "startsAt": "2027-01-11T12:12:00Z",
+        "endsAt": "2027-01-11T13:12:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "c3e862cf-e2fe-45fc-8acb-b011b12b91b4",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "64fecfad-5163-46e0-8219-3b2380b1e368",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "82f0af3c-6903-4a7a-83c3-3e6fd7de13c4",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 4,
+        "memberSeats": 0,
+        "bookedCount": 2,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a95f692-5aed-4738-8f9a-7b94c9b25dbf",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          },
+          {
+            "id": "8b302c6c-1942-4b03-819d-448cc17947c3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+        "startsAt": "2027-01-12T07:00:00Z",
+        "endsAt": "2027-01-12T08:00:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "8a42b8fe-1845-4877-8ef0-718b8ceff853",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6e5e1189-ba37-49cf-806d-9724098e7672",
+        "startsAt": "2027-01-12T10:19:00Z",
+        "endsAt": "2027-01-12T11:19:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "03519f03-bbeb-443d-8732-02aed9eef2be",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "fc3d45f5-6aeb-4e60-849f-9010ad4e496b",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "86ee2305-f762-4de1-8135-6a038b593dcd",
+        "startsAt": "2027-01-12T14:29:00Z",
+        "endsAt": "2027-01-12T15:29:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "d8e1ee9c-0e87-4d41-88cb-eee0bafd5d7f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "40c8899e-f001-4e90-8d44-98a73119cb04",
+        "startsAt": "2027-01-13T09:26:00Z",
+        "endsAt": "2027-01-13T10:26:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "f0a84334-58c5-4243-8928-044387b2ff0f",
+        "startsAt": "2027-01-14T11:03:00Z",
+        "endsAt": "2027-01-14T12:03:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "bae468a4-c1d8-4c72-82d6-851d89507c6e",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "c48e82db-ff53-4df1-824f-f62f5bfe2b1d",
+        "startsAt": "2027-01-14T12:22:00Z",
+        "endsAt": "2027-01-14T13:22:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "39b38dba-9fb4-42a5-88f4-64d3c24439d0",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ec3385aa-f270-4e51-8b83-c7f5186a8581",
+        "startsAt": "2027-01-15T09:27:00Z",
+        "endsAt": "2027-01-15T10:27:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "a73d0e0c-2fa3-4f82-8eec-1548e0d01458",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "061167fd-ffe1-469b-80e2-a07e90e63384",
+        "startsAt": "2027-01-17T10:07:00Z",
+        "endsAt": "2027-01-17T11:07:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "5de63ba7-9238-4e2e-854e-0ce11cf632e3",
+        "startsAt": "2027-01-17T11:16:00Z",
+        "endsAt": "2027-01-17T12:16:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "7c204979-7326-481e-82ba-5ac37724a2c6",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "7109e651-8ac6-4379-8eda-50d8a300293c",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "11ebbde3-ec60-43a9-8891-6bfc5af2af9c",
+        "startsAt": "2027-01-18T16:11:00Z",
+        "endsAt": "2027-01-18T17:11:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "1aabbaf5-cccd-4fa1-87ec-42fd79ce9cd9",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "95aee4a7-afa4-4fd2-8177-0bcdceaacaa1",
+        "startsAt": "2027-01-19T14:18:00Z",
+        "endsAt": "2027-01-19T15:18:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "95de1166-e51a-462b-8b61-7e9e9c78f8bf",
+        "startsAt": "2027-01-23T16:28:00Z",
+        "endsAt": "2027-01-23T17:28:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "d890742f-5629-4290-8290-ee8f74a07d8d",
+        "startsAt": "2027-01-26T06:21:00Z",
+        "endsAt": "2027-01-26T07:21:00Z",
+        "past": false,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "cacfde8e-e8da-4a50-83e7-f2924479dd61",
+        "startsAt": "2027-01-27T06:20:00Z",
+        "endsAt": "2027-01-27T07:20:00Z",
+        "past": false,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "af56a558-09ae-48d9-86e3-1da70f197fe7",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dd1cbab7-3358-4459-8e15-21ff58a9d54b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      }
+    ]
+  },
+  "history": {
+    "sessions": [
+      {
+        "slotId": "acb78ef7-108b-4417-87d4-a08d70e23a1e",
+        "startsAt": "2027-01-09T07:00:00Z",
+        "endsAt": "2027-01-09T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-09T09:00:00Z",
+        "finishedBy": "coach",
+        "clientCancels": [
+          {
+            "id": "911dca0c-11ae-4f27-8b55-8ba68c21a7b2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "be2e4290-38d5-4a52-813e-d9a447a84192",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "6dd53eba-4a10-498b-81c6-c881912dfb31",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-07T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "0125eea5-03e4-46e2-882c-60d25217bdeb",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dbf26cf8-5c83-46e7-8a3d-5bc6b25b07d3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "8884901b-1985-43bb-8f5e-f56d253ab1a7",
+        "startsAt": "2027-01-03T07:24:00Z",
+        "endsAt": "2027-01-03T08:24:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-03T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "66e2375a-bc67-4dbb-8e76-9407cbde30f4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "a9838c3f-afa8-4222-8902-faab61f6b1f1",
+        "startsAt": "2026-12-31T06:01:00Z",
+        "endsAt": "2026-12-31T07:01:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-31T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "698349d7-49b9-46c1-8def-fd059876137a",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "f6d51be3-8e7e-4cae-8161-407f146ba47e",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "b1145d5b-56db-4ec4-8ff4-53da723593f8",
+        "startsAt": "2026-12-30T11:15:00Z",
+        "endsAt": "2026-12-30T12:15:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-30T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c2bce411-0a61-44b9-8fdc-d5e6b9c3618b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "deb5651c-1947-4e2b-824a-ab96cc7c7154",
+        "startsAt": "2026-12-30T10:14:00Z",
+        "endsAt": "2026-12-30T11:14:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "03db2ed7-0e8c-4cce-809a-133a152affb3",
+          "name": "Omar",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-30T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "04acbf75-36fa-42dc-8dc3-c8e78069bae2",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "955620ec-736d-4282-8b10-2a1cccaa2711",
+        "startsAt": "2026-12-24T10:23:00Z",
+        "endsAt": "2026-12-24T11:23:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-24T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "515e2032-7945-461e-8d19-9f48839a0778",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      }
+    ],
+    "total": 11,
+    "nextBefore": null
+  },
+  "history_owner": {
+    "sessions": [
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      }
+    ],
+    "total": 4,
+    "nextBefore": null
+  },
+  "history_q_owner": {
+    "sessions": [
+      {
+        "slotId": "ed7cadd2-07cd-4018-844f-eba4994c5559",
+        "startsAt": "2027-01-08T07:00:00Z",
+        "endsAt": "2027-01-08T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-08T09:00:00Z",
+        "finishedBy": "owner",
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c8ecb82d-77de-496e-8586-6961208ecad4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "fb396aff-1b3f-417f-87a3-1d5fe1d71892",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2027-01-06T07:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "4086fb1f-030a-4e02-849f-ed61377c387f",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": "staff",
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "d91175b4-37eb-4a14-89af-d5499176711e",
+        "startsAt": "2026-12-27T17:17:00Z",
+        "endsAt": "2026-12-27T18:17:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-27T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      },
+      {
+        "slotId": "1507027b-c770-45f3-8037-9680e8c93ac6",
+        "startsAt": "2026-12-21T09:06:00Z",
+        "endsAt": "2026-12-21T10:06:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 0,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+          "name": "Owner",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2026-12-21T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "02d6e751-8582-4564-8f10-3d23a1c11595",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          },
+          {
+            "id": "0a6ea903-df71-4e16-8b45-1ad9e7d6fff1",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": []
+      }
+    ],
+    "total": 4,
+    "nextBefore": null
+  },
+  "history_sara": {
+    "sessions": [
+      {
+        "slotId": "6dd53eba-4a10-498b-81c6-c881912dfb31",
+        "startsAt": "2027-01-07T07:00:00Z",
+        "endsAt": "2027-01-07T08:00:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-07T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [
+          {
+            "id": "0125eea5-03e4-46e2-882c-60d25217bdeb",
+            "clientFirstName": "Client",
+            "cancelledAt": "2027-01-10T06:00:00Z",
+            "replacement": null
+          }
+        ],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "dbf26cf8-5c83-46e7-8a3d-5bc6b25b07d3",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "8884901b-1985-43bb-8f5e-f56d253ab1a7",
+        "startsAt": "2027-01-03T07:24:00Z",
+        "endsAt": "2027-01-03T08:24:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "open",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": null,
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": true,
+        "finishedAt": "2027-01-03T09:00:00Z",
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "66e2375a-bc67-4dbb-8e76-9407cbde30f4",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "b1145d5b-56db-4ec4-8ff4-53da723593f8",
+        "startsAt": "2026-12-30T11:15:00Z",
+        "endsAt": "2026-12-30T12:15:00Z",
+        "past": true,
+        "kind": "group",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 5,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-30T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "c2bce411-0a61-44b9-8fdc-d5e6b9c3618b",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      },
+      {
+        "slotId": "955620ec-736d-4282-8b10-2a1cccaa2711",
+        "startsAt": "2026-12-24T10:23:00Z",
+        "endsAt": "2026-12-24T11:23:00Z",
+        "past": true,
+        "kind": "private",
+        "status": "cancelled",
+        "closed": false,
+        "audience": "mixed",
+        "wholePlace": false,
+        "covered": false,
+        "sport": "swimming",
+        "capacity": 1,
+        "memberSeats": 0,
+        "bookedCount": 1,
+        "branch": {
+          "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+          "name": "Main"
+        },
+        "coach": {
+          "id": "7fc506f2-4b97-4f01-8162-270d8c2e5ae9",
+          "name": "Sara",
+          "removed": false
+        },
+        "cancelledAt": "2026-12-24T06:00:00Z",
+        "cancelReason": null,
+        "rescheduledFrom": null,
+        "rescheduleNote": null,
+        "coachChangedFrom": null,
+        "coachChangeNote": null,
+        "cancelledByAdmin": false,
+        "rescheduledByAdmin": false,
+        "coachChangedByAdmin": false,
+        "finished": false,
+        "finishedAt": null,
+        "finishedBy": null,
+        "clientCancels": [],
+        "leftClients": [],
+        "switchedClients": [],
+        "bookings": [
+          {
+            "id": "515e2032-7945-461e-8d19-9f48839a0778",
+            "clientFirstName": "Client",
+            "child": null,
+            "partySize": 1,
+            "attendance": null,
+            "coming": null,
+            "cancelledBy": null,
+            "attendanceByAdmin": false,
+            "attendanceMarkedAt": null
+          }
+        ]
+      }
+    ],
+    "total": 4,
+    "nextBefore": null
+  },
+  "calendar_owner": [
+    "1507027b-c770-45f3-8037-9680e8c93ac6",
+    "d393696d-2aba-464c-896a-3015df118fc4",
+    "ed7cadd2-07cd-4018-844f-eba4994c5559",
+    "30630b3e-a6ee-4f5b-86b6-8ec1646ec04f",
+    "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+    "c48e82db-ff53-4df1-824f-f62f5bfe2b1d",
+    "ec3385aa-f270-4e51-8b83-c7f5186a8581",
+    "5de63ba7-9238-4e2e-854e-0ce11cf632e3",
+    "11ebbde3-ec60-43a9-8891-6bfc5af2af9c"
+  ],
+  "taken_owner": [
+    "d393696d-2aba-464c-896a-3015df118fc4",
+    "ed7cadd2-07cd-4018-844f-eba4994c5559",
+    "30630b3e-a6ee-4f5b-86b6-8ec1646ec04f",
+    "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+    "c48e82db-ff53-4df1-824f-f62f5bfe2b1d",
+    "ec3385aa-f270-4e51-8b83-c7f5186a8581",
+    "5de63ba7-9238-4e2e-854e-0ce11cf632e3",
+    "11ebbde3-ec60-43a9-8891-6bfc5af2af9c"
+  ],
+  "busy_owner": [
+    {
+      "startsAt": "2027-01-10T10:10:00Z",
+      "endsAt": "2027-01-10T11:10:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-12T07:00:00Z",
+      "endsAt": "2027-01-12T08:00:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-14T12:22:00Z",
+      "endsAt": "2027-01-14T13:22:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-15T09:27:00Z",
+      "endsAt": "2027-01-15T10:27:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-17T11:16:00Z",
+      "endsAt": "2027-01-17T12:16:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-18T16:11:00Z",
+      "endsAt": "2027-01-18T17:11:00Z",
+      "branchName": "Main"
+    }
+  ],
+  "busy_own": [
+    {
+      "startsAt": "2027-01-10T10:10:00Z",
+      "endsAt": "2027-01-10T11:10:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-14T12:22:00Z",
+      "endsAt": "2027-01-14T13:22:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-15T09:27:00Z",
+      "endsAt": "2027-01-15T10:27:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-17T11:16:00Z",
+      "endsAt": "2027-01-17T12:16:00Z",
+      "branchName": "Main"
+    },
+    {
+      "startsAt": "2027-01-18T16:11:00Z",
+      "endsAt": "2027-01-18T17:11:00Z",
+      "branchName": "Main"
+    }
+  ],
+  "one": {
+    "slotId": "c60c1ae1-3c2c-4fee-80bd-0dbb777f5d79",
+    "startsAt": "2027-01-12T07:00:00Z",
+    "endsAt": "2027-01-12T08:00:00Z",
+    "past": false,
+    "kind": "private",
+    "status": "open",
+    "closed": false,
+    "audience": "mixed",
+    "wholePlace": false,
+    "covered": false,
+    "sport": "swimming",
+    "capacity": 1,
+    "memberSeats": 0,
+    "bookedCount": 1,
+    "branch": {
+      "id": "e94c5e2f-e073-4b53-8297-06b02c1dd341",
+      "name": "Main"
+    },
+    "coach": {
+      "id": "78d9a0bd-3903-4c7c-831e-1ec13a4ff336",
+      "name": "Owner",
+      "removed": false
+    },
+    "cancelledAt": null,
+    "cancelReason": null,
+    "rescheduledFrom": null,
+    "rescheduleNote": null,
+    "coachChangedFrom": null,
+    "coachChangeNote": null,
+    "cancelledByAdmin": false,
+    "rescheduledByAdmin": false,
+    "coachChangedByAdmin": false,
+    "finished": false,
+    "finishedAt": null,
+    "finishedBy": null,
+    "clientCancels": [],
+    "leftClients": [],
+    "switchedClients": [],
+    "bookings": [
+      {
+        "id": "8a42b8fe-1845-4877-8ef0-718b8ceff853",
+        "clientFirstName": "Client",
+        "child": null,
+        "partySize": 1,
+        "attendance": null,
+        "coming": null,
+        "cancelledBy": null,
+        "attendanceByAdmin": false,
+        "attendanceMarkedAt": null,
+        "clientId": "6413f1c2-1cff-4a80-8a66-ee3efdf33dd6",
+        "plan": null
+      }
+    ]
+  }
+}

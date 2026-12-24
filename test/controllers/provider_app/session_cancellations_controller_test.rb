@@ -20,7 +20,7 @@ class ProviderApp::SessionCancellationsControllerTest < ActionDispatch::Integrat
   def requests = OutboxMessage.where(kind: "notify").order(:created_at).map(&:payload)
 
   def slot_at(at, provider: @academy, branch: @branch, kind: "private")
-    SessionSlot.create!(provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + 1.hour, capacity: 3)
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + 1.hour, capacity: 3)
   end
 
   def book(slot, name:, email: nil)

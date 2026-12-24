@@ -30,7 +30,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def make_slot(provider, branch, starts_at, coach: nil, **attrs)
-    SessionSlot.create!({ provider: provider, branch: branch, coach_id: coach&.id, kind: "private", capacity: 1,
+    SessionSlot.create!({ sport_id: provider.sport_ids.first, provider: provider, branch: branch, coach_id: coach&.id, kind: "private", capacity: 1,
                           starts_at: starts_at, ends_at: starts_at + 1.hour }.merge(attrs))
   end
 
@@ -210,23 +210,18 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_sessions_path(@private)
   end
 
-  test "a session with clients booked needs a new time: the page offers it and the cancel is refused" do
+  test "a session with clients booked can be cancelled: the page offers Cancel, a new time and another coach" do
     slot = make_slot(@academy, @a_branch, future(3), coach: @sara); book(slot)
     sign_in
     get admin_provider_session_cancel_path(@academy, slot.id)
     assert_response :success
+    assert_select "button.danger", text: /Cancel session/, count: 1
     assert_includes response.body, admin_provider_session_time_path(@academy, slot.id)
     assert_includes response.body, admin_provider_session_coach_path(@academy, slot.id)
-    assert_select "button.danger", text: /Cancel session/, count: 0
-    # nor with another coach's id as the one leaving
-    [ {}, { leaving: @owner.id } ].each do |extra|
-      assert_no_difference -> { client_pushes.size } do
-        post admin_provider_session_cancel_path(@academy, slot.id), params: { session: { reason: "x" } }.merge(extra)
-      end
-      assert_response :unprocessable_entity
-      assert_includes response.body, "Choose a new time for the session instead"
-    end
-    assert_equal "open", slot.reload.status
+    post admin_provider_session_cancel_path(@academy, slot.id), params: { session: { reason: "Pool closed" } }
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    assert_equal "Session cancelled. 1 client notified.", flash[:notice]
+    assert_equal "cancelled", slot.reload.status
   end
 
   test "cancel succeeds when nobody is booked and records the admin" do
@@ -262,7 +257,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ZONE.parse("#{date} 17:30"), slot.starts_at
     assert_equal ZONE.parse("#{date} 18:30"), slot.ends_at
     assert slot.rescheduled_by_admin
-    assert_equal [ "session.rescheduled.client" ], OutboxMessage.where(kind: "notify").map(&:payload).select { _1.dig("to", "type") == "client" }.pluck("type")
+    assert_equal [ "session.rescheduled.client" ], OutboxMessage.where(kind: "notify").map(&:payload).select { _1.dig("to", "type") == "client" && _1.dig("refs", "slotId") == slot.id }.pluck("type")
   end
 
   test "change time says who can't come first, then moves with another coach" do
@@ -286,7 +281,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     post admin_provider_session_time_path(@academy, slot.id), params: { session: form.merge(confirm: confirm) }
     assert_redirected_to admin_provider_sessions_path(@academy)
     assert_equal "Session moved. 2 clients notified. 1 can't come then and was asked to choose another time.", flash[:notice]
-    assert_equal [ future(5, 17), nil ], [ slot.reload.starts_at, slot.coach_id ]
+    assert_equal [ future(5, 17), @owner.id ], [ slot.reload.starts_at, slot.coach_id ] # the owner's id at an academy (A4)
     assert_equal "cancelled", mona.reload.status
     get admin_provider_sessions_path(@academy)
     assert_includes response.body, "Mona can&#39;t come then: choosing a time"
@@ -331,13 +326,13 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_provider_sessions_path(@academy)
     assert_equal "Coach changed. 1 client notified.", flash[:notice]
     assert slot.reload.coach_changed_by_admin
-    assert_nil slot.coach_id
+    assert_equal @owner.id, slot.coach_id # the owner's id at an academy (A4)
     assert_equal "Sara", slot.coach_changed_from_name
   end
 
   test "change coach errors re-render" do
     slot = make_slot(@academy, @a_branch, future(3), coach: @sara)
-    make_slot(@academy, @a_branch, slot.starts_at, coach: nil, kind: "group")
+    make_slot(@academy, @a_branch, slot.starts_at, coach: @owner, kind: "group") # the owner's own carry their id (A4)
     sign_in
     post admin_provider_session_coach_path(@academy, slot.id), params: { session: { coach_id: @owner.id } }
     assert_response :unprocessable_entity
@@ -480,9 +475,9 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   def sub_for(provider, kind, name: "Mona Ali", used: 0)
     @m = (@m || 0) + 1
     client = Client.create!(phone: format("+2010999%05d", @m), password_hash: "x", full_name: name)
-    pkg = ProviderPackage.create!(provider: provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
+    pkg = ProviderPackage.create!(sport_id: provider.sport_ids.first, provider: provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
                                   session_count: 8, booking_type: kind)
-    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id,
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: provider.id, provider_package_id: pkg.id, sport_id: pkg.sport_id,
                          status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
                          starts_at: 10.days.ago, ends_at: 30.days.from_now, sessions_total: 8, sessions_used: used)
     client
@@ -680,7 +675,7 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
   test "an added session with nobody in it is on the list and can be changed from its own page" do
     sign_in
     added = make_slot(@academy, @a_branch, future(3), coach: @sara)
-    weekly = AvailabilityRule.create!(provider: @academy, branch_id: @a_branch.id, coach_id: @sara.id, kind: "group", weekday: 1, start_time: "07:00",
+    weekly = AvailabilityRule.create!(sport_id: sport_id("yoga"), provider: @academy, branch_id: @a_branch.id, coach_id: @sara.id, kind: "group", weekday: 1, start_time: "07:00",
                                       end_time: "08:00", capacity: 5, audience: "mixed", published: true).tap { ProviderApp::SlotGenerator.materialize_rule(_1) }
     removed = make_slot(@academy, @a_branch, future(4), coach: @sara, status: "cancelled")
     past = make_slot(@academy, @a_branch, 2.days.ago, coach: @sara)
@@ -700,5 +695,31 @@ class Admin::ProviderSessionsControllerTest < ActionDispatch::IntegrationTest
     # The coach app's list keeps to sessions with clients.
     get "/provider/sessions", headers: { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.tap { _1.update!(status: "active") }.id)}" }
     assert_not_includes response.parsed_body["data"]["sessions"].map { _1["slotId"] }, added.id
+  end
+
+  # A4 Task 8: a session with no coach yet; CoachNa picks a coach or adds one from the session's page.
+  test "a session with no coach: the coach page says so and adds a new coach who gets the session" do
+    slot = make_slot(@academy, @a_branch, future(3), kind: "group", capacity: 6); book(slot)
+    sign_in
+    get admin_provider_session_coach_path(@academy, slot.id)
+    assert_response :success
+    assert_includes response.body, "No coach yet"
+    assert_includes response.body, admin_provider_session_new_coach_path(@academy, slot.id)
+
+    post admin_provider_session_new_coach_path(@academy, slot.id), params: { new_coach: { name: "Mona", gender: "female", phone: "01011113333", country: "EG" } }
+    assert_redirected_to admin_provider_sessions_path(@academy)
+    mona = @academy.gym_users.find_by!(name: "Mona")
+    assert_equal "Mona was added, invited and put on this session. 1 client notified.", flash[:notice]
+    assert_equal [ mona.id, true ], [ slot.reload.coach_id, slot.coach_changed_by_admin ]
+    assert_equal [ sport_id("yoga") ], mona.sport_ids
+
+    other = make_slot(@academy, @a_branch, future(4), kind: "group", capacity: 6); book(other)
+    post admin_provider_session_new_coach_path(@academy, other.id), params: { new_coach: { name: "Mona 2", gender: "female", phone: "01011112222", country: "EG" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This phone already belongs to Sara."
+    post admin_provider_session_new_coach_path(@academy, other.id), params: { new_coach: { name: "Nada", phone: "01011114444", country: "EG" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Fill in the name, choose a gender and give a valid phone number."
+    assert_nil other.reload.coach_id
   end
 end

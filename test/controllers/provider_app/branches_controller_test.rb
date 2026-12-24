@@ -479,7 +479,7 @@ class ProviderApp::BranchesControllerTest < ActionDispatch::IntegrationTest
   test "hiding a branch stops its weekly times and keeps the sessions clients are in; opening it again doesn't start them" do
     @provider.update!(status: "approved")
     second = Branch.create!(provider: @provider, name: "Second", status: "active")
-    rule = AvailabilityRule.create!(provider: @provider, branch: second, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @provider, branch: second, kind: "private", weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
     ProviderApp::SlotGenerator.materialize_rule(rule)
     kept = rule.session_slots.order(:starts_at).first
     client = Client.create!(phone: "+201099770001", password_hash: "h", full_name: "Mona")

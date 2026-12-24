@@ -19,7 +19,7 @@ class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
   def session_json = response.parsed_body.dig("data", "session")
 
   def slot_for(coach_id, at:, provider: @academy, branch: @branch)
-    SessionSlot.create!(provider: provider, branch: branch, coach_id: coach_id, kind: "group",
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, coach_id: coach_id, kind: "group",
                         starts_at: at, ends_at: at + 1.hour, capacity: 10)
   end
 
@@ -48,7 +48,7 @@ class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
 
   test "who is booked, with the client id and what they paid with" do
     slot = slot_for(nil, at: 1.day.from_now)
-    package = ProviderPackage.create!(provider: @academy, name: "8 sessions", duration_days: 30, price_piastres: 1000,
+    package = ProviderPackage.create!(sport_id: sport_id("swimming"), provider: @academy, name: "8 sessions", duration_days: 30, price_piastres: 1000,
                                       session_count: 8, booking_type: "group")
     mona = book(slot, name: "Mona Ali")
     subscribe(mona, package: package, total: 8, used: 3)

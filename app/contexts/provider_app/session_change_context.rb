@@ -37,12 +37,14 @@ module ProviderApp
              #{columns("n", CANDIDATE, "new")}, n.xmin::text AS new_version, #{columns("w", PLACE, "new_branch")},
              (SELECT COALESCE(jsonb_agg(cs.sport_id), '[]') FROM coach_sports cs WHERE cs.gym_user_id = n.id) AS new_sport_ids,
              m.id AS same_start_id, m.xmin::text AS same_start_version,
-             CASE WHEN n.id IS NOT NULL THEN coach_takes_clients(s.provider_id, n.id, s.sport_id) END AS takes_clients
+             CASE WHEN n.id IS NOT NULL THEN coach_takes_clients(s.provider_id, n.id, s.sport_id) END AS takes_clients, pv.kind AS provider_kind
       FROM session_slots s
       JOIN branches p ON p.id = s.branch_id
+      CROSS JOIN LATERAL (SELECT kind FROM providers WHERE id = s.provider_id OFFSET 0) pv
       LEFT JOIN availability_rules r ON r.id = s.rule_id
       LEFT JOIN LATERAL (SELECT * FROM gym_users WHERE provider_id = s.provider_id AND is_owner LIMIT 1) o ON true
-      LEFT JOIN gym_users c ON c.id = COALESCE(s.coach_id, o.id) AND c.provider_id = s.provider_id
+      -- No coach is the owner, except at an academy: nobody yet, the academy will choose (A4).
+      LEFT JOIN gym_users c ON c.id = COALESCE(s.coach_id, CASE WHEN pv.kind <> 'academy' THEN o.id END) AND c.provider_id = s.provider_id
       LEFT JOIN gym_users n ON n.id = CAST(:coach_id AS uuid) AND n.provider_id = s.provider_id
       LEFT JOIN branches w ON w.id = CAST(:branch_id AS uuid) AND w.provider_id = s.provider_id
       LEFT JOIN session_slots m ON m.rule_id = s.rule_id AND m.starts_at = CAST(:starts_at AS timestamptz) AND m.id <> s.id
@@ -95,7 +97,7 @@ module ProviderApp
       ) AS other_current
     SQL
 
-    # What CoachCalendar.slots counts. The owner's sessions carry their id or no coach at all.
+    # What CoachCalendar.slots counts. A private coach's sessions carry their id or no coach at all; at an academy no coach is nobody (A4).
     OTHERS_SQL = <<~SQL.freeze
       SELECT s.id, s.xmin::text AS version, s.kind, s.starts_at, s.booked_count, p.name AS branch_name
       FROM session_slots s
@@ -115,13 +117,15 @@ module ProviderApp
 
         session, coach, new_coach = session(row), person(row, "coach"), person(row, "new", CANDIDATE)
         from = starts_at || session.starts_at
+        academy = row["provider_kind"] == "academy"
+        runner = new_coach || coach
         to = from + (session.ends_at - session.starts_at)
         Loaded.new(session: session, version: row["version"], owner: person(row, "owner"), coach: coach, coach_version: row["coach_version"],
                    new_coach: new_coach, new_coach_version: row["new_version"], new_coach_sport_ids: JSON.parse(row["new_sport_ids"]), takes_clients: row["takes_clients"],
                    new_branch: (Branch.instantiate(PLACE.to_h { [ _1, row["new_branch_#{_1}"] ] }) if row["new_branch_id"]),
                    same_weekly_start: ({ id: row["same_start_id"], version: row["same_start_version"] } if row["same_start_id"]),
                    starts_at: from, ends_at: to, places: places(session, from, to, moving: !starts_at.nil?, cancelling: cancelling),
-                   at_that_hour: !cancelling && (coach_id.nil? || new_coach) ? others(provider_id, session, new_coach || coach, from, to) : [])
+                   at_that_hour: !cancelling && (coach_id.nil? || new_coach) && !(academy && runner.nil?) ? others(provider_id, session, runner, from, to, academy) : [])
       end
 
       private
@@ -160,9 +164,10 @@ module ProviderApp
         booking
       end
 
-      # `coach`: nil for a provider without an owner, whose sessions have no coach either.
-      def others(provider_id, session, coach, from, to)
-        rows(OTHERS_SQL, provider_id: provider_id, session_id: session.id, coach_id: coach&.id, is_owner: coach.nil? || coach.is_owner, starts_at: from, ends_at: to)
+      # `coach`: nil for a provider without an owner, whose sessions have no coach either. At an academy a session with no coach is
+      # nobody's (A4), not the owner's.
+      def others(provider_id, session, coach, from, to, academy)
+        rows(OTHERS_SQL, provider_id: provider_id, session_id: session.id, coach_id: coach&.id, is_owner: !academy && (coach.nil? || coach.is_owner), starts_at: from, ends_at: to)
           .map { Other.new(**_1.symbolize_keys, starts_at: _1["starts_at"].in_time_zone) } # as a model gives it: "Z" in the answer
       end
     end

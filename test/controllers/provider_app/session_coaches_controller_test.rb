@@ -16,6 +16,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     @other_branch = Branch.create!(provider: @academy, name: "Zamalek", status: "active")
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, status: "active", coaches: true)
+    give_sports(@owner, "swimming")
     @sara = member("Sara", "+201012370001")
     @omar = member("Omar", "+201012370002")
     [ @owner, @sara, @omar ].each { CoachBranch.create!(gym_user: _1, branch: @branch) }
@@ -30,12 +31,12 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   def data = response.parsed_body["data"]
 
   def member(name, phone)
-    GymUser.create!(provider: @academy, name: name, phone: phone, password_hash: HASH, status: "active")
+    give_sports(GymUser.create!(provider: @academy, name: name, phone: phone, password_hash: HASH, status: "active"), "swimming")
   end
 
   def slot_at(at, provider: @academy, branch: @branch, kind: "private", coach: nil, rule: nil, minutes: 60)
     SessionSlot.create!(provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + minutes.minutes,
-                        capacity: 3, coach_id: coach&.id, rule: rule)
+                        capacity: 3, coach_id: coach&.id, rule: rule, sport_id: Sport.find_by!(key: "swimming").id)
   end
 
   def book(slot, name: "Nour Ali", email: nil, status: "booked")
@@ -86,7 +87,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal [ pending.id, with_mail.id ].sort, clients.map { _1.dig("to", "id") }.sort
     assert_not_includes clients.map { _1.dig("to", "id") }, lapsed.id
     mine = clients.find { _1.dig("to", "id") == with_mail.id }
-    assert_equal %w[in_app push email whatsapp], mine["channels"]
+    assert_equal %w[in_app push email], mine["channels"]
     assert_equal({ "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: with_mail.id).id }, mine["refs"])
     assert_equal({ "startsAt" => @start.utc.iso8601(3), "branchId" => @branch.id, "coachId" => @omar.id, "newCoachId" => @omar.id,
                    "oldCoachName" => "Sara", "note" => "Sara is unwell" }, mine["facts"])
@@ -99,8 +100,9 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal({ "startsAt" => @start.utc.iso8601(3), "branchId" => @branch.id, "coachId" => @sara.id, "newCoachId" => @omar.id }, staff.last["facts"])
   end
 
-  test "owner hands their own session to a coach: no push to the owner, only the coach; owner's id stored as NULL" do
-    mine = slot_at(@start + 1.day)
+  # A4: at an academy the owner's own sessions carry the owner's id; no coach means "the academy will choose".
+  test "owner hands their own session to a coach: no push to the owner, only the coach; owner's id stored" do
+    mine = slot_at(@start + 1.day, coach: @owner)
     change mine, to: @sara
     assert_response :ok
     assert_equal @sara.id, mine.reload.coach_id
@@ -110,21 +112,21 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     OutboxMessage.delete_all
     change mine, to: @owner
     assert_response :ok
-    assert_nil mine.reload.coach_id
+    assert_equal @owner.id, mine.reload.coach_id
     assert_equal "Sara", mine.coach_changed_from_name
     assert_equal [ @sara.id ], staff_told
   end
 
-  test "posting the current coach (or the owner for a NULL slot) is invalid" do
+  test "posting the current coach (also the owner on their own session) is invalid" do
     change @slot, to: @sara
     assert_response :bad_request
     assert_equal "invalid coach", response.parsed_body["error"]
-    mine = slot_at(@start + 1.day)
+    mine = slot_at(@start + 1.day, coach: @owner)
     change mine, to: @owner
     assert_response :bad_request
   end
 
-  test "candidates: every coach here except the current one; busy filled; free first, then this branch; other branches named" do
+  test "candidates: every coach here except the current one; busy filled; this branch first (A4), free first in each; other branches named" do
     removed = member("Removed", "+201012370003")
     removed.update!(status: "removed")
     CoachBranch.create!(gym_user: removed, branch: @branch)
@@ -136,16 +138,16 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     candidates
     assert_response :ok
     list = data["coaches"]
-    assert_equal [ "Owner", "Elsewhere", "Omar" ], list.map { _1["name"] }
-    assert_equal [ @owner.id, elsewhere.id, @omar.id ], list.map { _1["id"] }
-    assert_equal [ true, true, false ], list.map { _1["free"] }
-    assert_equal [ nil, "Zamalek", nil ], list.map { _1["branchName"] }
+    assert_equal [ "Owner", "Omar", "Elsewhere" ], list.map { _1["name"] }
+    assert_equal [ @owner.id, @omar.id, elsewhere.id ], list.map { _1["id"] }
+    assert_equal [ true, false, true ], list.map { _1["free"] }
+    assert_equal [ nil, nil, "Zamalek" ], list.map { _1["branchName"] }
     assert_nil list[0]["busy"]
-    assert_equal({ "startsAt" => (@start + 30.minutes).iso8601, "branchName" => "Zamalek" }, list[2]["busy"])
+    assert_equal({ "startsAt" => (@start + 30.minutes).iso8601, "branchName" => "Zamalek" }, list[1]["busy"])
   end
 
-  test "owner is listed only when they coach; owner busy via NULL slots" do
-    slot_at(@start + 10.minutes, branch: @other_branch, kind: "group")
+  test "owner is listed only when they coach; owner busy via their own sessions" do
+    slot_at(@start + 10.minutes, branch: @other_branch, kind: "group", coach: @owner)
     candidates
     assert_equal [ false ], data["coaches"].select { _1["id"] == @owner.id }.map { _1["free"] }
     @owner.update!(coaches: false)
@@ -154,7 +156,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "candidates exclude the owner when the owner is the current coach" do
-    mine = slot_at(@start + 1.day)
+    mine = slot_at(@start + 1.day, coach: @owner)
     candidates mine
     assert_equal [ "Omar", "Sara" ], data["coaches"].map { _1["name"] }
   end
@@ -176,8 +178,13 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_response :ok
   end
 
-  test "busy for the owner counts NULL-coach slots" do
-    slot_at(@start + 30.minutes, kind: "group")
+  # A4: the owner's own sessions carry the owner's id; one with no coach is on nobody's calendar.
+  test "busy for the owner counts their own sessions, not those with no coach" do
+    nobody = slot_at(@start + 30.minutes, kind: "group")
+    change @slot, to: @owner
+    assert_response :ok
+    @slot.update_columns(coach_id: @sara.id)
+    nobody.update_columns(coach_id: @owner.id)
     change @slot, to: @owner
     assert_response :conflict
   end
@@ -237,7 +244,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
   test "a weekly rule edit after a change keeps the slot and its new coach" do
     zone = ProviderApp::ScheduleTime::ZONE
     rule = AvailabilityRule.create!(provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", weekday: 0,
-                                    start_time: "17:00", end_time: "18:00", published: true)
+                                    start_time: "17:00", end_time: "18:00", published: true, sport_id: sport_id("swimming"))
     at = zone.local(2030, 12, 8, 17, 0, 0)
     rs = slot_at(at, coach: @sara, rule: rule)
     change rs
@@ -275,7 +282,7 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
 
   test "removal keeps an empty rule slot that was handed to another coach, and removes one still the coach's" do
     rule = AvailabilityRule.create!(provider: @academy, branch: @branch, coach_id: @sara.id, kind: "private", weekday: 0,
-                                    start_time: "17:00", end_time: "18:00", published: true)
+                                    start_time: "17:00", end_time: "18:00", published: true, sport_id: sport_id("swimming"))
     handed = slot_at(@start + 1.day, coach: @sara, rule: rule)
     kept = slot_at(@start + 8.days, coach: @sara, rule: rule)
     change handed
@@ -293,7 +300,6 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     @slot.update!(capacity: 200)
     book(@slot)
     GymUser.where(provider: @academy).update_all(approval_status: "approved")
-    give_sports(@academy, "football")
     slot_at(@start, coach: @omar) # an empty time to cancel
     one = trips { change }.size
     assert_response :ok
@@ -304,5 +310,109 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal one, hundred
     assert_operator one, :<=, 20
     puts "give a session: #{one} trips" if ENV["SHOW"]
+  end
+
+  # ---- A4 Task 8: no coach yet ("the academy will choose") to a coach, or a new coach added and put on the session.
+
+  def add_coach(slot, headers: @headers, **body)
+    post "/provider/sessions/#{slot.id}/new-coach", params: { name: "Mona", gender: "female", phone: "01011112222", country: "EG" }.merge(body),
+                                                    headers: headers, as: :json
+  end
+
+  def no_coach_session(at = @start + 2.days)
+    slot = slot_at(at, kind: "group")
+    slot.update!(booked_count: 1)
+    [ slot, book(slot, email: "nour@example.com") ]
+  end
+
+  test "a session with no coach goes to a free coach of another branch; the client hears with no old coach" do
+    slot, client = no_coach_session
+    elsewhere = member("Elsewhere", "+201012370004")
+    CoachBranch.create!(gym_user: elsewhere, branch: @other_branch)
+    change slot, to: elsewhere
+    assert_response :ok
+    assert_equal elsewhere.id, slot.reload.coach_id
+    assert_equal elsewhere.id, data["session"]["coach"]["id"]
+    told = told("client").sole
+    assert_equal [ "session.coach_changed.client", client.id, "" ], [ told["type"], told.dig("to", "id"), told.dig("facts", "oldCoachName") ]
+  end
+
+  test "a session with no coach: a busy coach is 409, a rejected one can't take its clients" do
+    slot, = no_coach_session
+    slot_at(slot.starts_at + 15.minutes, branch: @other_branch, coach: @omar, kind: "group")
+    change slot, to: @omar
+    assert_response :conflict
+    assert_equal "coach busy", response.parsed_body["error"]
+    @sara.update!(approval_status: "rejected")
+    change slot, to: @sara
+    assert_response :bad_request
+    assert_equal "invalid coach", response.parsed_body["error"]
+    assert_nil slot.reload.coach_id
+  end
+
+  test "the owner adds Mona from a session: created with its sport and branch, invited, and put on it" do
+    slot, = no_coach_session
+    assert_difference -> { GymUser.count }, 1 do
+      add_coach slot
+    end
+    assert_response :ok
+    mona = GymUser.find_by!(name: "Mona")
+    assert_equal [ "invited", true, true, false, "female", "+201011112222" ], [ mona.status, mona.coaches, mona.app_access, mona.is_owner, mona.gender, mona.phone ]
+    assert_equal [ sport_id("swimming") ], mona.sport_ids
+    assert_equal [ @branch.id ], CoachBranch.where(gym_user_id: mona.id).pluck(:branch_id)
+    assert_equal mona.id, slot.reload.coach_id
+    assert_equal mona.id, data["session"]["coach"]["id"]
+    assert_equal mona.id, data["coach"]["id"]
+    assert_equal true, data["inviteSmsSent"]
+    assert_equal 1, data["notified"]
+    assert_equal [ mona.id ], requests.select { _1["type"] == "invite.coach" }.map { _1.dig("to", "id") }
+  end
+
+  test "adding a coach with a phone already here is 409 with their name; elsewhere, without it; nothing saved" do
+    slot, = no_coach_session
+    other = Provider.create!(name: "Other", kind: "academy", status: "approved")
+    GymUser.create!(provider: other, name: "Hidden Name", phone: "+201011113333", password_hash: HASH, is_owner: true, status: "active")
+    assert_no_difference -> { GymUser.count + OutboxMessage.count } do
+      add_coach slot, phone: "01012370001"
+      assert_response :conflict
+      assert_equal "This phone already belongs to Sara.", response.parsed_body["error"]
+
+      add_coach slot, phone: "01011113333"
+      assert_response :conflict
+      assert_equal "phone already registered", response.parsed_body["error"]
+    end
+    assert_nil slot.reload.coach_id
+  end
+
+  test "adding a coach needs a name, a gender and a phone" do
+    slot, = no_coach_session
+    assert_no_difference -> { GymUser.count } do
+      [ { gender: nil }, { gender: "other" }, { name: " " }, { phone: "" }, { phone: "12" } ].each do |bad|
+        add_coach slot, **bad
+        assert_response :bad_request, bad.inspect
+      end
+    end
+  end
+
+  test "adding a coach to a session that already started saves nobody" do
+    slot, = no_coach_session(Time.current - 30.minutes)
+    assert_no_difference -> { GymUser.count + OutboxMessage.count } do
+      add_coach slot
+    end
+    assert_response :conflict
+    assert_equal "session already started", response.parsed_body["error"]
+  end
+
+  test "a rejected coach's two booked sessions lose the coach and are listed in Needs a coach" do
+    admin = AdminUser.create!(email: "team@coachna.app", name: "Team", password: "Secret123")
+    first = slot_at(@start + 3.days, coach: @sara, kind: "group")
+    second = slot_at(@start + 4.days, coach: @sara, kind: "group")
+    empty = slot_at(@start + 5.days, coach: @sara, kind: "group")
+    [ first, second ].each { book(_1); _1.update!(booked_count: 1) }
+    Admin::CoachApprovalDecision.reject!(coach: @sara, admin: admin, reason: "Wrong certificate")
+    assert_equal [ nil, nil, @sara.id ], [ first, second, empty ].map { _1.reload.coach_id }
+    assert_equal "Sara", first.coach_changed_from_name
+    get "/provider/sessions/needs-coach", headers: @headers, as: :json
+    assert_equal [ first.id, second.id ], data["sessions"].pluck("slotId")
   end
 end

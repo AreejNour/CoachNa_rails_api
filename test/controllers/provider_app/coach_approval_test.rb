@@ -70,7 +70,9 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_equal "@bluewave", @provider.reload.social_links["instagram"]
   end
 
-  test "both documents, then the coach: only then do clients get them, and the owner hears once" do
+  # A3: the academy needs one full set per sport; the coach's own two cards approved are that set, so swimming opens at once,
+  # before the team decides on the coach (who isn't rejected). The owner hears "sport opened" once, then "approved".
+  test "the coach's two cards approved open swimming before the coach is approved, and the owner hears each once" do
     rule!
     assert_equal [ "package", "coach" ], Admin::ProviderGoLive.missing(@provider)
     get "/provider/coaches", headers: @auth
@@ -82,20 +84,20 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_not approval["complete"]
     add_file(INSTRUCTOR)
     assert approval["complete"]
-    assert_equal [ @coach.id ], Admin::CoachApprovalQueue.split.ready.map(&:id)
+    assert_equal [ @coach.id ], Admin::CoachApprovalQueue.queue.to_check.map(&:id)
 
-    assert_raises(decision::Error) { decision.approve!(coach: @coach, admin: @admin) }
-    BOTH.each { decide(:approve, file(_1)) }
     assert_not takes?
-    assert_empty pushes
+    BOTH.each { decide(:approve, file(_1)) }
+    assert takes?
+    assert_equal [ "sport_opened: swimming" ], pushes
+    assert_equal [ "package" ], Admin::ProviderGoLive.missing(@provider)
     decision.approve!(coach: @coach, admin: @admin)
     assert takes?
-    assert_equal [ "approved" ], pushes
-    assert_equal [ @owner.id ], emails
-    assert_equal [ "package" ], Admin::ProviderGoLive.missing(@provider)
+    assert_equal [ "sport_opened: swimming", "approved" ], pushes
+    assert_equal [ @owner.id, @owner.id ], emails
   end
 
-  test "two bad files are one message with both reasons, and the owner sends the coach again once both are replaced" do
+  test "two bad files are one message with both reasons, and the owner sends the coach again, files or not" do
     BOTH.each { add_file(_1) }
     decide(:reject, file(LIFEGUARD), reason: "Blurry")
     decide(:reject, file(INSTRUCTOR), reason: "Expired")
@@ -104,15 +106,13 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_equal [ "rejected" ], pushes
     assert_equal "Lifeguard card: Blurry\nSwim instructor card: Expired", @coach.reload.approval_reason
 
-    post "/provider/coaches/#{@coach.id}/send", headers: @auth
-    assert_response :conflict
-    add_file(LIFEGUARD)
-    post "/provider/coaches/#{@coach.id}/send", headers: @auth
-    assert_response :conflict
-    add_file(INSTRUCTOR)
+    # A3: sent again without new files (the academy's set is what clients wait for); then the files are replaced.
     post "/provider/coaches/#{@coach.id}/send", headers: @auth
     assert_response :success
     assert_equal "waiting", approval["status"]
+    post "/provider/coaches/#{@coach.id}/send", headers: @auth
+    assert_response :conflict
+    BOTH.each { add_file(_1) }
     assert_equal 2, files.count
   end
 
@@ -191,9 +191,9 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   end
 
   test "a branch keeps what its pool is like, and only known things" do
-    patch "/provider/branches/#{@branch.id}", params: { poolFeatures: %w[covered heated], poolNote: " 29 degrees " }, headers: @auth, as: :json
+    patch "/provider/branches/#{@branch.id}", params: { poolFeatures: %w[children heated], poolNote: " 29 degrees " }, headers: @auth, as: :json
     assert_response :success
-    assert_equal [ %w[heated covered], "29 degrees" ], response.parsed_body["data"]["branch"].values_at("poolFeatures", "poolNote")
+    assert_equal [ %w[heated children], "29 degrees" ], response.parsed_body["data"]["branch"].values_at("poolFeatures", "poolNote")
     patch "/provider/branches/#{@branch.id}", params: { poolFeatures: %w[sharks] }, headers: @auth, as: :json
     assert_response :bad_request
   end
@@ -203,7 +203,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     give_sports(@coach, "tennis", "swimming")
     assert_empty Admin::CoachApprovalQueue.waiting
     add_file(LIFEGUARD)
-    assert_equal [ [ @coach.id ], [] ], Admin::CoachApprovalQueue.split.then { [ _1.ready, _1.missing ] }.map { |list| list.map(&:id) }
+    assert_equal [ @coach.id ], Admin::CoachApprovalQueue.queue.to_check.map(&:id)
     decide(:approve, file(LIFEGUARD))
     assert_empty Admin::CoachApprovalQueue.waiting
     assert_empty pushes
@@ -284,16 +284,16 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "it is CoachNa's turn from when the last missing file arrives, or a new file of an approved coach" do
+  # A3: a new coach is the team's to check from the start, documents or not; an approved coach's new file starts it again.
+  test "it is CoachNa's turn from when the coach is added, or a new file of an approved coach" do
     since = -> { @coach.reload.approval_waiting_since }
     start = since.()
     later = -> { travel 1.hour; @auth = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" } }
     later.()
     add_file(LIFEGUARD)
-    assert_equal start, since.()
     later.()
     add_file(INSTRUCTOR)
-    assert_in_delta Time.current, since.(), 1
+    assert_equal start, since.()
     @coach.update!(approval_status: "approved")
     later.()
     add_file(LIFEGUARD)
@@ -319,7 +319,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     give_sports(@coach, "swimming", "football")
     papers = sport_document("First aid")
     open = ->(sport) { ProviderApp::SportDocumentService.takes_clients?(@provider, @coach.id, sport && sport_id(sport)) }
-    assert_equal [ true, false, false ], [ open.("swimming"), open.("football"), open.(nil) ]
+    assert_equal [ true, false ], [ open.("swimming"), open.("football") ]
     assert_equal [ "First aid" ], documents_of(@coach).waiting_for.map { _1.document.name_en }
     papers.update!(archived_at: Time.current)
     assert open.("football") && documents_of(@coach).complete?
@@ -370,7 +370,7 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
   end
 
   test "the queue takes as many trips for one coach as for twenty" do
-    count = -> { ActiveRecord::Base.uncached { trips { Admin::CoachApprovalQueue.split }.size } }
+    count = -> { ActiveRecord::Base.uncached { trips { Admin::CoachApprovalQueue.queue }.size } }
     one = count.()
     20.times { |i| sport_file(give_sports(@provider.gym_users.create!(name: "C#{i}", phone: "+2013#{i.to_s.rjust(8, "0")}", status: "active", coaches: true, approval_status: "waiting"), "swimming"), swimming) }
     assert_equal one, count.()

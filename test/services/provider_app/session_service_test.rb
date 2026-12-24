@@ -117,13 +117,13 @@ class ProviderApp::SessionServiceTest < ActiveSupport::TestCase
     assert_equal @slots.first(2).to_h { [ _1.id, [ nil, _1.starts_at ] ] }, plan.changed.to_h { [ _1.id, [ _1.rule_id, _1.rule_starts_at ] ] }
   end
 
-  test "another sport: empty sessions follow, booked ones keep theirs and get it if they had none, others' are left" do
+  test "another sport: empty sessions follow, booked ones keep theirs, others' are left" do
     @slots.each { _1.update!(sport_id: sport_id("tennis")) }
     @slots[0].update!(booked_count: 1)
-    @slots[1].update!(booked_count: 1, sport_id: nil)
+    @slots[1].update!(booked_count: 1, sport_id: sport_id("padel"))
     @slots[2].update!(coach: @omar)
-    assert_equal ids(@slots.drop(3) + [ @slots[1] ]), ids(follow(:given_other_sport, edit: { sport_id: sport_id("swimming") }).changed)
-    assert_empty follow(:given_other_sport, edit: { sport_id: nil }).changed
+    assert_equal ids(@slots.drop(3)), ids(follow(:given_other_sport, edit: { sport_id: sport_id("swimming") }).changed)
+    assert_empty follow(:given_other_sport, edit: { sport_id: sport_id("tennis") }).changed
   end
 
   test "private time never opens over an hour the coach is booked or being paid for" do

@@ -102,7 +102,7 @@ class Admin::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match(/Still needs .*a published weekly slot on an active branch/, response.body)
     branch = Branch.create!(provider: provider, name: "Main", area: "Maadi")
-    AvailabilityRule.create!(provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: provider, branch: branch, kind: "group", weekday: 0, start_time: "18:00",
                              end_time: "19:00", capacity: 12, published: true)
     get admin_provider_path(provider)
     assert_no_match(/Still needs .*a published weekly slot/, response.body)
@@ -472,7 +472,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
   test "update_audience sets kids, rewrites rules and says so" do
     sign_in
     provider = created_provider
-    rule = AvailabilityRule.create!(provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
+    rule = AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
                                     start_time: "18:00", end_time: "19:00", capacity: 5, published: true)
     patch admin_provider_audience_path(provider), params: { audience: "kids" }
     assert_redirected_to admin_provider_path(provider)
@@ -516,23 +516,15 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_equal "mixed", provider.reload.audience
   end
 
-  test "update_audience saves the children's ages, clears blank ones and refuses half a range" do
+  # B: the page edits the age rules list; the old children's ages are neither shown nor saved.
+  test "update_audience leaves out the old children's ages; the page edits the age rules" do
     sign_in
     provider = created_provider
-    save = ->(min, max) { patch admin_provider_audience_path(provider), params: { audience: "mixed", child_min_age: min, child_max_age: max } }
-    save.call("5", "14")
-    assert_equal "Who this is for: Mixed, Women only, Men only, Kids. Takes children aged 5 to 14.", flash[:notice]
-    assert_equal({ min: 5, max: 14 }, provider.reload.child_ages)
-    [ [ "5", "" ], [ "x", "x" ], [ "14", "5" ] ].each do |min, max|
-      save.call(min, max)
-      assert_equal "Children's ages: fill in both, from 1 to 17, youngest first.", flash[:alert]
-    end
-    patch admin_provider_audience_path(provider), params: { audience: "mixed" }
-    assert_equal({ min: 5, max: 14 }, provider.reload.child_ages)
+    patch admin_provider_audience_path(provider), params: { audience: "mixed", child_min_age: "5", child_max_age: "14" }
+    assert_equal "Who this is for: Mixed, Women only, Men only, Kids.", flash[:notice]
     get admin_provider_path(provider)
-    assert_select "input[name=child_min_age][value='5']"
-    save.call("", "")
-    assert_nil provider.reload.child_ages
+    assert_select "input[name=child_min_age]", 0
+    assert_select "input[name='rules[0][min]']"
   end
 
   test "update_audience with a bad value alerts" do
@@ -600,6 +592,49 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     assert_nil provider.reload.single_group_price_piastres
   end
 
+  # A1: the admin shows or hides an academy's coaches from clients. (Hiding also needs the owner's documents: waits for A3 Task 1.)
+  test "update_coach_visibility hides and shows an academy's coaches" do
+    sign_in
+    provider = created_provider
+    provider.update!(kind: "academy")
+    get admin_provider_path(provider)
+    assert_includes response.body, admin_provider_coach_visibility_path(provider)
+    assert_includes response.body, "Show coaches to clients"
+    patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "0" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_match(/Coaches hidden/, flash[:notice])
+    assert_equal false, provider.reload.show_coaches
+    patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "1" }
+    assert_match(/Coaches shown/, flash[:notice])
+    assert_equal true, provider.reload.show_coaches
+    patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "maybe" }
+    assert_redirected_to admin_provider_path(provider)
+    assert flash[:alert].present?
+    assert_equal true, provider.reload.show_coaches
+  end
+
+  # A3 Task 2: hiding needs the owner's own set of every per-coach sport the academy offers.
+  test "update_coach_visibility refuses to hide without the owner's documents" do
+    sign_in
+    provider = created_provider
+    provider.update!(kind: "academy")
+    give_sports(provider, :swimming)
+    patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "0" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Upload your own documents for Swimming first.", flash[:alert]
+    assert_equal true, provider.reload.show_coaches
+  end
+
+  test "update_coach_visibility is for academies only" do
+    sign_in
+    provider = created_provider
+    get admin_provider_path(provider)
+    assert_not_includes response.body, admin_provider_coach_visibility_path(provider)
+    patch admin_provider_coach_visibility_path(provider), params: { show_coaches: "0" }
+    assert_match(/academies only/i, flash[:alert])
+    assert_equal true, provider.reload.show_coaches
+  end
+
   test "show has the audience card only when editable" do
     sign_in
     provider = created_provider
@@ -647,7 +682,7 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     sign_in
     provider = created_provider
     patch admin_provider_audience_path(provider), params: { audience: "kids" }
-    AvailabilityRule.create!(provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: provider, branch: provider.branches.sole, kind: "group", weekday: 0,
                              start_time: "18:00", end_time: "19:00", capacity: 5, published: true, audience: "mixed")
     rule = provider.availability_rules.sole
     patch admin_provider_audience_path(provider), params: { audience: "kids", people_of_determination: "1" }
@@ -811,5 +846,52 @@ class Admin::ProviderDocumentsTest < ActionDispatch::IntegrationTest
     get admin_providers_path(kind: "academy")
     assert_includes response.body, "Big Academy"
     assert_not_includes response.body, "Solo Coach"
+  end
+
+  # A4 Task 2: the admin chooses who an academy's timetable belongs to, with the owner's checks.
+  test "update_schedule_by saves the choice, refused with a weekly time ahead, academies only" do
+    sign_in
+    provider = created_provider
+    provider.update!(kind: "academy")
+    get admin_provider_path(provider)
+    assert_includes response.body, admin_provider_schedule_by_path(provider)
+    assert_includes response.body, "One timetable for the whole academy"
+    patch admin_provider_schedule_by_path(provider), params: { schedule_by: "academy" }
+    assert_redirected_to admin_provider_path(provider)
+    assert_equal "Timetable saved.", flash[:notice]
+    assert_equal "academy", provider.reload.schedule_by
+    patch admin_provider_schedule_by_path(provider), params: { schedule_by: "x" }
+    assert_equal "Choose one of the three timetables.", flash[:alert]
+    assert_equal "academy", provider.reload.schedule_by
+
+    branch = Branch.create!(provider: provider, name: "Maadi", status: "active")
+    rule = AvailabilityRule.create!(provider: provider, branch: branch, weekday: 1, start_time: "10:00", end_time: "11:00", kind: "group",
+                                    capacity: 4, published: true, sport_id: sport_id("swimming"))
+    SessionSlot.create!(provider: provider, branch: branch, rule: rule, kind: "group", starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour,
+                        capacity: 4, sport_id: sport_id("swimming"))
+    patch admin_provider_schedule_by_path(provider), params: { schedule_by: "coach" }
+    assert_equal "Remove your weekly times first.", flash[:alert]
+    assert_equal "academy", provider.reload.schedule_by
+
+    provider.update!(kind: "trainer")
+    patch admin_provider_schedule_by_path(provider), params: { schedule_by: "coach" }
+    assert_match(/academies only/i, flash[:alert])
+    assert_equal "academy", provider.reload.schedule_by
+  end
+
+  # A4 Task 7: the provider page lists the academy's booked sessions ahead with no coach, each with its coach page.
+  test "the provider page lists Needs a coach" do
+    sign_in
+    provider = created_provider
+    provider.update!(kind: "academy")
+    branch = provider.branches.sole
+    waiting = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour,
+                                  capacity: 4, booked_count: 2, sport_id: sport_id("swimming"))
+    empty = SessionSlot.create!(provider: provider, branch: branch, kind: "group", starts_at: 3.days.from_now, ends_at: 3.days.from_now + 1.hour,
+                                capacity: 4, sport_id: sport_id("swimming"))
+    get admin_provider_path(provider)
+    assert_select "#needs_coach a[href='#{admin_provider_session_coach_path(provider, waiting.id)}']"
+    assert_select "#needs_coach a[href='#{admin_provider_session_coach_path(provider, empty.id)}']", 0
+    assert_includes css_select("#needs_coach").text, "2 booked"
   end
 end

@@ -37,8 +37,10 @@ module Admin
     def create
       coach = Service.add!(@provider, name: form_params[:name].to_s, phone: CoachApp::Input.field(:phone) { CoachApp::Input.phone(form_params[:phone], form_params[:country]) },
                                       sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add,
-                                      details: Admin::CoachDetailsForm.given(form_params))
-      notice = if coach.invite_sms_sent
+                                      details: Admin::CoachDetailsForm.given(form_params), app_access: app_access_given)
+      notice = if !coach.app_access?
+        "Coach added without the app: they get no invite and can't sign in. Their notices go to the owner."
+      elsif coach.invite_sms_sent
         "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”."
       else
         "Coach added, but the invite WhatsApp message could not be sent. They can still activate in the coach app with “Activate my account”; add them again to resend."
@@ -52,14 +54,15 @@ module Admin
     def edit
       @form = { name: @coach.name, sports: @coach.sport_keys, also_coaches: @coach.coaches ? "1" : "0",
                 gender: @coach.gender, experience_years: ProviderApp::CoachDetails.experience_years(@coach),
-                languages: @coach.languages,
+                languages: @coach.languages, app_access: @coach.app_access? ? "1" : "0",
                 branch_ids: ProviderApp::CoachBranches.active_ids_by_member([ @coach ])[@coach.id] || [] }
     end
 
     def update
       Service.update!(@provider, @coach, name: form_params[:name].to_s, sports: sports_for_update,
                                          coaches: coaches_for_update, branch_ids: branch_ids_for_update,
-                                         details: Admin::CoachDetailsForm.given(form_params))
+                                         details: Admin::CoachDetailsForm.given(form_params),
+                                         app_access: @coach.is_owner ? Service::KEEP : app_access_given(Service::KEEP))
       redirect_to admin_provider_path(@provider), notice: "Coach saved."
     rescue ApiError => e
       render_invalid(:edit, e)
@@ -106,9 +109,13 @@ module Admin
     def form_params
       raw = params[:coach]
       (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new)
-        .permit(:name, :phone, :country, :sports_given, :also_coaches, :gender, :experience_years,
+        .permit(:name, :phone, :country, :sports_given, :also_coaches, :gender, :experience_years, :app_access,
                 sports: [], branch_ids: [], languages: [])
     end
+
+    # The "Can use the app" box (A2): a hidden 0 comes first, so an unticked box says false. A form without it: true for a new
+    # coach (the default), and the access as it is for an edit (review M4).
+    def app_access_given(missing = true) = form_params[:app_access].nil? ? missing : form_params[:app_access] == "1"
 
     def single_branch?
       @provider.branches.active.count <= 1

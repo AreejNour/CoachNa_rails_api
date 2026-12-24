@@ -23,7 +23,8 @@ module ProviderApp
     # provider's active branches will do, also one the coach doesn't usually work at.
     def self.place(provider, slot, coach_id, branch_id)
       owner = provider.gym_users.find_by(is_owner: true)
-      current = slot.coach_id ? provider.gym_users.find_by(id: slot.coach_id) : owner
+      # No coach is the owner, except at an academy, where it is nobody yet (A4).
+      current = slot.coach_id ? provider.gym_users.find_by(id: slot.coach_id) : (owner unless provider.kind == "academy")
       coach = current
       if coach_id != KEEP && coach_id.to_s != current&.id
         raise ApiError.new(400, "invalid coach") unless provider.kind == "academy"
@@ -35,11 +36,12 @@ module ProviderApp
       if branch_id != KEEP && branch_id.to_s != slot.branch_id
         branch = provider.branches.active.find_by(id: branch_id.to_s.presence) || raise(ApiError.new(400, "branch not found"))
       end
-      Place.new(coach: coach, coach_id: coach&.id == current&.id ? slot.coach_id : (coach.id unless coach.is_owner), branch: branch)
+      Place.new(coach: coach, coach_id: coach&.id == current&.id ? slot.coach_id : (coach.id unless coach.is_owner && provider.kind != "academy"), branch: branch)
     end
     private_class_method :place
 
-    # The provider's other open slots for the slot's coach (NULL coach and the owner are the same person).
+    # The provider's other open slots for the slot's coach (NULL coach and the owner are the same person, except at an academy:
+    # CoachCalendar).
     def self.coach_slots(slot) = ProviderApp::CoachCalendar.slots(slot.provider, slot.coach_id, except: slot)
 
     def self.busy_error(clash)

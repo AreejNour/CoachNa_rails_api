@@ -73,27 +73,16 @@ class ProviderApp::AudiencesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[women kids], @provider.reload.audiences
   end
 
-  test "children's ages are saved, shown and cleared, leaving the rest alone" do
+  # B: the children's ages are the age rules (PUT /provider/age-rules); the old one range is gone.
+  test "children's ages are not taken here any more, and the provider has none" do
     sign_in_as
     @provider.update!(audience: "women", people_of_determination: true)
     patch_body({ childAges: { min: 5, max: 14 } })
-    assert_response :ok
-    assert_equal({ "min" => 5, "max" => 14 }, response.parsed_body["data"]["provider"]["childAges"])
-    assert_equal [ "women", true ], @provider.reload.then { [ _1.audience, _1.people_of_determination ] }
+    assert_response :bad_request
     patch_body({ audience: "women" })
-    assert_equal [ 5, 14 ], @provider.reload.then { [ _1.child_min_age, _1.child_max_age ] }
-    patch_body({ childAges: nil })
-    assert_nil response.parsed_body["data"]["provider"]["childAges"]
-    assert_nil @provider.reload.child_ages
-  end
-
-  test "children's ages that are not a range from 1 to 17 are rejected" do
-    sign_in_as
-    [ 5, {}, { min: 5 }, { min: 0, max: 5 }, { min: 5, max: 18 }, { min: 9, max: 8 }, { min: "5", max: "9" } ].each do |ages|
-      patch_body({ childAges: ages })
-      assert_response :bad_request, ages.inspect
-    end
-    assert_nil @provider.reload.child_ages
+    assert_response :ok
+    assert_not response.parsed_body["data"]["provider"].key?("childAges")
+    assert_equal [ "women", true ], @provider.reload.then { [ _1.audience, _1.people_of_determination ] }
   end
 
   test "tag only saves the tag and leaves audience and sessions alone" do

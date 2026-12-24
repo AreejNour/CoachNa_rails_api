@@ -9,7 +9,8 @@ module ProviderApp
     BRING_MAX = 500
     POOL_NOTE_MAX = 120
     # What a swimming branch's pool can have; the apps and the Node API use the same keys.
-    POOL_FEATURES = %w[heated covered children m25 m50 women_only changing_rooms showers step_free].freeze
+    # Covered and women only belong to each weekly time instead (D1, PlaceFacts).
+    POOL_FEATURES = %w[heated children m25 m50 changing_rooms showers step_free].freeze
     ADDRESS_FIELDS = %i[street building floor landmark].freeze
 
     # A provider can't have two active branches with the same name (trimmed, any letter case).

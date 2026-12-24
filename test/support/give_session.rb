@@ -57,7 +57,7 @@ module GiveSession
   # A client in the session with what they bought: a package, or this session alone. `ends_at`: of the package.
   def buyer(single: false, ends_at: 60.days.from_now, used: 2, status: "booked", paid: single, **attrs)
     place = seat(status: status, **attrs)
-    package = ProviderPackage.create!(provider: @academy, name: "8", duration_days: 30, price_piastres: 100) unless single
+    package = ProviderPackage.create!(provider: @academy, name: "8", duration_days: 30, price_piastres: 100, sport_id: @slot.sport_id) unless single
     bought = Subscription.create!(client: place.client, partner_type: "training", provider_id: @academy.id, provider_package: package, status: "active", price_piastres: 100, commission_percent: 0,
                                   commission_piastres: 0, starts_at: 1.day.ago, ends_at: single ? @slot.ends_at : ends_at, sessions_total: (8 unless single), sessions_used: used)
     Payment.create!(client_id: place.client_id, subscription: bought, purpose: "subscription", amount_piastres: 25_000, provider: "paymob", status: "paid") if paid

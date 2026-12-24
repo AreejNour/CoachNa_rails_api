@@ -8,10 +8,14 @@ module ProviderApp
       branch = provider.branches.find_by(id: params[:branchId]) || raise(ApiError.new(404, "branch not found"))
 
       coach = nil
+      # At an academy the owner's own session carries the owner's id (A4: no coach there means the academy will choose).
+      # A private coach's stays without one.
       if (coach_id = params[:coachId].presence)
         # Only someone who coaches here (removed members and a non-coaching owner can't take sessions).
         coach = provider.gym_users.coaching.find_by(id: coach_id)
         raise ApiError.new(404, "coach not found") unless coach
+      elsif provider.kind == "academy"
+        coach = provider.gym_users.owner.current.first
       end
 
       kind = params[:kind]
@@ -49,7 +53,9 @@ module ProviderApp
         ends_at:    ends_at,
         capacity:   capacity,
         audience:   audience,
-        sport_id:   SessionSport.parse(params[:sport]) # settled by SessionCreate, once the coach is known
+        sport_id:   SessionSport.parse(params[:sport]), # settled by SessionCreate, once the coach is known
+        # D1: women-only pool, covered pool (nothing while the database lacks the columns)
+        **PlaceFacts.row(PlaceFacts.read!(params[:wholePlace], params[:covered], audience: audience, sport_key: params[:sport].presence))
       }
     end
   end

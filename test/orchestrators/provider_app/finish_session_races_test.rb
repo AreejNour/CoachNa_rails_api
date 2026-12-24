@@ -33,11 +33,10 @@ class ProviderApp::FinishSessionRacesTest < ActiveSupport::TestCase
       ROUNDS.times do
         SessionSlot.where(id: @slot.id).update_all(finished_at: nil, finished_by: nil)
         Booking.where(slot_id: @slot.id).update_all(rate_asked_at: nil)
-        Notification.where(type: "session_finished").delete_all
         OutboxMessage.delete_all
         told = together(finishing(@sara), finishing(@owner))
         assert_equal [ 0, 3 ], told.sort, "one of them asks, the other finds it finished"
-        assert_equal places.map(&:client_id).sort, Notification.where(type: "session_finished").pluck(:recipient_id).sort
+        assert_equal places.map(&:client_id).sort, asked_ids.sort
         assert_equal 3, OutboxMessage.count
       end
     end

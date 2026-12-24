@@ -26,7 +26,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
 
   def make_package(provider = @provider, **attrs)
     provider.provider_packages.create!({ name: "Basic", session_count: 4, booking_type: "group", party_size: nil,
-                                         duration_days: 30, price_piastres: 25_000 }.merge(attrs))
+                                         duration_days: 30, price_piastres: 25_000, sport_id: sport_id("padel") }.merge(attrs))
   end
 
   test "requires login" do
@@ -194,7 +194,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     client = Client.create!(full_name: "Cl", phone: "+201000000777", password_hash: "h", status: "active")
     Subscription.create!(client: client, provider_id: @provider.id, provider_package_id: pk.id, partner_type: "gym",
                          status: "active", price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500,
-                         starts_at: Time.current, ends_at: 30.days.from_now)
+                         starts_at: Time.current, ends_at: 30.days.from_now, sport_id: sport_id("padel"))
     patch admin_provider_package_path(@provider, pk), params: { package: valid(booking_type: "private", party_size: "2") }
     assert_response :unprocessable_entity
     assert_includes response.body, "This package has active subscribers, so its type can&#39;t change."
@@ -208,7 +208,8 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
     pk = make_package
     client = Client.create!(full_name: "Cl", phone: "+201000000778", password_hash: "h", status: "active")
     Subscription.create!(client: client, provider_id: @provider.id, provider_package_id: pk.id, partner_type: "training", status: "active",
-                         price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500, starts_at: 40.days.ago, ends_at: 1.day.ago)
+                         price_piastres: 25_000, commission_percent: 10, commission_piastres: 2_500, starts_at: 40.days.ago, ends_at: 1.day.ago,
+                         sport_id: sport_id("padel"))
     patch admin_provider_package_path(@provider, pk), params: { package: valid(booking_type: "private", party_size: "2") }
     assert_equal "private", pk.reload.booking_type
   end
@@ -235,7 +236,7 @@ class Admin::ProviderPackagesControllerTest < ActionDispatch::IntegrationTest
 
   def add_rule(branch, weekday, kind: "private")
     AvailabilityRule.create!(provider: @provider, branch: branch, kind: kind, weekday: weekday, start_time: "10:00",
-                             end_time: "11:00", capacity: (kind == "group" ? 5 : nil), published: true)
+                             end_time: "11:00", capacity: (kind == "group" ? 5 : nil), published: true, sport_id: sport_id("padel"))
   end
 
   test "create that fits no branch is refused with how to fix it and keeps the typed values" do

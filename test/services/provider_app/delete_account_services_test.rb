@@ -76,7 +76,7 @@ class ProviderApp::DeleteAccountServicesTest < ActiveSupport::TestCase
     assert_empty plan.catalog
   end
 
-  test "a coach leaving changes no client's package; the catalog follows the sports still taught" do
+  test "a coach leaving changes no client's package; a catalog package of a sport nobody teaches any more is hidden" do
     give_sports(@provider)
     give_sports(@owner, "football")
     give_sports(@sara, "tennis")
@@ -85,7 +85,7 @@ class ProviderApp::DeleteAccountServicesTest < ActiveSupport::TestCase
     @catalog.update!(sport_id: sport_id("tennis"))
     plan = decide(@sara)[:packages]
     assert_empty plan.packages
-    assert_equal [ [ @catalog.id, sport_id("football") ] ], plan.catalog.map { [ _1.id, _1.sport_id ] }
+    assert_equal [ [ @catalog.id, sport_id("tennis") ] ], plan.catalog.map { [ _1.id, _1.sport_id ] }, "hidden, its sport kept"
   end
 
   test "the catalog stays when the place has sports of its own" do

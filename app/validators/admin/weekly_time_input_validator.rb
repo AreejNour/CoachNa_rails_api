@@ -8,8 +8,12 @@ module Admin
     CAPACITY_MAX = 1000
     WEEKDAYS = (0..6)
     # `from`, `to`: minutes of the day. `member_seats`, `audience` and `sport` (a key) are nil when the form doesn't send them, which
-    # keeps what the time has. `capacity`: the seats clients can book.
-    Input = Data.define(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :note, :published, :audience, :sport) do
+    # keeps what the time has. `capacity`: the seats clients can book. `whole_place`, `covered` (D1, ProviderApp::PlaceFacts): nil keeps
+    # what the time has too; the audience choice "women_pool" is women with the whole place.
+    # C: `choices`, a ProviderApp::WeeklyTimesDto::Choices when the form's open part says the time is open or runs several at once;
+    # :fixed when it says neither; nil when the form has no open part (before migration 0134), which keeps what the time has.
+    Input = Data.define(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :member_seats, :note, :published, :audience, :sport, :whole_place, :covered, :choices) do
+      def initialize(choices: nil, **) = super
       def group? = kind == "group"
     end
 
@@ -27,14 +31,54 @@ module Admin
       to = minutes(@form[:end_time])
       invalid!(:end_time) unless to && from < to
       capacity, member_seats = kind == "group" ? seats : [ nil, nil ]
+      asked = @form[:audience].presence
+      whole_place = asked == WOMEN_POOL unless asked.nil?
+      audience = asked && (whole_place ? "women" : one_of(AvailabilityRule::AUDIENCES, asked, :audience))
+      sport = @form[:sport].presence&.then { _1.match?(ProviderApp::WeeklyTimesInputValidator::SPORT_KEY) ? _1 : invalid!(:sport) }
 
       Input.new(branch_id: @form[:branch_id].to_s.downcase, coach_id: (@form[:coach_id].presence&.downcase if @academy), kind: kind, weekday: weekday, from: from, to: to,
-                capacity: capacity, member_seats: member_seats, note: note, published: @form[:published] == "1",
-                audience: @form[:audience].presence&.then { one_of(AvailabilityRule::AUDIENCES, _1, :audience) },
-                sport: @form[:sport].presence&.then { _1.match?(ProviderApp::WeeklyTimesInputValidator::SPORT_KEY) ? _1 : invalid!(:sport) })
+                capacity: capacity, member_seats: member_seats, note: note, published: @form[:published] == "1", audience: audience, sport: sport,
+                whole_place: whole_place, covered: covered(sport), choices: choices(kind, audience, whole_place, capacity, member_seats))
     end
 
+    # C: "Client chooses" (private or group), several audiences ticked ("First booking decides"), sessions at once. Member seats
+    # only on a group-only time; a women-only pool is never open on who it is for.
+    def choices(kind, audience, whole_place, capacity, member_seats)
+      return unless ProviderApp::OpenTimes.ready? && @form.key?(:at_once)
+
+      at_once = integer(@form[:at_once])
+      invalid!(:at_once) unless at_once.is_a?(Integer) && ProviderApp::OpenTimes::AT_ONCE.cover?(at_once)
+      kinds = @form[:client_chooses].to_s == "1" ? ProviderApp::OpenTimes::KINDS : [ kind ]
+      ticked = Array(@form[:open_audiences]).map(&:to_s).compact_blank
+      invalid!(:audience) unless ticked.all? { AvailabilityRule::AUDIENCES.include?(_1) }
+      audiences = ticked.size > 1 ? AvailabilityRule::AUDIENCES.select { ticked.include?(_1) } : [ audience ].compact
+      invalid!(:audience) if whole_place && audiences.size > 1
+      invalid!(:member_seats) if member_seats.to_i.positive? && kinds != [ "group" ]
+      choices = ProviderApp::WeeklyTimesDto::Choices.new(kinds: kinds, audiences: audiences, at_once: at_once,
+                                                         group_size: (capacity.to_i + member_seats.to_i if kinds.include?("group")))
+      return :fixed if audiences.size <= 1 && kinds.size == 1 && at_once == 1
+      invalid!(:capacity) if kinds.include?("group") && choices.group_size.to_i < 1
+      invalid!(:audience) if audiences.empty?
+      choices
+    end
+
+    # The form's choice for a women-only time with the whole place (a "Women-only pool").
+    WOMEN_POOL = "women_pool".freeze
+
     private
+
+    # A checkbox: "1" or "0"; not sent keeps. Refused on a sport chosen that isn't swimming.
+    def covered(sport)
+      return if @form[:covered].nil?
+
+      covered = @form[:covered].to_s == "1"
+      if covered && sport && sport != ProviderApp::PlaceFacts::SWIMMING
+        error = ApiError.new(400, ProviderApp::PlaceFacts::COVERED_NOT_SWIMMING)
+        error.field = :covered
+        raise error
+      end
+      covered
+    end
 
     # No seat for clients only when the coach's own members fill the group.
     def seats

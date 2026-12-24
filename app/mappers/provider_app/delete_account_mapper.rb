@@ -2,8 +2,9 @@ module ProviderApp
   # What the services decided about a deleted account, as rows with the tables' own columns, and the messages that go out.
   class DeleteAccountMapper
     # Rows that change carry `version` (see DeleteAccountContext). `forget_*`: rows deleted whatever they hold now.
-    # `sport_file_keys`, `document_paths`: files deleted after the save. `notifications`: the bell rows. `outbox`: their pushes, and an
-    # email and a WhatsApp message for each booked session that is cancelled.
+    # `sport_file_keys`, `document_paths`: files deleted after the save. `notifications`: none (the writer still takes them). `outbox`:
+    # `notify` rows (Notify.row): the owner told a coach left, each client told the place closed, and an email for each booked
+    # session that is cancelled (no WhatsApp: owner decision 2026-12-23).
     Rows = Data.define(:now, :by, :people, :place, :leaving, :place_change, :stop_times, :cancel_sessions, :delete_sessions, :end_packages, :flag_payments,
                        :retag_catalog, :forget_people, :forget_phones, :forget_sport_files, :forget_documents, :sport_file_keys, :document_paths,
                        :notifications, :outbox)
@@ -16,7 +17,7 @@ module ProviderApp
     end
 
     def call
-      messages = [ owner_message, *client_messages ].compact
+      messages = [ owner_message, *client_messages ].compact.each_with_index.map { |request, i| Notify.row(**request, at: @now + (i / 1_000_000r)) }
       Rows.new(
         now: @now, by: @account.user.id,
         people: @erase.people.map { { id: _1.id, version: _1.version, phone: AccountService.placeholder_phone(_1.id), mark: _1.mark } },
@@ -32,77 +33,43 @@ module ProviderApp
         forget_people: @erase.people.map(&:id), forget_phones: @erase.people.map(&:phone).compact.uniq,
         forget_sport_files: @erase.sport_file_keys.keys, forget_documents: @erase.document_paths.keys,
         sport_file_keys: @erase.sport_file_keys.values.compact, document_paths: @erase.document_paths.values.compact,
-        notifications: messages.map { notification(_1) }, outbox: messages.map { push(_1) } + cancelled_session_messages
+        notifications: [], outbox: messages + cancelled_session_messages
       )
     end
 
     private
 
-    Message = Data.define(:id, :type, :recipient, :title, :body, :data)
-
     def read(row) = { id: row.id, version: row.version }
 
-    # An academy coach left: the owner hears it.
+    # An academy coach left: the owner hears it (Node's academy_coach.left). Their name is a fact: the account is erased by then.
     def owner_message
       return unless @erase.tell_owner
 
-      name = @erase.leaving_name
-      Message.new(id: SecureRandom.uuid, type: "coach_left", recipient: { type: "provider", id: @erase.tell_owner },
-                  title: { ar: "غادر #{name} الأكاديمية", en: "#{name} left the academy" },
-                  body: { ar: "حذف حسابه في تمارينو. توقفت مواعيده الأسبوعية وحُذفت حصصه الفارغة القادمة.",
-                          en: "They deleted their Tamareeno account. Their weekly times stopped and their empty coming sessions were removed." },
-                  data: { screen: "provider_coaches" })
+      { type: "academy_coach.left", channels: %w[in_app push], to: { type: "provider", id: @erase.tell_owner }, refs: { coachId: @account.user.id },
+        facts: { name: @erase.leaving_name.to_s } }
     end
 
-    # The place closed: each client with a package they still use or a session ahead hears it once. An academy is named; a private coach is
-    # a person who deleted their account, so never.
+    # The place closed: each client with a package they still use or a session ahead hears it once (Node's place.closed). An academy
+    # is named; a private coach is a person who deleted their account, so never.
     def client_messages
-      text = @account.academy? ? academy_closed(@account.provider.name) : coach_closed
+      named = @account.academy? ? { providerName: @account.provider.name.to_s } : {}
       booked = @account.seats.to_set(&:client_id)
       (@packages.packages.map(&:client_id) | booked.to_a).map do |client_id|
-        Message.new(id: SecureRandom.uuid, type: "provider_closed", recipient: { type: "client", id: client_id }, **(booked.include?(client_id) ? sessions_cancelled(text) : text), data: { screen: "training_bookings" })
+        { type: "place.closed", channels: %w[in_app push], to: { type: "client", id: client_id }, refs: { providerId: @account.provider.id },
+          facts: { **named, sessionsCancelled: booked.include?(client_id) } }
       end
     end
 
-    def sessions_cancelled(text)
-      { title: { ar: "أُلغيت حصصك القادمة", en: "Your coming sessions were cancelled" }, body: text[:body] }
-    end
-
-    # Nobody should turn up to a cancelled session: an email and a WhatsApp message for each, as when the owner cancels one
+    # Nobody should turn up to a cancelled session: an email for each (no WhatsApp: owner decision 2026-12-23), as when the owner cancels one
     # (SessionNoticeService#cancelled), as `notify` rows (Notify.row; Node's session.cancelled.closed). The names go as facts: the
     # account is erased by then. A private coach is never named, nor their branch.
     def cancelled_session_messages
       @account.seats.uniq { [ _1.client_id, _1.session.id ] }.map do |seat|
         session = seat.session
         names = @account.academy? ? { branchName: seat.branch_name, providerName: @account.provider.name } : { unnamed: true }
-        Notify.row(type: "session.cancelled.closed", channels: %w[email whatsapp], to: { type: "client", id: seat.client_id }, refs: { slotId: session.id },
+        Notify.row(type: "session.cancelled.closed", channels: %w[email], to: { type: "client", id: seat.client_id }, refs: { slotId: session.id },
                    facts: { startsAt: session.starts_at.utc.iso8601(3), coachId: session.coach_id, **names }.compact, at: @now)
       end
     end
-
-    def academy_closed(name)
-      { title: { ar: "انتهت باقتك مع #{name}", en: "Your package with #{name} has ended" },
-        body: { ar: "أغلقت #{name} حسابها في تمارينو. سيتواصل معك فريق تمارينو بخصوص استرداد ما دفعته.",
-                en: "#{name} closed their Tamareeno account. The Tamareeno team will contact you about a refund." } }
-    end
-
-    def coach_closed
-      { title: { ar: "انتهت باقتك مع مدربك الخاص", en: "Your package with your private coach has ended" },
-        body: { ar: "أغلق مدربك الخاص حسابه في تمارينو. سيتواصل معك فريق تمارينو بخصوص استرداد ما دفعته.",
-                en: "Your private coach closed their Tamareeno account. The Tamareeno team will contact you about a refund." } }
-    end
-
-    # As CoachApp::Outbox.push! writes them: Arabic in title/body, English in title_en/body_en.
-    def notification(message)
-      { id: message.id, recipient_type: message.recipient[:type], recipient_id: message.recipient[:id], type: message.type,
-        title: message.title[:ar], body: message.body[:ar], title_en: message.title[:en], body_en: message.body[:en], data: message.data, created_at: @now }
-    end
-
-    def push(message)
-      payload = { recipient: message.recipient, title: message.title, body: message.body, data: message.data, notificationId: message.id }
-      outbox("push", payload)
-    end
-
-    def outbox(kind, payload) = { id: SecureRandom.uuid, kind: kind, payload: payload, created_at: @now }
   end
 end

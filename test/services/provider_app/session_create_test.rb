@@ -12,6 +12,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     @owner = GymUser.create!(provider: @provider, name: "Omar Hassan", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, coaches: true, status: "active")
     @owner.coach_branches.create!(branch_id: @branch.id)
+    give_sports(@owner, "swimming")
     @seq = 0
     @start = 3.days.from_now.change(hour: 14, min: 0)
   end
@@ -24,18 +25,19 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
   end
 
   def package(kind)
-    ProviderPackage.create!(provider: @provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
+    ProviderPackage.create!(sport_id: sport_id("swimming"), provider: @provider, name: "#{kind} pack", duration_days: 30, price_piastres: 80_000,
                             session_count: 8, booking_type: kind)
   end
 
   def sub(client, pkg, used: 0, total: 8, ends_at: 30.days.from_now)
-    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @provider.id, provider_package_id: pkg.id,
+    Subscription.create!(client: client, coach: nil, partner_type: "training", provider_id: @provider.id, provider_package_id: pkg.id, sport_id: pkg.sport_id,
                          status: "active", price_piastres: 80_000, commission_percent: 10, commission_piastres: 8_000,
                          starts_at: 10.days.ago, ends_at: ends_at, sessions_total: total, sessions_used: used)
   end
 
+  # The owner's own sessions carry the owner's id at an academy (A4).
   def attrs(**o)
-    { branch_id: @branch.id, coach_id: nil, kind: "group", starts_at: @start, ends_at: @start + 1.hour, capacity: 6, audience: "mixed" }.merge(o)
+    { branch_id: @branch.id, coach_id: @owner.id, kind: "group", starts_at: @start, ends_at: @start + 1.hour, capacity: 6, audience: "mixed", sport_id: sport_id("swimming") }.merge(o)
   end
 
   def create(client_id: nil, **o) = ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(**o), created_by: @owner, client_id: client_id)
@@ -82,7 +84,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     sub(c, package("private"))
     other = Provider.create!(name: "Padel House", kind: "trainer", status: "approved")
     place = Branch.create!(provider: other, name: "Main", status: "active")
-    taken = SessionSlot.create!(provider: other, branch: place, kind: "group", capacity: 5, booked_count: 1, starts_at: @start + 30.minutes, ends_at: @start + 90.minutes, status: "open")
+    taken = SessionSlot.create!(sport_id: sport_id("swimming"), provider: other, branch: place, kind: "group", capacity: 5, booked_count: 1, starts_at: @start + 30.minutes, ends_at: @start + 90.minutes, status: "open")
     booking = Booking.create!(client: c, slot: taken, provider: other, subscription_id: SecureRandom.uuid, party_size: 1, status: "booked")
     ask = -> { create(client_id: c.id, kind: "private", capacity: 1) }
 
@@ -186,7 +188,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     u = GymUser.create!(provider: @provider, name: "Sara Coach", phone: "+201012370088", password_hash: HASH,
                         is_owner: false, coaches: true, status: "active")
     u.coach_branches.create!(branch_id: @branch.id)
-    u
+    give_sports(u, "swimming")
   end
 
   def coach_pushes(user) = notices("session.added.staff").select { _1.dig("to", "id") == user.id }
@@ -201,10 +203,10 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     assert_equal({ "startsAt" => iso(slot.starts_at), "coachId" => sara.id }, msgs.first["facts"])
   end
 
-  test "admin adding a session for the owner (no coach) pushes the owner" do
+  test "admin adding a session for the owner (the owner's id) pushes the owner" do
     admin = AdminUser.first || AdminUser.create!(email: "a@example.com", password: "secret12345", name: "Admin")
     OutboxMessage.delete_all
-    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: nil), created_by: admin)
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: @owner.id), created_by: admin)
     assert_equal 1, coach_pushes(@owner).size
   end
 
@@ -248,7 +250,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     sara = coach_user
     OutboxMessage.delete_all
     ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: sara.id), created_by: sara)
-    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: nil, starts_at: @start + 5.hours, ends_at: @start + 6.hours), created_by: @owner)
+    ProviderApp::SessionCreate.call(provider: @provider, attrs: attrs(coach_id: @owner.id, starts_at: @start + 5.hours, ends_at: @start + 6.hours), created_by: @owner)
     assert_empty coach_pushes(sara)
     assert_empty coach_pushes(@owner)
   end
@@ -267,13 +269,13 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
 
   def advisory_locks = SessionSlot.connection.select_values("SELECT objid FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
 
-  test "create takes a per-coach lock, the same one for a NULL coach and the owner" do
+  test "create takes a per-coach lock, the same one each time for the owner" do
     assert_empty advisory_locks
     create
     assert_equal 1, advisory_locks.uniq.size
     create(starts_at: @start + 2.hours, ends_at: @start + 3.hours, coach_id: @owner.id)
     assert_equal 1, advisory_locks.uniq.size
-    sara = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active")
+    sara = give_sports(GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active"), "swimming")
     sara.coach_branches.create!(branch_id: @branch.id)
     create(starts_at: @start + 4.hours, ends_at: @start + 5.hours, coach_id: sara.id)
     assert_equal 2, advisory_locks.uniq.size
@@ -291,7 +293,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
   end
 
   test "an unassigned coach is refused and no slot is made" do
-    sara = GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active")
+    sara = give_sports(GymUser.create!(provider: @provider, name: "Sara", phone: "+201012370001", password_hash: HASH, coaches: true, status: "active"), "swimming")
     e = assert_raises(ApiError) { create(coach_id: sara.id) }
     assert_equal [ 409, "coach not at this branch" ], [ e.status, e.message ]
     assert_equal 0, SessionSlot.where(provider_id: @provider.id).count
@@ -356,6 +358,7 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
       sent.size
     end
     assert_equal counts.first, counts.last, "statements for 1 client vs 100: #{counts.inspect}"
+    assert_operator counts.first, :<=, 20, "statements for one create (20 measured 2026-12-22)"
   end
 
   test "a client whose package ends before the session is not told about it" do
@@ -363,4 +366,34 @@ class ProviderApp::SessionCreateTest < ActiveSupport::TestCase
     sub(client, package("group"))
     assert_equal 1, create[:notified]
   end
+  test "A4 review: a client booked into an academy session with no coach asks the owner to choose one, at the stage it is in" do
+    c = client
+    sub(c, package("private"))
+    OutboxMessage.delete_all
+    at = Time.current.change(usec: 0) + 3.hours
+    result = create(client_id: c.id, kind: "private", capacity: 1, coach_id: nil, starts_at: at, ends_at: at + 1.hour)
+    asked = notices("session.needs_coach")
+    assert_equal [ [ @owner.id, result[:slot].id, iso(at) ] ], asked.map { [ _1.dig("to", "id"), _1.dig("refs", "slotId"), _1.dig("facts", "startsAt") ] }
+    assert_equal 2, result[:slot].reload.needs_coach_reminded # 3 hours ahead: the 6-hour reminder is already "sent"
+  end
+
+  test "A4 review: a session with a coach asks nobody to choose one" do
+    c = client
+    sub(c, package("private"))
+    OutboxMessage.delete_all
+    result = create(client_id: c.id, kind: "private", capacity: 1)
+    assert_empty notices("session.needs_coach")
+    assert_equal 0, result[:slot].reload.needs_coach_reminded
+  end
+
+  test "C Task 5: booking straight into a full session is refused (409), nothing taken" do
+    c = client
+    s = sub(c, package("private"))
+    full = SessionSlot.create!(provider: @provider, branch: @branch, coach_id: @owner.id, kind: "private", starts_at: @start, ends_at: @start + 1.hour,
+                               capacity: 1, booked_count: 1, status: "open", audience: "mixed", sport_id: sport_id("swimming"))
+    error = assert_raises(ApiError) { ProviderApp::SessionCreate.send(:book!, @provider, full, c.id, Time.current) }
+    assert_equal [ 409, "session full" ], [ error.status, error.message ]
+    assert_equal [ 1, 0 ], [ full.reload.booked_count, s.reload.sessions_used ]
+  end
+
 end

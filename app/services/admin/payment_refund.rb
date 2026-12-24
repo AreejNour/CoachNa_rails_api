@@ -64,8 +64,9 @@ module Admin
           # Giving money back on either payment settles a "possible double payment".
           ::Payment.where(id: payment.id).or(::Payment.where(possible_double_of: payment.id)).update_all(possible_double_of: nil)
           ended = end_subscription ? SubscriptionCancellation.cancel!(payment.subscription) : false
-          enqueue_email(payment, amount_piastres, ended)
-          push_training_refund(payment, amount_piastres, ended)
+          # Training: one Notify request, worded by Node (refund.training.client, R20); a coach subscription keeps its email.
+          training = payment.subscription && training_provider(payment.subscription)
+          training ? notify_training_refund(payment, amount_piastres, ended) : enqueue_email(payment, amount_piastres, ended)
           refund
         rescue StandardError => e
           # Only reached after the gateway confirmed: log everything needed to reconcile by hand.
@@ -112,47 +113,12 @@ module Admin
       ::Provider.find_by(id: sub.provider_id) if sub.partner_type == "training"
     end
 
-    # Refunded training also tells the client in the app: their sessions may have gone with it.
-    def self.push_training_refund(payment, amount_piastres, ended)
-      sub = payment.subscription
-      provider = sub && training_provider(sub)
-      return unless provider
-
-      amount = amount_egp(amount_piastres)
-      name = provider.deleted_private_coach? ? { ar: "مدربك الخاص", en: "your private coach" } : { ar: provider.name, en: provider.name }
-      body = if sub.provider_package_id
-        { ar: [ "باقتك مع #{name[:ar]}.", ("انتهت باقتك." if ended), (cancelled_ar(ended) if ended) ],
-          en: [ "Your package with #{name[:en]}.", ("Your package has ended." if ended), (cancelled_en(ended) if ended) ] }
-      else
-        off = ended && ended.positive?
-        { ar: [ "حصتك مع #{name[:ar]}.", ("تم إلغاؤها." if off) ], en: [ "Your session with #{name[:en]}.", ("It was cancelled." if off) ] }
-      end
-      CoachApp::Outbox.push!(
-        payload: { recipient: { type: "client", id: payment.client_id },
-                   title: { ar: "أعدنا إليك #{ar_digits(amount)} جنيه", en: "We refunded EGP #{amount}" },
-                   body: body.transform_values { _1.compact.join(" ") },
-                   data: { screen: "training_bookings" } },
-        type: "refund"
-      )
-    end
-
-    def self.cancelled_ar(count)
-      case count
-      when 0 then nil
-      when 1 then "أُلغيت حصتك القادمة."
-      when 2 then "أُلغيت حصتاك القادمتان."
-      else "أُلغيت حصصك الـ#{ar_digits(count)} القادمة."
-      end
-    end
-
-    def self.cancelled_en(count)
-      return if count.zero?
-
-      count == 1 ? "Your upcoming session was cancelled." : "Your #{count} upcoming sessions were cancelled."
-    end
-
-    def self.ar_digits(value)
-      value.to_s.gsub(/\d/) { ProviderApp::SessionTimeText::AR_DIGITS[_1.to_i] }.sub(".", "٫")
+    # Refunded training tells the client in the app, on the phone and by email (Task 13): their sessions may have gone with it.
+    # Node words it (src/notify/catalog/payments.ts) and reads the place's name when it is sent. `ended`: false, or how many
+    # upcoming sessions ending it cancelled (0 included).
+    def self.notify_training_refund(payment, amount_piastres, ended)
+      Notify.call!(type: "refund.training.client", channels: %w[in_app push email], to: { type: "client", id: payment.client_id },
+                   refs: { paymentId: payment.id }, facts: { amountPiastres: amount_piastres, ended: (ended if ended) }.compact)
     end
 
     # "150" or "150.50", as the email shows it.
@@ -166,6 +132,6 @@ module Admin
     end
 
     public_class_method :amount_egp
-    private_class_method :enqueue_email, :push_training_refund, :training_provider, :cancelled_ar, :cancelled_en, :ar_digits, :egp
+    private_class_method :enqueue_email, :notify_training_refund, :training_provider, :egp
   end
 end

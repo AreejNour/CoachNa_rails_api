@@ -18,12 +18,12 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
   def data = response.parsed_body["data"]
 
   def rule_for(coach_id)
-    AvailabilityRule.create!(provider: @academy, branch: @branch, coach_id: coach_id, kind: "private",
+    AvailabilityRule.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: coach_id, kind: "private",
                              weekday: 1, start_time: "09:00", end_time: "10:00", published: true)
   end
 
   def slot_for(coach_id)
-    SessionSlot.create!(provider: @academy, branch: @branch, coach_id: coach_id, kind: "private",
+    SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: @branch, coach_id: coach_id, kind: "private",
                         starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 1)
   end
 
@@ -96,7 +96,7 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
     @academy.update!(commission_percent: 20, rejection_reason: "old")
     get "/provider/me", headers: as_sara, as: :json
 
-    assert_equal %w[audience audiences childAges id kind name peopleOfDetermination sports status], data["provider"].keys.sort
+    assert_equal %w[ageRules audience audiences id kind name peopleOfDetermination sports status], data["provider"].keys.sort
     assert_equal "Swim Academy", data["provider"]["name"]
   end
 

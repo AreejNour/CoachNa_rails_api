@@ -16,9 +16,11 @@ module ProviderApp
       phone = CoachApp::Input.phone(params[:phone], params[:country])
       coach = AcademyCoaches.add!(
         current_provider, name: params[:name].to_s, phone: phone, sports: params.fetch(:sports, []),
-                          branch_ids: (params[:branchIds] if params.key?(:branchIds)), details: CoachDetails.given(params)
+                          branch_ids: (params[:branchIds] if params.key?(:branchIds)), details: CoachDetails.given(params),
+                          app_access: params.key?(:appAccess) ? params[:appAccess] : true
       )
-      render_success({ coach: json(coach), inviteSmsSent: coach.invite_sms_sent == true }, status: :created)
+      # No app access: no invite to speak of (null).
+      render_success({ coach: json(coach), inviteSmsSent: (coach.invite_sms_sent == true if coach.app_access?) }, status: :created)
     end
 
     def update
@@ -29,7 +31,7 @@ module ProviderApp
       coach = AcademyCoaches.update!(
         current_provider, coach, name: given.(:name), sports: given.(:sports),
                                  coaches: given.(:coaches), branch_ids: given.(:branchIds),
-                                 details: CoachDetails.given(params)
+                                 details: CoachDetails.given(params), app_access: given.(:appAccess)
       )
       render_success({ coach: json(coach) })
     end
@@ -61,6 +63,7 @@ module ProviderApp
         name: coach.name,
         phone: coach.phone,
         status: coach.status,
+        appAccess: coach.app_access?,
         isOwner: coach.is_owner,
         coaches: coach.coaches,
         sports: coach.sport_keys,

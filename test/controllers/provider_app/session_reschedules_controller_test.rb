@@ -17,6 +17,7 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     @owner = GymUser.create!(provider: @academy, name: "Owner", phone: "+201012370099", password_hash: HASH,
                              is_owner: true, status: "active")
     @sara = GymUser.create!(provider: @academy, name: "Sara", phone: "+201012370001", password_hash: HASH, status: "active")
+    [ @owner, @sara ].each { give_sports(_1, "swimming") }
     @headers = { "Authorization" => "Bearer #{ProviderApp::AccessToken.sign(@owner.id)}" }
     @seq = 0
     @slot = slot_at(Time.utc(2030, 12, 15, 15, 0))
@@ -27,9 +28,10 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
 
   def data = response.parsed_body["data"]
 
-  def slot_at(at, provider: @academy, branch: @branch, kind: "private", coach: nil, rule: nil, minutes: 60)
+  # The owner's own sessions carry the owner's id (A4); `coach: :none` is a session with no coach yet.
+  def slot_at(at, provider: @academy, branch: @branch, kind: "private", coach: (@owner if provider == @academy), rule: nil, minutes: 60)
     SessionSlot.create!(provider: provider, branch: branch, kind: kind, starts_at: at, ends_at: at + minutes.minutes,
-                        capacity: 3, coach_id: coach&.id, rule: rule)
+                        capacity: 3, coach_id: (coach.id unless coach == :none || coach.nil?), rule: rule, sport_id: sport_id("swimming"))
   end
 
   def book(slot, name: "Nour Ali", email: nil, status: "booked")
@@ -52,8 +54,8 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
   end
 
   def make_rule
-    AvailabilityRule.create!(provider: @academy, branch: @branch, kind: "private", weekday: 0, start_time: "17:00",
-                             end_time: "18:00", published: true)
+    AvailabilityRule.create!(provider: @academy, branch: @branch, coach: @owner, kind: "private", weekday: 0, start_time: "17:00",
+                             end_time: "18:00", published: true, sport_id: sport_id("swimming"))
   end
 
   test "a move clears clients' coming answers and reminder marks" do
@@ -100,10 +102,10 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_equal [ pending.id, with_mail.id ].sort, told.map { _1.dig("to", "id") }.sort
     assert_not_includes told.map { _1.dig("to", "id") }, lapsed.id
     mine = told.find { _1.dig("to", "id") == with_mail.id }
-    assert_equal %w[in_app push email whatsapp], mine["channels"]
+    assert_equal %w[in_app push email], mine["channels"]
     assert_equal({ "slotId" => @slot.id, "bookingId" => Booking.find_by!(client_id: with_mail.id).id }, mine["refs"])
-    assert_equal({ "startsAt" => "2030-12-16T16:00:00.000Z", "oldStartsAt" => "2030-12-15T15:00:00.000Z", "oldBranchId" => @branch.id, "note" => "Pool is closed" },
-                 mine["facts"])
+    assert_equal({ "startsAt" => "2030-12-16T16:00:00.000Z", "oldStartsAt" => "2030-12-15T15:00:00.000Z", "oldBranchId" => @branch.id, "note" => "Pool is closed",
+                   "coachId" => @owner.id }, mine["facts"]) # the owner's own session carries the owner's id (A4)
     # A held seat opens nothing.
     assert_equal({ "slotId" => @slot.id }, told.find { _1.dig("to", "id") == pending.id }["refs"])
   end
@@ -168,17 +170,21 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     assert_response :ok
   end
 
-  test "the owner's NULL-coach slots count as the owner's; another coach's do not" do
+  # A4: at an academy a session with no coach is nobody's yet, on no calendar.
+  test "the owner's own slots count as the owner's; another coach's and those with no coach do not" do
     slot_at(@new_start, coach: @sara, branch: @other_branch, kind: "group")
     reschedule
     assert_response :ok # Sara is busy, the owner is not
 
     owner_slot = slot_at(Time.utc(2030, 12, 20, 9, 0), coach: @owner, kind: "group")
-    theirs = slot_at(Time.utc(2030, 12, 21, 9, 0), branch: @other_branch, kind: "group")
-    reschedule theirs, at: Time.utc(2030, 12, 20, 9, 30)
-    assert_response :conflict, "a NULL-coach slot and an owner-id slot are the same person"
-    reschedule owner_slot, at: Time.utc(2030, 12, 21, 9, 30)
-    assert_response :conflict
+    mine = slot_at(Time.utc(2030, 12, 22, 9, 0), branch: @other_branch, kind: "group")
+    reschedule mine, at: Time.utc(2030, 12, 20, 9, 30)
+    assert_response :conflict, "two of the owner's own slots"
+    nobody = slot_at(Time.utc(2030, 12, 21, 9, 0), branch: @other_branch, kind: "group", coach: :none)
+    reschedule nobody, at: Time.utc(2030, 12, 20, 9, 30)
+    assert_response :ok, "a slot with no coach is nobody's"
+    reschedule owner_slot, at: Time.utc(2030, 12, 20, 9, 45) # over the slot with no coach
+    assert_response :ok
   end
 
   test "a cancelled slot does not make the coach busy" do
@@ -319,7 +325,9 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
     coached = slot_at(Time.utc(2030, 12, 17, 15, 0), coach: @sara)
     reschedule coached, at: Time.utc(2030, 12, 18, 15, 0)
     assert_equal [ { "v" => 1, "type" => "session.rescheduled.staff", "channels" => %w[in_app push], "to" => { "type" => "provider", "id" => @sara.id },
-                     "refs" => { "slotId" => coached.id }, "facts" => { "startsAt" => "2030-12-18T15:00:00.000Z", "branchId" => @branch.id, "coachId" => @sara.id } } ],
+                     "refs" => { "slotId" => coached.id }, "facts" => { "startsAt" => "2030-12-18T15:00:00.000Z", "branchId" => @branch.id, "coachId" => @sara.id },
+                     # A2: the owner who moved it knows (no copy forwarded to them for a coach without the app).
+                     "knownTo" => [ @owner.id ] } ],
                  requests
 
     assert_no_difference -> { OutboxMessage.count } do
@@ -330,11 +338,13 @@ class ProviderApp::SessionReschedulesControllerTest < ActionDispatch::Integratio
   test "a single session's purchase ends with the session at its new time, a package's end stays" do
     nour = book(@slot)
     layla = book(@slot, name: "Layla")
-    pkg = ProviderPackage.create!(provider: @academy, name: "Pack", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private")
+    pkg = ProviderPackage.create!(provider: @academy, name: "Pack", duration_days: 30, price_piastres: 80_000, session_count: 8, booking_type: "private",
+                                 sport_id: sport_id("swimming"))
     until_then = @slot.ends_at + 20.days
     single, package = [ [ nour, nil, @slot.ends_at ], [ layla, pkg.id, until_then ] ].map do |client, package_id, ends_at|
       Subscription.create!(client: client, partner_type: "training", provider_id: @academy.id, provider_package_id: package_id, status: "active", price_piastres: 1,
-                           commission_percent: 10, commission_piastres: 0, starts_at: Time.current, ends_at: ends_at, sessions_total: 1, sessions_used: 1)
+                           commission_percent: 10, commission_piastres: 0, starts_at: Time.current, ends_at: ends_at, sessions_total: 1, sessions_used: 1,
+                           sport_id: sport_id("swimming"))
         .tap { |sub| Booking.where(client_id: client.id).update_all(subscription_id: sub.id) }
     end
     reschedule

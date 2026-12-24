@@ -43,14 +43,13 @@ class CodeSealTest < ActiveSupport::TestCase
     assert_raises(CodeSeal::Error) { CodeSeal.open(@fixture["sealedByNode"]) }
   end
 
-  test "CODE_QUEUE_KEY is required in production unless SMS_DRIVER=console" do
+  test "CODE_QUEUE_KEY is always required in production, whatever SMS_DRIVER is" do
     ENV["CODE_QUEUE_KEY"] = nil
-    ENV["SMS_DRIVER"] = "console"
-    assert_nothing_raised { CodeSeal.validate_settings!(production: true) }
-
-    ENV["SMS_DRIVER"] = "akedly"
-    error = assert_raises(RuntimeError) { CodeSeal.validate_settings!(production: true) }
-    assert_equal "CODE_QUEUE_KEY must be set when SMS_DRIVER=akedly", error.message
+    %w[console akedly].each do |driver|
+      ENV["SMS_DRIVER"] = driver
+      error = assert_raises(RuntimeError) { CodeSeal.validate_settings!(production: true) }
+      assert_match(/CODE_QUEUE_KEY is required in production/, error.message)
+    end
 
     ENV["CODE_QUEUE_KEY"] = @fixture["key"]
     assert_nothing_raised { CodeSeal.validate_settings!(production: true) }

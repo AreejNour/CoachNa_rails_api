@@ -11,7 +11,7 @@ module ProviderApp
                         coach_changed_by_admin: "bool", closed_at: "timestamptz", starts_at: "timestamptz", ends_at: "timestamptz", branch_id: "uuid", rule_id: "uuid",
                         rule_starts_at: "timestamptz", booked_count: "int", rescheduled_at: "timestamptz", rescheduled_from: "timestamptz", rescheduled_by: "uuid",
                         rescheduled_by_admin: "bool", reschedule_note: "text", status: "text", cancelled_at: "timestamptz", cancel_reason: "text",
-                        cancelled_by: "uuid", cancelled_by_admin: "bool", cancelled_coach_leaving: "bool" }.freeze
+                        cancelled_by: "uuid", cancelled_by_admin: "bool", cancelled_coach_leaving: "bool", needs_coach_reminded: "smallint" }.freeze
 
     def self.save!(rows) = new(rows).save!
 
@@ -33,8 +33,11 @@ module ProviderApp
 
     private
 
-    # The same key as SessionCreate.lock_coach!.
-    def lock_calendar = connection.execute(sql("SELECT pg_advisory_xact_lock(hashtext(:key))", key: "#{@rows.provider_id}:#{@rows.coach[:id]}"))
+    # The same key as SessionCreate.lock_coach!: at an academy a session with no coach is on no calendar (A4), and locks itself.
+    def lock_calendar
+      key = @rows.coach[:id] || (@rows.coach[:is_owner] ? nil : "session:#{@rows.session[:id]}")
+      connection.execute(sql("SELECT pg_advisory_xact_lock(hashtext(:key))", key: "#{@rows.provider_id}:#{key}"))
+    end
 
     # The staff tell the client themselves.
     def end_requests
@@ -62,6 +65,8 @@ module ProviderApp
     # A booking changes the session's row (its count), so one made since we read is noticed here.
     def change_session(row)
       set = SESSION_COLUMNS.slice(*row.keys).map { |name, type| "#{name} = CAST(:#{name} AS #{type})" }.join(", ")
+      # C: those who don't come along leave an open time's session empty: it opens again (ProviderApp::Reopen).
+      set += Reopen.set_sql("session_slots", "CAST(:booked_count AS int)") if row.key?(:booked_count)
       expect(1, run("UPDATE session_slots SET #{set}, updated_at = :now WHERE id = :id AND xmin::text = :version", **row))
     end
 

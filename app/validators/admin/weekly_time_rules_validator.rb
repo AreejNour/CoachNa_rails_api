@@ -22,7 +22,7 @@ module Admin
       refuse!(404, "coach not found") unless @input.coach_id.nil? || (@week.coach&.coaches && @week.coach.status != "removed")
       refuse!(409, "branch is hidden") if @input.published && hidden?
       refuse!(400, "audience not offered") unless audience_offered?
-      refuse!(409, "coach not at this branch") if @week.academy? && new_place? && !@week.coach_works_here?
+      refuse!(409, "coach not at this branch") if @week.academy? && @week.calendar? && new_place? && !@week.coach_works_here? # A4: no coach, no branch to work at
     end
 
     def check_publish
@@ -36,7 +36,7 @@ module Admin
     def audience_offered? = @input.audience.nil? || @week.provider.audiences.one? || @week.provider.audiences.include?(@input.audience)
 
     # One that stays with its coach at its branch may be saved even if the coach has left the branch since.
-    def new_place? = @time.nil? || [ @time.branch_id, @time.coach_id ] != [ @input.branch_id, @input.coach_id ]
+    def new_place? = @time.nil? || [ @time.branch_id, @time.coach_id ] != [ @input.branch_id, @week.coach_of(@input.coach_id) ]
 
     def refuse!(status, message) = raise(ApiError.new(status, message))
   end

@@ -20,7 +20,7 @@ module Admin
           message = ticket.messages.create!(author_type: "admin", author_id: admin.id, body: text,
                                             photo_keys: keys, created_at: now)
           ticket.update!(status: "answered", closed_at: nil, resolved_at: nil, last_activity_at: now)
-          notify_opener!(ticket)
+          notify_opener!(ticket, "reply")
           message
         end
       end
@@ -39,17 +39,24 @@ module Admin
         ticket.update!(status: status,
                        resolved_at: (now if status == "resolved"),
                        closed_at: (now if status == "closed"))
-        notify_opener!(ticket, STATUS_TITLES[status]) if STATUS_TITLES.key?(status)
+        notify_opener!(ticket, status) if STATUS_TITLES.key?(status)
         true
       end
     end
 
-    # The bell row and the push, in the caller's transaction (Outbox.push! writes both).
-    def self.notify_opener!(ticket, title = REPLY_TITLE)
+    # The bell row and the push, in the caller's transaction. `event`: "reply", "resolved" or "closed".
+    # A client: one Notify request (support.reply.client, R16, Task 14b); Node words it and reads the subject when it is sent.
+    # A nutrition coach keeps today's Outbox.push!, which writes both (D7).
+    def self.notify_opener!(ticket, event)
+      if ticket.opener_type == "client"
+        return Notify.call!(type: "support.reply.client", channels: %w[in_app push], to: { type: "client", id: ticket.opener_id },
+                            refs: { ticketId: ticket.id }, facts: { event: event })
+      end
+
       CoachApp::Outbox.push!(
         payload: {
           recipient: { type: ticket.opener_type, id: ticket.opener_id },
-          title: title,
+          title: event == "reply" ? REPLY_TITLE : STATUS_TITLES.fetch(event),
           body: { ar: ticket.subject, en: ticket.subject },
           data: { ticketId: ticket.id, screen: "support_ticket" }
         },

@@ -12,4 +12,7 @@ class AvailabilityRule < ApplicationRecord
   AUDIENCES = %w[mixed women men kids].freeze
 
   validates :audience, inclusion: { in: AUDIENCES }
+
+  # C (migration 0134): the first booking of each session decides it, when the time allows more than one kind or audience.
+  def open? = has_attribute?(:kinds) && !kinds.nil? && (kinds.size > 1 || audiences.size > 1)
 end

@@ -1,7 +1,7 @@
 module Admin
   # An admin manages a provider's sessions: lists them with their clients (and added ones nobody is in yet) and can move one to another time
-  # (with another coach or branch), give it to another coach (academies), or cancel it when nobody is booked.
-  # With `leaving` (a coach being removed, from CoachReassignController) a booked one can be cancelled too. Every rule and client notification lives in
+  # (with another coach or branch), give it to another coach (academies), or cancel it, booked or not (booked clients get it back).
+  # Every rule and client notification lives in
   # ProviderApp::CancelSessionOrchestrator / MoveSessionOrchestrator / GiveSessionOrchestrator / FinishSessionOrchestrator (shared with the coach app);
   # this controller scopes the slot to the provider in the URL, renders the forms and turns ApiErrors into
   # form errors.
@@ -12,12 +12,12 @@ module Admin
 
     before_action :load_provider
     before_action :load_slot, except: %i[index new create]
-    before_action :require_not_deactivated, only: %i[new create time update_time coach update_coach]
+    before_action :require_not_deactivated, only: %i[new create time update_time coach update_coach add_coach]
     before_action :require_schedulable, only: %i[new create]
-    before_action :require_changeable, only: %i[time update_time coach update_coach cancel confirm_cancel]
-    before_action :require_academy, only: %i[coach update_coach]
+    before_action :require_changeable, only: %i[time update_time coach update_coach add_coach cancel confirm_cancel]
+    before_action :require_academy, only: %i[coach update_coach add_coach]
 
-    helper_method :cairo, :slot_when, :return_to_param, :leaving_param, :can_add?, :hidden_branch?
+    helper_method :cairo, :slot_when, :return_to_param, :leaving_param, :can_add?, :hidden_branch?, :kind_text
 
     def index
       @recent = params[:range] == "recent"
@@ -58,9 +58,8 @@ module Admin
     # One session: its clients, what they said and the attendance marks (the admin can mark once it started), and
     # how to change it while it is ahead.
     def show
-      owner = @provider.gym_users.find_by(is_owner: true)
       slot = @provider.session_slots.includes(:branch, :coach, bookings: %i[client child]).find(@slot.id)
-      @session = ProviderApp::SessionList.json(slot, owner)
+      @session = ProviderApp::SessionList.json(slot, ProviderApp::SessionList.stand_in(@provider)) # A4: nobody at an academy
       @can_mark = @slot.starts_at <= Time.current && @slot.status != "cancelled"
     end
 
@@ -122,6 +121,26 @@ module Admin
       render :coach, status: :unprocessable_entity
     end
 
+    # A4: adds a new coach (name, gender, phone; the session's sport and branch, app access and the invite) and puts them on the
+    # session, with the owner's validator and orchestrator.
+    def add_coach
+      raw = params[:new_coach]
+      @new_coach = (raw.is_a?(ActionController::Parameters) ? raw : ActionController::Parameters.new).permit(:name, :gender, :phone, :country).to_h.symbolize_keys
+      input = ProviderApp::NewCoachInputValidator.call!(session_id: @slot.id, params: @new_coach)
+      result = ProviderApp::AddCoachToSessionOrchestrator.call(provider: @provider, by: current_admin, input: input, starts_at: @slot.starts_at)
+      redirect_to return_path, notice: "#{result.coach.name} was added, invited and put on this session. #{clients_told(result.notified)}"
+    rescue ApiError => e
+      @slot.reload
+      @form = { coach_id: "", note: "" }
+      load_candidates
+      @add_error = if e.status == 400 && e.message != "invalid coach" then "Fill in the name, choose a gender and give a valid phone number."
+      elsif e.message.start_with?("This phone") then e.message
+      elsif e.message == "phone already registered" then "This phone number is already registered."
+      else message_for(e)
+      end
+      render :coach, status: :unprocessable_entity
+    end
+
     # Marks a session that has started as finished, as its coach would (ProviderApp::FinishSessionOrchestrator, finished_by 'admin');
     # its clients are asked whether they came.
     def finish
@@ -155,6 +174,9 @@ module Admin
 
     # "Tue 15 Dec, 18:00" in Cairo time.
     def slot_when(time) = cairo(time).strftime("%a %-d %b, %H:%M")
+
+    # C: an open weekly time's session has no kind until its first booking decides it.
+    def kind_text(kind) = { "group" => "Group", "private" => "Private" }.fetch(kind.to_s, "Open (the first booking decides)")
 
     def load_provider
       @provider = Provider.find(params[:provider_id])
@@ -267,10 +289,8 @@ module Admin
       head :not_found unless @provider.kind == "academy"
     end
 
-    def current_coach
-      owner = @provider.gym_users.find_by(is_owner: true)
-      @slot.coach || owner
-    end
+    # A4: at an academy a session with no coach has none yet ("to be chosen"); a private coach's is the owner.
+    def current_coach = @slot.coach || ProviderApp::SessionList.stand_in(@provider)
 
     # The change-time form: who can run it, where, and when the chosen coach isn't free.
     def load_time
@@ -288,8 +308,6 @@ module Admin
     def load_cancel
       @coach_name = current_coach&.name
       @booked = ProviderApp::MoveClients.bookings(@slot).exists?
-      @new_time_required = leaving_param.nil? &&
-                           ProviderApp::SessionCancellation.new_time_required?(provider: @provider, slot: @slot, by: current_admin)
     end
 
     def load_candidates

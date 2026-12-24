@@ -21,15 +21,21 @@ module ProviderApp
       end
     end
 
-    # Mirrors coaches_api/src/training/person.ts personCanBook for a child: never outside the provider's ages; a
-    # kids' class is open to them, any other class only when the provider said which ages it takes.
-    def self.child_ok?(provider, audience, child)
-      ages = provider.child_ages
-      return false if ages && !child.age.between?(ages[:min], ages[:max])
-      return true if audience.to_s == "kids"
-
-      !ages.nil? && audience_ok?(audience, child.gender)
+    # B: whether a child may join this session, by the place's age rules on the session's date (AgeRules, the same as
+    # coaches_api childVerdict).
+    # C: an undecided session (kind and audience NULL) lets the child in when any kind and audience it could become does.
+    def self.child_may_join?(provider, slot, child)
+      on = slot.starts_at.in_time_zone("Africa/Cairo").to_date
+      rules = AgeRules.load(provider.id)
+      kinds = slot.kind.nil? ? KINDS : [ slot.kind ]
+      kinds.product(slot.audience.nil? ? offered(provider) : [ slot.audience ]).any? do |kind, audience|
+        AgeRules.verdict(rules, child, kind: kind, audience: audience, sport_id: slot.sport_id, on: on,
+                                       other_gender_max_age: AgeRules.other_gender_max_age(provider)).first
+      end
     end
+
+    # C: what an undecided session may still become: the audiences the provider offers.
+    def self.offered(provider) = Array(provider.audiences).map(&:to_s) & AvailabilityRule::AUDIENCES
 
     # A private client's id: the client's own, or "client:child" when the package is for their child.
     def self.parse_person(id)
@@ -39,11 +45,23 @@ module ProviderApp
 
     # => [{client_id:, source: :package | :single}], distinct; :package wins.
     # `sport`: the session's sport id, when known: only those whose package (or single session) goes with it.
-    # `now` can be the session's own start: then only packages that are still running by then count.
+    # `now` can be the session's own start: then only packages that are still running by then count, and a child's age is
+    # counted on that date (B; a preview without a time passes max(now, the session's day), so today at the earliest).
+    # C: a session not decided yet (kind or audience nil) tells whoever could decide it: both kinds, any offered audience.
     def self.told(provider:, kind:, audience:, now: Time.current, sport: nil)
+      return told_undecided(provider, audience, now, sport) if kind.nil?
+
       kind = kind.to_s
-      package_ids = package_rows(provider, kind, audience, now, sport).map { |r| r["client_id"] }.uniq
-      single_ids = single_price(provider, kind) ? single_rows(provider, audience, sport).map { |r| r["client_id"] }.uniq - package_ids : []
+      person = person_sql(provider, audience, kind: kind, sport: sport, on: now)
+      package_ids = package_rows(kind, person, provider, now, sport).map { |r| r["client_id"] }.uniq
+      single_ids = single_price(provider, kind) ? single_rows(provider, person, sport).map { |r| r["client_id"] }.uniq - package_ids : []
+      package_ids.map { |id| { client_id: id, source: :package } } + single_ids.map { |id| { client_id: id, source: :single } }
+    end
+
+    def self.told_undecided(provider, audience, now, sport)
+      lists = KINDS.map { told(provider: provider, kind: _1, audience: audience, now: now, sport: sport) }.flatten
+      package_ids = lists.select { _1[:source] == :package }.map { _1[:client_id] }.uniq
+      single_ids = lists.select { _1[:source] == :single }.map { _1[:client_id] }.uniq - package_ids
       package_ids.map { |id| { client_id: id, source: :package } } + single_ids.map { |id| { client_id: id, source: :single } }
     end
 
@@ -67,7 +85,7 @@ module ProviderApp
         JOIN clients c ON c.id = s.client_id
         LEFT JOIN client_health_profiles h ON h.client_id = c.id
         LEFT JOIN client_children ch ON ch.id = s.child_id
-        WHERE #{package_where} AND pp.booking_type = 'private' AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
+        WHERE #{package_where} AND pp.booking_type = 'private' AND #{person_sql(provider, audience, kind: 'private', sport: sport, on: now)} AND #{sport_sql(sport)}
         GROUP BY c.id, c.full_name, ch.id, ch.first_name
         ORDER BY c.full_name, c.id, ch.first_name NULLS FIRST, ch.id
       SQL
@@ -84,18 +102,18 @@ module ProviderApp
         "AND s.sessions_used < s.sessions_total"
     end
 
-    def self.package_rows(provider, kind, audience, now, sport)
+    def self.package_rows(kind, person, provider, now, sport)
       connection.select_all(<<~SQL.squish, "told_package", [ provider.id, now, kind ]).to_a
         SELECT DISTINCT s.client_id
         FROM subscriptions s
         JOIN provider_packages pp ON pp.id = s.provider_package_id
         LEFT JOIN client_health_profiles h ON h.client_id = s.client_id
         LEFT JOIN client_children ch ON ch.id = s.child_id
-        WHERE #{package_where} AND pp.booking_type = $3 AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
+        WHERE #{package_where} AND pp.booking_type = $3 AND #{person} AND #{sport_sql(sport)}
       SQL
     end
 
-    def self.single_rows(provider, audience, sport)
+    def self.single_rows(provider, person, sport)
       connection.select_all(<<~SQL.squish, "told_single", [ provider.id ]).to_a
         SELECT DISTINCT s.client_id
         FROM subscriptions s
@@ -104,13 +122,13 @@ module ProviderApp
         WHERE s.partner_type = 'training' AND s.provider_id = $1 AND s.provider_package_id IS NULL
           AND EXISTS (SELECT 1 FROM payments p WHERE p.subscription_id = s.id
                       AND p.purpose = 'subscription' AND p.status IN ('paid', 'refunded'))
-          AND #{person_sql(provider, audience)} AND #{sport_sql(sport)}
+          AND #{person} AND #{sport_sql(sport)}
       SQL
     end
 
     # SessionSport.same? for the subscription `s`.
     def self.sport_sql(sport)
-      sport ? "(s.sport_id IS NULL OR s.sport_id = CAST(#{connection.quote(sport)} AS uuid))" : "TRUE"
+      sport ? "s.sport_id = CAST(#{connection.quote(sport)} AS uuid)" : "TRUE"
     end
 
     # What a single session costs now, or nil when none is sold. Reads the live price (the provider object may be stale).
@@ -124,17 +142,22 @@ module ProviderApp
     end
 
     # The person the subscription is for: the client, or the child in `ch`.
-    def self.person_sql(provider, audience)
-      "(CASE WHEN s.child_id IS NULL THEN #{audience_sql(audience, 'h')} ELSE #{child_sql(provider, audience)} END)"
+    # C: audience nil (undecided) = any audience the provider offers.
+    def self.person_sql(provider, audience, kind:, sport:, on:)
+      if audience.nil?
+        each = offered(provider).map { person_sql(provider, _1, kind: kind, sport: sport, on: on) }
+        return each.empty? ? "FALSE" : "(#{each.join(" OR ")})"
+      end
+
+      "(CASE WHEN s.child_id IS NULL THEN #{audience_sql(audience, 'h')} ELSE #{child_sql(provider, audience, kind: kind, sport: sport, on: on)} END)"
     end
 
-    def self.child_sql(provider, audience)
-      min, max = Provider.where(id: provider.id).pick(:child_min_age, :child_max_age)
-      return "ch.deleted_at IS NULL AND #{audience.to_s == 'kids' ? 'TRUE' : 'FALSE'}" unless min && max
-
-      today = connection.quote(ClientChild.today.iso8601)
-      "ch.deleted_at IS NULL AND date_part('year', age(#{today}::date, ch.date_of_birth)) BETWEEN #{min.to_i} AND #{max.to_i} " \
-        "AND #{audience_sql(audience, 'ch')}"
+    # B: the place's age rules (one query by provider_id) as SQL on the child, their age on the Cairo date of `on`.
+    def self.child_sql(provider, audience, kind:, sport:, on:)
+      day = connection.quote(on.in_time_zone("Africa/Cairo").to_date.iso8601)
+      rules = AgeRules.sql(AgeRules.load(provider.id), kind: kind, audience: audience, sport_id: sport, on_sql: "#{day}::date",
+                                                    other_gender_max_age: AgeRules.other_gender_max_age(provider))
+      "ch.deleted_at IS NULL AND #{rules}"
     end
 
     def self.audience_sql(audience, table)
@@ -148,6 +171,6 @@ module ProviderApp
 
     def self.connection = ActiveRecord::Base.connection
 
-    private_class_method :package_where, :package_rows, :single_rows, :single_price, :sport_sql, :person_sql, :child_sql, :audience_sql, :connection
+    private_class_method :told_undecided, :offered, :package_where, :package_rows, :single_rows, :single_price, :sport_sql, :person_sql, :child_sql, :audience_sql, :connection
   end
 end

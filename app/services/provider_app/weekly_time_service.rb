@@ -12,7 +12,11 @@ module ProviderApp
     # Changing who the place is for (ChangePlaceAudienceOrchestrator): every loaded weekly time, all of a type no longer offered,
     # takes the first one offered, in id order; then the place's other sessions follow (SessionService#place_types_changed).
     def retype(audiences)
-      changed = @week.times.sort_by(&:id).map { _1.with(audience: audiences.first) }
+      changed = @week.times.sort_by(&:id).map do |time|
+        # C: an open time keeps the audiences still offered (the first offered when none is).
+        choices = time.choices&.then { _1.with(audiences: (_1.audiences & audiences).presence || [ audiences.first ]) }
+        allowed_facts(time.with(audience: audiences.first, choices: fixed_or(choices)))
+      end
       steps = changed.map { [ :given_other_type, { time: _1 } ] } << [ :place_types_changed, { audiences: audiences } ]
       Plan.new(added: [], changed: changed, deleted: [], all: changed, branch_minutes: nil, steps: steps)
     end
@@ -60,14 +64,30 @@ module ProviderApp
                all: @times.values, branch_minutes: branch_minutes, steps: @steps)
     end
 
-    # What the form doesn't send stays as `now` has it. A new time gets the type the place starts with.
+    # What the form doesn't send stays as `now` has it. A new time gets the type the place starts with. D1: so for whole_place and
+    # covered too, unlike the coach app's save (plan, range_place), where a flag not sent is false.
     def form_facts(input, now = nil)
       facts = input.to_h.slice(:branch_id, :coach_id, :kind, :weekday, :from, :to, :capacity, :note, :published)
+      facts[:coach_id] = @week.coach_of(facts[:coach_id]) # A4: the owner's own carry the owner's id at an academy
+      %i[whole_place covered].each { |fact| facts[fact] = input.public_send(fact).nil? ? now&.public_send(fact) || false : input.public_send(fact) }
       members = input.group? ? input.member_seats : 0
       facts[:member_seats] = members if members
       asked = input.audience || ProviderAudience.default_for(@week.provider)
       keeps_type = now && input.audience.nil? && ProviderAudience.only(@week.provider).nil?
-      { **facts, audience: keeps_type ? now.audience : @allowed.audience(asked), sport_id: @allowed.sport(@week.sport_id_of!(input.sport), current: now&.sport_id) }
+      facts = { **facts, audience: keeps_type ? now.audience : @allowed.audience(asked), sport_id: @allowed.sport(@week.sport_id_of!(input.sport), current: now&.sport_id) }
+      admin_choices(facts, input.respond_to?(:choices) ? input.choices : nil)
+    end
+
+    # C: the admin form's open part. nil keeps what the time has; :fixed makes it today's fixed time; Choices an open one (or
+    # several at once), whose one-choice columns are their mirror.
+    def admin_choices(facts, asked)
+      return facts if asked.nil?
+
+      choices = asked == :fixed ? nil : allowed_choices(asked)
+      return facts.merge(choices: nil) if choices.nil?
+
+      facts.merge(choices: choices, kind: choices.kinds.include?("group") ? "group" : "private", audience: OpenTimes.mirror_audience(choices.audiences),
+                  capacity: (choices.group_size - facts[:member_seats].to_i if choices.group_size))
     end
 
     # The private week: times that match an hour of it stay, the others go, and the missing ones are added.
@@ -96,17 +116,30 @@ module ProviderApp
     def keep(time, asked, free)
       audience = value_at(asked.range_audiences, time.weekday, time.from)
       time = save(time.with(audience: @allowed.audience(audience)), :given_other_type) if audience && audience != time.audience
+      # C: what the range leaves open (who it's for, how many at once); its undecided and empty sessions follow (SessionService).
+      choices = allowed_choices(value_at(asked.range_open, time.weekday, time.from))
+      time = save(time.with(choices: choices, **(choices ? { audience: OpenTimes.mirror_audience(choices.audiences) } : {})), :given_other_type) if choices != time.choices
       sport = @allowed.kept_sport(@week.sport_id_of!(value_at(asked.range_sports, time.weekday, time.from)), current: time.sport_id)
       time = save(time.with(sport_id: sport), :given_other_sport) if sport != time.sport_id
+      place = allowed_facts(time.with(**range_place(asked, time.weekday, time.from)))
+      time = save(place, :given_other_type) if place != time
       save(time.with(published: free), free ? :started : :stopped) if free != time.published
+    end
+
+    # D1: a range says it is a women-only pool, or covered, or not; not saying is not (false, as for a group: the coach app sends
+    # the whole week and every group each time). The admin form is the other way round: see form_facts.
+    def range_place(asked, weekday, from)
+      { whole_place: value_at(asked.range_whole_place, weekday, from) == true, covered: value_at(asked.range_covered, weekday, from) == true }
     end
 
     # An hour takes its type and sport from the range it is in, else from the deleted time it starts in.
     def add_private(asked, weekday, from, to, free, replaced:)
       was = replaced.find { _1.weekday == weekday && _1.from <= from && from < _1.to }
-      add(branch_id: asked.branch_id, coach_id: asked.coach_id, kind: "private", weekday: weekday, from: from, to: to, published: free,
-          audience: @allowed.audience(value_at(asked.range_audiences, weekday, from) || was&.audience || asked.audience),
-          sport_id: @allowed.sport(@week.sport_id_of!(value_at(asked.range_sports, weekday, from)), current: was&.sport_id, required: was.nil?))
+      choices = allowed_choices(value_at(asked.range_open, weekday, from))
+      audience = choices ? OpenTimes.mirror_audience(choices.audiences) : @allowed.audience(value_at(asked.range_audiences, weekday, from) || was&.audience || asked.audience)
+      add(branch_id: asked.branch_id, coach_id: @week.coach_of(asked.coach_id), kind: "private", weekday: weekday, from: from, to: to, published: free, **range_place(asked, weekday, from),
+          audience: audience, choices: choices,
+          sport_id: @allowed.sport(@week.sport_id_of!(value_at(asked.range_sports, weekday, from)), current: was&.sport_id))
     end
 
     # One group: its time on each ticked day is changed or added, and those on other days go.
@@ -130,13 +163,27 @@ module ProviderApp
       save(changed, :group_changed, other_hour: [ time.from, time.to ] != [ changed.from, changed.to ])
     end
 
+    # C: an open group (or several at once) keeps its choices; its seats are the group size, less the coach's own members.
     def group_facts(asked)
-      { branch_id: asked.branch_id, coach_id: asked.coach_id, from: asked.from, to: asked.to, audience: @allowed.audience(asked.audience),
-        capacity: asked.seats - asked.member_seats, member_seats: asked.member_seats }
+      choices = allowed_choices(asked.open)
+      { branch_id: asked.branch_id, coach_id: @week.coach_of(asked.coach_id), from: asked.from, to: asked.to, whole_place: asked.whole_place, covered: asked.covered,
+        audience: choices ? OpenTimes.mirror_audience(choices.audiences) : @allowed.audience(asked.audience), choices: choices,
+        capacity: (choices&.group_size || asked.seats) - asked.member_seats, member_seats: asked.member_seats }
     end
+
+    # C: the choices with only audiences the place offers (each as ProviderAudience gives it: 400 for one it doesn't); nil for a
+    # fixed time with one session at once, which is today's weekly time.
+    def allowed_choices(choices)
+      return if choices.nil?
+
+      fixed_or(choices.with(audiences: choices.audiences.map { @allowed.audience(_1) }.uniq))
+    end
+
+    def fixed_or(choices) = (choices unless choices.nil? || (!choices.open? && choices.at_once == 1))
 
     # A coach can't have private time and a group at the same hour, at any branch: the private time stops being offered.
     def stop_private_under(groups)
+      return [] unless @week.calendar? # A4: two times with no coach at one hour are the academy's choice
       under = @times.values.select { |time| time.private? && time.published && @week.of_coach?(time) && groups.any? { _1.same_hour?(time) } }
       under.map { save(_1.with(published: false), :stopped, told: false) }
     end
@@ -147,7 +194,13 @@ module ProviderApp
 
     def add(**facts) = save(WeeklyTime.new(id: SecureRandom.uuid, **facts), :added)
 
+    # D1: the whole place only for women, covered only for swimming, whatever changed the time (PlaceFacts.allowed).
+    def allowed_facts(time)
+      time.with(**PlaceFacts.allowed(time.to_h, audience: time.audience, sport_key: @week.sport_key_of(time.sport_id)))
+    end
+
     def save(time, what, **facts)
+      time = allowed_facts(time)
       note(what, time: time, **facts)
       @times[time.id] = time
     end

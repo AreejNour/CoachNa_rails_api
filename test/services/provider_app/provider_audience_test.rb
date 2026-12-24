@@ -7,12 +7,12 @@ class ProviderApp::ProviderAudienceTest < ActiveSupport::TestCase
   end
 
   def make_rule(**o)
-    AvailabilityRule.create!({ provider: @provider, branch: @branch, kind: "private", weekday: 1,
+    AvailabilityRule.create!({ sport_id: sport_id("swimming"), provider: @provider, branch: @branch, kind: "private", weekday: 1,
                                start_time: "09:00", end_time: "10:00", published: true, audience: "mixed" }.merge(o))
   end
 
   def make_slot(**o)
-    SessionSlot.create!({ provider: @provider, branch: @branch, kind: "private", starts_at: 3.days.from_now,
+    SessionSlot.create!({ sport_id: sport_id("swimming"), provider: @provider, branch: @branch, kind: "private", starts_at: 3.days.from_now,
                           ends_at: 3.days.from_now + 1.hour, capacity: 1, booked_count: 0, status: "open",
                           audience: "mixed" }.merge(o))
   end

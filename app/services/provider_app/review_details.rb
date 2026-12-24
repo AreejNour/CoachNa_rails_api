@@ -17,8 +17,12 @@ module ProviderApp
 
       {
         missingDocuments: ReviewStatus.required_documents(provider) - uploaded,
+        # A3: each sport whose one set of coach documents nobody has uploaded in full ("upload your cards, or one coach's").
+        missingSportDocuments: ReviewStatus.missing_sport_documents(provider).map do |sport, documents|
+          { sportId: sport.id, sport: sport.key, documents: documents.map { { id: _1.id, name: { en: _1.name_en, ar: _1.name_ar } } } }
+        end,
         coachesWithoutSport: people(coaching.select { _1.coach_sports.empty? }),
-        coachesWithoutSessions: people(without_sessions(coaching, rules.distinct.pluck(:coach_id))),
+        coachesWithoutSessions: people(without_sessions(provider, coaching, rules.distinct.pluck(:coach_id))),
         packagesNotFitting: PackageFit.not_fitting(provider).map(&:name),
         branchId: branches.first&.id,
         summary: {
@@ -31,9 +35,9 @@ module ProviderApp
       }
     end
 
-    # The owner's times may carry no coach.
-    def without_sessions(coaching, coach_ids)
-      coaching.reject { |member| coach_ids.include?(member.id) || (member.is_owner && coach_ids.include?(nil)) }
+    # A private coach's times may carry no coach; an academy's with none are nobody's yet (A4).
+    def without_sessions(provider, coaching, coach_ids)
+      coaching.reject { |member| coach_ids.include?(member.id) || (member.is_owner && provider.kind != "academy" && coach_ids.include?(nil)) }
     end
 
     def people(members) = members.map { { id: _1.id, name: _1.name, isOwner: _1.is_owner } }

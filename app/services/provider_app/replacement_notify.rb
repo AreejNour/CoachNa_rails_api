@@ -48,7 +48,7 @@ module ProviderApp
       { type: "replacement.session_cancelled.client", channels: %w[email], to: to, refs: refs, facts: { clock: "rails", **old, **reason, **outcome } }
     end
 
-    # The slot's coach, or the owner when it has none, plus `also_id` (the gym user who proposed the new
+    # The slot's coach, or the owner when it has none (at an academy: no coach yet, so the owner, who runs the place, answers), plus `also_id` (the gym user who proposed the new
     # time, when staff did): deduped, removed users skipped.
     def self.staff_recipients(slot, provider, also_id = nil)
       owner = provider.gym_users.find_by(is_owner: true)

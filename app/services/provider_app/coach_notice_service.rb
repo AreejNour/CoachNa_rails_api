@@ -19,6 +19,25 @@ module ProviderApp
 
     def rejected(reason) = request("academy_coach.rejected", { gymUserId: @coach.id }, reason: reason)
 
+    # A3: rejecting a coach with booked sessions ahead: they stay with the coach, and the owner is told which, to give them to
+    # someone else. Until Node has its own words for it (notification_types.json and places.ts are another session's unsaved
+    # files), the list is added to the reason, in both languages, within the reason's 1000 characters.
+    SESSIONS_INTRO = "Their booked sessions stay with them. Give them to someone else: / حصصه المحجوزة باقية معه. أعطها لمدرب آخر:".freeze
+
+    def rejected_with_sessions(reason, sessions)
+      return rejected(reason) if sessions.empty?
+
+      lines = sessions.map { |s| "- #{s.starts_at.in_time_zone(PromoCode::TIME_ZONE).strftime('%a %-d %b, %H:%M')}#{", #{s.branch.name}" if s.branch}" }
+      text = "#{reason}\n\n#{SESSIONS_INTRO}"
+      lines.each_with_index do |line, i|
+        more = "\n… +#{lines.size - i}"
+        break text += more if (text + "\n" + line).size > 1000 - more.size
+
+        text += "\n#{line}"
+      end
+      rejected(text)
+    end
+
     # An approved coach's last missing document of a sport. `document`: the sport document whose file did it; its sport opened.
     def sport_opened(document) = request("academy_coach.sport_opened", { sportDocumentId: document.id, gymUserId: @coach.id })
 

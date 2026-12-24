@@ -5,12 +5,6 @@ module ProviderApp
     MAX_REASON = 300
 
     # Whether someone holds the session, so that it has to be moved or given away instead.
-    def self.new_time_required?(provider:, slot:, by:)
-      return false if provider.kind == "gym" || (by.is_a?(AdminUser) && provider.status == "deactivated")
-
-      ProviderApp::MoveClients.bookings(slot).exists?
-    end
-
     def self.outcome_sentences(outcome)
       if outcome[:type] == "package"
         { ar: arabic_digits("عادت الحصة إلى باقتك: متبقٍ #{outcome[:left]} من #{outcome[:total]}."),

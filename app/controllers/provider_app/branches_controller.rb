@@ -15,7 +15,11 @@ module ProviderApp
       attrs  = ProviderApp::BranchParams.parse(params, require_name: true, kind: current_provider.kind).merge(status: "active")
       ProviderApp::BranchParams.check_unique_name!(current_provider, attrs[:name])
       branch = Branch.transaction do
-        current_provider.branches.create!(attrs).tap { ProviderApp::CoachBranches.assign_only!(current_provider) }
+        ProviderApp::FillBranchTimetableOrchestrator.lock_place!(current_provider) # A4: see that orchestrator
+        current_provider.branches.create!(attrs).tap do |added|
+          ProviderApp::CoachBranches.assign_only!(current_provider)
+          ProviderApp::FillBranchTimetableOrchestrator.call(provider: current_provider, branch: added)
+        end
       end
       render_success({ branch: ProviderApp::BranchJson.call(branch) }, status: :created)
     end

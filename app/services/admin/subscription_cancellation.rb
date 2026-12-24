@@ -53,7 +53,10 @@ module Admin
       now = Time.current
       seats.each do |booking, slot|
         booking.update!(status: "cancelled", cancelled_by: "staff", cancelled_at: now)
-        slot.update!(booked_count: [ slot.booked_count - 1, 0 ].max)
+        # C: the seat back in one statement, which also opens an open time's session again when it empties (ProviderApp::Reopen).
+        left = "GREATEST(session_slots.booked_count - 1, 0)"
+        SessionSlot.where(id: slot.id).update_all("booked_count = #{left}#{ProviderApp::Reopen.set_sql("session_slots", left)}, updated_at = #{SessionSlot.connection.quote(now)}")
+        slot.booked_count = [ slot.booked_count - 1, 0 ].max
       end
     end
 
@@ -71,9 +74,11 @@ module Admin
         next if user.nil? || user.status == "removed"
 
         first = theirs.first
+        # A2: the owner gets the whole list, so a coach's own part is never forwarded to them as well.
         { type: "session.client_removed.staff", channels: %w[in_app push], to: { type: "provider", id: user.id },
           refs: { bookingId: booking_of(subscription, seats, first).id },
-          facts: { startsAt: first.starts_at.utc.iso8601(3), slotIds: theirs.map(&:id), count: theirs.size } }
+          facts: { startsAt: first.starts_at.utc.iso8601(3), slotIds: theirs.map(&:id), count: theirs.size },
+          **(owner && user.id != owner.id ? { known_to: [ owner.id ] } : {}) }
       end)
     end
 

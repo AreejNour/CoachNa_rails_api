@@ -114,7 +114,7 @@ module ProviderApp
 
     def self.new_slot_json(provider, booking_id)
       slot = SessionSlot.includes(:branch, :coach, bookings: %i[client child]).find(Booking.find(booking_id).slot_id)
-      ProviderApp::SessionList.json(slot, provider.gym_users.find_by(is_owner: true))
+      ProviderApp::SessionList.json(slot, ProviderApp::SessionList.stand_in(provider))
     end
 
     # ---------------------------------------------------------------- resolve
@@ -185,7 +185,7 @@ module ProviderApp
     def self.move_session!(req, now)
       booking = req.booking
       orig = SessionSlot.find(booking.slot_id)
-      ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id)
+      ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id, session_id: orig.id)
       orig.lock!
       booking.lock!
       raise ApiError.new(409, "not pending") unless booking.status == "booked" && orig.status == "open" && orig.starts_at > now
@@ -196,7 +196,7 @@ module ProviderApp
 
       target = ProviderApp::SessionReschedule.coach_slots(orig)
                                              .where(kind: "private", starts_at: req.starts_at, ends_at: req.ends_at, closed_at: nil)
-                                             .where("booked_count < capacity").where(orig.sport_id ? { sport_id: [ nil, orig.sport_id ] } : {})
+                                             .where("booked_count < capacity").where(orig.sport_id ? { sport_id: orig.sport_id } : {})
                                              .order(:id).lock.first
       return create_session!(req, now) unless target
 
@@ -232,7 +232,7 @@ module ProviderApp
     def self.create_session!(req, now)
       booking = req.booking
       orig = SessionSlot.find(booking.slot_id)
-      ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id)
+      ProviderApp::SessionCreate.lock_coach!(orig.provider, orig.coach_id, session_id: orig.id)
       orig.lock!
 
       check_time!(req, booking, now)
