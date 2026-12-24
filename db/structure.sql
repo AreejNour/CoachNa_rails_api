@@ -3108,6 +3108,7 @@ CREATE TABLE public.group_purchase_people (
     link_expires_at timestamp with time zone,
     refund_needed_at timestamp with time zone,
     refunded_at timestamp with time zone,
+    refunded_piastres integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT group_purchase_people_kind_valid CHECK ((kind = ANY (ARRAY['me'::text, 'friend'::text, 'child'::text]))),

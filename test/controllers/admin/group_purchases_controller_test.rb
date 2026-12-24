@@ -112,8 +112,8 @@ class Admin::GroupPurchasesControllerTest < ActionDispatch::IntegrationTest
     admin = AdminUser.first
     PaymentRefund.create!(payment: pay, amount_piastres: 35000, reason: "Ali", admin_user: admin)
     ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([
-      "UPDATE group_purchase_people SET refund_needed_at = NULL, refunded_at = now() WHERE group_purchase_id = ? AND position = 1", @group_id ]))
-    # Ali was refunded: only Omar's share is kept, whole (not scaled by the refund).
+      "UPDATE group_purchase_people SET refund_needed_at = NULL, refunded_at = now(), refunded_piastres = 35000 WHERE group_purchase_id = ? AND position = 1", @group_id ]))
+    # Ali was refunded whole: only Omar's share is kept, whole (not scaled by the refund).
     assert_equal [ 35000 ], Admin::MoneyOverview.group_shares.select { _1[:provider_id] == @place.id }.map { _1[:gross] }
   end
 
@@ -134,10 +134,25 @@ class Admin::GroupPurchasesControllerTest < ActionDispatch::IntegrationTest
       refund.call(people[1], 20000)
       assert people[1].reload.refunded_at
       assert_nil people[1].refund_needed_at
+      assert_equal 20000, people[1].refunded_piastres
       # A second refund on the same share is refused, even with money left on the payment.
       error = assert_raises(Admin::PaymentRefund::Invalid) { refund.call(people[1], 5000) }
       assert_match "already been refunded", error.message
     end
     assert_equal 20000, pay.reload.refunded_piastres
+  end
+
+  test "a share refunded in part (sessions not attended) counts what the place kept, its commission scaled" do
+    sub = Subscription.create!(client_id: @friend.id, partner_type: "training", provider_id: @place.id, status: "active",
+                               price_piastres: 36000, commission_percent: 10, commission_piastres: 3600, starts_at: Time.current, ends_at: 1.day.from_now)
+    Payment.create!(client_id: @buyer.id, purpose: "group", group_purchase_id: @group_id, amount_piastres: 70000, provider: "paymob",
+                    status: "paid", paid_at: Time.current, provider_ref: "txn-6")
+    # Ali's 360 EGP share (6 sessions): 2 attended, the other 4 (240 EGP) given back.
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([
+      "UPDATE group_purchase_people SET subscription_id = ?, payer = 'buyer', share_piastres = 36000, refund_needed_at = NULL, refunded_at = now(), refunded_piastres = 24000 " \
+      "WHERE group_purchase_id = ? AND position = 1", sub.id, @group_id ]))
+    ali = Admin::MoneyOverview.group_shares.find { _1[:provider_id] == @place.id && _1[:gross] == 12000 }
+    assert ali, "Ali counts the 120 EGP the place kept"
+    assert_equal 1200, ali[:commission]
   end
 end

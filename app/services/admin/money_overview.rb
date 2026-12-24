@@ -63,15 +63,17 @@ module Admin
     end
 
     # Group booking (Node migration 0135): each person a paid group payment paid for, as one share of that payment with its
-    # subscription's commission; a share waiting for a refund or refunded is not income. Counted person by person, never
-    # scaled: a group payment is refunded one share at a time.
+    # subscription's commission; a share waiting for a refund is not income. A share refunded in part (the sessions not
+    # attended, say) counts what the place kept, its commission scaled like an ordinary partial refund (Payment.net_of_refunds);
+    # one refunded whole is left out. Person by person: a group payment is refunded one share at a time (Node 0138).
     # `range`: only payments paid then. By payments_group_purchase_idx and group_purchase_people's group index.
     GROUP_SQL = <<~SQL.freeze
       SELECT pr.id AS provider_id, pr.name AS provider_name, pr.kind AS provider_kind, gp.share_piastres AS gross,
-             COALESCE(s.commission_piastres, 0) AS commission
+             COALESCE(s.commission_piastres, 0) AS commission, gp.refunded_piastres AS refunded
       FROM payments pay
       JOIN group_purchases g ON g.id = pay.group_purchase_id
-      JOIN group_purchase_people gp ON gp.group_purchase_id = g.id AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL AND gp.refunded_at IS NULL
+      JOIN group_purchase_people gp ON gp.group_purchase_id = g.id AND gp.payer = 'buyer' AND gp.refund_needed_at IS NULL
+        AND gp.refunded_piastres < gp.share_piastres
       JOIN providers pr ON pr.id = g.provider_id
       LEFT JOIN subscriptions s ON s.id = gp.subscription_id
       WHERE pay.purpose = 'group' AND pay.status IN ('paid', 'refunded') AND pay.refund_needed_at IS NULL
@@ -81,8 +83,10 @@ module Admin
     def self.group_shares(range = nil)
       sql = ActiveRecord::Base.sanitize_sql_array([ GROUP_SQL, { from: range&.begin, to: range&.end } ])
       ActiveRecord::Base.connection.select_all(sql, "MoneyOverview").map do |r|
+        share = r["gross"].to_i
+        gross, commission = Payment.net_of_refunds(gross: share, commission: r["commission"].to_i, amount: share, refunded: r["refunded"].to_i)
         { coach_id: nil, coach_name: nil, provider_id: r["provider_id"], provider_name: r["provider_name"], provider_kind: r["provider_kind"],
-          gross: r["gross"].to_i, commission: r["commission"].to_i }
+          gross: gross, commission: commission }
       end
     end
 

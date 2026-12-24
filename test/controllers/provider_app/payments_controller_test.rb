@@ -165,6 +165,11 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     list
     assert_equal [ 120_000, 18_000 ], summary.values_at("paidPiastres", "commissionPiastres")
     assert_equal 120_000, data["payments"].first["paidPiastres"]
+
+    # Refunded in part (attended 2 of 8, 6 given back): the place keeps a quarter of it, commission too.
+    group.people.find_by(position: 1).update!(refund_needed_at: nil, refunded_at: Time.current, refunded_piastres: 90_000)
+    list
+    assert_equal [ 150_000, 22_500 ], summary.values_at("paidPiastres", "commissionPiastres")
   end
 end
 

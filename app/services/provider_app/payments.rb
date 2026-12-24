@@ -82,17 +82,20 @@ module ProviderApp
       payment.refunded_piastres.positive? ? "partly_refunded" : "paid"
     end
 
-    # What a payment is worth to the place. A group payment: the shares of the people it paid for that the place keeps (not
-    # waiting for a refund, not refunded), each with its commission. A group payment is refunded one share at a time, so
+    # What a payment is worth to the place. A group payment: what the place keeps of each share it paid for (not one
+    # waiting for a refund; a refunded one by what was not given back), each with its commission. A group payment is refunded one share at a time, so
     # the people are counted one by one, never scaled. `before_refund: true`: as it was before any refund (every person).
     def share_of(payment, before_refund: false)
       return CoachApp::PaymentShare.of(payment, refunded: before_refund ? 0 : payment.refunded_piastres) unless payment.purpose == "group"
 
       paid_for = payment.group_purchase.people.select { _1.payer == "buyer" }
-      paid_for = paid_for.select { _1.refund_needed_at.nil? && _1.refunded_at.nil? } unless before_refund
-      gross = paid_for.sum(&:share_piastres)
-      commission = paid_for.sum { _1.subscription&.commission_piastres.to_i }
-      CoachApp::PaymentShare::Share.new(gross: gross, commission: commission)
+      paid_for = paid_for.select { _1.refund_needed_at.nil? } unless before_refund
+      # A share refunded in part counts what the place kept (scaled as an ordinary partial refund); refunded whole, nothing.
+      kept = paid_for.map do |p|
+        Payment.net_of_refunds(gross: p.share_piastres, commission: p.subscription&.commission_piastres.to_i,
+                               amount: p.share_piastres, refunded: before_refund ? 0 : p.refunded_piastres)
+      end
+      CoachApp::PaymentShare::Share.new(gross: kept.sum(&:first), commission: kept.sum(&:last))
     end
 
     # A group payment as a row: the buyer, what the group bought, and how many people it paid for.
