@@ -198,6 +198,7 @@ CREATE TABLE public.clients (
     calendar_token text,
     source text DEFAULT 'app'::text NOT NULL,
     invited_by_client_id uuid,
+    terms_accepted_at timestamp with time zone,
     CONSTRAINT clients_source_valid CHECK ((source = ANY (ARRAY['app'::text, 'booking_link'::text, 'group_booking'::text]))),
     CONSTRAINT clients_language_valid CHECK ((language = ANY (ARRAY['ar'::text, 'en'::text])))
 );
@@ -783,7 +784,9 @@ CREATE TABLE public.subscriptions (
     schedule_hold boolean DEFAULT false NOT NULL,
     child_id uuid,
     sport_id uuid,
-    group_purchase_id uuid
+    group_purchase_id uuid,
+    source text DEFAULT 'app'::text NOT NULL,
+    CONSTRAINT subscriptions_source_valid CHECK ((source = ANY (ARRAY['app'::text, 'booking_link'::text])))
 );
 
 
@@ -2003,6 +2006,7 @@ CREATE TABLE public.providers (
     show_coaches boolean DEFAULT true NOT NULL,
     children_other_gender_max_age integer CONSTRAINT providers_children_other_gender_max_age_check CHECK (((children_other_gender_max_age >= 1) AND (children_other_gender_max_age <= 12))),
     schedule_by text DEFAULT 'coach'::text NOT NULL CONSTRAINT providers_schedule_by_valid CHECK ((schedule_by = ANY (ARRAY['coach'::text, 'branch'::text, 'academy'::text]))),
+    link_slug text CONSTRAINT providers_link_slug_valid CHECK ((link_slug ~ '^[a-z0-9-]{3,60}$'::text)),
     CONSTRAINT providers_about_length CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 1000)))),
     CONSTRAINT providers_audiences_valid CHECK (((cardinality(audiences) > 0) AND (audiences <@ ARRAY['mixed'::text, 'women'::text, 'men'::text, 'kids'::text]))),
     CONSTRAINT providers_single_group_price_positive CHECK (((single_group_price_piastres IS NULL) OR (single_group_price_piastres > 0))),
@@ -2015,6 +2019,9 @@ ALTER TABLE ONLY public.providers ADD CONSTRAINT providers_pkey PRIMARY KEY (id)
 CREATE INDEX providers_approved_kind_idx ON public.providers USING btree (kind) WHERE ((status)::text = 'approved'::text);
 
 CREATE INDEX providers_deletion_requested_idx ON public.providers USING btree (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL);
+
+-- Quick book link (0137, Node migration): the place's short name, unique, made once by fill_link_slugs().
+CREATE UNIQUE INDEX providers_link_slug_idx ON public.providers USING btree (link_slug) WHERE (link_slug IS NOT NULL);
 
 CREATE TABLE public.branches (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -2754,6 +2761,36 @@ BEGIN
   GET DIAGNOSTICS changed = ROW_COUNT;
   RETURN changed;
 END
+$$;
+
+-- Quick book link (0137): gives every academy and private coach without a short name one (see the Node migration).
+CREATE FUNCTION public.fill_link_slugs() RETURNS integer
+    LANGUAGE sql
+    AS $$
+  WITH base AS (
+    SELECT id, created_at, left(trim(both '-' from regexp_replace(lower(name), '[^a-z0-9]+', '-', 'g')), 50) AS s
+    FROM providers
+    WHERE kind IN ('academy', 'trainer') AND link_slug IS NULL
+  ), clean AS (
+    SELECT id, created_at,
+           CASE WHEN length(s) >= 3 THEN trim(both '-' from s) ELSE 'place-' || left(replace(id::text, '-', ''), 8) END AS s
+    FROM base
+  ), numbered AS (
+    SELECT id, s, CASE WHEN n = 1 THEN s ELSE s || '-' || n END AS c
+    FROM (SELECT id, s, row_number() OVER (PARTITION BY s ORDER BY created_at, id) AS n FROM clean) x
+  ), ranked AS (
+    SELECT id, s, c,
+           row_number() OVER (PARTITION BY c ORDER BY (c = s) DESC, id) AS k,
+           EXISTS (SELECT 1 FROM providers p WHERE p.link_slug = numbered.c) AS taken
+    FROM numbered
+  ), done AS (
+    UPDATE providers p
+    SET link_slug = CASE WHEN r.k = 1 AND NOT r.taken THEN r.c ELSE r.s || '-' || left(replace(r.id::text, '-', ''), 8) END
+    FROM ranked r
+    WHERE p.id = r.id
+    RETURNING 1
+  )
+  SELECT count(*)::integer FROM done
 $$;
 
 CREATE FUNCTION public.refresh_all_documents_approved() RETURNS integer
