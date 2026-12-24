@@ -100,4 +100,31 @@ class ProviderApp::SignupTest < ActiveSupport::TestCase
       )
     end
   end
+
+  def sign_up(name, kind: "trainer")
+    ProviderApp::Signup.verify(phone: PHONE, country: COUNTRY, code: request_otp_and_get_code, password: "password123",
+                               name: name, owner_name: "Owner One", kind: kind)
+  end
+
+  # Quick book link M2: a place made after migration 0137 gets its short name at sign-up (fill_link_slug).
+  test "a private coach who signs up gets a link slug from the name" do
+    result = sign_up("Hana Swim Qx")
+
+    assert_equal "hana-swim-qx", Provider.find(result[:provider][:id]).link_slug
+  end
+
+  test "a name another place already holds gets the first 8 of the id after it" do
+    Provider.create!(name: "Hana Swim Qx", kind: "trainer", status: "approved", link_slug: "hana-swim-qx")
+    result = sign_up("Hana Swim Qx", kind: "academy")
+    provider = Provider.find(result[:provider][:id])
+
+    assert_equal "hana-swim-qx-#{provider.id.delete('-')[0, 8]}", provider.link_slug
+  end
+
+  test "a name with under 3 latin letters gets place- and the first 8 of the id" do
+    result = sign_up("عمر سعيد")
+    provider = Provider.find(result[:provider][:id])
+
+    assert_equal "place-#{provider.id.delete('-')[0, 8]}", provider.link_slug
+  end
 end

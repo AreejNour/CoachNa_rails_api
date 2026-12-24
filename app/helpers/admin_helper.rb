@@ -102,6 +102,13 @@ module AdminHelper
     content_tag(:span, "Refund needed", class: "pill danger")
   end
 
+  # Quick book link: how a booking was bought, from its subscription's source. On the place's booking link, or in the app.
+  def source_pill(source)
+    return content_tag(:span, safe_join([ admin_icon("link"), "Via link" ]), class: "pill ok", title: "Bought on the place's booking link") if source == "booking_link"
+
+    content_tag(:span, safe_join([ admin_icon("phone"), "App" ]), class: "pill muted", title: "Bought in the Tamareeno app")
+  end
+
   # The client may have paid twice (the bank confirmed the first payment late). Nothing is refunded by itself.
   def possible_double_pill
     content_tag(:span, "Possible double payment", class: "pill warn")

@@ -96,7 +96,8 @@ class ProviderApp::CoachAccessTest < ActionDispatch::IntegrationTest
     @academy.update!(commission_percent: 20, rejection_reason: "old")
     get "/provider/me", headers: as_sara, as: :json
 
-    assert_equal %w[ageRules audience audiences id kind name peopleOfDetermination sports status], data["provider"].keys.sort
+    # linkUrl: the academy's booking link, which its coaches share too (quick book link M2, owner 2026-12-25).
+    assert_equal %w[ageRules audience audiences id kind linkUrl name peopleOfDetermination sports status], data["provider"].keys.sort
     assert_equal "Swim Academy", data["provider"]["name"]
   end
 

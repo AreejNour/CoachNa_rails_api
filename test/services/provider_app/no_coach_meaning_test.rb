@@ -45,8 +45,8 @@ class ProviderApp::NoCoachMeaningTest < ActiveSupport::TestCase
   def without_new_keys(value)
     case value
     # coachToBeChosen is A4's; decided/openTime/place/decidedAt/decidedBy are C's (0134), not in the captured "before".
-    # setId/setPlace are the sets plan's (0136, 2026-12-24).
-    when Hash then value.except("coachToBeChosen", *C_KEYS, "setId", "setPlace").transform_values { without_new_keys(_1) }
+    # setId/setPlace are the sets plan's (0136, 2026-12-24). A booking's source is quick book link M2's (2026-12-25).
+    when Hash then value.except("coachToBeChosen", *C_KEYS, "setId", "setPlace", "source").transform_values { without_new_keys(_1) }
     when Array then value.map { without_new_keys(_1) }
     else value
     end

@@ -33,7 +33,7 @@
               </td>
               <td><%= provider ? link_to(provider.name, admin_provider_path(provider)) : "—" %></td>
               <td><%= sub.provider_package&.name || "Single session" %></td>
-              <td><%= status_pill(sub.status) %></td>
+              <td><%= status_pill(sub.status) %> <%= source_pill(sub.source) %></td>
               <td class="right amount"><%= egp(sub.price_piastres.to_i) %></td>
               <td><small><%= sub.created_at.in_time_zone(PromoCode::TIME_ZONE).strftime("%-d %b %Y") %></small></td>
             </tr>

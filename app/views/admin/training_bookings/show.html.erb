@@ -6,7 +6,7 @@
   <div class="record-id">
     <span class="record-avatar"><%= b.client&.full_name.to_s.split.first(2).map { _1[0] }.join.upcase %></span>
     <div>
-      <div class="hstack"><h1><%= b.client&.full_name || "Client" %></h1> <%= status_pill(b.status) %></div>
+      <div class="hstack"><h1><%= b.client&.full_name || "Client" %></h1> <%= status_pill(b.status) %> <%= source_pill(b.source) %></div>
       <div class="sub">
         <%= b.provider_package&.name || "Single session" %><%= " · #{b.sport.name_en}" if b.sport %>
         <% if b.child %> · for <%= b.child.first_name %><% end %>

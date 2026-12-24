@@ -40,6 +40,7 @@ module ProviderApp
       Otp.verify_and_consume(e164, code) do
         ActiveRecord::Base.transaction do
           provider = Provider.create!(name: name, kind: kind, status: "incomplete")
+          provider.fill_link_slug!
           Branch.create!(provider: provider, name: name, status: "active")
           gym_user = GymUser.create!(
             provider: provider,

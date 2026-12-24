@@ -1,8 +1,12 @@
 require "test_helper"
+require "support/trips"
 
 # What clients paid a private coach or academy, CoachNa's commission and the share: the owner's only.
 class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
+  include Trips
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+  # GET /provider/payments with a single, a package and a group payment, measured before quick book link M2 (2026-12-25).
+  PAYMENTS_PAGE_TRIPS = 12
 
   setup do
     @academy = Provider.create!(name: "Swim Academy", kind: "academy", status: "approved")
@@ -45,7 +49,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     pay(status: "failed", paid_at: nil)
 
     assert_equal [ new.id, old.id ], list
-    assert_equal({ "paidPiastres" => 280_000, "commissionPiastres" => 42_000, "sharePiastres" => 238_000, "counted" => 2, "notCounted" => 0 }, summary)
+    assert_equal({ "paidPiastres" => 280_000, "commissionPiastres" => 42_000, "sharePiastres" => 238_000, "counted" => 2, "notCounted" => 0, "linkPiastres" => 0 }, summary)
     item = data["payments"].first
     assert_equal [ "Mona", "Group swim", 8, 30, "package", "paid", 160_000, 24_000, 136_000, 15.0 ],
                  item.values_at("clientFirstName", "packageName", "sessions", "days", "kind", "status", "paidPiastres", "commissionPiastres", "sharePiastres", "commissionPercent")
@@ -71,7 +75,7 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     refund(whole, 120_000)
 
     assert_equal [ part.id, whole.id, waiting.id ], list
-    assert_equal({ "paidPiastres" => 60_000, "commissionPiastres" => 9_000, "sharePiastres" => 51_000, "counted" => 1, "notCounted" => 2 }, summary)
+    assert_equal({ "paidPiastres" => 60_000, "commissionPiastres" => 9_000, "sharePiastres" => 51_000, "counted" => 1, "notCounted" => 2, "linkPiastres" => 0 }, summary)
     assert_equal [ [ "partly_refunded", 51_000, 60_000 ], [ "refunded", 102_000, 120_000 ], [ "being_refunded", 102_000, 0 ] ],
                  data["payments"].map { _1.values_at("status", "sharePiastres", "refundedPiastres") }
   end
@@ -171,5 +175,69 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     list
     assert_equal [ 150_000, 22_500 ], summary.values_at("paidPiastres", "commissionPiastres")
   end
-end
 
+  # A group payment of 2 people the buyer paid for; +sources+ are their subscriptions' (nil = the person has none left).
+  def pay_group(sources, at: 1.hour.ago)
+    @seq += 1
+    buyer = Client.create!(phone: format("+2010995%05d", @seq), password_hash: HASH, full_name: "Omar Adel")
+    group = GroupPurchase.create!(buyer_client_id: buyer.id, provider_id: @academy.id, provider_package_id: @package.id, pay_mode: "all",
+                                  status: "done", total_piastres: 240_000, language: "en")
+    sources.each_with_index do |source, i|
+      sub = source && Subscription.create!(client_id: buyer.id, partner_type: "training", provider_id: @academy.id, provider_package_id: @package.id,
+                                           status: "active", price_piastres: 120_000, commission_percent: 15, commission_piastres: 18_000,
+                                           starts_at: 1.day.ago, ends_at: 29.days.from_now, sessions_total: 8, source: source)
+      GroupPurchasePerson.create!(group_purchase_id: group.id, position: i, kind: i.zero? ? "me" : "friend", client_id: buyer.id,
+                                  subscription_id: sub&.id, full_name: "", share_piastres: 120_000, payer: "buyer")
+    end
+    Payment.create!(client_id: buyer.id, purpose: "group", group_purchase_id: group.id, amount_piastres: 240_000,
+                    provider: "paymob", status: "paid", paid_at: at)
+  end
+
+  def sources = data["payments"].to_h { [ _1["id"], _1["source"] ] }
+
+  # Quick book link M2, Task 4: every payment says whether it was bought on the place's booking link ("Via link") or in the app.
+  test "a single and a package payment take their subscription's source, the bill too" do
+    link = pay(package: nil, at: 1.day.ago, sub: { source: "booking_link" })
+    app = pay(at: 2.days.ago)
+
+    list
+    assert_equal({ link.id => "booking_link", app.id => "app" }, sources)
+    get "/provider/payments/#{link.id}", headers: auth(@owner)
+    assert_equal "booking_link", data["payment"]["source"]
+    get "/provider/payments/#{app.id}", headers: auth(@owner)
+    assert_equal "app", data["payment"]["source"]
+  end
+
+  test "a group payment takes its first buyer-paid person's source, app when nobody's subscription is left" do
+    link = pay_group([ nil, "booking_link" ], at: 1.hour.ago)
+    app = pay_group([ "app", "app" ], at: 2.hours.ago)
+    gone = pay_group([ nil, nil ], at: 3.hours.ago)
+
+    list
+    assert_equal({ link.id => "booking_link", app.id => "app", gone.id => "app" }, sources)
+    get "/provider/payments/#{link.id}", headers: auth(@owner)
+    assert_equal "booking_link", data["payment"]["source"]
+  end
+
+  test "the sum says how much of the share came through the booking link, counted payments only" do
+    pay(at: 1.day.ago, sub: { source: "booking_link" })             # share 102,000
+    pay(at: 2.days.ago)                                              # app: not in it
+    refund(pay(at: 3.days.ago, sub: { source: "booking_link" }), 120_000) # refunded whole: not counted
+    pay(at: 4.days.ago, sub: { source: "booking_link" }, refund_needed_at: Time.current) # waiting for a refund: not counted
+    pay_group([ "booking_link", "booking_link" ])                    # share 204,000
+
+    list
+    assert_equal 306_000, summary["linkPiastres"]
+    assert_equal 408_000, summary["sharePiastres"]
+  end
+
+  test "the payments page sends the same number of statements as before the source was added" do
+    pay(package: nil, at: 1.day.ago, sub: { source: "booking_link" })
+    pay(at: 2.days.ago)
+    pay_group([ "booking_link", "app" ])
+
+    sent = trips { list }
+    assert_response :ok
+    assert_equal PAYMENTS_PAGE_TRIPS, sent.size, sent.join("\n")
+  end
+end

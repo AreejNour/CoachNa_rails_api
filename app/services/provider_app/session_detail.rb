@@ -14,7 +14,9 @@ module ProviderApp
         bookings: row[:bookings].map do |item|
           booking = booked.fetch(item[:id])
           subscription = subscriptions[booking.subscription_id]
-          item.merge(clientId: booking.client_id, plan: subscription && Replacement.link(subscription))
+          # Quick book link: "booking_link" when bought on the place's link, else "app" (also with no subscription row).
+          item.merge(clientId: booking.client_id, plan: subscription && Replacement.link(subscription),
+                     source: subscription&.source == "booking_link" ? "booking_link" : "app")
         end,
         changes: changes(provider, slot, viewer),
         reviews: viewer.is_owner ? reviews(provider, booked.keys) : []

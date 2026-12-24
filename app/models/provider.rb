@@ -73,6 +73,15 @@ class Provider < ApplicationRecord
     @owner ||= gym_users.detect(&:is_owner?)
   end
 
+  # Quick book link: a new academy or private coach gets its short name (tamareeno.web.app/b/<slug>) right after it is
+  # made, in the same transaction. One statement by id, SQL fill_link_slug (Node migration 0142); returns the slug.
+  def fill_link_slug!
+    slug = self.class.connection.select_value(self.class.sanitize_sql_array([ "SELECT fill_link_slug(?)", id ]))
+    self[:link_slug] = slug
+    clear_attribute_change(:link_slug)
+    slug
+  end
+
   # The branch the profile's own text, pin and hours belong to: the oldest one clients can see (they read that
   # one), else the oldest. A gym's is always its oldest.
   def branch

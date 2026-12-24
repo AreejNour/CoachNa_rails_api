@@ -1,8 +1,12 @@
 require "test_helper"
+require "support/trips"
 
 # GET /provider/sessions/:slot_id: one session, with who is booked, what changed and its reviews.
 class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
+  include Trips
   HASH = "$2a$12$gVjeJT.E1dAjYIbStBByCenFyH2u990j7idUMYXH14rsKJ0/xIc8S".freeze
+  # GET /provider/sessions/:id with 3 clients booked, measured before quick book link M2 (2026-12-25).
+  SESSION_PAGE_TRIPS = 11
 
   setup do
     @academy = give_sports(Provider.create!(name: "Swim Academy", kind: "academy", status: "approved"), "swimming")
@@ -132,5 +136,31 @@ class ProviderApp::BookedSessionShowTest < ActionDispatch::IntegrationTest
 
     get "/provider/sessions/not-an-id", headers: headers_for(@owner), as: :json
     assert_response :not_found
+  end
+
+  # Quick book link M2, Task 3: each client says whether they bought through the place's booking link.
+  test "each client says whether they came through the booking link" do
+    slot = slot_for(nil, at: 1.day.from_now)
+    mona = book(slot, name: "Mona Ali")
+    subscribe(mona)
+    Subscription.find(mona.reload.subscription_id).update!(source: "booking_link")
+    subscribe(book(slot, name: "Sara Adel"))
+    book(slot, name: "Nour Samy") # its subscription row is missing
+
+    show(slot)
+
+    rows = session_json["bookings"].index_by { _1["clientFirstName"] }
+    assert_equal({ "Mona" => "booking_link", "Sara" => "app", "Nour" => "app" }, rows.transform_values { _1["source"] })
+  end
+
+  # The source rides on the subscriptions the page already reads: the same statements as before, whoever is booked.
+  test "the session page sends the same number of statements as before the source was added" do
+    slot = slot_for(nil, at: 1.day.from_now)
+    3.times { |i| subscribe(book(slot, name: "Client#{i} X")) }
+    Subscription.where(id: slot.bookings.select(:subscription_id)).limit(1).update_all(source: "booking_link")
+
+    sent = trips { show(slot) }
+    assert_response :ok
+    assert_equal SESSION_PAGE_TRIPS, sent.size, sent.join("\n")
   end
 end

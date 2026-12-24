@@ -56,6 +56,7 @@ module Admin
             single_group_price_piastres: attrs[:single_group_price_piastres],
             single_private_price_piastres: attrs[:single_private_price_piastres]
           )
+          provider.fill_link_slug!
           branches = attrs[:branches].map do |branch|
             Branch.create!(provider: provider, name: branch[:name], status: "active",
                            governorate: branch[:governorate], area: branch[:area])

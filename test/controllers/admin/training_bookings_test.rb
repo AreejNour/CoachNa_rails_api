@@ -86,4 +86,20 @@ class Admin::TrainingBookingsTest < ActionDispatch::IntegrationTest
     get "/admin/bookings/#{sub.id}"
     assert_select ".sub", /for Omar/
   end
+
+  # Quick book link M2, Task 5: a booking bought on the place's booking link says so, in the list and on its page.
+  test "a link purchase shows the Via link tag in the list and on its page, an app one shows App" do
+    link = booking(name: "Link Lina", at: 1.minute.ago)
+    link.update!(source: "booking_link")
+    app = booking(name: "App Adam", at: 2.minutes.ago)
+
+    get "/admin/bookings"
+    assert_select "tr[data-href=?] span.pill", admin_booking_path(link), text: "Via link"
+    assert_select "tr[data-href=?] span.pill", admin_booking_path(app), text: "App"
+    get "/admin/bookings/#{link.id}"
+    assert_select ".record-head span.pill", text: "Via link"
+    get "/admin/bookings/#{app.id}"
+    assert_select ".record-head span.pill", text: "App"
+    assert_select ".record-head span.pill", text: "Via link", count: 0
+  end
 end

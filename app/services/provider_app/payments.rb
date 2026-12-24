@@ -69,11 +69,25 @@ module ProviderApp
       counted = payments.where(status: "paid", refund_needed_at: nil).select(:id, :amount_piastres, :subscription_id, :purpose, :group_purchase_id)
                         .includes(:refunds, subscription: :promo_code, group_purchase: { people: :subscription }).to_a
       shares = counted.map { share_of(_1) }
+      link = counted.each_index.select { source(counted[_1]) == "booking_link" }
       { paidPiastres: shares.sum(&:gross), commissionPiastres: shares.sum(&:commission), sharePiastres: shares.sum(&:net),
-        counted: counted.size, notCounted: payments.count - counted.size }
+        counted: counted.size, notCounted: payments.count - counted.size,
+        # Quick book link: the place's share of the counted payments bought on its booking link.
+        linkPiastres: shares.values_at(*link).sum(&:net) }
     end
 
     def counted?(payment) = payment.status == "paid" && !payment.refund_needed?
+
+    # Quick book link: "booking_link" when bought on the place's link, else "app". From the subscriptions already loaded:
+    # a group payment's people all bought the same way, so the first person the buyer paid for who still has one says it.
+    def source(payment)
+      sub = if payment.purpose == "group"
+        payment.group_purchase.people.find { _1.payer == "buyer" && _1.subscription }&.subscription
+      else
+        payment.subscription
+      end
+      sub&.source == "booking_link" ? "booking_link" : "app"
+    end
 
     def status(payment)
       return "refunded" if payment.status == "refunded"
@@ -110,7 +124,7 @@ module ProviderApp
         sessions: first&.sessions_total, days: group.provider_package&.duration_days, sport: first&.sport_key,
         paidPiastres: share.gross, commissionPiastres: share.commission, sharePiastres: share.net,
         refundedPiastres: payment.refunded_piastres, commissionPercent: first&.commission_percent.to_f,
-        groupPeople: group.people.count { _1.payer == "buyer" }
+        groupPeople: group.people.count { _1.payer == "buyer" }, source: source(payment)
       }
     end
 
@@ -126,7 +140,7 @@ module ProviderApp
         kind: sub.provider_package_id ? "package" : "single", packageName: sub.provider_package&.name,
         sessions: sub.sessions_total, days: sub.provider_package&.duration_days, sport: sub.sport_key,
         paidPiastres: share.gross, commissionPiastres: share.commission, sharePiastres: share.net,
-        refundedPiastres: payment.refunded_piastres, commissionPercent: sub.commission_percent.to_f
+        refundedPiastres: payment.refunded_piastres, commissionPercent: sub.commission_percent.to_f, source: source(payment)
       }
     end
 
@@ -161,6 +175,6 @@ module ProviderApp
     end
 
     private_class_method :scope, :filtered, :summary, :counted?, :status, :json, :session, :time_of, :one_of, :time, :cursor_of,
-                         :share_of, :group_json
+                         :share_of, :group_json, :source
   end
 end

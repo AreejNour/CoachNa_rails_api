@@ -2798,6 +2798,36 @@ CREATE FUNCTION public.fill_link_slugs() RETURNS integer
   SELECT count(*)::integer FROM done
 $$;
 
+-- Quick book link M2 (0142): gives one new academy or private coach its short name, by id (see the Node migration).
+CREATE FUNCTION public.fill_link_slug(p_id uuid) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_name text;
+  v_kind text;
+  v_slug text;
+  v_base text;
+  v_tail text := left(replace(p_id::text, '-', ''), 8);
+BEGIN
+  SELECT name, kind, link_slug INTO v_name, v_kind, v_slug FROM providers WHERE id = p_id;
+  IF NOT FOUND OR v_slug IS NOT NULL OR v_kind NOT IN ('academy', 'trainer') THEN
+    RETURN v_slug;
+  END IF;
+
+  v_base := left(trim(both '-' from regexp_replace(lower(v_name), '[^a-z0-9]+', '-', 'g')), 50);
+  v_base := CASE WHEN length(v_base) >= 3 THEN trim(both '-' from v_base) ELSE 'place-' || v_tail END;
+  v_slug := CASE WHEN EXISTS (SELECT 1 FROM providers WHERE link_slug = v_base) THEN v_base || '-' || v_tail ELSE v_base END;
+  BEGIN
+    UPDATE providers SET link_slug = v_slug WHERE id = p_id;
+  EXCEPTION WHEN unique_violation THEN
+    -- Another new place took the same name between the check and the save.
+    v_slug := v_base || '-' || v_tail;
+    UPDATE providers SET link_slug = v_slug WHERE id = p_id;
+  END;
+  RETURN v_slug;
+END
+$$;
+
 CREATE FUNCTION public.refresh_all_documents_approved() RETURNS integer
     LANGUAGE plpgsql
     AS $$

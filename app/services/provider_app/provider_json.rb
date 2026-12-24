@@ -41,7 +41,8 @@ module ProviderApp
         rejectionReason: provider.rejection_reason,
         commissionPercent: provider.commission_percent&.to_f,
         phoneVerifiedAt: owner&.phone_verified_at&.iso8601(3),
-        profileSubmittedAt: provider.profile_submitted_at&.iso8601(3)
+        profileSubmittedAt: provider.profile_submitted_at&.iso8601(3),
+        linkUrl: link_url(provider)
       }
     end
 
@@ -52,7 +53,14 @@ module ProviderApp
 
       { id: provider.id, kind: provider.kind, name: provider.name, status: provider.status, sports: provider.sport_keys,
         audience: provider.audience, audiences: provider.audiences, peopleOfDetermination: provider.people_of_determination,
-        ageRules: AgeRulesContext.rules(provider.id) }
+        ageRules: AgeRulesContext.rules(provider.id),
+        # Quick book link: an academy's coaches share the academy's link too (owner, 2026-12-25).
+        linkUrl: link_url(provider) }
+    end
+
+    # Quick book link: the address anyone can book and pay on, no app needed; nil while the place has no short name.
+    def self.link_url(provider)
+      "#{Rails.application.config.x.booking_link_base}#{provider.link_slug}" if provider.link_slug.present?
     end
 
     # What one session costs without a package, in piastres; nil = not offered.

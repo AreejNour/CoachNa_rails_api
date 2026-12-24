@@ -456,4 +456,11 @@ class Admin::ProviderCreationTest < ActiveSupport::TestCase
     assert_equal "active", owner.reload.status
     assert_equal "approved", result[:provider][:status]
   end
+
+  # Quick book link M2: a place made in admin gets its short name in the same transaction (fill_link_slug).
+  test "an academy made in admin gets a link slug" do
+    provider = Admin::ProviderCreation.call(admin: @admin, params: academy_params(name: "Nile Academy Qx"))
+
+    assert_equal "nile-academy-qx", provider.link_slug
+  end
 end
