@@ -247,6 +247,61 @@ class ProviderApp::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_failure :not_found, "not found"
   end
 
+  # --- a short-lived link to the file (to open a PDF on the phone) ---
+
+  test "POST file-link gives a link that opens the file without signing in" do
+    post_document(kind: "id_front")
+    doc = track_created
+
+    post "/provider/documents/#{doc.id}/file-link", headers: auth_headers
+
+    assert_response :ok
+    url = data["url"]
+    assert_match %r{/provider/document-files\?t=}, url
+    refute_includes url, @token
+    get URI(url).request_uri
+    assert_response :ok
+    assert_equal "image/jpeg", response.media_type
+    assert_equal "no-store", response.headers["Cache-Control"]
+  end
+
+  test "POST file-link for another provider's document returns 404" do
+    other_provider = Provider.create!(name: "Other4", kind: "trainer", status: "incomplete")
+    other_doc = Document.create!(provider: other_provider, kind: "id_front", file_path: "nonexistent", status: "pending")
+
+    post "/provider/documents/#{other_doc.id}/file-link", headers: auth_headers
+
+    assert_failure :not_found, "not found"
+  end
+
+  test "POST file-link needs the sign-in" do
+    post_document(kind: "id_front")
+    doc = track_created
+
+    post "/provider/documents/#{doc.id}/file-link"
+
+    assert_response :unauthorized
+  end
+
+  test "a file link stops working after 5 minutes" do
+    post_document(kind: "id_front")
+    doc = track_created
+    post "/provider/documents/#{doc.id}/file-link", headers: auth_headers
+    path = URI(data["url"]).request_uri
+
+    travel 6.minutes do
+      get path
+      assert_response :not_found
+    end
+  end
+
+  test "a broken or made-up file link returns 404" do
+    get "/provider/document-files?t=nonsense"
+    assert_response :not_found
+    get "/provider/document-files"
+    assert_response :not_found
+  end
+
   # --- locked after submit ---
 
   test "an incomplete provider may upload and replace an id" do

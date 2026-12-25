@@ -54,6 +54,13 @@ module ProviderApp
       send_data File.binread(doc.file_path), type: doc.content_type, disposition: "inline"
     end
 
+    # A link to this document's file that works without the sign-in header for 5 minutes, so a phone can hand a PDF to
+    # the browser or a PDF app (the token never goes into an address). See DocumentFilesController.
+    def file_link
+      doc = owned!(params[:id])
+      render_success({ url: "#{request.base_url}/provider/document-files?t=#{CGI.escape(DocumentFileLink.token(doc))}" })
+    end
+
     private
 
     SINGLETONS = %w[id_front id_back commercial_registration].freeze

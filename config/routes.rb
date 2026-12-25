@@ -166,6 +166,9 @@ Rails.application.routes.draw do
     post   "documents",             to: "documents#create"
     delete "documents/:id",         to: "documents#destroy"
     get    "documents/:id/file",    to: "documents#file"
+    # A 5-minute link to one document file, for the phone to open a PDF without the sign-in header.
+    post   "documents/:id/file-link", to: "documents#file_link"
+    get    "document-files",        to: "document_files#show"
     get    "photos",                to: "photos#index"
     post   "photos",                to: "photos#create"
     delete "photos/:id",            to: "photos#destroy"
