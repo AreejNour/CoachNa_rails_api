@@ -36,7 +36,20 @@ class ProviderApp::HomeBannersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ first.id, second.id ], banners.map { _1["id"] }
     assert_equal({ "id" => second.id, "titleEn" => "Second", "titleAr" => "حدد مواعيدك", "tagEn" => "Tip",
                    "tagAr" => "نصيحة", "ctaEn" => "Open", "ctaAr" => "افتح", "target" => "coach_schedule",
-                   "imagePath" => "/home-banners/#{second.id}/image" }, banners.last)
+                   "imagePath" => "/home-banners/#{second.id}/image?v=#{second.reload.updated_at.strftime('%s%L')}" }, banners.last)
+  end
+
+  # HOME-12: a replaced photo is a new address, so no cache shows the old one (as the client list does in Node).
+  test "a banner's photo address changes when the banner is saved again" do
+    one = banner
+    one.update_columns(updated_at: Time.utc(2026, 12, 1, 10, 0, 0))
+    get "/provider/home-banners", headers: auth_headers, as: :json
+    before = banners.first["imagePath"]
+    assert_equal "/home-banners/#{one.id}/image?v=1796119200000", before
+
+    one.update_columns(updated_at: Time.utc(2026, 12, 1, 10, 0, 1.5r))
+    get "/provider/home-banners", headers: auth_headers, as: :json
+    assert_equal "/home-banners/#{one.id}/image?v=1796119201500", banners.first["imagePath"]
   end
 
   test "leaves out client, switched-off and ended banners" do

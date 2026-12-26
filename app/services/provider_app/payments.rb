@@ -144,14 +144,29 @@ module ProviderApp
       }
     end
 
-    # The session a single purchase is for.
+    # The session a single purchase is for. A group's (one session, no package): through the subscriptions of the people the
+    # buyer paid for, which all book that one session; one statement for them all, by bookings_subscription_idx.
     def session(payment)
-      return nil if payment.subscription.nil? || payment.subscription.provider_package_id
+      subscription_ids = single_subscription_ids(payment)
+      return nil if subscription_ids.empty?
 
-      slot = SessionSlot.includes(:branch, :coach).joins(:bookings).where(bookings: { subscription_id: payment.subscription_id })
+      slot = SessionSlot.includes(:branch, :coach).joins(:bookings).where(bookings: { subscription_id: subscription_ids })
                         .order(Arel.sql("(bookings.status = 'booked') DESC, bookings.created_at DESC")).first
       slot && { slotId: slot.id, startsAt: slot.starts_at.iso8601, endsAt: slot.ends_at.iso8601, branchName: slot.branch.name,
                 coachName: slot.coach&.name }
+    end
+
+    # The subscriptions holding a single purchase's booking; none for a package (a person's or a group's).
+    def single_subscription_ids(payment)
+      if payment.purpose == "group"
+        group = payment.group_purchase
+        return [] if group.provider_package_id
+
+        group.people.select { _1.payer == "buyer" }.filter_map(&:subscription_id)
+      else
+        sub = payment.subscription
+        sub.nil? || sub.provider_package_id ? [] : [ sub.id ]
+      end
     end
 
     def time_of(payment) = payment.paid_at || payment.created_at
@@ -174,7 +189,7 @@ module ProviderApp
       [ time(stamp), id ]
     end
 
-    private_class_method :scope, :filtered, :summary, :counted?, :status, :json, :session, :time_of, :one_of, :time, :cursor_of,
+    private_class_method :scope, :filtered, :summary, :counted?, :status, :json, :session, :single_subscription_ids, :time_of, :one_of, :time, :cursor_of,
                          :share_of, :group_json, :source
   end
 end

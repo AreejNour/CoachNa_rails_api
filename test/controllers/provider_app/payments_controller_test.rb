@@ -240,4 +240,53 @@ class ProviderApp::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal PAYMENTS_PAGE_TRIPS, sent.size, sent.join("\n")
   end
+
+  # RES-09: a group that bought one session (no package): its people's subscriptions hold the bookings.
+  def pay_group_single(people, slot)
+    @seq += 1
+    buyer = Client.create!(phone: format("+2010994%05d", @seq), password_hash: HASH, full_name: "Omar Adel")
+    group = GroupPurchase.create!(buyer_client_id: buyer.id, provider_id: @academy.id, provider_package_id: nil, pay_mode: "all",
+                                  status: "done", total_piastres: 60_000 * people, language: "en")
+    people.times do |i|
+      # A friend is a client of their own; the buyer pays for everyone.
+      person = i.zero? ? buyer : Client.create!(phone: format("+2010993%02d%03d", @seq, i), password_hash: HASH, full_name: "Friend #{i}")
+      sub = Subscription.create!(client_id: person.id, partner_type: "training", provider_id: @academy.id, provider_package_id: nil,
+                                 status: "active", price_piastres: 60_000, commission_percent: 15, commission_piastres: 9_000,
+                                 starts_at: 1.day.ago, ends_at: 29.days.from_now, sessions_total: 1)
+      GroupPurchasePerson.create!(group_purchase_id: group.id, position: i, kind: i.zero? ? "me" : "friend", client_id: person.id,
+                                  subscription_id: sub.id, full_name: "", share_piastres: 60_000, payer: "buyer")
+      Booking.create!(client_id: person.id, slot: slot, provider: @academy, subscription_id: sub.id, status: "booked")
+    end
+    Payment.create!(client_id: buyer.id, purpose: "group", group_purchase_id: group.id, amount_piastres: 60_000 * people,
+                    provider: "paymob", status: "paid", paid_at: 1.hour.ago)
+  end
+
+  test "a group bill for one session says which session, as a single person's does; a group package's has none" do
+    branch = Branch.create!(provider: @academy, name: "B4 Zamalek", status: "active")
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: @sara.id, kind: "group",
+                               starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 5)
+    single = pay_group_single(2, slot)
+
+    get "/provider/payments/#{single.id}", headers: auth(@owner)
+    assert_response :ok
+    assert_equal "single", data["payment"]["kind"]
+    assert_equal [ slot.id, "B4 Zamalek", "Sara" ], data["payment"]["session"]&.values_at("slotId", "branchName", "coachName")
+
+    package = pay_group([ "app", "app" ])
+    get "/provider/payments/#{package.id}", headers: auth(@owner)
+    assert_response :ok
+    assert_nil data["payment"]["session"]
+  end
+
+  test "a group bill finds its session in one statement, whatever the group's size" do
+    branch = Branch.create!(provider: @academy, name: "Main", status: "active")
+    slot = SessionSlot.create!(sport_id: sport_id("swimming"), provider: @academy, branch: branch, coach_id: @sara.id, kind: "group",
+                               starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 9)
+    two = pay_group_single(2, slot)
+    four = pay_group_single(4, slot)
+    session_trips = ->(payment) { trips { get "/provider/payments/#{payment.id}", headers: auth(@owner) }.grep(/session_slots/) }
+
+    assert_equal 1, session_trips.call(two).size
+    assert_equal 1, session_trips.call(four).size
+  end
 end

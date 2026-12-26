@@ -75,7 +75,7 @@
         <% @rules.each do |r| %>
           <div class="ov-row">
             <span class="ov-next-time"><%= days[r.weekday]&.first(3) %> <%= r.start_time.strftime("%H:%M") %></span>
-            <span class="t"><b><%= r.kind.to_s.humanize %><%= " · #{r.sport.name_en}" if r.sport %></b><small><%= r.coach&.name || "No coach yet" %><%= " · draft" unless r.published %></small></span>
+            <span class="t"><b><%= r.kind.to_s.humanize %><%= " · #{r.sport.name_en}" if r.sport %></b><small><%= coach_or_owner_name(r.coach, @provider) %><%= " · draft" unless r.published %></small></span>
             <span class="ov-seats"><%= r.capacity ? "#{r.capacity} seats" : "private" %></span>
           </div>
         <% end %>
@@ -90,7 +90,7 @@
         <% @next_sessions.each do |s| %>
           <%= link_to admin_provider_session_path(@provider, s.id), class: "ov-row" do %>
             <span class="ov-next-time"><%= s.starts_at.in_time_zone(zone).strftime("%a %-d %b %H:%M") %></span>
-            <span class="t"><b><%= s.kind.to_s.humanize %></b><small><%= s.coach&.name || "No coach yet" %></small></span>
+            <span class="t"><b><%= s.kind.to_s.humanize %></b><small><%= coach_or_owner_name(s.coach, @provider) %></small></span>
             <span class="ov-seats<%= ' full' if s.capacity && s.booked_count >= s.capacity %>"><%= s.booked_count %> of <%= s.capacity || 1 %></span>
           <% end %>
         <% end %>

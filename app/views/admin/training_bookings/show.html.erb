@@ -34,7 +34,7 @@
           <% s = bk.slot %>
           <%= link_to admin_provider_session_path(s.provider_id, s.id), class: "ov-row" do %>
             <span class="ov-next-time" style="width:130px"><%= s.starts_at.in_time_zone(zone).strftime("%a %-d %b %H:%M") %></span>
-            <span class="t"><b><%= s.kind.to_s.humanize %><%= " · #{s.branch.name}" if s.branch %></b><small><%= s.coach&.name || "No coach yet" %></small></span>
+            <span class="t"><b><%= s.kind.to_s.humanize %><%= " · #{s.branch.name}" if s.branch %></b><small><%= coach_or_owner_name(s.coach, @provider) %></small></span>
             <%= status_pill(bk.status) %>
           <% end %>
         <% end %>

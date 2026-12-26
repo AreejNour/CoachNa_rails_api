@@ -23,8 +23,8 @@ module ProviderApp
       SportFileRulesValidator.send_again!(@coach, documents)
       raise ApiError.new(409, "coach not rejected") unless SportFileWriter.send_again!(@coach.id, provider_id: @coach.provider_id, now: Time.current)
 
-      @coach.reload
-      render_approval(documents)
+      # Read again: sent, the coach may hold the academy's set, which the answer says.
+      render_approval(CoachDocumentsDto.load([ @coach.reload ]).for(@coach))
     end
 
     def file

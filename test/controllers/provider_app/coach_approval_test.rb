@@ -116,6 +116,17 @@ class ProviderApp::CoachApprovalTest < ActionDispatch::IntegrationTest
     assert_equal 2, files.count
   end
 
+  test "sending a coach again answers with the academy's set as it is after the send" do
+    BOTH.each { add_file(_1) }
+    decision.reject!(coach: @coach, admin: @admin, reason: "Unclear")
+    # Rejected, Sara holds no set; sent again, her two waiting files are the academy's uploaded set.
+    assert_nil ProviderApp::CoachDocumentsDto.load([ @coach.reload ]).for(@coach).sets.dig(sport_id("swimming"), :holder_id)
+
+    post "/provider/coaches/#{@coach.id}/send", headers: @auth
+    assert_response :success
+    assert_equal [ { "sport" => "swimming", "uploaded" => true, "approved" => false, "holderId" => @coach.id } ], approval["academySets"]
+  end
+
   test "a new file waits beside the approved one, which clients keep until it is approved" do
     BOTH.each { |k| add_file(k); decide(:approve, file(k)) }
     decision.approve!(coach: @coach, admin: @admin)

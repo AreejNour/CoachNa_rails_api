@@ -246,6 +246,32 @@ class Admin::ProviderBranchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, rule.reload.published
   end
 
+  test "a private coach's weekly times and sessions with no coach of their own name the coach, never 'No coach yet'" do
+    sign_in
+    owner = @provider.gym_users.find_by!(is_owner: true)
+    AvailabilityRule.create!(provider: @provider, branch: @branch, kind: "private", sport_id: sport_id("padel"), weekday: 1,
+                             start_time: "09:00", end_time: "10:00", published: true)
+    2.times do |i|
+      SessionSlot.create!(sport_id: sport_id("padel"), provider: @provider, branch: @branch, kind: "private",
+                          starts_at: (2 + i).days.from_now, ends_at: (2 + i).days.from_now + 1.hour, capacity: 1)
+    end
+
+    get admin_provider_branch_path(@provider, @branch)
+    assert_response :ok
+    assert_select ".ov-row small", text: /No coach yet/, count: 0
+    assert_select ".ov-row small", text: /#{Regexp.escape(owner.name)}/, count: 3
+  end
+
+  test "an academy's session with no coach still says 'No coach yet'" do
+    sign_in
+    academy = Provider.create!(name: "Blue Wave", kind: "academy", status: "approved")
+    branch = academy.branches.create!(name: "Pool", status: "active", governorate: "cairo", area: "maadi")
+    SessionSlot.create!(sport_id: sport_id("padel"), provider: academy, branch: branch, kind: "group",
+                        starts_at: 2.days.from_now, ends_at: 2.days.from_now + 1.hour, capacity: 5)
+    get admin_provider_branch_path(academy, branch)
+    assert_select ".ov-row small", text: "No coach yet", count: 1
+  end
+
   test "the branch form is grouped in sections, with session length as chips" do
     sign_in
     get new_admin_provider_branch_path(@provider)

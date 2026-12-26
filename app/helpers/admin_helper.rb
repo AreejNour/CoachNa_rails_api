@@ -1,4 +1,13 @@
 module AdminHelper
+  # Who gives a weekly time or a session: its coach. With none: "No coach yet" at an academy (A4: the academy will choose),
+  # and at a private coach's the coach, who is its owner. The owner's name is read once a page (index_gym_users_on_provider_id).
+  def coach_or_owner_name(coach, provider)
+    return coach.name if coach
+    return "No coach yet" if provider.nil? || provider.kind == "academy"
+
+    (@owner_names ||= {}).fetch(provider.id) { @owner_names[provider.id] = provider.gym_users.owner.pick(:name) } || "No coach yet"
+  end
+
   # Maps a domain status string to a pill colour used across the admin views.
   PILL_KINDS = {
     # coach statuses
