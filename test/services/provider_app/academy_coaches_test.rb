@@ -219,65 +219,38 @@ class ProviderApp::AcademyCoachesTest < ActiveSupport::TestCase
                  .map { |p| GymUser.find(p.dig("to", "id")).then { [ _1.phone, :coach_invite, _1.provider.name ] } }
   end
 
-  test "add sends the coach invite naming the academy" do
+  test "adding or re-adding a coach sends no invite (owner, 2026-12-26)" do
     coach = nil
-    texts = capture_sms { coach = add }
+    texts = capture_sms do
+      coach = add
+      add(sports: %w[tennis])
+      Service.remove!(@academy, coach)
+      add
+    end
 
-    assert_equal [ [ "+201011112222", :coach_invite, @academy.name ] ], texts
-    assert_equal true, coach.invite_sms_sent
+    assert_empty texts
+    assert_empty OutboxMessage.where(kind: "notify").select { _1.payload["type"] == "invite.coach" }
   end
 
-  test "re-adding a removed coach sends the invite again" do
-    coach = add
-    Service.remove!(@academy, coach)
-    texts = capture_sms { add }
-
-    assert_equal 1, texts.size
-  end
-
-  test "re-adding an invited coach of the same academy updates them and sends the SMS again" do
+  test "re-adding an invited coach of the same academy updates them" do
     first = add
-    coach = nil
-    texts = capture_sms { coach = add(sports: %w[tennis]) }
+    coach = add(sports: %w[tennis])
 
     assert_equal first.id, coach.id
     assert_equal %w[tennis], coach.sport_keys
-    assert_equal 1, texts.size
-    assert_equal true, coach.invite_sms_sent
   end
 
-  test "re-adding an active coach is refused and sends nothing" do
+  test "re-adding an active coach is refused" do
     coach = add
     coach.update!(status: "active")
-    texts = capture_sms { assert_api_error(409, "phone already registered") { add } }
-
-    assert_empty texts
+    assert_api_error(409, "phone already registered") { add }
   end
 
   test "an invited coach of another provider still gives 409" do
     other = give_sports(Provider.create!(name: "Other", kind: "academy", status: "approved"), :swimming)
     Branch.create!(provider: other, name: "B", status: "active")
     Service.add!(other, name: "X", phone: "+201011112222", sports: %w[swimming], details: { gender: "female" })
-    texts = capture_sms { assert_api_error(409) { add } }
-
-    assert_empty texts
-  end
-
-  test "no SMS when the transaction rolls back" do
-    texts = capture_sms do
-      with_stub(ProviderApp::CoachBranches, :assign!, ->(*, **) { raise "boom" }) { assert_raises(RuntimeError) { add } }
-    end
-
-    assert_empty texts
-  end
-
-  test "the invite is queued in the add's transaction with exactly the contract's keys" do
-    coach = add
-    row = OutboxMessage.where(kind: "notify").sole
-
-    assert_equal({ "v" => 1, "type" => "invite.coach", "channels" => [ "whatsapp" ], "to" => { "type" => "provider", "id" => coach.id },
-                   "refs" => { "gymUserId" => coach.id }, "facts" => {} }, row.payload)
-    assert_equal true, coach.invite_sms_sent
+    assert_api_error(409) { add }
   end
 
   # A3 Task 3, paths 5-7: adding, editing and starting over refresh the academy's saved mark.

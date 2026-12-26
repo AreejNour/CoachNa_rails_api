@@ -19,8 +19,7 @@ module ProviderApp
                           branch_ids: (params[:branchIds] if params.key?(:branchIds)), details: CoachDetails.given(params),
                           app_access: params.key?(:appAccess) ? params[:appAccess] : true
       )
-      # No app access: no invite to speak of (null).
-      render_success({ coach: json(coach), inviteSmsSent: (coach.invite_sms_sent == true if coach.app_access?) }, status: :created)
+      render_success({ coach: json(coach) }, status: :created)
     end
 
     def update

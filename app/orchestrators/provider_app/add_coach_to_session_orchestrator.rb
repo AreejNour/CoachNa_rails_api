@@ -1,5 +1,5 @@
 module ProviderApp
-  # A4: the owner (or CoachNa) adds a new coach from a session, with the session's sport and branch, app access on and the invite
+  # A4: the owner (or CoachNa) adds a new coach from a session, with the session's sport and branch and app access on (no invite is sent)
   # (A2), and puts them on the session: the same give-session save as choosing an existing coach. All in one transaction: when
   # the session can't be given (started, cancelled, moved meanwhile), no coach is added either.
   class AddCoachToSessionOrchestrator
@@ -35,7 +35,7 @@ module ProviderApp
       # Decide
       NewCoachRulesValidator.call!(loaded)
 
-      # Save the coach: the academy's one add-a-coach save (AcademyCoaches.add!: sports within the academy's list, branch, invite).
+      # Save the coach: the academy's one add-a-coach save (AcademyCoaches.add!: sports within the academy's list, branch).
       coach = AcademyCoaches.add!(@provider, name: @input.name, phone: @input.phone, sports: [ loaded.sport_key ].compact,
                                              branch_ids: [ loaded.branch_id ], details: { gender: @input.gender }, app_access: true)
 

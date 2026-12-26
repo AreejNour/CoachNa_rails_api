@@ -27,15 +27,15 @@ class ProviderApp::AcademyCoachesAccessTest < ActiveSupport::TestCase
     assert_equal message, error.message if message
   end
 
-  test "added with access: invited, with the invite, as today" do
+  test "added with access: invited, and no invite is sent (owner, 2026-12-26)" do
     coach = add
-    assert_equal [ "invited", true, true ], [ coach.status, coach.app_access, coach.invite_sms_sent ]
-    assert_equal 1, invites_for(coach).size
+    assert_equal [ "invited", true ], [ coach.status, coach.app_access ]
+    assert_empty invites_for(coach)
   end
 
   test "added without access: active, no invite, nothing said about an invite" do
     coach = add(app_access: false)
-    assert_equal [ "active", false, nil ], [ coach.reload.status, coach.app_access, coach.invite_sms_sent ]
+    assert_equal [ "active", false ], [ coach.reload.status, coach.app_access ]
     assert_nil coach.password_hash
     assert_empty invites_for(coach)
   end
@@ -45,7 +45,7 @@ class ProviderApp::AcademyCoachesAccessTest < ActiveSupport::TestCase
     again = add(app_access: false)
     assert_equal coach.id, again.id
     assert_equal [ "active", false ], [ again.reload.status, again.app_access ]
-    assert_equal 1, invites_for(coach).size
+    assert_empty invites_for(coach)
   end
 
   test "re-adding the phone of an active coach without access is today's 409" do
@@ -68,11 +68,11 @@ class ProviderApp::AcademyCoachesAccessTest < ActiveSupport::TestCase
     assert_equal 1, DeviceToken.where(owner_type: "provider", owner_id: @owner.id).count
   end
 
-  test "switching on a coach with no password makes them invited and sends the invite" do
+  test "switching on a coach with no password makes them invited, with no invite" do
     coach = add(app_access: false)
     Service.update!(@academy, coach, app_access: true)
     assert_equal [ "invited", true ], [ coach.reload.status, coach.app_access ]
-    assert_equal 1, invites_for(coach).size
+    assert_empty invites_for(coach)
   end
 
   test "switching on a coach who has a password just gives access back" do
@@ -81,14 +81,14 @@ class ProviderApp::AcademyCoachesAccessTest < ActiveSupport::TestCase
     Service.update!(@academy, coach, app_access: false)
     Service.update!(@academy, coach, app_access: true)
     assert_equal [ "active", true ], [ coach.reload.status, coach.app_access ]
-    assert_equal 1, invites_for(coach).size
+    assert_empty invites_for(coach)
   end
 
   test "an invited coach switched off stays invited and gets no second invite" do
     coach = add
     Service.update!(@academy, coach, app_access: false)
     assert_equal [ "invited", false ], [ coach.reload.status, coach.app_access ]
-    assert_equal 1, invites_for(coach).size
+    assert_empty invites_for(coach)
   end
 
   test "the owner's access can't be switched off" do

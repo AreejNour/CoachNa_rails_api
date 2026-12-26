@@ -22,15 +22,15 @@ class ProviderApp::CoachesAccessControllerTest < ActionDispatch::IntegrationTest
   test "added with no appAccess given: today's answer, with appAccess true" do
     add
     assert_response :created
-    assert_equal [ "invited", true, true ], [ data["coach"]["status"], data["coach"]["appAccess"], data["inviteSmsSent"] ]
+    assert_equal [ "invited", true ], [ data["coach"]["status"], data["coach"]["appAccess"] ]
+    assert_not data.key?("inviteSmsSent")
   end
 
-  test "added with appAccess false: active, no invite, inviteSmsSent null" do
+  test "added with appAccess false: active, no invite" do
     add(appAccess: false)
     assert_response :created
     assert_equal [ "active", false ], data["coach"].values_at("status", "appAccess")
-    assert data.key?("inviteSmsSent")
-    assert_nil data["inviteSmsSent"]
+    assert_not data.key?("inviteSmsSent")
   end
 
   test "added without a phone is refused on the phone" do

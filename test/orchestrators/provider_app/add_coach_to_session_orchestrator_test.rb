@@ -52,7 +52,7 @@ class ProviderApp::AddCoachToSessionOrchestratorTest < ActiveSupport::TestCase
     end
     assert_equal 2, count
     assert_equal GymUser.find_by!(name: "Mona").id, @slot.reload.coach_id
-    assert_equal 1, OutboxMessage.where(kind: "notify").count { _1.payload["type"] == "invite.coach" }
+    assert_equal 0, OutboxMessage.where(kind: "notify").count { _1.payload["type"] == "invite.coach" }
   end
 
   test "changed every time: 409 and nobody added" do

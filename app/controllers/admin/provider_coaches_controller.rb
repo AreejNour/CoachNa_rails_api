@@ -39,11 +39,9 @@ module Admin
                                       sports: Array(form_params[:sports]), branch_ids: branch_ids_for_add,
                                       details: Admin::CoachDetailsForm.given(form_params), app_access: app_access_given)
       notice = if !coach.app_access?
-        "Coach added without the app: they get no invite and can't sign in. Their notices go to the owner."
-      elsif coach.invite_sms_sent
-        "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”."
+        "Coach added without the app: they can't sign in. Their notices go to the owner."
       else
-        "Coach added, but the invite WhatsApp message could not be sent. They can still activate in the coach app with “Activate my account”; add them again to resend."
+        "Coach added. No message is sent: tell them to get the coach app and tap “Activate my account” with this number."
       end
       # The decision is still to make, so it is the next page.
       redirect_to admin_coach_approval_path(coach), notice: notice

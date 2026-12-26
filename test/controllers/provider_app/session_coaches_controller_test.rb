@@ -363,9 +363,8 @@ class ProviderApp::SessionCoachesControllerTest < ActionDispatch::IntegrationTes
     assert_equal mona.id, slot.reload.coach_id
     assert_equal mona.id, data["session"]["coach"]["id"]
     assert_equal mona.id, data["coach"]["id"]
-    assert_equal true, data["inviteSmsSent"]
     assert_equal 1, data["notified"]
-    assert_equal [ mona.id ], requests.select { _1["type"] == "invite.coach" }.map { _1.dig("to", "id") }
+    assert_empty requests.select { _1["type"] == "invite.coach" }
   end
 
   test "adding a coach with a phone already here is 409 with their name; elsewhere, without it; nothing saved" do

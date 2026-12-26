@@ -24,8 +24,7 @@ module ProviderApp
       render_success(SessionChangeResponseDto.new(result).as_json.merge(
                        coach: { id: coach.id, name: coach.name, phone: coach.phone, status: coach.status, appAccess: coach.app_access?, isOwner: coach.is_owner,
                                 coaches: coach.coaches, sports: coach.sport_keys, branchIds: CoachBranches.active_ids_by_member([ coach ])[coach.id] || [],
-                                **CoachDetails.json(coach) },
-                       inviteSmsSent: coach.invite_sms_sent == true
+                                **CoachDetails.json(coach) }
                      ))
     end
 

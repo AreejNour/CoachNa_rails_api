@@ -52,19 +52,17 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
 
     post admin_provider_coaches_path(@academy), params: { coach: coach_params }
     assert_redirected_to admin_coach_approval_path(GymUser.order(:created_at).last)
-    assert_equal "Coach added. We sent them a WhatsApp message; they activate in the coach app with “Activate my account”.", flash[:notice]
+    assert_equal "Coach added. No message is sent: tell them to get the coach app and tap “Activate my account” with this number.", flash[:notice]
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
     assert_equal [ "invited", %w[yoga], [ @main.id ] ], [ coach.status, coach.sport_keys, coach.coach_branches.pluck(:branch_id) ]
   end
 
-  test "add queues the coach's WhatsApp invite (Task 19)" do
+  test "add sends the coach no invite (owner, 2026-12-26)" do
     sign_in
     post admin_provider_coaches_path(@academy), params: { coach: coach_params }
-    coach = @academy.gym_users.find_by!(phone: "+201011112222")
-    invite = OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "invite.coach" }.sole
 
-    assert_equal [ { "type" => "provider", "id" => coach.id }, { "gymUserId" => coach.id } ], invite.values_at("to", "refs")
-    assert_match(/We sent them a WhatsApp message/, flash[:notice])
+    assert_empty OutboxMessage.where(kind: "notify").map(&:payload).select { _1["type"] == "invite.coach" }
+    assert_match(/No message is sent/, flash[:notice])
   end
 
   test "add in a two-branch academy needs a branch" do
@@ -353,7 +351,7 @@ class Admin::ProviderCoachesControllerTest < ActionDispatch::IntegrationTest
     post admin_provider_coaches_path(@academy), params: { coach: coach_params(app_access: "0") }
     coach = @academy.gym_users.find_by!(phone: "+201011112222")
     assert_equal [ "active", false ], [ coach.status, coach.app_access ]
-    assert_equal "Coach added without the app: they get no invite and can't sign in. Their notices go to the owner.", flash[:notice]
+    assert_equal "Coach added without the app: they can't sign in. Their notices go to the owner.", flash[:notice]
     assert_empty OutboxMessage.where(kind: "notify").select { _1.payload["type"] == "invite.coach" }
 
     get admin_provider_tab_path(@academy, "coaches")
